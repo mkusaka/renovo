@@ -1,5 +1,80 @@
-//! Structural check for the result of a nonempty offline update. This does
-//! not establish the dependency graph, versions, checksums or provenance.
+//! Validate requested Gemfile edits against direct entries and resolved gems.
+//! Full graph checks, source approvals and checksums belong to the publisher.
+use crate::{Update, planner::numeric_pin};
+use std::collections::BTreeMap;
+
+struct Target<'a> {
+    op: &'static str,
+    version: &'a str,
+    resolved: bool,
+    direct: bool,
+}
+
+impl<'a> Target<'a> {
+    fn new(update: &'a Update) -> Self {
+        let op = if update.dep.current.starts_with("~>") {
+            "~>"
+        } else if update.dep.current.starts_with(">=") {
+            ">="
+        } else {
+            "="
+        };
+        let version = update.next.strip_prefix(op).unwrap_or(&update.next);
+        Self {
+            op,
+            version: version.trim_start(),
+            resolved: false,
+            direct: false,
+        }
+    }
+
+    fn accepts(&self, resolved: &str) -> bool {
+        if self.op == "=" {
+            return self.version == resolved;
+        }
+        let Some((lower, precision)) = numeric_pin(self.version) else {
+            return false;
+        };
+        let Some((actual, _)) = numeric_pin(resolved) else {
+            return false;
+        };
+        let minor_ok = precision < 3 || actual.minor == lower.minor;
+        let same_series = actual.major == lower.major && minor_ok;
+        actual >= lower && (self.op == ">=" || same_series)
+    }
+
+    fn matches_requirement(&self, requirement: &str) -> bool {
+        requirement.split_once(' ') == Some((self.op, self.version))
+    }
+}
+
+// Ignore unrelated dependencies. A matching declaration must be a single
+// ordinary RubyGems requirement, never a path or git source marked with !.
+fn observe(line: &str, targets: &mut BTreeMap<&str, Target<'_>>, direct: bool) -> bool {
+    let name = line.split([' ', '!']).next().unwrap_or_default();
+    let Some(target) = targets.get_mut(name) else {
+        return true;
+    };
+    let Some(value) = line
+        .strip_prefix(name)
+        .and_then(|v| v.strip_prefix(" ("))
+        .and_then(|v| v.strip_suffix(')'))
+    else {
+        return false;
+    };
+    if direct {
+        if target.direct || !target.matches_requirement(value) {
+            return false;
+        }
+        target.direct = true;
+    } else {
+        if target.resolved || !target.accepts(value) {
+            return false;
+        }
+        target.resolved = true;
+    }
+    true
+}
 
 fn token(value: &str) -> bool {
     !value.is_empty()
@@ -21,7 +96,14 @@ fn dependency(value: &str) -> bool {
     }
 }
 
-pub(super) fn recognizes(content: &str) -> bool {
+pub(super) fn recognizes(content: &str, updates: &[Update]) -> bool {
+    let mut targets = BTreeMap::new();
+    for update in updates {
+        let name = update.dep.name.as_str();
+        if targets.insert(name, Target::new(update)).is_some() {
+            return false;
+        }
+    }
     let mut lines = content.lines().filter(|s| !s.is_empty()).peekable();
     let mut resolved = false;
     while lines
@@ -42,7 +124,7 @@ pub(super) fn recognizes(content: &str) -> bool {
                     return false;
                 }
             } else if let Some(gem) = line.strip_prefix("    ") {
-                if !gem.contains(" (") || !dependency(gem) {
+                if !gem.contains(" (") || !dependency(gem) || !observe(gem, &mut targets, false) {
                     return false;
                 }
                 resolved = true;
@@ -70,7 +152,7 @@ pub(super) fn recognizes(content: &str) -> bool {
     }
     let mut dependencies = false;
     while let Some(line) = lines.next_if(|s| s.starts_with("  ")) {
-        if !dependency(&line[2..]) {
+        if !dependency(&line[2..]) || !observe(&line[2..], &mut targets, true) {
             return false;
         }
         dependencies = true;
@@ -89,12 +171,25 @@ pub(super) fn recognizes(content: &str) -> bool {
             }
         }
     }
-    dependencies && lines.next().is_none()
+    let complete = targets.values().all(|t| t.direct && t.resolved);
+    dependencies && lines.next().is_none() && complete
 }
 
 #[cfg(test)]
 mod tests {
-    use super::recognizes;
+    use crate::{Update, providers};
+
+    fn recognizes(content: &str) -> bool {
+        super::recognizes(content, &[])
+    }
+
+    fn rake(current: &str, next: &str) -> Update {
+        let manifest = format!("gem 'rake', '{current}'\n");
+        Update {
+            dep: providers::extract("Gemfile", &manifest).unwrap().remove(0),
+            next: next.into(),
+        }
+    }
 
     const COMPACT: &str =
         "GEM\n  specs:\n    rake (13.2.1)\nPLATFORMS\n  ruby\nDEPENDENCIES\n  rake (= 13.2.1)\n";
@@ -155,5 +250,45 @@ BUNDLED WITH
             assert!(!recognizes(&format!("{COMPACT}{suffix}")));
         }
         assert!(!recognizes(&format!("{FULL}CHECKSUMS\n  rake (13.2.1)\n")));
+    }
+
+    #[test]
+    fn required_gems_need_one_direct_and_one_resolved_entry() {
+        let updates = [rake("12.0.0", "13.2.1")];
+        assert!(super::recognizes(COMPACT, &updates));
+        assert!(super::recognizes(FULL, &updates));
+        for (old, new) in [
+            ("rake (13.2.1)", "rake (12.0.0)"),
+            ("rake (13.2.1)", "other (13.2.1)"),
+            ("rake (= 13.2.1)", "rake (>= 13.2.1)"),
+            ("rake (= 13.2.1)", "other (= 13.2.1)"),
+            ("rake (= 13.2.1)", "rake (= 13.2.1)!"),
+            ("rake (= 13.2.1)", "rake"),
+            ("rake (= 13.2.1)", "rake (= 13.2.1)\n  rake (= 13.2.1)"),
+            ("rake (13.2.1)", "rake (13.2.1)\n    rake (13.2.1)"),
+        ] {
+            let candidate = COMPACT.replace(old, new);
+            assert!(recognizes(&candidate));
+            assert!(!super::recognizes(&candidate, &updates));
+        }
+        let duplicate = [updates[0].clone(), updates[0].clone()];
+        assert!(!super::recognizes(COMPACT, &duplicate));
+    }
+
+    #[test]
+    fn pessimistic_precision_and_lower_bounds_follow_the_edited_operator() {
+        for (old, next, requirement, selected, valid) in [
+            ("~> 12.0", "~> 13.1", "~> 13.1", "13.9.0", true),
+            ("~> 12.0", "~> 13.1", "~> 13.1", "14.0.0", false),
+            ("~>12.0.0", "13.2.0", "~> 13.2.0", "13.2.1", true),
+            ("~>12.0.0", "13.2.0", "~> 13.2.0", "13.3.0", false),
+            (">= 12.0.0", ">= 13.0.0", ">= 13.0.0", "14.0.0", true),
+            (">= 12.0.0", ">= 13.0.0", ">= 13.0.0", "12.9.9", false),
+        ] {
+            let content = COMPACT
+                .replace("= 13.2.1", requirement)
+                .replace("(13.2.1)", &format!("({selected})"));
+            assert_eq!(super::recognizes(&content, &[rake(old, next)]), valid);
+        }
     }
 }

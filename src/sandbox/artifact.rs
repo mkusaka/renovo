@@ -144,12 +144,12 @@ cat {lock}
     )
 }
 
-fn read_result(manager: &str, bytes: Vec<u8>) -> Result<String, SandboxError> {
+fn read_result(job: &Job, bytes: Vec<u8>) -> Result<String, SandboxError> {
     if bytes.is_empty() || bytes.len() > MAX_BYTES || bytes.contains(&0) {
         return Err(SandboxError::InvalidArtifact);
     }
     let content = String::from_utf8(bytes).map_err(|_| SandboxError::InvalidArtifact)?;
-    let recognized = match manager {
+    let recognized = match job.manager.as_str() {
         "npm" => serde_json::from_str::<serde_json::Value>(&content).is_ok_and(|v| {
             matches!(v["lockfileVersion"].as_u64(), Some(2 | 3)) && v["packages"][""].is_object()
         }),
@@ -158,7 +158,7 @@ fn read_result(manager: &str, bytes: Vec<u8>) -> Result<String, SandboxError> {
                 .get("package")
                 .is_some_and(toml_edit::Item::is_array_of_tables)
         }),
-        "bundler" => bundler::recognizes(&content),
+        "bundler" => bundler::recognizes(&content, &job.updates),
         _ => false,
     };
     if recognized {
@@ -224,7 +224,7 @@ pub(super) fn generate_with(
     cancellation.check()?;
     Ok(Artifact {
         path: task.path,
-        content: read_result(&job.manager, bytes)?,
+        content: read_result(job, bytes)?,
     })
 }
 
@@ -308,6 +308,16 @@ mod tests {
 
     #[test]
     fn rejects_invalid_lockfiles_and_manager_mismatch() {
+        let read_result = |manager: &str, bytes| {
+            super::read_result(
+                &Job {
+                    manager: manager.into(),
+                    workspace: ".".into(),
+                    updates: Vec::new(),
+                },
+                bytes,
+            )
+        };
         let npm = br#"{"lockfileVersion":3,"packages":{"":{}}}"#;
         assert!(read_result("npm", npm.to_vec()).is_ok());
         assert!(read_result("bundler", npm.to_vec()).is_err());

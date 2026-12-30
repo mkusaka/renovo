@@ -311,20 +311,24 @@ fn malformed_lock_after_resolver_success_is_reaped_before_retry() {
     // Replace only the disposable lock as Ruby exits successfully. Charging
     // the exact byte count distinguishes semantic rejection from a failed
     // command or an output limit cancellation.
-    let signal = Cancellation::with_output_limit(1024);
     let malformed = "PLATFORMS\n  ruby\nDEPENDENCIES\n";
-    let probe = format!(
-        "File.write('probe.marker', 'fixture')\n\
-         at_exit {{ File.write('Gemfile.lock', '{malformed}') }}"
-    );
-    assert!(matches!(
-        generate(&probe, &signal),
-        Err(SandboxError::InvalidArtifact)
-    ));
-    let remaining = 1024 - malformed.len();
-    assert_eq!(signal.remaining_output_bytes(), Some(remaining));
-    assert!(!signal.is_cancelled());
-    await_absent(1);
+    let stale =
+        "GEM\n  specs:\n    rake (12.0.0)\nPLATFORMS\n  ruby\nDEPENDENCIES\n  rake (= 12.0.0)\n";
+    for (index, output) in [malformed, stale].into_iter().enumerate() {
+        let signal = Cancellation::with_output_limit(1024);
+        let probe = format!(
+            "File.write('probe.marker', 'fixture')\n\
+             at_exit {{ File.write('Gemfile.lock', '{output}') }}"
+        );
+        assert!(matches!(
+            generate(&probe, &signal),
+            Err(SandboxError::InvalidArtifact)
+        ));
+        let remaining = 1024 - output.len();
+        assert_eq!(signal.remaining_output_bytes(), Some(remaining));
+        assert!(!signal.is_cancelled());
+        await_absent(index + 1);
+    }
 
     let retry = generate(
         "raise if File.exist?('probe.marker')",
@@ -333,7 +337,7 @@ fn malformed_lock_after_resolver_success_is_reaped_before_retry() {
     .unwrap();
     assert_eq!(retry.path, "app/Gemfile.lock");
     assert!(retry.content.contains(&format!("    rake ({version})")));
-    await_absent(2);
+    await_absent(3);
 }
 
 #[test]

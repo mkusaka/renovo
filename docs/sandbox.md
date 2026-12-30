@@ -186,14 +186,22 @@ and CPU controllers enforce their configured limits.
 | bundler | Resolve using locally available gems | Gemfile.lock |
 | cargo | Regenerate using a synthetic library target and offline index | Cargo.lock |
 
-The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has basic shape checks only. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
+The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has manager-specific admission checks. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
 
 For a nonempty Bundler update, the reader requires source sections with
 at least one resolved spec, followed by populated `PLATFORMS` and
 `DEPENDENCIES` sections. It accepts optional `CHECKSUMS`, `RUBY VERSION`
-and `BUNDLED WITH` trailers in that order. This structural check does
-not verify the versions, dependency graph or checksum values. Publication
-requires independent evidence.
+and `BUNDLED WITH` trailers in that order. Ordinary, tracked and measured
+jobs also require exactly one direct entry and one resolved spec for each
+updated gem. The direct requirement must reflect the edited operator and
+version. Exact pins must resolve to the same version. Numeric `>=` and
+`~>` ranges use a lower bound, and pessimistic ranges also constrain the
+major (one or two components) or major and minor (three components).
+The admission check indexes only the requested names and borrows their
+strings. Multiple platform-specific resolutions, nonnumeric range
+resolutions and source-pinned direct entries for a requested gem fail
+closed. A complete graph check, checksum and source approval are still
+required for publication.
 
 For an additional integration test, preload a trusted Node.js image with npm, sh, mkdir and cat. Set `RENOVO_NPM_IMAGE` to its full sha256-prefixed local ID. The fixture uses an existing locked dependency so no downloads are necessary.
 
@@ -462,11 +470,13 @@ custom test image with no control marker fails this check.
 
 The Linux test `malformed_lock_after_resolver_success_is_reaped_before_retry`
 uses a synthetic Gemfile whose Ruby exit hook replaces the disposable
-lock with both expected headers but no resolved specs or dependencies.
-The supervisor must charge exactly the returned bytes, reject the
-artifact and observe the recorded container as
-absent. A fresh job using the same image must find no prior scratch
-marker, generate a valid Rake lock and leave both ledger entries absent.
+lock in two successive jobs. The first emits both headers with no
+resolved specs or dependencies. The second returns a structurally valid
+lock pinned to the old Rake version. The supervisor must charge the
+exact returned bytes, reject each artifact and observe each recorded
+container as absent. A fresh job using the same image must find no prior
+scratch marker, generate a valid Rake lock and leave all three ledger
+entries absent.
 This covers output rejection after a successful process exit.
 
 For a concurrent pair using just the preloaded npm and Bundler images, run
