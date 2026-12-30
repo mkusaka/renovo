@@ -1,4 +1,4 @@
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 import gzip
 import hashlib
 import io
@@ -103,6 +103,22 @@ class Candidate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.check(binary, doc, forbidden, extra)
 
+    def test_matching_documentation_and_inventory_must_also_clear_prefix_checks(self):
+        lock = Path("Cargo.lock").read_bytes()
+        marker = b"synthetic-builder/"
+        with TemporaryDirectory() as directory, chdir(directory):
+            Path("Cargo.lock").write_bytes(lock)
+            for member in ("README.md", "LICENSE", "bom.cdx.json"):
+                for name in ("README.md", "LICENSE"):
+                    Path(name).write_bytes(b"x" * 65532 + marker if member == name else b"text")
+                archive = assemble(self.binary, lock.decode(), Path("LICENSE").read_bytes(),
+                                   Path("README.md").read_bytes())
+                manifest = (hashlib.sha256(archive).hexdigest() + "  renovo.tar.gz\n").encode()
+                verify(archive, manifest, self.binary, ())
+                prefix = b"pkg:cargo/renovo@" if member == "bom.cdx.json" else marker
+                with self.subTest(member=member), self.assertRaises(ValueError):
+                    verify(archive, manifest, self.binary, iter([prefix]))
+
     def test_toolchain_and_registry_outside_home_are_checked(self):
         from verify_preview import build_prefixes
         with patch("verify_preview.subprocess.run") as run, patch.dict(
@@ -116,10 +132,10 @@ class Candidate(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     build_prefixes()
 
-    def test_owner_names_are_empty_even_with_a_matching_checksum(self):
+    def test_owner_and_link_names_are_empty_even_with_a_matching_checksum(self):
         data = assemble(self.binary, Path("Cargo.lock").read_text(),
                         Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
-        for field in ("uname", "gname"):
+        for field in ("uname", "gname", "linkname"):
             output = io.BytesIO()
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src, \
                     tarfile.open(fileobj=output, mode="w") as dst:

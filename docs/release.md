@@ -33,7 +33,8 @@ gh attestation verify renovo.tar.gz --repo mkusaka/renovo \
 
 Both CI and the candidate build run `python3 -B scripts/verify_preview.py`
 before extraction. It checks the digest manifest, the requested 64-bit little-endian ELF machine type,
-the absence of checkout, home, Cargo and sysroot prefixes, the exact set of regular members with empty textual owner and group,
+the absence of checkout, home, Cargo and sysroot prefixes in all four
+payloads, the exact set of regular members with empty textual owner and group,
 file permissions, sizes, timestamps and contents, including a freshly
 computed lock inventory. This check assumes a trusted local checkout and
 build output. The separate signature check authenticates the downloaded

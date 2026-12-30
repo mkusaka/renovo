@@ -22,10 +22,11 @@ MACHINES = {name: code for code, name in abi.MACHINES.items()}
 
 
 def verify(archive, manifest, binary, forbidden, arch="x86_64"):
-    require(binary is not None and all(prefix not in binary for prefix in forbidden))
+    require(binary is not None)
     require(0 < len(archive) <= 64 << 20)
     checksum = hashlib.sha256(archive).hexdigest()
-    executable, sbom = _checked_digests(io.BytesIO(archive), checksum, manifest, arch, binary)
+    executable, sbom = _checked_digests(io.BytesIO(archive), checksum, manifest, arch, binary,
+                                        tuple(forbidden))
     return dict(schema=1, arch=arch, archive_sha256=checksum,
                 binary_sha256=executable, sbom_sha256=sbom)
 
@@ -73,7 +74,7 @@ class PreviewStream(io.RawIOBase):
                 return len(data)
 
 
-def _checked_digests(archive, checksum, manifest, arch, binary):
+def _checked_digests(archive, checksum, manifest, arch, binary, forbidden=()):
     require(manifest == (checksum + "  renovo.tar.gz\n").encode())
     digest = hashlib.sha256()
     sbom = hashlib.sha256()
@@ -84,6 +85,9 @@ def _checked_digests(archive, checksum, manifest, arch, binary):
         "bom.cdx.json": (json.dumps(inventory(Path("Cargo.lock").read_text()),
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
+    # Local previews supply all four reviewed payloads. Scan the whole
+    # buffers before chunk comparison so a split prefix cannot escape.
+    require(all(prefix not in data for data in expected.values() for prefix in forbidden))
     try:
         with io.BufferedReader(PreviewStream(archive), buffer_size=65536) as gz:
             # The packager emits four ordered, short-name regular files.
