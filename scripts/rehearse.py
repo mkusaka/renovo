@@ -122,6 +122,16 @@ def rehearse(binary, archive=None, object_format="sha1"):
             run(*command, data=payload, ok=False)
             payload["archives"] = [{"package": receipt["package"], "tgz_base64":
                                     base64.b64encode(compressed).decode()}]
+            # This second snapshot has no Git backing. Use a synthetic
+            # identity of the same width only for in-memory verification.
+            revision = "a" * len(base)
+            linked = npm_workspace_oracle.linked_workspace(receipt, payload["archives"], revision)
+            verify = (binary, "verify-workspace", "weekly", revision)
+            require(json.loads(run(*verify, data=linked)) == dict(verified=True, members=2, updates=2))
+            candidate = json.loads(linked["candidates"]["package-lock.json"])
+            candidate["packages"]["node_modules/api"]["resolved"] = "web"
+            linked["candidates"]["package-lock.json"] = json.dumps(candidate)
+            require(not run(*verify, data=linked, ok=False))
             require(not git("branch", "--list", "renovo/*"))
         first = json.loads(run(*command, data=payload))
         ref = "refs/heads/" + first["branch"]

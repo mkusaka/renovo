@@ -38,6 +38,26 @@ arb.loadVirtual().then(tree => {
 SHRINKWRAP = "npm-shrinkwrap.json"
 LOCK_CASES = [[], ["package-lock.json"], ["package-lock.json", "yarn.lock"]]
 
+
+def linked_workspace(receipt, archives, revision):
+    """Keep a local api edge while both members update one registry leaf."""
+    root = Path(__file__).resolve().parents[1] / "fixtures/npm-workspace"
+    members = ["api/package.json", "web/package.json"]
+    lock = "package-lock.json"
+    files = {name: (root / "before" / name).read_text() for name in ["package.json", lock, *members]}
+    candidates = {lock: (root / "after" / lock).read_text()}
+    edge = {"api": "0.1.0"}
+    files["package.json"] = json.dumps(dict(load(files["package.json"]), dependencies=edge))
+    for snapshot in (files, candidates):
+        doc = load(snapshot[lock])
+        doc["packages"][""]["dependencies"] = edge
+        snapshot[lock] = json.dumps(doc)
+    updates = [dict(dep=dict(file=path, manager="npm", datasource="npm", name="picocolors", current="1.1.0"),
+                    next="1.1.1") for path in members]
+    return dict(revision=revision, group=dict(name="weekly", updates=updates), members=members,
+                files=files, candidates=candidates, trusted=[dict(receipt, file=path) for path in members],
+                archives=archives)
+
 # Directory, explicit package name (None uses the folder), expected members.
 TOOLING = {"packages/api": "api", "packages/web": "web", "packages/core": "core"}
 NESTED = {"packages": "root", "packages/api": "api", "packages/api/lib": "lib", "packages/web": "web"}

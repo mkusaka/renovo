@@ -231,6 +231,23 @@ The v3 lock must match all members, their links and their exact direct
 dependencies. Only hoisted registry leaves are supported. Scripts, overrides,
 peer dependencies, transitive edges and additional nodes are rejected.
 
+The private root can also list a member under `dependencies` with the
+member's exact, stable version. Each version component must fit a JavaScript
+safe integer. The validator checks member names, versions and lock links
+before inspecting that declaration. It must remain unchanged. It takes
+no registry receipt and cannot appear in the update group. Root self
+references, member-to-member edges, development links, ranges, path
+specifications and redirects remain unsupported.
+
+An offline npm 11.21.3 replay added `"dependencies": {"api": "0.1.0"}` to
+the root in both captured projects. Running `npm install --offline
+--package-lock-only --ignore-scripts --no-audit --no-fund` with an empty
+cache added the same declaration to the root lock record and preserved
+every other parsed value. The archive-backed rehearsal checks this pair
+with both independent leaf receipts, then changes the candidate link to
+point to `web` and requires rejection. This linked variant uses a
+synthetic revision for in-memory verification only.
+
 The validator reconstructs the manifest edits at the reviewed revision.
 For each changed leaf, every user including root and development users must
 join the same group and supply a separate trusted record. The 1–256 updates

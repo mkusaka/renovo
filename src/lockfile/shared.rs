@@ -172,7 +172,8 @@ fn membership(
 
 #[derive(Default)]
 struct Graph {
-    names: BTreeSet<String>,
+    // Only members are linked. The private root cannot satisfy an edge.
+    names: BTreeMap<String, Option<String>>,
     leaves: BTreeMap<String, String>,
     production: BTreeSet<String>,
 }
@@ -210,8 +211,10 @@ impl Graph {
             return Err(INVALID.into());
         }
         let name = manifest["name"].as_str().ok_or(INVALID)?;
-        stable(manifest["version"].as_str().ok_or(INVALID)?)?;
-        if !package_name(name) || !self.names.insert(name.to_owned()) {
+        let version = manifest["version"].as_str().ok_or(INVALID)?;
+        stable(version)?;
+        let linked = (!dir.is_empty()).then(|| version.to_owned());
+        if !package_name(name) || self.names.insert(name.to_owned(), linked).is_some() {
             return Err(INVALID.into());
         }
         if !dir.is_empty()
@@ -255,12 +258,27 @@ impl Graph {
             for (package, current) in entries.as_object_mut().ok_or(INVALID)? {
                 let old = current.as_str().ok_or(INVALID)?;
                 let version = stable(old)?;
-                if !package_name(package)
-                    || !seen.insert(package.clone())
-                    || self
-                        .leaves
-                        .insert(package.clone(), old.to_owned())
-                        .is_some_and(|prev| prev != old)
+                if !package_name(package) || !seen.insert(package.clone()) {
+                    return Err(INVALID.into());
+                }
+                if dir.is_empty()
+                    && let Some(Some(local)) = self.names.get(package)
+                {
+                    // An exact, unchanged root edge may resolve to an
+                    // already verified link. It is never a registry pin.
+                    if section != "dependencies"
+                        || old != local
+                        || approved.targets.contains_key(package.as_str())
+                        || version.major.max(version.minor).max(version.patch) >= 1 << 53
+                    {
+                        return Err(INVALID.into());
+                    }
+                    continue;
+                }
+                if self
+                    .leaves
+                    .insert(package.clone(), old.to_owned())
+                    .is_some_and(|prev| prev != old)
                 {
                     return Err(INVALID.into());
                 }
@@ -296,7 +314,7 @@ impl Graph {
             return Err(MISMATCH.into());
         }
         for (name, version) in self.leaves {
-            if self.names.contains(&name) {
+            if self.names.contains_key(&name) {
                 return Err(INVALID.into());
             }
             let entry = packages
@@ -375,7 +393,9 @@ pub fn validate(
         .filter(|p| p.is_object())
         .ok_or(INVALID)?;
     let mut graph = Graph::default();
-    for (dir, file) in &members {
+    // The empty root key sorts first. Visit it last so its local
+    // references can only use members whose versions and links matched.
+    for (dir, file) in members.iter().rev() {
         graph.member(
             dir,
             file,

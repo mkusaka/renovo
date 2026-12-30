@@ -9,6 +9,21 @@ import npm_workspace_oracle as oracle
 
 
 class WorkspaceReplay(unittest.TestCase):
+    def test_root_link_is_unchanged_and_never_uses_a_registry_approval(self):
+        receipt = dict(package="picocolors", file="web/package.json")
+        request = oracle.linked_workspace(receipt, [], "a" * 40)
+        self.assertEqual([row["file"] for row in request["trusted"]], request["members"])
+        self.assertEqual({row["package"] for row in request["trusted"]}, {"picocolors"})
+        self.assertEqual(receipt["file"], "web/package.json")
+        self.assertEqual(json.loads(request["files"]["package.json"])["dependencies"], {"api": "0.1.0"})
+        for field, version in [("files", "1.1.0"), ("candidates", "1.1.1")]:
+            packages = json.loads(request[field]["package-lock.json"])["packages"]
+            self.assertEqual(packages[""]["dependencies"], {"api": "0.1.0"})
+            self.assertEqual(packages["node_modules/api"], dict(link=True, resolved="api"))
+            self.assertEqual(packages["api"]["version"], "0.1.0")
+            for member in ("web", "api"):
+                self.assertEqual(packages[member]["dependencies"], {"picocolors": version})
+
     def test_replay_uses_only_reviewed_cases(self):
         with patch.object(oracle, "compare_plan") as compare, patch("shutil.which") as which, \
                 patch.object(oracle, "compare_diagnostics", return_value=10) as diagnostics:

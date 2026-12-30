@@ -263,3 +263,97 @@ fn root_is_also_a_user_of_a_shared_dev_dependency() {
     f.trusted.push(serde_json::from_value(grant).unwrap());
     f.check().unwrap();
 }
+
+fn root_link(prefix: &str, section: &str, name: &str, version: &str) -> Fixture {
+    let mut f = fixture(prefix);
+    let edge = json!({ (name): version });
+    change(f.snapshot.get_mut(&f.root).unwrap(), |root| {
+        root[section] = edge.clone();
+    });
+    for files in [&mut f.snapshot, &mut f.candidates] {
+        change(
+            files
+                .get_mut(&format!("{prefix}package-lock.json"))
+                .unwrap(),
+            |lock| {
+                lock["packages"][""][section] = edge.clone();
+            },
+        );
+    }
+    f
+}
+
+#[test]
+fn exact_root_to_member_dependency_preserves_leaf_consensus_and_link() {
+    for prefix in ["", "backend/"] {
+        let mut f = root_link(prefix, "dependencies", "api", "0.1.0");
+        f.check().unwrap();
+        f.group.updates.pop();
+        f.trusted.pop();
+        assert!(f.check().is_err());
+    }
+    for (section, name, version) in [
+        ("devDependencies", "api", "0.1.0"),
+        ("dependencies", "api", "0.1.1"),
+        ("dependencies", "api", "^0.1.0"),
+        ("dependencies", "api", "workspace:*"),
+        ("dependencies", "api", "file:api"),
+        ("dependencies", "workspace-probe", "0.1.0"),
+    ] {
+        assert!(root_link("", section, name, version).check().is_err());
+    }
+    let mut f = root_link("", "dependencies", "api", "0.1.0");
+    change(f.candidates.get_mut("package-lock.json").unwrap(), |lock| {
+        lock["packages"][""]["dependencies"]["api"] = "0.1.1".into();
+    });
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn exact_local_edges_never_grant_registry_or_sibling_authority() {
+    let mut f = root_link("", "dependencies", "api", "0.1.0");
+    let dep = providers::extract("package.json", &f.snapshot["package.json"])
+        .unwrap()
+        .remove(0);
+    f.group.updates.push(Update {
+        dep,
+        next: "0.1.1".into(),
+    });
+    f.trusted.push(Release::Npm {
+        file: f.root.clone(),
+        package: "api".into(),
+        version: "0.1.1".into(),
+        resolved: "https://registry.npmjs.org/api/-/api-0.1.1.tgz".into(),
+        integrity: format!("sha512-{}==", "A".repeat(86)),
+    });
+    assert!(f.check().is_err());
+    let mut f = root_link("", "dependencies", "api", "0.1.0");
+    change(f.snapshot.get_mut("web/package.json").unwrap(), |web| {
+        web["dependencies"]["api"] = "0.1.0".into();
+    });
+    for files in [&mut f.snapshot, &mut f.candidates] {
+        change(files.get_mut("package-lock.json").unwrap(), |lock| {
+            lock["packages"]["web"]["dependencies"]["api"] = "0.1.0".into();
+        });
+    }
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn root_link_versions_must_fit_npm_safe_integers() {
+    for (version, accepted) in [
+        ("9007199254740991.0.0", true),
+        ("9007199254740992.0.0", false),
+    ] {
+        let mut f = root_link("", "dependencies", "api", version);
+        change(f.snapshot.get_mut("api/package.json").unwrap(), |api| {
+            api["version"] = version.into();
+        });
+        for files in [&mut f.snapshot, &mut f.candidates] {
+            change(files.get_mut("package-lock.json").unwrap(), |lock| {
+                lock["packages"]["api"]["version"] = version.into();
+            });
+        }
+        assert_eq!(f.check().is_ok(), accepted);
+    }
+}
