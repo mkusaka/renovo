@@ -19,7 +19,7 @@ class Activation(unittest.TestCase):
         script = Path(__file__).with_name("activate.py")
         base = [str(script), "private-archive", "a" * 40, str(self.root), "--promote-main",
                 "--expected-binary", self.first, "--approved-archive", "b" * 64]
-        options = {"--approved-sandbox-policy": "c" * 64, "--shadow-directory": "private-plans",
+        options = {"--approved-pair": "e" * 64, "--approved-sandbox-policy": "c" * 64, "--shadow-directory": "private-plans",
                    "--max-rss-kib": "65536", "--max-median-ms": "2000", "--approved-shadow": "d" * 64}
         before = set(self.root.iterdir())
         for included in (set(), {"--approved-sandbox-policy"}, *(set(options) - {k} for k in options)):
@@ -33,7 +33,11 @@ class Activation(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
             self.assertEqual(exit_status.exception.code, 1)
             self.assertEqual(out.getvalue(), "")
-            self.assertEqual(err.getvalue(), "Activation unconfirmed. Inspect current before retrying.\n")
+            if included == set(options) - {"--approved-pair"}:
+                self.assertEqual(err.getvalue(),
+                                 "Missing, invalid or unmatched approved pair digest. Activation not started.\n")
+            else:
+                self.assertEqual(err.getvalue(), "Activation unconfirmed. Inspect current before retrying.\n")
             self.assertEqual(source.tell(), 0)
             self.assertEqual(set(self.root.iterdir()), before)
             self.assertEqual(current(self.root), self.first)
@@ -375,16 +379,34 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         policy = (b"private-settings", 1, 1001)
         shadow = (self.root / "private-corpus", 1234, 567, "d" * 64)
 
-        with patch("activate.platform.machine", return_value="x86_64"), \
-             patch("activate.reviewed_checkout"), patch("verify_candidates.authenticate", return_value={(101, 2)}), \
-             patch("activate.service_uid", return_value=1001), patch("activate.validate_deployment"), \
-             patch("rollout_shadow.validate", return_value={"cases": 3, "peak_rss_kib": 101}), \
-             patch("release_checks.check", return_value={"revision": pair.revision}):
-            result = activate(pair.root, pair.revision, self.root, self.first, approved,
-                              policy=policy, shadow=shadow, promote_main=True)
         expected_pair = {arch: hashlib.sha256(
             (pair.root / ("renovo-linux-" + arch) / "renovo.tar.gz").read_bytes()).hexdigest()
             for arch in ("x86_64", "aarch64")}
+        summary = dict(revision=pair.revision, sha256=expected_pair, signing_run=dict(id=101, attempt=2))
+
+        def pin(report):
+            return hashlib.sha256((json.dumps(report, sort_keys=True) + "\n").encode()).hexdigest()
+
+        # There is another signature for the same bytes. The reviewed
+        # attempt must be selected without automatically choosing a newer one.
+        with patch("activate.platform.machine", return_value="x86_64"), \
+             patch("activate.reviewed_checkout"), \
+             patch("verify_candidates.authenticate", return_value={(101, 2), (102, 1)}), \
+             patch("activate.service_uid", return_value=1001), patch("activate.validate_deployment") as probe, \
+             patch("rollout_shadow.validate", return_value={"cases": 3, "peak_rss_kib": 101}), \
+             patch("release_checks.check", return_value={"revision": pair.revision}) as checks:
+            for invalid in (None, "0" * 64, "A" * 64,
+                            pin(dict(summary, sha256=dict(expected_pair, aarch64="c" * 64))),
+                            pin(dict(summary, revision="f" * 40)),
+                            pin(dict(summary, signing_run=dict(id=101, attempt=1)))):
+                with self.assertRaises(ValueError):
+                    activate(pair.root, pair.revision, self.root, self.first, approved,
+                             policy=policy, shadow=shadow, promote_main=True, approved_pair=invalid)
+                self.assertEqual(current(self.root), self.first)
+                probe.assert_not_called()
+                checks.assert_not_called()
+            result = activate(pair.root, pair.revision, self.root, self.first, approved,
+                              policy=policy, shadow=shadow, promote_main=True, approved_pair=pin(summary))
         self.assertEqual(result["signed_pair"], {"revision": pair.revision, "sha256": expected_pair,
                                                  "signing_run": {"id": 101, "attempt": 2}})
         self.assertEqual(result["signed_pair"]["revision"], result["checks"]["revision"])

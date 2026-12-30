@@ -230,10 +230,10 @@ claims or an incomplete set of returned attestations can block verification.
 Do not bypass the check with an individual archive result.
 
 For repeated identical artifacts, the verifier intersects the returned
-run and attempt pairs and selects the greatest numeric pair as a deterministic
-tie-breaker. Outside Actions, including local activation, a matching dispatch
-may differ from the originally reviewed dispatch. Inspect any discrepancy
-before proceeding. Selection does not establish freshness or approval.
+run and attempt pairs. Without an approval pin it selects the greatest
+numeric pair as a deterministic tie-breaker. An approved activation
+selects only the matching authenticated attempt, even if newer signatures
+for identical bytes exist. Selection alone cannot establish freshness.
 The workflow signs downloaded artifacts in separate jobs. The certified
 attempt identifies the signing jobs. Determining the original build job
 attempt still requires checking the artifact and build history for that run.
@@ -652,11 +652,43 @@ after staging. All tools that update the selection must still honor the
 directory lock. These checks can detect some unexpected changes but cannot
 serialize an independent writer that ignores the lock.
 
+### Pin the reviewed pair before promotion
+
+Use the successful manual dispatch's `verify-pair` job summary. Save just
+its single JSON object as a private file outside the source checkout.
+The operator must review that dispatch independently. Confirm the
+`revision`, `signing_run.id` and `signing_run.attempt` against the signing
+jobs. Compare the two `sha256` values with the `archive_sha256` values
+from the corresponding native build receipts in that dispatch. Check
+the rebuild results and artifact history too. A push receipt, an
+individual checksum or a pair generated from local downloads alone
+cannot authorize this decision.
+
+On the review host, use the reviewed checkout and set `REVISION` and
+`REVIEWED_SUMMARY` independently. This offline operation prints only a
+digest. It does not run GitHub CLI or read the candidate archives.
+
+```sh
+python3 -B scripts/verify_candidates.py --review-digest "${REVISION:?}" < "${REVIEWED_SUMMARY:?}"
+```
+
+The input limit is 4 KiB. Formatting, key order and a copied trailing
+newline do not affect the digest. The digest covers the exact bytes of
+the verifier's sorted one-line JSON with a single LF, including both
+architecture hashes and the signing identity. Missing fields, duplicate
+keys, multiple records and a different revision fail. Transfer the
+reviewed digest through the approval channel independently of the
+archives. Do not use a digest generated from an activation receipt
+to approve that same activation.
+
 ### Recheck main immediately before promotion
 
-For a new Linux deployment add `--promote-main` to the activation
-command with both the approved sandbox policy and the full shadow
-options. Supply the policy on standard input. Use the independently
+For a new Linux deployment add
+`--promote-main --approved-pair "${PAIR_DIGEST:?}"` to the activation
+command with the existing `--approved-archive` native digest, approved
+sandbox policy and full shadow options. Earlier main promotion commands
+must add the pair digest. A missing, malformed or unmatched pair digest
+blocks the switch before staging or runtime probes. Supply the policy on standard input. Use the independently
 reviewed archive digest, current binary digest, policy digest and
 shadow digest and budgets. The GitHub CLI needs read access to Actions
 and refs in addition to the usual provenance verification.
@@ -680,7 +712,8 @@ cannot lock a remote ref and grants no authority by itself.
 
 For a separately authorized rollback use the previous signed pair with
 its own approval and configuration. Omit `--promote-main` when the
-rollback revision no longer heads main. Retain the runtime and shadow
+rollback revision no longer heads main. Rollback also accepts
+`--approved-pair` when its reviewed summary is available. Retain the runtime and shadow
 options to exercise the previous binary against the corresponding
 reviewed policy and corpus.
 
@@ -723,8 +756,8 @@ shape of the candidate workflow's `verify-pair` JSON. Compare its
 `revision` and both entries in `sha256` against the reviewed summary.
 The native entry must equal `evidence.archive_sha256` and the revision
 must equal `checks.revision`. The installer records both authenticated
-archive hashes from its private copies. It pins only the native archive
-against the operator's approval. Compare the signed pair's
+archive hashes from its private copies. It requires the pair approval
+and the separate native archive approval before switching. Compare the signed pair's
 `signing_run.id` and `signing_run.attempt` with the reviewed dispatch.
 A push build alone
 supplies neither a signed pair nor promotion evidence. Rollback without

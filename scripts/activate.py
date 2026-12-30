@@ -20,7 +20,7 @@ import tarfile
 import time
 import zlib
 
-from verify_candidates import check_pair, reviewed_checkout
+from verify_candidates import PairApprovalError, check_pair, require_pin, reviewed_checkout
 from verify_preview import require
 
 
@@ -262,7 +262,10 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
         os.close(fd)
 
 
-def activate(archives, revision, directory, expected, approved, *, policy=None, shadow=None, promote_main=False):
+def activate(archives, revision, directory, expected, approved, *, policy=None, shadow=None, promote_main=False,
+             approved_pair=None):
+    if promote_main or approved_pair is not None:
+        require_pin(approved_pair)
     require(platform.system() == "Linux")
     arch = platform.machine()
     reviewed_checkout(revision)
@@ -277,7 +280,7 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
             "shadow_sha256": shadow[3], "max_rss_kib": shadow[1],
             "max_median_ms": shadow[2],
         }}
-    with check_pair(archives, revision) as (report, binaries, copies):
+    with check_pair(archives, revision, approval=approved_pair) as (report, binaries, copies):
         require(report["sha256"][arch] == approved)
         if promote_main:
             # Match the candidate verify-pair summary from the exact private
@@ -302,6 +305,8 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expected-binary", required=True)
     parser.add_argument("--approved-archive", required=True)
+    parser.add_argument("--approved-pair", metavar="SHA256",
+                        help="pin the approved verify-pair summary, required for main promotion")
     parser.add_argument("--approved-sandbox-policy", metavar="SHA256",
                         help="run the authenticated candidate's sandbox check using pinned stdin")
     parser.add_argument("--shadow-directory", type=Path)
@@ -319,11 +324,15 @@ if __name__ == "__main__":
             require(all(value is not None for value in shadow))
         if args.promote_main:
             require(shadow is not None and args.approved_sandbox_policy is not None)
+        if args.promote_main or args.approved_pair is not None:
+            require_pin(args.approved_pair)
         policy = None
         if args.approved_sandbox_policy is not None:
             policy = approved_policy(sys.stdin.buffer, args.approved_sandbox_policy)
         print(json.dumps(activate(args.archives, args.revision, args.directory,
                                   args.expected_binary, args.approved_archive, policy=policy, shadow=shadow,
-                                  promote_main=args.promote_main)))
+                                  promote_main=args.promote_main, approved_pair=args.approved_pair)))
+    except PairApprovalError:
+        parser.exit(1, "Missing, invalid or unmatched approved pair digest. Activation not started.\n")
     except (OSError, zlib.error, EOFError, ValueError, KeyError, TypeError, OverflowError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Activation unconfirmed. Inspect current before retrying.\n")

@@ -23,6 +23,41 @@ INVOCATION = re.compile(re.escape(f"https://github.com/{REPOSITORY}/actions/runs
                         + r"([1-9][0-9]{0,19})/attempts/([1-9][0-9]{0,19})")
 
 
+class PairApprovalError(ValueError):
+    """No independently approved pair is available for selection."""
+
+
+def require_pin(pin):
+    if not isinstance(pin, str) or not re.fullmatch("[0-9a-f]{64}", pin) or not pin.strip("0"):
+        raise PairApprovalError()
+
+
+def pair_line(report):
+    return json.dumps(report, sort_keys=True, separators=(", ", ": ")) + "\n"
+
+
+def pair_digest(report):
+    return hashlib.sha256(pair_line(report).encode("ascii")).hexdigest()
+
+
+def review_digest(raw, revision):
+    """Normalize one independently retrieved, operator-reviewed summary."""
+    require(0 < len(raw) <= 4096)
+    report = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    require(isinstance(report, dict) and set(report) == {"revision", "sha256", "signing_run"})
+    require(re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision)
+            and revision.strip("0") and report["revision"] == revision)
+    hashes = report["sha256"]
+    require(isinstance(hashes, dict) and set(hashes) == set(MACHINES))
+    for value in hashes.values():
+        require_pin(value)
+    require(len(set(hashes.values())) == len(MACHINES))
+    signing = report["signing_run"]
+    require(isinstance(signing, dict) and set(signing) == {"id", "attempt"})
+    require(all(type(value) is int and 0 < value < 10**20 for value in signing.values()))
+    return pair_digest(report)
+
+
 def invocations(data, revision):
     """Read certified invocation identities from successful gh verification only."""
     require(0 < len(data) <= 8 << 20)
@@ -120,7 +155,7 @@ def copy_archive(stream, size, target):
 
 
 @contextmanager
-def check_pair(root, revision, *, run=None):
+def check_pair(root, revision, *, run=None, approval=None):
     require(re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision) and revision.strip("0"))
     results = {}
     binaries = {}
@@ -150,7 +185,15 @@ def check_pair(root, revision, *, run=None):
             # attempt from this run, never two different signing attempts.
             shared = {pair for pair in shared if pair[0] == run[0] and pair[1] <= run[1]}
         require(shared)
-        run_id, attempt = max(shared)
+        # A newer signing of identical bytes must neither override nor
+        # invalidate a specifically approved, still authenticated pair.
+        for run_id, attempt in sorted(shared, reverse=True):
+            report = {"revision": revision, "sha256": results,
+                      "signing_run": {"id": run_id, "attempt": attempt}}
+            if approval is None or pair_digest(report) == approval:
+                break
+        else:
+            raise PairApprovalError()
         # Finish both external commands before reading either archive.
         # Reject substitutions during the other architecture's check too.
         for arch, private in copies.items():
@@ -159,8 +202,7 @@ def check_pair(root, revision, *, run=None):
                     require(hashlib.file_digest(stream, "sha256").hexdigest() == results[arch])
                     stream.seek(0)
                     binaries[arch] = check_contents(stream, results[arch], manifests[arch], arch, None)
-        yield {"revision": revision, "sha256": results,
-               "signing_run": {"id": run_id, "attempt": attempt}}, binaries, copies
+        yield report, binaries, copies
 
 
 def reviewed_checkout(revision):
@@ -190,14 +232,25 @@ def reviewed_checkout(revision):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
+    parser.add_argument("--review-digest", action="store_true",
+                        help="hash one reviewed verify-pair summary from stdin without verifying signatures")
+    parser.add_argument("root", type=Path, nargs="?")
     parser.add_argument("revision")
     args = parser.parse_args()
+    if args.review_digest:
+        try:
+            require(args.root is None)
+            print(review_digest(sys.stdin.buffer.read(4097), args.revision))
+            return
+        except (OSError, ValueError, RecursionError):
+            parser.exit(1, "Expected one complete verify-pair summary for the reviewed revision.\n")
+    if args.root is None:
+        parser.error("archive root required")
     try:
         reviewed_checkout(args.revision)
         report = check(args.root, args.revision, run=candidate_run())
         reviewed_checkout(args.revision)
-        print(json.dumps(report, sort_keys=True))
+        sys.stdout.write(pair_line(report))
     except (OSError, EOFError, ValueError, KeyError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Signed candidate verification failed\n")
 

@@ -163,7 +163,15 @@ class ReleaseClients(unittest.TestCase):
         args = ["-B", SCRIPTS / "verify_candidates.py", archives, sha]
         responses = [verified(101), verified(101)]
         expected = dict(revision=sha, sha256=digests, signing_run=dict(id=101, attempt=2))
-        self.assertEqual(self.invoke(args, responses, calls), expected)
+        report = self.invoke(args, responses, calls)
+        self.assertEqual(report, expected)
+        # A copied workflow summary can lose its final newline and spacing.
+        pin = subprocess.run([sys.executable, "-B", SCRIPTS / "verify_candidates.py", "--review-digest", sha],
+                             cwd=self.checkout, env=self.env, capture_output=True, check=True, timeout=15,
+                             input=json.dumps(report, separators=(",", ":")).encode())
+        self.assertEqual(pin.stderr, b"")
+        self.assertEqual(pin.stdout.decode(), hashlib.sha256(
+            (json.dumps(expected, sort_keys=True) + "\n").encode()).hexdigest() + "\n")
         self.invoke(args, [verified(101), verified(102)], calls, error="Signed candidate verification failed")
         actions = dict(GITHUB_ACTIONS="true", GITHUB_WORKFLOW_REF=REPO + "/.github/workflows/candidate.yml@refs/heads/main",
                        GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ID="101", GITHUB_RUN_ATTEMPT="3")
@@ -188,6 +196,9 @@ class ReleaseClients(unittest.TestCase):
             sha, archives, digests, binaries, calls, verified = pair
             args = ["-B", SCRIPTS / "activate.py", archives, sha, installed,
                     "--expected-binary", previous, "--approved-archive", digests[arch]]
+            if previous != "empty":
+                summary = dict(revision=sha, sha256=digests, signing_run=dict(id=run, attempt=2))
+                args += ["--approved-pair", hashlib.sha256((json.dumps(summary, sort_keys=True) + "\n").encode()).hexdigest()]
             responses = [verified(run), verified(run)]
             if altered == "attempt":
                 responses[1] = verified(run, 1)

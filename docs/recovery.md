@@ -27,6 +27,11 @@ verification arguments, reads synthetic certificate claims through the
 [production parser](../scripts/verify_candidates.py) and checks that the
 private archive copies are removed on both success and failure. The
 selected executable digest is checked independently of the link text.
+The initial installation exercises the existing unpinned rollback mode.
+Every subsequent activation also supplies an independent pair digest
+constructed from the synthetic fixture's archive hashes and expected
+signing identity before invocation. A real promotion requires an
+[operator-reviewed summary](release.md#pin-the-reviewed-pair-before-promotion).
 
 | Step | Observed result required |
 | --- | --- |

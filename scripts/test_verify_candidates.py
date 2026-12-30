@@ -83,6 +83,24 @@ class Pair(unittest.TestCase):
             args = call.args[0]
             self.assertEqual(args[args.index("--source-digest") + 1], revision)
 
+    def test_review_digest_binds_only_a_complete_hosted_pair(self):
+        hashes = dict(aarch64="a" * 64, x86_64="b" * 64)
+        row = dict(revision=self.revision, sha256=hashes, signing_run=dict(id=123, attempt=3))
+        line = (json.dumps(row, sort_keys=True) + "\n").encode()
+        expected = hashlib.sha256(line).hexdigest()
+        for raw in (line, line.strip(), json.dumps(row, indent=2).encode(), line.replace(b"\n", b"\r\n")):
+            self.assertEqual(candidate.review_digest(raw, self.revision), expected)
+        for wrong in (dict(row, revision="c" * 40), dict(row, extra=True), dict(row, sha256={"aarch64": "a" * 64}),
+                      dict(row, sha256=dict(hashes, aarch64=hashes["x86_64"])),
+                      dict(row, sha256=dict(hashes, x86_64="A" * 64)),
+                      dict(row, signing_run=dict(id=True, attempt=1)), dict(row, signing_run=dict(id=1, attempt=0)),
+                      dict(row, signing_run=dict(id=1, attempt=2.0)), dict(row, signing_run=None)):
+            with self.assertRaises(ValueError):
+                candidate.review_digest(json.dumps(wrong).encode(), self.revision)
+        for raw in (line + line, line + b" " * 4096, line.replace(b'"id":', b'"id": 8, "id":')):
+            with self.assertRaises(ValueError):
+                candidate.review_digest(raw, self.revision)
+
     def test_only_certificate_claims_can_bind_a_signing_attempt(self):
         original = verified()["verificationResult"]["signature"]["certificate"]["runInvocationURI"]
         forged = dict(verificationResult=dict(statement=dict(predicate=dict(

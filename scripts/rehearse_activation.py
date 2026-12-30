@@ -94,8 +94,11 @@ def exercise(public=False):
     require(Path("/usr/bin/podman").read_bytes() == SIMULATOR)
     revision = "1" * 40
 
+    fixture_pairs = {}
+
     def fixture(base, candidate):
         base.mkdir()
+        hashes = {}
         for arch, machine in MACHINES.items():
             native = arch == platform.machine()
             binary = (candidate.read_bytes() if native else
@@ -104,10 +107,12 @@ def exercise(public=False):
             directory.mkdir()
             archive = assemble(binary, Path("Cargo.lock").read_text(),
                                Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+            hashes[arch] = digest(archive)
             (directory / "renovo.tar.gz").write_bytes(archive)
             (directory / "SHA256SUMS").write_text(digest(archive) + "  renovo.tar.gz\n")
             if native:
                 selected = (base, digest(archive), digest(binary))
+        fixture_pairs[base] = {"revision": revision, "sha256": hashes, "signing_run": {"id": 101, "attempt": 2}}
         return selected
 
     def policy(limit):
@@ -184,8 +189,10 @@ def exercise(public=False):
             audit.reset_mock()
             review.reset_mock()
             promote = label not in ("rollback", "idempotence")
+            pair = fixture_pairs[archives]
+            approval = digest((json.dumps(pair, sort_keys=True) + "\n").encode())
             try:
-                result = activate(archives, revision, install, previous, pin,
+                result = activate(archives, revision, install, previous, pin, approved_pair=approval if promote else None,
                                   policy=policy(limit), shadow=shadow, promote_main=promote)
             except ValueError:
                 require((audits < count or label == "main moved") and current(install) == previous)
@@ -201,10 +208,7 @@ def exercise(public=False):
                     require(checks == gate(revision, remote))
                     if label == "upgrade":
                         require(set(checks["job_attempts"]["reference.yml"].values()) == {1, 2})
-                    hashes = {arch: digest((archives / ("renovo-linux-" + arch) / "renovo.tar.gz").read_bytes())
-                              for arch in MACHINES}
-                    require(result.pop("signed_pair") == {"revision": revision, "sha256": hashes,
-                                                          "signing_run": {"id": 101, "attempt": 2}})
+                    require(result.pop("signed_pair") == pair)
                     require(result.pop("evidence") == {
                         "schema": 1, "arch": platform.machine(), "archive_sha256": pin,
                         "policy_sha256": digest(policy(limit)[0]), "shadow_sha256": shadow[3],
