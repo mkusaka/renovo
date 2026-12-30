@@ -194,6 +194,7 @@ struct Repository {
 struct Tip {
     sha: String,
     r#ref: String,
+    user: Owner,
     repo: Repository,
 }
 
@@ -202,12 +203,14 @@ struct Pull {
     id: u64,
     number: u64,
     user: Owner,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    // Both timestamps are nullable but required. The list endpoint omits
+    // the separate merged flag, which must be a boolean when provided.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     closed_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    merged: Option<bool>,
+    #[serde(default)]
+    merged: bool,
     state: String,
     draft: bool,
     head: Tip,
@@ -322,16 +325,17 @@ struct ObservedPull {
 fn checked_pull(a: &Approval<'_>, head: &str, pr: &Value) -> Result<ObservedPull> {
     if pr["state"] != "open"
         || pr["user"]["id"].as_u64() != Some(a.bot_id)
-        || !pr["closed_at"].is_null()
-        || !pr["merged_at"].is_null()
+        || pr.get("closed_at") != Some(&Value::Null)
+        || pr.get("merged_at") != Some(&Value::Null)
         || pr.get("merged").is_some_and(|value| value != false)
         || pr["head"]["sha"] != a.commit
         || pr["base"]["sha"] != a.revision
         || pr["head"]["ref"] != head
         || pr["base"]["ref"] != a.base
-        || ["head", "base"]
-            .iter()
-            .any(|side| !matches_repository(a, &pr[side]["repo"]))
+        || ["head", "base"].iter().any(|side| {
+            pr[side]["user"]["id"].as_u64() != Some(a.owner_id)
+                || !matches_repository(a, &pr[side]["repo"])
+        })
     {
         return Err(STALE);
     }
@@ -551,11 +555,13 @@ mod tests {
         let repo = json!({
             "id":7,"full_name":"a/b","owner":{"id":3},"archived":false,"disabled":false
         });
-        let tip = json!({"ref":"main","sha":"abc","repo":repo});
+        let tip = json!({"ref":"main","sha":"abc","repo":repo,"user":{"id":3}});
         let pr = json!({
-            "id":101,"number":1,"user":{"id":4},"state":"open","draft":true,"head":tip,"base":tip
+            "id":101,"number":1,"user":{"id":4},"state":"open","draft":true,"head":tip,"base":tip,
+            "closed_at":null,"merged_at":null,"merged":false
         });
         let mut input = pr.clone();
+        input.as_object_mut().unwrap().remove("merged");
         input["body"] = json!("x".repeat(65536));
         input["head"]["repo"]["owner"]["login"] = json!("ignored");
         let wire = input.to_string();
@@ -564,6 +570,27 @@ mod tests {
         assert_eq!(
             response("/pulls?state=all", list.as_bytes()),
             Ok(json!([pr]))
+        );
+        for field in ["closed_at", "merged_at"] {
+            let mut missing = input.clone();
+            missing.as_object_mut().unwrap().remove(field);
+            assert_eq!(
+                response("/pulls", missing.to_string().as_bytes()),
+                Err(FAILED)
+            );
+        }
+        for side in ["head", "base"] {
+            let mut missing = input.clone();
+            missing[side].as_object_mut().unwrap().remove("user");
+            assert_eq!(
+                response("/pulls", missing.to_string().as_bytes()),
+                Err(FAILED)
+            );
+        }
+        input["merged"] = Value::Null;
+        assert_eq!(
+            response("/pulls", input.to_string().as_bytes()),
+            Err(FAILED)
         );
         for invalid in [
             wire.replacen(r#""id":7"#, r#""id":9,"id":7"#, 1),
@@ -641,8 +668,9 @@ mod tests {
         };
         let head = format!("renovo/{revision}/{tree}");
         let pr = json!({"id":101,"number":7,"user":{"id":4},"draft":true,"state":"open",
-            "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}},
-            "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}}});
+            "closed_at":null,"merged_at":null,
+            "head":{"ref":head,"sha":commit,"user":{"id":3},"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}},
+            "base":{"ref":"main","sha":revision,"user":{"id":3},"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}}});
         for scenario in [
             "new",
             "existing",
@@ -654,6 +682,10 @@ mod tests {
             "changed_id",
             "zero_id",
             "changed_id_after_write",
+            "head_owner",
+            "base_owner",
+            "wrong_owner_after_write",
+            "closed_after_write",
             "missing_after_write",
             "terminal",
             "closed",
@@ -698,6 +730,9 @@ mod tests {
                         "changed_id" => saved["id"] = json!(reads),
                         "zero_id" => saved["id"] = json!(0),
                         "author" => saved["user"]["id"] = json!(9),
+                        "head_owner" => saved["head"]["user"]["id"] = json!(a.bot_id),
+                        "base_owner" => saved["base"]["user"]["id"] = json!(a.bot_id),
+                        "closed_after_write" if writes > 0 => saved["closed_at"] = json!("present"),
                         "closed_at" => saved["closed_at"] = json!("present"),
                         "merged_at" => saved["merged_at"] = json!("present"),
                         "merged" => saved["merged"] = json!(true),
@@ -738,8 +773,10 @@ mod tests {
                 assert_eq!(body.unwrap()["draft"], true);
                 writes += 1;
                 let mut created = pr.clone();
-                if scenario == "stale_after_write" {
-                    created["head"]["sha"] = json!("wrong")
+                match scenario {
+                    "stale_after_write" => created["head"]["sha"] = json!("wrong"),
+                    "wrong_owner_after_write" => created["head"]["user"]["id"] = json!(a.bot_id),
+                    _ => {}
                 }
                 Ok(created)
             });
@@ -752,6 +789,8 @@ mod tests {
                         | "moved_after_write"
                         | "missing_after_write"
                         | "changed_id_after_write"
+                        | "wrong_owner_after_write"
+                        | "closed_after_write"
                 ))
             );
             if matches!(scenario, "new" | "existing") {

@@ -197,8 +197,9 @@ def exercise(object_format):
     draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
     exchange("draft", [*empty, ("/pulls", draft, None)], None)
     pr = dict(id=101, number=7, user=dict(id=4, login="fixture[bot]", type="Bot"), state="open", draft=True,
-              base=dict(ref="main", sha=base, repo=identity),
-              head=dict(ref=head, sha=remote, repo=identity))
+              closed_at=None, merged_at=None,
+              base=dict(ref="main", sha=base, user=dict(id=3), repo=identity),
+              head=dict(ref=head, sha=remote, user=dict(id=3), repo=identity))
     found = [meta, *seen(pr), head_get, base_get, *seen(pr)]
     status["pull_request"] = dict(number=7, draft=True)
     exchange("status", found, status)
@@ -233,8 +234,13 @@ def exercise(object_format):
         # Deleted actors and display-only profiles cannot prove identity.
         for user in (None, {"login": "fixture[bot]", "type": "Bot"}):
             exchange(mode, [meta, (listing, None, [dict(pr, user=user)])])
-        missing_id = {key: value for key, value in pr.items() if key != "id"}
-        exchange(mode, [meta, (listing, None, [missing_id])])
+        for missing in ("id", "closed_at", "merged_at"):
+            incomplete = {key: value for key, value in pr.items() if key != missing}
+            exchange(mode, [meta, (listing, None, [incomplete])])
+        exchange(mode, [meta, (listing, None, [dict(pr, merged=None)])])
+        for side in ("base", "head"):
+            wrong_owner = {**pr, side: dict(pr[side], user=pr["user"])}
+            exchange(mode, [meta, (listing, None, [wrong_owner])], stale=True)
         exchange(mode, [*empty[:-2], *seen(pr)], stale=True)
         exchange(mode, [*found[:-2], *seen(dict(pr, id=102))], stale=True)
         exchange(mode, [*found[:-2], *seen(dict(pr, number=8))], stale=True)
@@ -282,7 +288,13 @@ def exercise(object_format):
     # A replacement object with the same local number must also hold.
     exchange("draft", [*empty, ("/pulls", draft, pr), head_get, base_get,
                        *seen(dict(pr, id=102))], stale=True)
-    require(posts == Counter({"/pulls": 5}))
+    # An approved author cannot substitute for the owner of the source
+    # repository. A PR may close between a valid creation and its relist.
+    wrong_owner = dict(pr, head=dict(pr["head"], user=pr["user"]))
+    exchange("draft", [*empty, ("/pulls", draft, wrong_owner)], stale=True)
+    exchange("draft", [*empty, ("/pulls", draft, dict(pr, merged=False)), head_get, base_get,
+                       (listing, None, [dict(pr, closed_at="present")])], stale=True)
+    require(posts == Counter({"/pulls": 7}))
     require(clients.isdisjoint(transports))
     require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
     require(not git("status", "--porcelain"))

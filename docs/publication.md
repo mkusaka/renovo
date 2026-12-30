@@ -19,8 +19,16 @@ GitHub pull request ID, repository-local number, author, draft state and
 ref identities must be observed before and after checking the two branch
 tips. The writer also matches the ID in a creation response to the fresh
 list. The ID is internal to one invocation. The CLI still reports the
-repository-local number and cannot bind an ID across separate retries. Closed or merged evidence, an unexpected
-author or an ambiguous list stops the request.
+repository-local number and cannot bind an ID across separate retries.
+
+The author and branch owners have distinct roles. The PR's `user.id`
+must match `bot_id`. Both `head.user.id` and `base.user.id` must match
+`owner_id` and the corresponding nested repository owner. Missing or
+contradictory ownership stops recovery even with matching refs and SHAs.
+Open PRs must have explicit null `closed_at` and `merged_at` timestamps.
+The GitHub list can omit `merged`, but if present it must be boolean
+false. A closure between creation and confirmation is an uncertain write.
+Use the read-only recovery procedure and review the existing PR.
 
 An exact existing open draft returns its number without a write. Creation
 requires two matching empty observations. The supervisor must bind the
