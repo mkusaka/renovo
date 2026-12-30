@@ -19,6 +19,7 @@ Planning, provider and SCM data
   github-scm
   github-status
   gitlab-status
+  gitlab-status-replay
   lifecycle
   patch GROUP
   plan

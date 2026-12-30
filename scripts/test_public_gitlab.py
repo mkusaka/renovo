@@ -50,3 +50,25 @@ class PublicGitLab(unittest.TestCase):
         ]:
             with patch("subprocess.run", side_effect=[*replies[:index], bad]), self.assertRaises(ValueError):
                 gitlab.replay("cli")
+
+    def test_rehearsal_dispatches_only_the_offline_command(self):
+        cases = list(gitlab.status_cases())
+        self.assertEqual(len(cases), 18)
+        replies = []
+        for sample, expected in cases:
+            self.assertNotIn("bearer", sample["scope"])
+            if isinstance(expected, bytes):
+                replies.append(subprocess.CompletedProcess([], 1, b"", expected))
+            else:
+                self.assertIs(expected["offline"], True)
+                replies.append(subprocess.CompletedProcess([], 0, json.dumps(expected).encode(), b""))
+        with patch("subprocess.run", side_effect=replies) as run:
+            self.assertEqual(gitlab.replay_status("cli"), 18)
+            for call in run.call_args_list:
+                self.assertEqual(call.args, (["cli", "gitlab-status-replay"],))
+                self.assertEqual(call.kwargs["env"], {})
+                self.assertTrue(call.kwargs["capture_output"])
+        wrong = subprocess.CompletedProcess([], 1, b"", b"renovo: GitLab inspection failed\n")
+        for index, bad in [(0, replies[3]), (2, wrong), (15, replies[2]), (17, wrong)]:
+            with patch("subprocess.run", side_effect=[*replies[:index], bad]), self.assertRaises(ValueError):
+                gitlab.replay_status("cli")

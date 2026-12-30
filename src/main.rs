@@ -544,6 +544,9 @@ fn run() -> Result<(), String> {
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
         return output(&renovo::github::check_stage(arg(1)?, arg(2)?, arg(3)?)?);
     }
+    if command == Some("gitlab-status-replay") && args.len() == 1 {
+        return output(&renovo::gitlab::replay(io::stdin().lock())?);
+    }
     if command == Some("gitlab-status") && args.len() == 1 {
         return output(&renovo::gitlab::status(io::stdin().lock())?);
     }

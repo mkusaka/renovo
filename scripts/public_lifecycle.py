@@ -66,6 +66,7 @@ def replay(binary, refresh):
     check(binary, snapshot, "hold_pull_request")
     print("synthetic control: checks_passed, projected closed state: hold_pull_request")
     print("GitLab API example and synthetic controls:", public_gitlab.replay(binary))
+    print("GitLab status replay controls:", public_gitlab.replay_status(binary))
     if refresh:
         history = load((FIXTURES / "public-history-npm.json").read_bytes())
         require(history["repository"] == REPOSITORY)

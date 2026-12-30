@@ -13,10 +13,12 @@ class HistoricalLifecycle(TestCase):
 
     def test_offline_does_not_fetch(self):
         with patch("public_lifecycle.get", side_effect=AssertionError), \
+             patch("public_lifecycle.public_gitlab.replay_status") as status, \
              patch("public_lifecycle.public_gitlab.replay") as gitlab, \
              patch("public_lifecycle.check") as inspect, patch("builtins.print"):
             replay("unused", False)
         gitlab.assert_called_once_with("unused")
+        status.assert_called_once_with("unused")
         self.assertEqual([c.args[-1] for c in inspect.call_args_list],
                          ["checks_passed", "hold_pull_request"])
 

@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "scope": {
+    "project_id": 7,
+    "repository": "example/team/project",
+    "base": "release/main",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "expectation": {
+      "mode": "existing",
+      "id": 121,
+      "iid": 42,
+      "author_id": 6,
+      "draft": true
+    }
+  },
+  "responses": [
+    {
+      "path": "example%2Fteam%2Fproject",
+      "body": {
+        "id": 7,
+        "path_with_namespace": "example/team/project",
+        "archived": false
+      }
+    },
+    {
+      "path": "7/merge_requests?state=all&scope=all&source_branch=renovo%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&per_page=2",
+      "body": [
+        {
+          "id": 121,
+          "iid": 42,
+          "state": "opened",
+          "author": {
+            "id": 6
+          },
+          "draft": true,
+          "project_id": 7,
+          "source_project_id": 7,
+          "target_project_id": 7,
+          "source_branch": "renovo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target_branch": "release/main",
+          "sha": "cccccccccccccccccccccccccccccccccccccccc"
+        }
+      ]
+    },
+    {
+      "path": "7/merge_requests?state=all&scope=all&source_branch=renovo%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&per_page=2&page=2",
+      "body": []
+    },
+    {
+      "path": "7/repository/branches/renovo%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": {
+        "name": "renovo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "commit": {
+          "id": "cccccccccccccccccccccccccccccccccccccccc",
+          "parent_ids": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
+      }
+    },
+    {
+      "path": "7/repository/branches/release%2Fmain",
+      "body": {
+        "name": "release/main",
+        "commit": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "parent_ids": []
+        }
+      }
+    },
+    {
+      "path": "example%2Fteam%2Fproject",
+      "body": {
+        "id": 7,
+        "path_with_namespace": "example/team/project",
+        "archived": false
+      }
+    },
+    {
+      "path": "7/merge_requests?state=all&scope=all&source_branch=renovo%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&per_page=2",
+      "body": [
+        {
+          "id": 121,
+          "iid": 42,
+          "state": "opened",
+          "author": {
+            "id": 6
+          },
+          "draft": true,
+          "project_id": 7,
+          "source_project_id": 7,
+          "target_project_id": 7,
+          "source_branch": "renovo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target_branch": "release/main",
+          "sha": "cccccccccccccccccccccccccccccccccccccccc"
+        }
+      ]
+    },
+    {
+      "path": "7/merge_requests?state=all&scope=all&source_branch=renovo%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&per_page=2&page=2",
+      "body": []
+    },
+    {
+      "path": "7/repository/branches/renovo%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": {
+        "name": "renovo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "commit": {
+          "id": "cccccccccccccccccccccccccccccccccccccccc",
+          "parent_ids": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
+      }
+    },
+    {
+      "path": "7/repository/branches/release%2Fmain",
+      "body": {
+        "name": "release/main",
+        "commit": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "parent_ids": []
+        }
+      }
+    }
+  ]
+}

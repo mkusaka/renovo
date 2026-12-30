@@ -1,4 +1,6 @@
 //! Inspect one pre-approved pair of branches on GitLab.com using only GET.
+mod rehearsal;
+pub use rehearsal::replay;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Read;

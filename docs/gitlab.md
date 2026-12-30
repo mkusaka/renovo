@@ -49,6 +49,30 @@ Success returns only `head`, `base` and `merge_request`. The last value is eithe
 
 The adapter uses HTTPS GET requests to the GitLab.com projects API only. Redirects are disabled. The [bearer header](https://docs.gitlab.com/api/rest/authentication/) goes through the transport's private stdin. The adapter has no endpoint override and performs no remote mutation. Tests in `src/gitlab.rs` simulate API responses without contacting GitLab. Live project access and private deployment support require separate validation.
 
+## Rehearse the status inspector without a credential
+
+Use a trusted build from the repository root.
+
+```sh
+target/release/renovo gitlab-status-replay < fixtures/public-gitlab-status.json
+python3 -B scripts/public_lifecycle.py --binary target/release/renovo
+```
+
+The first command reads a [synthetic capture](../fixtures/public-gitlab-status.json)
+and returns `offline: true` and an `observation` containing the base and
+head SHAs and draft IID 42. The second command is the reference workflow's
+lifecycle stage. It includes 18 status checks covering both expectation
+modes and the default observation, plus the separate SCM replay below.
+
+The version 1 envelope contains `schema`, a `scope` with the supervisor
+fields except `bearer`, and exactly ten ordered `responses` with `path`
+and `body`. Each path must match the next relative GET path constructed
+by the inspector. The replay never opens a network connection. A supplied
+bearer field, unexpected path, duplicate key, missing response or envelope
+larger than 256 KiB invalidates the replay. Keep real credentials and
+private captures out of fixtures. An offline result cannot establish
+current remote state or grant write authority.
+
 ## Offline replay
 
 Run `renovo scm < fixtures/gitlab-replay.json` for a synthetic replay. It

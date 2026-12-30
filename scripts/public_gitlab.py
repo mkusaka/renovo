@@ -59,3 +59,65 @@ def replay(binary):
             require(json.loads(result.stdout, object_pairs_hook=unique) == [expected])
         count += 1
     return count
+
+
+def status_cases():
+    sample = load((FIXTURES / "public-gitlab-status.json").read_bytes())
+    require("bearer" not in sample["scope"])
+    existing = dict(offline=True, observation=dict(head="c" * 40, base="a" * 40,
+                                                   merge_request=dict(iid=42, draft=True)))
+    stale = b"renovo: GitLab remote state differs from approval\n"
+    invalid = b"renovo: invalid GitLab status replay\n"
+    yield sample, existing
+    observed = deepcopy(sample)
+    del observed["scope"]["expectation"]
+    yield observed, existing
+    absent = deepcopy(sample)
+    absent["scope"]["expectation"] = {"mode": "absent"}
+    yield deepcopy(absent), stale
+    for index in (1, 6):
+        absent["responses"][index]["body"] = []
+    yield absent, dict(offline=True, observation=dict(head="c" * 40, base="a" * 40, merge_request=None))
+    missing = deepcopy(absent)
+    missing["scope"]["expectation"] = sample["scope"]["expectation"]
+    yield missing, stale
+    for key, replacement in (("id", 122), ("iid", 43), ("author_id", 7), ("draft", False)):
+        case = deepcopy(sample)
+        case["scope"]["expectation"][key] = replacement
+        yield case, stale
+    for key, replacement in (("target_branch", "other"), ("source_project_id", 8),
+                             ("author", {"id": 7}), ("draft", False)):
+        case = deepcopy(observed)
+        case["responses"][6]["body"][0][key] = replacement
+        yield case, stale
+    for index in (2, 7):
+        case = deepcopy(sample)
+        case["responses"][index]["body"] = [{}]
+        yield case, stale
+    case = deepcopy(sample)
+    case["responses"][6]["path"] += "&target_branch=release%2Fmain"
+    yield case, invalid
+    case = deepcopy(sample)
+    case["responses"].pop()
+    yield case, invalid
+    case = deepcopy(sample)
+    case["scope"]["expectation"] = None
+    yield case, invalid
+
+
+def replay_status(binary):
+    count = 0
+    for case, expected in status_cases():
+        result = subprocess.run([binary, "gitlab-status-replay"], env={}, timeout=10, capture_output=True,
+                                input=json.dumps(case).encode())
+        if isinstance(expected, bytes):
+            require(result.returncode == 1 and result.stdout == b"" and result.stderr == expected)
+        else:
+            require(result.returncode == 0 and result.stderr == b"")
+            actual = load(result.stdout)
+            require(actual == expected and actual["offline"] is True)
+            mr = actual["observation"]["merge_request"]
+            if mr is not None:
+                require(mr["draft"] is True and type(mr["iid"]) is int)
+        count += 1
+    return count
