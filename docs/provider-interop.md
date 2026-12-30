@@ -370,6 +370,15 @@ declarations and two edits. The local patch must preserve the initial
 build tag even when a newer release is available. Both fixtures compare
 the entire offline patch before checking the expected second-pass input.
 
+The [platform fixture](../fixtures/dockerfile-platform.json) compares two
+platform-qualified stages, one local alias, a registry port on an external
+COPY and a literal RUN mount. The pinned manager assigns the final role
+to the last external image, here the mount. A rule disables stage updates
+and another re-enables the external COPY by name. Only these two external
+tags change. The local alias, platform tokens, version-like path and
+command text remain identical. The bridge treats the known platform token
+as literal text and never expands variables or executes instructions.
+
 ### Pinned pip requirements peer
 
 A separate executable permits writes only to the disposable
@@ -432,6 +441,7 @@ Code 80 covers the pinned PyPI extras and markers comparison.
 Code 81 covers the read-only Bundler group comparison.
 Code 82 covers the two-project Gemfile replay and its source checks.
 Code 83 covers NuGet private assets and central references.
+Code 84 covers Dockerfile platform selectors and external image roles.
 
 ### Contract runner budgets
 

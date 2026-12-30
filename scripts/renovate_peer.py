@@ -263,16 +263,33 @@ async function respond(){
     const lines=request.contents.split('\n');
     const syntax=/^# syntax=docker\/dockerfile:(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(lines[0]);
     const offset=syntax?1:0;
-    check(lines.length===offset+4 && lines[offset+2]==='COPY --from=build /output /target' && lines.at(-1)==='');
+    const external=!syntax && lines.length===6;
+    check((external || lines.length===offset+4) && lines[offset+2]==='COPY --from=build /output /target'
+      && lines.at(-1)==='');
     const pins=lines.slice(offset,offset+2).map((line,i)=>{
-      const m=/^FROM ([a-z][a-z0-9-]{0,30}\/[a-z][a-z0-9-]{0,30}):(\d{1,6}\.\d{1,6}\.\d{1,6})( AS build)?$/.exec(line);
+      const prefix=external?['FROM --platform=$BUILDPLATFORM ','FROM --platform=linux/amd64 '][i]:'FROM ';
+      check(line.startsWith(prefix));
+      const m=/^([a-z][a-z0-9-]{0,30}\/[a-z][a-z0-9-]{0,30}):(\d{1,6}\.\d{1,6}\.\d{1,6})( AS build)?$/.exec(line.slice(prefix.length));
       check(m && Boolean(m[3])===(i===0));
       return {file,name:m[1],current:m[2],datasource:'docker',manager:'dockerfile'};
     });
     const roles=['stage','final'];
+    const positions=[0,1];
     if(syntax){
       pins.unshift({file,name:'docker/dockerfile',current:syntax[1],datasource:'docker',manager:'dockerfile'});
       roles.unshift('syntax');
+      positions.push(2);
+    }else if(external){
+      const copy=/^COPY --from=(registry\.example\.org:5000\/team\/tool):(\d{1,6}\.\d{1,6}\.\d{1,6}) \/1\.2\.3 \/bin\/tool$/.exec(lines[3]);
+      const mount=/^RUN --mount=type=bind,from=(example\/check):(\d{1,6}\.\d{1,6}\.\d{1,6}),target=\/tools echo 1\.2\.3$/.exec(lines[4]);
+      check(copy && mount);
+      for(const row of [copy,mount])
+        pins.push({file,name:row[1],current:row[2],datasource:'docker',manager:'dockerfile'});
+      // The last external image, even a mount, has the final role.
+      // The COPY using the local stage alias adds no registry dependency.
+      roles[1]='stage';
+      roles.push('stage','final');
+      positions.push(3,4);
     }
     check(new Set(pins.map(row=>row.name)).size===pins.length);
     const {extractPackageFile}=await import('./lib/modules/manager/dockerfile/extract.ts');
@@ -295,7 +312,8 @@ async function respond(){
     const {compile}=await import('./lib/util/template/index.ts');
     const image=compile(deps[pos].autoReplaceStringTemplate,{depName:dep.name,newValue:next});
     check(image===dep.name+':'+next);
-    lines[pos]=lines[pos].replace(deps[pos].replaceString,image);
+    const line=positions[pos];
+    lines[line]=lines[line].replace(deps[pos].replaceString,image);
     pins[pos].current=next;
     const contents=lines.join('\n');
     confirm(contents);
@@ -939,13 +957,21 @@ def check_nuget(binary, peer, directory):
     return reports
 
 
-def nuget_assets_snapshot(*, updated=False):
-    fixture = Path(__file__).resolve().parents[1] / "fixtures/nuget-assets.json"
+def edit_snapshot(name, *, updated=False):
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / name
     snapshot = load(fixture.read_bytes())
     expected = snapshot.pop("updated")
     if updated:
         snapshot["files"] = expected
     return snapshot
+
+
+def nuget_assets_snapshot(*, updated=False):
+    return edit_snapshot("nuget-assets.json", updated=updated)
+
+
+def docker_external_snapshot(*, updated=False):
+    return edit_snapshot("dockerfile-platform.json", updated=updated)
 
 
 def check_nuget(binary, peer, directory):
@@ -1133,7 +1159,11 @@ def run(root, binary, mark=lambda _code: None):
         mark(83)
         assets = check_two_edits(binary, peer, directory, nuget_assets_snapshot(),
                                  nuget_assets_snapshot(updated=True), "dotnet", 3)
-        return dict(report, nuget_assets=assets, bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
+        mark(84)
+        external = check_two_edits(binary, peer, directory, docker_external_snapshot(),
+                                   docker_external_snapshot(updated=True), "images", 4)
+        return dict(report, dockerfile_external=external, nuget_assets=assets,
+                    bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,

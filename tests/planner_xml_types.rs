@@ -1,4 +1,6 @@
 //! Resolve package roles from the same XML declarations as the editor.
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
 use renovo::{Group, planner::plan_with_files, providers, publish};
 use std::collections::BTreeMap;
 
@@ -97,40 +99,12 @@ fn nuget_attribute_and_child_versions_group_together() -> Result<(), String> {
 
 #[test]
 fn nuget_asset_metadata_survives_a_grouped_patch_and_replay() -> Result<(), String> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Fixture {
-        config: String,
-        files: BTreeMap<String, String>,
-        releases: BTreeMap<String, Vec<String>>,
-        updated: BTreeMap<String, String>,
-    }
-    let fixture: Fixture = serde_json::from_str(include_str!("../fixtures/nuget-assets.json"))
-        .map_err(|e| e.to_string())?;
-    for (files, expected) in [(&fixture.files, 1), (&fixture.updated, 0)] {
-        let mut deps = Vec::new();
-        for (name, contents) in files {
-            deps.extend(providers::extract(name, contents)?);
-        }
-        assert_eq!(deps.len(), 3);
-        let (groups, warnings) = plan_with_files(
-            &[&fixture.config],
-            &BTreeMap::new(),
-            &deps,
-            &fixture.releases,
-            None,
-            None,
-            Some(files),
-        )?;
-        assert!(warnings.is_empty());
-        assert_eq!(groups.len(), expected);
-        if let Some(group) = groups.first() {
-            assert_eq!(group.name, "dotnet");
-            assert_eq!(group.updates.len(), 2);
-            assert_eq!(publish::reconstruct(group, files)?, fixture.updated);
-        }
-    }
-    Ok(())
+    provider_fixture::verify(
+        include_str!("../fixtures/nuget-assets.json"),
+        "dotnet",
+        3,
+        2,
+    )
 }
 
 #[test]

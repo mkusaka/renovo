@@ -1,6 +1,18 @@
 //! Literal registry references are scoped to the leading build options.
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
 use renovo::{planner, providers, publish};
 use std::collections::BTreeMap;
+
+#[test]
+fn last_external_image_sets_the_final_role_even_after_platform_froms() -> Result<(), String> {
+    provider_fixture::verify(
+        include_str!("../fixtures/dockerfile-platform.json"),
+        "images",
+        4,
+        2,
+    )
+}
 
 #[test]
 fn external_image_updates_only_option_tokens_and_preserves_command_text() -> Result<(), String> {

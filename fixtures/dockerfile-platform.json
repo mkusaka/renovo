@@ -1,0 +1,23 @@
+{
+  "config": "{\"versioning\": \"docker\", \"groupName\": \"images\", \"packageRules\": [{\"matchDepTypes\": [\"stage\"], \"enabled\": false}, {\"matchDepTypes\": [\"stage\"], \"matchPackageNames\": [\"registry.example.org:5000/team/tool\"], \"enabled\": true}]}",
+  "files": {
+    "Dockerfile": "FROM --platform=$BUILDPLATFORM example/build:1.2.3 AS build\nFROM --platform=linux/amd64 example/app:1.2.3\nCOPY --from=build /output /target\nCOPY --from=registry.example.org:5000/team/tool:1.2.3 /1.2.3 /bin/tool\nRUN --mount=type=bind,from=example/check:1.2.3,target=/tools echo 1.2.3\n"
+  },
+  "releases": {
+    "docker:example/build": [
+      "1.2.4"
+    ],
+    "docker:example/app": [
+      "1.2.4"
+    ],
+    "docker:registry.example.org:5000/team/tool": [
+      "1.2.4"
+    ],
+    "docker:example/check": [
+      "1.2.4"
+    ]
+  },
+  "updated": {
+    "Dockerfile": "FROM --platform=$BUILDPLATFORM example/build:1.2.3 AS build\nFROM --platform=linux/amd64 example/app:1.2.3\nCOPY --from=build /output /target\nCOPY --from=registry.example.org:5000/team/tool:1.2.4 /1.2.3 /bin/tool\nRUN --mount=type=bind,from=example/check:1.2.4,target=/tools echo 1.2.3\n"
+  }
+}

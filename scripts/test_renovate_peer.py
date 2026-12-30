@@ -12,7 +12,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from renovate_peer import (ADMISSION, compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
+from renovate_peer import (ADMISSION, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
+                           dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
                            nuget_assets_snapshot, nuget_snapshot, registry_page_vectors,
@@ -207,13 +208,16 @@ class PipPeer(unittest.TestCase):
                 file.parent.mkdir(parents=True)
             manager.write_text(r"""
                 export function extractPackageFile(source) {
-                  const deps=source.split('\n').slice(0,-2).map(line=>{
+                  const lines=source.trimEnd().split('\n').filter(line=>!line.startsWith('COPY --from=build '));
+                  const deps=lines.map((line,index)=>{
                     const syntax=line.startsWith('# syntax=');
-                    const image=syntax?line.slice(9):line.split(' ')[1];
-                    const [name,currentValue]=image.split(':');
+                    const image=syntax?line.slice(9):line.startsWith('FROM ')?
+                      line.split(' ').find(word=>word.includes(':')):line.match(/from=([^ ,]+)/)[1];
+                    const colon=image.lastIndexOf(':');
+                    const name=image.slice(0,colon),currentValue=image.slice(colon+1);
                     return {depName:name,packageName:name,currentValue,replaceString:image,
                       datasource:'docker',depType:syntax?'syntax':
-                        line.endsWith(' AS build') || currentValue==='1.2.9'?'stage':'final',
+                        index<lines.length-1 || currentValue==='1.2.9'?'stage':'final',
                       autoReplaceStringTemplate:'image-tag'};
                   });
                   return {deps};
@@ -266,6 +270,18 @@ class PipPeer(unittest.TestCase):
                            text.replace("# syntax=", "# syntax=$"), "# syntax=docker/dockerfile:1.2.3\n" + text):
                 self.assertEqual(exchange(op="extract", file="Dockerfile", contents=source),
                                  {"Err": "rejected"})
+            text = docker_external_snapshot()["files"]["Dockerfile"]
+            rows = exchange(op="extract", file="Dockerfile", contents=text)["Ok"]["dependencies"]
+            self.assertEqual([row["name"] for row in rows], [
+                "example/build", "example/app", "registry.example.org:5000/team/tool", "example/check"])
+            for old, new in [("$BUILDPLATFORM", "$UNKNOWN"), ("--from=build", "--from=0"),
+                             (":5000/", ":5001/"), ("echo 1.2.3", "echo 1.2.4"),
+                             ("from=example/check", "from=other,from=example/check")]:
+                self.assertEqual(exchange(op="extract", file="Dockerfile", contents=text.replace(old, new)),
+                                 {"Err": "rejected"})
+            for row in reversed(rows[2:]):
+                text = exchange(op="edit", contents=text, update=dict(dep=row, next="1.2.4"))["Ok"]["contents"]
+            self.assertEqual(text, docker_external_snapshot(updated=True)["files"]["Dockerfile"])
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_nuget_uses_names_instead_of_upstream_xml_order_and_checks_postimage(self):
