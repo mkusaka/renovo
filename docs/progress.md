@@ -1389,3 +1389,19 @@ post-change registry matrix and latest platform checks remain pending.
 - P12. The reviewed inventory now binds 4,865 upstream paths to object
   IDs. A comparison with the observed 4,869-path tree reported ten
   changed roots. The pinned revision is unchanged.
+
+### CI and interoperation follow-up
+
+- The older scope-path verification job 163187104531 passed on its
+  verification branch. Preview job 163227753231 at 53fcb9ea rejected
+  two byte character slices under stable Clippy. The correction at
+  d3fd01a3 uses byte strings. The subsequent workflow policy changes
+  at 13d28e1f are preserved. Running `pinact run -u` on a verified
+  copy with the new minimum age policy left the workflows unchanged.
+- A local Ohm check of the library, CLI and 14 integration test targets
+  completed with the inline winner change. This is type checking.
+  Later changes including the latest dashboard scope and scheduling
+  additions still need integration coverage and hosted Clippy.
+- The synthetic Node Bundler peer matched the Rust comparison client on
+  two sequential edits. Both Python bridge tests passed. The full
+  upstream import and comparison remain part of reference verification.

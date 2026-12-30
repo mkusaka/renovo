@@ -1,4 +1,4 @@
-"""Audit the pinned npm, Go, pip and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit the pinned npm, Go, Bundler, pip and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -101,6 +101,34 @@ async function respond(){
   }
   check(op==='extract'||op==='edit');
   const file=op==='extract'?request.file:request.update.dep.file;
+  if(file==='Gemfile'){
+    // The pinned extractor preserves quotes. Accept only one literal pin
+    // per line, without a Ruby runtime, filesystem resolver or lock file.
+    const lines=request.contents.split('\n');
+    if(lines.at(-1)==='')lines.pop();
+    check(lines.length>0 && lines.length<=64);
+    const pins=lines.map(line=>/^gem '([a-z][a-z0-9_-]*)', '(\d+\.\d+\.\d+)'$/.exec(line));
+    check(pins.every(Boolean) && new Set(pins.map(p=>p[1])).size===pins.length);
+    const {extractPackageFile}=await import('./lib/modules/manager/bundler/extract.ts');
+    const {deps}=await extractPackageFile(request.contents);
+    check(deps.length===pins.length);
+    const dependencies=deps.map((d,i)=>{
+      const [,name,current]=pins[i];
+      check(d.depName===name && d.datasource==='rubygems' && !d.skipReason && d.currentValue==="'"+current+"'");
+      return {file,name,current,datasource:'rubygems',manager:'bundler'};
+    });
+    if(op==='extract')return {op,dependencies};
+    const {dep,next}=request.update;
+    const pos=dependencies.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
+    check(pos>=0 && /^\d+\.\d+\.\d+$/.test(next) && next!==dep.current);
+    const {default:ruby}=await import('./lib/modules/versioning/ruby/index.ts');
+    const currentValue=deps[pos].currentValue;
+    check(ruby.matches(dep.current,currentValue));
+    const target=ruby.getNewValue({currentValue,currentVersion:dep.current,newVersion:next,rangeStrategy:'auto'});
+    check(target==="'"+next+"'");
+    lines[pos]=lines[pos].slice(0,-currentValue.length)+target;
+    return {op,contents:lines.join('\n')+(request.contents.endsWith('\n')?'\n':'')};
+  }
   if(file==='go.mod'){
     const {extractPackageFile}=await import('./lib/modules/manager/gomod/extract.ts');
     const {deps}=extractPackageFile(request.contents);
@@ -220,6 +248,17 @@ os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'tr
     peer.chmod(0o500)
 
 
+def check_bundler(binary, peer, directory):
+    snapshot = dict(config="{groupName:'ruby'}", files={"Gemfile": "gem 'rack', '1.2.3'\ngem 'rake', '2.0.0'\n"},
+                    releases={"rubygems:rack": ["1.2.4"], "rubygems:rake": ["2.0.1"]})
+    result = subprocess.run([binary, "check-provider", peer], input=json.dumps(snapshot).encode(),
+                            env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+    require(not result.stderr)
+    report = load(result.stdout)
+    require(report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2, custom_dependencies=0))
+    return report
+
+
 def run(root, binary):
     verify(root)
     fixture = Path(__file__).resolve().parents[1] / "fixtures/oracle/groups.snapshot.json"
@@ -270,6 +309,7 @@ def run(root, binary):
         go_report = load(result.stdout)
         require(go_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                   custom_dependencies=0))
+        ruby_report = check_bundler(binary, peer, directory)
         pip_peer = Path(directory) / "pip-peer"
         launcher(root, pip_peer, writable="requirements.txt")
         requirements = "# pinned dependencies\nalpha==1.2.3\nwidget==2.0.0\n"
@@ -284,7 +324,7 @@ def run(root, binary):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
-                    gomod=go_report, pip_requirements=pip_report, rejected_requirements=3)
+                    gomod=go_report, bundler=ruby_report, pip_requirements=pip_report, rejected_requirements=3)
 
 
 def main():

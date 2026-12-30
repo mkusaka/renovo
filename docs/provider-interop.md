@@ -262,3 +262,21 @@ still needs parser scratch space and an owned value during deserialization.
 The streaming path was slower on the unpadded input in this debug trial.
 Use release builds with real managers for capacity planning. These figures
 do not measure complete provider jobs or establish a latency threshold.
+
+### Read-only Bundler peer
+
+The same reference driver runs a separate two-pin Gemfile comparison.
+The bridge accepts one single-quoted literal gem and three-part version
+per line. It rejects duplicate names, Ruby expressions, includes, ranges
+and options before importing a manager. The pinned Bundler extractor
+receives text without a file path, so it does not read a sibling lock.
+The bridge checks names, order, quoted values and datasource, then
+obtains the replacement from Renovate's Ruby versioning API. The bridge
+splices that literal into the checked line and preserves the final newline.
+No write permission, Ruby process or credential is needed.
+
+The local synthetic Node adapter and the Rust client agreed on two
+extractions, one group and two edits. A stale edit and unsupported forms
+were rejected. This verifies the bridge protocol independently of the
+pinned manager imports. The full reference stage remains necessary for
+claims about Renovate behavior.

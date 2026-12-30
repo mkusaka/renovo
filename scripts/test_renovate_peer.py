@@ -126,3 +126,30 @@ class PipPeer(unittest.TestCase):
             launcher(work, readonly)
             peer = readonly
             self.assertEqual(exchange(**change), {"Err": "rejected"})
+
+            module("modules/manager/bundler/extract.ts", r"""
+                export function extractPackageFile(text) {
+                  return {deps:text.trim().split('\n').map(line=>{
+                    const [,depName,,currentValue] = line.split("'");
+                    return {depName, currentValue:"'"+currentValue+"'", datasource:'rubygems'};
+                  })};
+                }
+            """)
+            module("modules/versioning/ruby/index.ts", r"""
+                export default {
+                  matches: (version, pin) => pin === "'"+version+"'",
+                  getNewValue: ({newVersion}) => "'"+newVersion+"'"
+                };
+            """)
+            gems = "gem 'rack', '1.2.3'\ngem 'rake', '2.0.0'"
+            ruby = exchange(op="extract", file="Gemfile", contents=gems)
+            rack, rake = ruby["Ok"]["dependencies"]
+            self.assertEqual(rake, dict(file="Gemfile", current="2.0.0", name="rake",
+                                        manager="bundler", datasource="rubygems"))
+            edit = dict(op="edit", contents=gems, update=dict(dep=rake, next="2.0.1"))
+            expected = gems.replace("2.0.0", "2.0.1")
+            self.assertEqual(exchange(**edit), {"Ok": dict(op="edit", contents=expected)})
+            self.assertEqual(exchange(**dict(edit, contents=expected)), {"Err": "rejected"})
+            for bad in (gems + "\n" + gems, "gemspec", "gem 'rack', '~> 1.0'", "gem name, version"):
+                self.assertEqual(exchange(op="extract", file="Gemfile", contents=bad), {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [scratch / filename])
