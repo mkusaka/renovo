@@ -989,3 +989,21 @@ Release checks now compare the latest workflow attempts before and after
 reading job results. Promotion receipts bind the archive, policy, shadow
 input and performance limits. A synthetic receipt or a branch test alone
 cannot establish a production promotion.
+
+### Scoped worker validation on the verification branch
+
+[Linux verification at 4c476d0b](https://github.com/mkusaka/renovo/actions/runs/52704792704)
+passed Clippy, 943 nextest cases (30 skipped), 299 Python tests, and all
+44 targeted mutations. The separate provisioned jobs passed seven broker
+TLS cases, four rootless cases, nine artifact cases and four private
+broker-to-worker cases. These include overlapping Bundler and npm
+cancellation, both launch records disappearing, and denial of an npm
+resolution compatible with the manifest but absent from the exact grant.
+The largest individual worker peak across the three admission budgets was
+37,462,016 bytes. The credential scope tests use synthetic grants.
+
+The next verification batch includes the v2 private control, custom
+Docker versioning, bounded JSONata field selection, a grouped 1,024-pin
+worker and calendar schedule controls. These require their own evidence.
+The release decision remains open pending full acceptance, independently
+verified signed artifacts and production rollout evidence.

@@ -70,49 +70,67 @@ python3 -B scripts/npm_ranges_oracle.py --capture "$work" > "$work/npm-ranges.ca
 cmp fixtures/npm-ranges/selection.reference.json "$work/npm-ranges.capture.json"
 python3 -B scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary"
 python3 -B scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary" --mode bump
-python3 -B scripts/policy_projection.py "$work" --binary "$binary"
-python3 -B scripts/digest_oracle.py "$work" --binary "$binary"
-python3 -B scripts/pnpm_oracle.py --binary "$binary"
-python3 -B scripts/extra_schedule_oracle.py "$work" --binary "$binary"
-python3 -B scripts/fixed_zone_oracle.py "$work" --binary "$binary"
-python3 -B scripts/fixed_zone_oracle.py "$work" --binary "$binary" --regional
-python3 -B scripts/docker_calendar_oracle.py "$work" --binary "$binary"
-python3 -B scripts/age_migration_oracle.py "$work" --binary "$binary"
-python3 -B scripts/peer_oracle.py "$work" --binary "$binary"
-python3 -B scripts/maintenance_oracle.py "$work" --binary "$binary"
-python3 -B scripts/maintenance_targets_oracle.py "$work" --binary "$binary"
-python3 -B scripts/yarn_oracle.py --binary "$binary" --root "$work"
-python3 -B scripts/monorepo_catalog_oracle.py "$work" --binary "$binary"
-python3 -B scripts/ecosystem_groups_oracle.py "$work" --binary "$binary"
-python3 -B scripts/bun_oracle.py --binary "$binary" --root "$work"
-python3 -B scripts/recommended_groups_oracle.py "$work" --binary "$binary"
-python3 -B scripts/group_case_oracle.py "$work" --binary "$binary"
-python3 -B scripts/dep_presets_oracle.py "$work" --binary "$binary"
-python3 -B scripts/npm_alias_oracle.py "$work" --binary "$binary"
-python3 -B scripts/package_manager_oracle.py "$work" --binary "$binary"
-python3 -B scripts/actions_docker_oracle.py "$work" --binary "$binary"
-python3 -B scripts/actions_manifest_oracle.py "$work" --binary "$binary"
-python3 -B scripts/actions_services_oracle.py "$work" --binary "$binary"
-python3 -B scripts/actions_pnpm_oracle.py "$work" --binary "$binary"
-python3 -B scripts/actions_runtime_oracle.py "$work" --binary "$binary"
-python3 -B scripts/actions_lts_oracle.py "$work" --binary "$binary"
-python3 -B scripts/jsonata_records_oracle.py "$work" --binary "$binary"
-python3 -B scripts/dockerfile_oracle.py "$work" --binary "$binary"
-python3 -B scripts/dashboard_oracle.py "$work" --binary "$binary"
-python3 -B scripts/recursive_oracle.py "$work" --binary "$binary"
-python3 -B scripts/matcher_oracle.py "$work" --binary "$binary"
-python3 -B scripts/pip_hash_oracle.py --root "$work" --binary "$binary"
-python3 -B scripts/gradle_oracle.py --root "$work" --binary "$binary"
-python3 -B scripts/npm_graph_oracle.py --root "$work" --binary "$binary"
-python3 -B scripts/preset_overrides_oracle.py "$work" --binary "$binary"
-python3 -B scripts/npm_bump_oracle.py "$work" --binary "$binary"
-python3 -B scripts/renovate_peer.py "$work" --binary "$binary"
-python3 -B scripts/npm_lock_oracle.py "$work" --binary "$binary"
-python3 -B scripts/empty_groups_oracle.py "$work" --binary "$binary"
-python3 -B scripts/best_practices_fixtures_oracle.py "$work" --binary "$binary"
+# Independent comparisons all consume verified inputs. Keep collecting
+# failures after a mismatch. Never use output from a failed comparison.
+failed=()
+compare_stage() {
+  local script=$1
+  shift
+  local label=${script##*/}
+  local status=0
+  python3 -B "$script" "$@" 2>/dev/null || status=$?
+  if (( status != 0 )); then
+    printf 'Reference comparison failed: %s (exit %d)\n' "$label" "$status" >&2
+    failed+=("$label")
+  fi
+}
+compare_stage scripts/policy_projection.py "$work" --binary "$binary"
+compare_stage scripts/digest_oracle.py "$work" --binary "$binary"
+compare_stage scripts/pnpm_oracle.py --binary "$binary"
+compare_stage scripts/extra_schedule_oracle.py "$work" --binary "$binary"
+compare_stage scripts/fixed_zone_oracle.py "$work" --binary "$binary"
+compare_stage scripts/fixed_zone_oracle.py "$work" --binary "$binary" --regional
+compare_stage scripts/docker_calendar_oracle.py "$work" --binary "$binary"
+compare_stage scripts/age_migration_oracle.py "$work" --binary "$binary"
+compare_stage scripts/peer_oracle.py "$work" --binary "$binary"
+compare_stage scripts/maintenance_oracle.py "$work" --binary "$binary"
+compare_stage scripts/maintenance_targets_oracle.py "$work" --binary "$binary"
+compare_stage scripts/yarn_oracle.py --binary "$binary" --root "$work"
+compare_stage scripts/monorepo_catalog_oracle.py "$work" --binary "$binary"
+compare_stage scripts/ecosystem_groups_oracle.py "$work" --binary "$binary"
+compare_stage scripts/bun_oracle.py --binary "$binary" --root "$work"
+compare_stage scripts/recommended_groups_oracle.py "$work" --binary "$binary"
+compare_stage scripts/group_case_oracle.py "$work" --binary "$binary"
+compare_stage scripts/dep_presets_oracle.py "$work" --binary "$binary"
+compare_stage scripts/npm_alias_oracle.py "$work" --binary "$binary"
+compare_stage scripts/package_manager_oracle.py "$work" --binary "$binary"
+compare_stage scripts/actions_docker_oracle.py "$work" --binary "$binary"
+compare_stage scripts/actions_manifest_oracle.py "$work" --binary "$binary"
+compare_stage scripts/actions_services_oracle.py "$work" --binary "$binary"
+compare_stage scripts/actions_pnpm_oracle.py "$work" --binary "$binary"
+compare_stage scripts/actions_runtime_oracle.py "$work" --binary "$binary"
+compare_stage scripts/actions_lts_oracle.py "$work" --binary "$binary"
+compare_stage scripts/jsonata_records_oracle.py "$work" --binary "$binary"
+compare_stage scripts/dockerfile_oracle.py "$work" --binary "$binary"
+compare_stage scripts/dashboard_oracle.py "$work" --binary "$binary"
+compare_stage scripts/recursive_oracle.py "$work" --binary "$binary"
+compare_stage scripts/matcher_oracle.py "$work" --binary "$binary"
+compare_stage scripts/pip_hash_oracle.py --root "$work" --binary "$binary"
+compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary"
+compare_stage scripts/npm_graph_oracle.py --root "$work" --binary "$binary"
+compare_stage scripts/preset_overrides_oracle.py "$work" --binary "$binary"
+compare_stage scripts/npm_bump_oracle.py "$work" --binary "$binary"
+compare_stage scripts/renovate_peer.py "$work" --binary "$binary"
+compare_stage scripts/npm_lock_oracle.py "$work" --binary "$binary"
+compare_stage scripts/empty_groups_oracle.py "$work" --binary "$binary"
+compare_stage scripts/best_practices_fixtures_oracle.py "$work" --binary "$binary"
 if [[ -n ${3:-} ]]; then
   python3 -B scripts/stage_public.py "$work/public"
   python3 -B scripts/public_shadow_export.py "$work" "$work/public/npm" "$work/shadow" --binary "$binary"
-  python3 -B scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
+  compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
     --corpus "$work/public/corpus" --npm-corpus "$work/public/npm" --renovate-root "$work"
+fi
+if (( ${#failed[@]} )); then
+  printf 'Failed reference comparisons: %s\n' "${failed[*]}" >&2
+  exit 1
 fi

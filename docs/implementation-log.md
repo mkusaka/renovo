@@ -215,3 +215,13 @@ remain valid while the failed job uses a later attempt. Read the selected
 run attempts twice and reject changes across the observation window.
 A change after the last read remains possible. Deployment still requires
 the operator's independently reviewed archive and production inputs.
+
+## Report independent comparison failures in a single run
+
+The reference driver previously stopped at the first incompatible
+projection. After shared fixtures are verified, independent projections
+can all run even when one fails. Collect the failing script names and
+exit nonzero at the end. Suppress raw comparison diagnostics to avoid
+echoing local command arguments. Capture and checksum failures still stop
+dependent comparisons. The driver tests simulate early and late failures
+and fail if a mismatch is lost or a dependent replay starts prematurely.
