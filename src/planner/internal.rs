@@ -20,7 +20,9 @@ pub(super) fn npm(dep: &Dependency) -> bool {
 pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec<bool>), String> {
     let mut names = BTreeMap::new();
     let graph = workspace::discover_indexed(files, |index, identities| {
-        names.insert(index, identities);
+        if identities.values().any(|&explicit| explicit) {
+            names.insert(index, identities);
+        }
     })?;
     if names.is_empty() {
         return Ok((graph, Vec::new()));
@@ -30,13 +32,26 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
     let mut owners = BTreeMap::new();
     for (&index, identities) in &names {
         let owner = &graph.workspaces[index];
-        for path in std::iter::once(&owner.manifest).chain(&owner.members) {
-            owners.insert(path.as_str(), (identities, files[path].contains("npm:")));
+        // A single sparse workspace may contain thousands of packages
+        // without dependency declarations. Probe its sorted member list
+        // only for requests, once per distinct matching path for aliases.
+        if names.len() == 1 && deps.len() <= owner.members.len() / 4 {
+            for dep in deps.iter().filter(|dep| npm(dep)) {
+                if dep.file == owner.manifest || owner.members.binary_search(&dep.file).is_ok() {
+                    owners
+                        .entry(dep.file.as_str())
+                        .or_insert_with(|| (identities, files[&dep.file].contains("npm:")));
+                }
+            }
+        } else {
+            for path in std::iter::once(&owner.manifest).chain(&owner.members) {
+                owners.insert(path.as_str(), (identities, files[path].contains("npm:")));
+            }
         }
     }
     let mut sections = Sections::default();
-    let mut skipped = vec![false; deps.len()];
-    for (skip, dep) in skipped.iter_mut().zip(deps) {
+    let mut skipped = Vec::new();
+    for (i, dep) in deps.iter().enumerate() {
         if !npm(dep) {
             continue;
         }
@@ -48,7 +63,12 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
         {
             continue;
         }
-        *skip = identities.get(sections.dep_name(dep)) == Some(&true);
+        if identities.get(sections.dep_name(dep)) == Some(&true) {
+            if skipped.is_empty() {
+                skipped.resize(deps.len(), false);
+            }
+            skipped[i] = true;
+        }
     }
     Ok((graph, skipped))
 }

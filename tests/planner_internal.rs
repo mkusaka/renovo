@@ -151,3 +151,42 @@ fn unseen_inferred_and_ambiguous_members_cannot_hide_lookups() -> Result<(), Str
     }
     Ok(())
 }
+
+#[test]
+fn sparse_and_full_indexes_agree_on_aliases_owners_and_request_order() -> Result<(), String> {
+    for count in [15, 16, 17, 1024] {
+        let mut files = Files::from([
+            ("web/package.json".into(),r#"{"workspaces":["apps/*"],"dependencies":{"lib":"1.0.0"}}"#.into()),
+            ("web/apps/lib/package.json".into(),r#"{"name":"lib"}"#.into()),
+            ("web/apps/app/package.json".into(),r#"{"name":"app","dependencies":{"lib":"npm:remote@1.0.0","other":"npm:lib@1.0.0"}}"#.into()),
+            ("web-extra/package.json".into(),r#"{"dependencies":{"lib":"1.0.0"}}"#.into()),
+        ]);
+        for i in 2..count {
+            files.insert(
+                format!("web/apps/{i}/package.json"),
+                format!(r#"{{"name":"sibling-{i}"}}"#),
+            );
+        }
+        let mut deps = extracted(&files)?;
+        assert_eq!(deps.len(), 4);
+        for _ in 0..4 {
+            let (policy, _) = planner::prepare(&["{}"], &BTreeMap::new())?;
+            let scoped = policy.workspace(deps.clone(), &files)?;
+            let mut lookups = scoped
+                .dependencies()
+                .iter()
+                .map(|d| (d.file.as_str(), d.name.as_str()))
+                .collect::<Vec<_>>();
+            lookups.sort_unstable();
+            assert_eq!(
+                lookups,
+                [
+                    ("web-extra/package.json", "lib"),
+                    ("web/apps/app/package.json", "lib")
+                ]
+            );
+            deps.rotate_left(1);
+        }
+    }
+    Ok(())
+}

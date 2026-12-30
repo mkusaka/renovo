@@ -93,3 +93,61 @@ class WorkspaceScale(unittest.TestCase):
             run.return_value = ({"child_max_rss_kib": 5}, data + b" ")
             with self.assertRaises(ValueError):
                 scale.measure("cli")
+
+    def test_internal_edges_extend_the_frozen_scale_snapshot_without_new_jobs(self):
+        self.assertEqual(hashlib.sha256(scale.fixture()).hexdigest(),
+                         "4cfbaed0486668a1e44ded5c3a87742cad35f0d3e5c4ea9562e5411111247da3")
+        data, count, declarations = scale.ownership("mixed-internal")
+        files = json.loads(data)["files"]
+        self.assertEqual((count, declarations), (1024, 4096))
+        for i in range(count):
+            npm = json.loads(files[f"npm/apps/{i:04d}/package.json"])
+            self.assertEqual(npm["dependencies"], {"widget": "1.0.0", f"app-{(i + 1) % count}": "1.0.0"})
+        report = sample(3)
+        report["dependencies"] += 3
+        scale.check_ownership(json.dumps(report), "mixed-internal", 3, 12)
+        with self.assertRaises(ValueError):
+            scale.verify(json.dumps(report), 3)
+
+    def test_profiles_bound_files_and_distinguish_missing_internal_metadata(self):
+        cases = [
+            ("sparse", 8192, 8192, 8192),
+            ("wide", 8192, 32, 0),
+            ("unnamed", 8192, 8192, 8192),
+            ("external", 8192, 8192, 1),
+            ("dense", 64, 8192, 64),
+        ]
+        for profile, count, total, lookups in cases:
+            data, members, declarations = scale.ownership(profile)
+            self.assertLess(len(data), 16 << 20)
+            payload = json.loads(data)
+            self.assertEqual((members, declarations, len(payload["releases"])), (count, total, lookups))
+            self.assertEqual(len(payload["files"]), count + int(profile != "sparse"))
+            observed = sum(len(json.loads(body).get("dependencies", {})) for body in payload["files"].values())
+            self.assertEqual(observed, declarations)
+        with self.assertRaises(ValueError):
+            scale.ownership("unknown")
+
+    def test_profile_rejects_drift_and_cpu_includes_only_repeats(self):
+        owner = dict(manager="npm", root=".", manifest="package.json", lockfile="package-lock.json",
+                     members=["apps/0000/package.json"])
+        row = dict(schema=1, workspaces=[owner], groups=[], warnings=[], dependencies=1)
+        data = json.dumps(row).encode()
+        metrics = dict(snapshot_sha256="snapshot", report_sha256=hashlib.sha256(data).hexdigest(),
+                       first={"child_max_rss_kib": 2}, repeated_peak_child_rss_kib=3,
+                       repeated=[{"child_cpu_seconds": n / 1000} for n in [5, 1, 4, 2, 3]],
+                       repeated_median_wall_ns=1_250_000)
+        with patch.object(scale, "benchmark", return_value=metrics), patch.object(scale, "run_plan") as run, \
+                patch.object(scale, "ownership", return_value=(b"{}", 1, 1)):
+            run.return_value = ({"child_max_rss_kib": 4}, data)
+            result = scale.profile_plan("cli", "wide")
+            self.assertEqual((result["median_cpu_ms"], result["peak_rss_kib"]), (3, 4))
+            run.return_value = ({"child_max_rss_kib": 4}, data + b" ")
+            with self.assertRaises(ValueError):
+                scale.profile_plan("cli", "wide")
+        scale.check_ownership(json.dumps({k: v for k, v in row.items() if k != "workspaces"}), "sparse", 1, 1)
+        for invalid in [dict(row, groups=[{}]), dict(row, warnings=["missing"]), dict(row, schema=True),
+                        dict(row, groups=None), dict(row, workspaces=[dict(owner, lockfile="yarn.lock")]),
+                        dict(row, dependencies=2), dict(row, workspaces=[dict(owner, members=[])])]:
+            with self.assertRaises(ValueError):
+                scale.check_ownership(json.dumps(invalid), "wide", 1, 1)

@@ -107,6 +107,54 @@ are acceptance thresholds. A passing fixture validator alone provides no
 production memory or latency measurement. CI records both digests and
 the measured values in the workspace row of the scale gate.
 
+### Internal npm ownership profiles
+
+Run `python3 -B scripts/workspace_scale.py --binary target/release/renovo`
+on Linux for separate end-to-end measurements. Pass `--profile wide` to
+select one layout. Each row reports a snapshot and report digest, median
+CPU and wall time for five repeats after a cold run, and peak child RSS
+across those six invocations plus an independent structural audit.
+The harness checks every output digest and caps each report at 8 MiB.
+Linux child high-water readings can include a launcher's resident memory
+floor. Compare runs under the same supervisor and toolchain.
+
+| Profile | Shape | Expected result |
+| --- | --- | --- |
+| `mixed-internal` | Existing three-owner fixture plus a ring of 1,024 internal npm references | 4,096 extracted dependencies, the same 3,072 jobs |
+| `sparse` | 8,192 independent manifests with one dependency each | No workspace or update |
+| `wide` | 8,192 named members with only 32 internal links | One owner, no lookup warning |
+| `unnamed` | 8,192 unnamed members using folder identities | External release records supplied |
+| `external` | 8,192 named members sharing one external package | No pending update |
+| `dense` | 64 members, each with 64 internal and 64 external entries | 8,192 declarations and no pending update |
+
+No internal release metadata is supplied. A missed internal link therefore
+produces a lookup warning and fails the profile. The existing scale gate
+continues to use its original input and thresholds.
+
+An isolated unoptimized Ohm experiment compared the discovery and internal
+lookup code in one executable. Each variant received identical predecoded
+files and extracted dependencies. Five timed pairs followed one warm-up,
+alternating execution order. The thread runtime came from Linux
+`/proc/thread-self/schedstat`. Five fresh processes per variant separately
+reported their own `VmHWM`. This excludes provider extraction, version
+selection and serialization from the CPU window.
+
+For `wide`, the original secondary index visited the root and all 8,192
+members. Probing the already sorted member list for 32 requested paths
+needed only 32 entries. Median thread CPU decreased from 442.60 to
+285.75 ms and all five paired observations favored the smaller index.
+Median process high-water RSS was 8,164 and 8,100 KiB respectively.
+This small RSS difference is inconclusive. The concurrent host showed
+substantial timing variation even on independent inputs.
+
+The [filter](../src/planner/internal.rs) uses this path when one named
+owner remains and dependency count is at most one quarter of its member
+count. Tests cross that threshold with 15, 16 and 17 members for four
+requests. Larger request sets retain the full index. All-inferred owners
+and plans without internal matches avoid unnecessary bookkeeping.
+A broader experiment reusing a separate path map for every profile gave
+inconsistent results on dense and external-only layouts and was discarded.
+
 ### Single-manifest validation
 
 Previously each update required a fresh manifest scan and a copy of the
