@@ -1506,3 +1506,18 @@ timed out at their existing 10 and 15 second bounds. Both passed on a
 separate unchanged retry. The later dependency and mutation test selections
 passed four and six cases respectively. These results span multiple
 revisions and are not a single clean final CI run.
+
+### Workspace, dashboard and operator checks
+
+- P9. An isolated workspace and Yarn graph build passed 55 cases. The
+  offline Yarn 1.22.22 CLI classified seven local link scenarios as
+  expected. These independent runs do not replace a joint comparison
+  using the final CLI. Workspace publication remains disabled.
+- P11. An isolated build of the reconcile modules passed 34 dashboard
+  and lifecycle tests. The test CLI disabled unrelated network access.
+  JSON from the old binary exercised unchanged, manually edited, foreign
+  and restored state transitions. This does not exercise SCM writes.
+- P17. Twenty release client and receipt tests passed on a retry after
+  a 15 second timeout. The optional native receipt comparison binds
+  both archive hashes to the reviewed pair. This comparison does not
+  independently authenticate the build logs.
