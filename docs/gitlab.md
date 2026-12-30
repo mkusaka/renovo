@@ -169,3 +169,14 @@ and a stale diff on the other MR suspends the closure. Only the consistent
 control proposes `close` for IID 133. These are independent synthetic
 inputs. Rejections require an exact diagnostic and empty stdout.
 The GitLab replay never invokes the live command.
+
+### Response shape and retention
+
+Project, branch, commit, author and merge request records require named
+JSON fields. The live approval, offline replay envelope and individual
+trace entries also require objects. The source-branch query retains at
+most one projected merge request. A second result makes the source
+ambiguous even if both rows refer to the same target. Extra rows are
+consumed without projecting descriptions or retaining a candidate list.
+An empty first page still requires the terminal page and the approved
+branch tips on both passes.

@@ -76,6 +76,7 @@ struct Author {
 struct MergeRequest {
     id: u64,
     iid: u64,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     author: Author,
     state: String,
     draft: bool,
@@ -96,6 +97,7 @@ struct MergeRequest {
 #[derive(Deserialize)]
 struct Branch {
     name: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     commit: Commit,
 }
 #[derive(Deserialize)]
@@ -159,13 +161,51 @@ fn inspect(
     Ok(json!({"merge_request":mr,"head":a.commit,"base":a.revision}))
 }
 
+// A single matching merge request is the only reusable identity. Do not
+// construct a list of remote records when the server ignores per_page.
+fn candidate(body: &[u8]) -> Result<Option<MergeRequest>> {
+    use serde::de::{Deserializer, IgnoredAny, SeqAccess, Visitor};
+
+    #[derive(Deserialize)]
+    #[serde(transparent)]
+    struct Row(#[serde(deserialize_with = "crate::unique_json::object")] MergeRequest);
+    struct Page;
+    impl<'de> Visitor<'de> for Page {
+        type Value = Result<Option<MergeRequest>>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a merge request list")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(
+            self,
+            mut rows: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let Some(Row(first)) = rows.next_element()? else {
+                return Ok(Ok(None));
+            };
+            if rows.next_element::<IgnoredAny>()?.is_none() {
+                return Ok(Ok(Some(first)));
+            }
+            while rows.next_element::<IgnoredAny>()?.is_some() {}
+            Ok(Err(STALE))
+        }
+    }
+
+    let mut decoder = serde_json::Deserializer::from_slice(body);
+    let observed = decoder.deserialize_seq(Page).map_err(|_| FAILED)?;
+    decoder.end().map_err(|_| FAILED)?;
+    observed
+}
+
 fn observe(
     a: &Approval<'_>,
     head: &str,
     get: &mut impl FnMut(&str) -> Result<Zeroizing<Vec<u8>>>,
 ) -> Result<Option<MergeRequest>> {
     let project: Project =
-        serde_json::from_slice(&get(&a.repository.replace('/', "%2F"))?).map_err(|_| FAILED)?;
+        crate::unique_json::from_object(&get(&a.repository.replace('/', "%2F"))?)
+            .map_err(|_| FAILED)?;
     let id = project.id;
     if project.archived || id != a.project_id || project.path_with_namespace != a.repository {
         return Err(STALE);
@@ -176,11 +216,7 @@ fn observe(
         "{id}/merge_requests?state=all&scope=all&source_branch={}&per_page=2",
         head.replace('/', "%2F")
     );
-    let mut list: Vec<MergeRequest> = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
-    if list.len() > 1 {
-        return Err(STALE);
-    }
-    let mr = list.pop();
+    let mr = candidate(&get(&query)?)?;
     if !a.expectation.accepts(mr.as_ref()) {
         return Err(STALE);
     }
@@ -210,7 +246,7 @@ fn observe(
     }
     for (branch, sha) in [(head, a.commit), (a.base, a.revision)] {
         let query = format!("{id}/repository/branches/{}", branch.replace('/', "%2F"));
-        let current: Branch = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
+        let current: Branch = crate::unique_json::from_object(&get(&query)?).map_err(|_| FAILED)?;
         if current.name != branch
             || current.commit.id != sha
             || (branch == head && current.commit.parent_ids.as_slice() != [a.revision])
@@ -232,7 +268,7 @@ pub fn status(input: impl Read) -> Result<Value> {
     if data.len() > LIMIT {
         return Err(FAILED);
     }
-    let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
+    let a: Approval<'_> = crate::unique_json::from_object(&data).map_err(|_| FAILED)?;
     let start = Instant::now();
     let mut remaining = 64 * 1024 * 1024usize;
     inspect(&a, |path| {
@@ -308,6 +344,25 @@ mod tests {
         })?;
         assert_eq!(count, 10);
         Ok(value)
+    }
+
+    #[test]
+    fn positional_records_and_overfull_lists_are_not_authoritative() {
+        let mut project = pages();
+        project[0] = json!([7, approval().repository, false]);
+        assert_eq!(simulate(project), Err(FAILED));
+        let mut author = pages();
+        author[1][0]["author"] = json!([6]);
+        assert_eq!(simulate(author), Err(FAILED));
+        let mut tip = pages();
+        tip[2]["commit"] = json!([approval().commit, [approval().revision]]);
+        assert_eq!(simulate(tip), Err(FAILED));
+        let first = pages()[1][0].clone();
+        let excess = serde_json::to_vec(&vec![first; 128]).unwrap();
+        assert!(matches!(candidate(&excess), Err(STALE)));
+        for raw in ["[] []", "[[]]", "{}", "[null]"] {
+            assert!(matches!(candidate(raw.as_bytes()), Err(FAILED)));
+        }
     }
 
     #[test]

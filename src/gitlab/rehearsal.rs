@@ -14,8 +14,12 @@ const LIMIT: usize = 256 * 1024;
 struct Replay {
     schema: u8,
     scope: Unique<false>,
-    responses: [Response; 10],
+    responses: [Entry; 10],
 }
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Entry(#[serde(deserialize_with = "crate::unique_json::object")] Response);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +38,7 @@ pub fn replay(input: impl Read) -> Result<Value> {
     if data.len() > LIMIT {
         return Err(INVALID);
     }
-    let replay: Replay = serde_json::from_slice(&data).map_err(|_| INVALID)?;
+    let replay: Replay = crate::unique_json::from_object(&data).map_err(|_| INVALID)?;
     let Unique(mut scope) = replay.scope;
     let fields = scope.as_object_mut().ok_or(INVALID)?;
     if replay.schema != 1 || fields.contains_key("bearer") {
@@ -47,10 +51,10 @@ pub fn replay(input: impl Read) -> Result<Value> {
     if bytes.len() > 16384 {
         return Err(INVALID);
     }
-    let approval: Approval<'_> = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    let approval: Approval<'_> = crate::unique_json::from_object(&bytes).map_err(|_| INVALID)?;
     let mut responses = replay.responses.into_iter();
     let observed = inspect(&approval, |path| {
-        let response = responses.next().ok_or(INVALID)?;
+        let Entry(response) = responses.next().ok_or(INVALID)?;
         if response.path != path {
             return Err(INVALID);
         }

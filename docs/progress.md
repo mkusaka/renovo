@@ -1793,3 +1793,25 @@ covers changes through `35ca82cf` only.
   The [inspector measurement](benchmark.md#docker-ordering-inspector)
   covers only the read-only comparison. Neither the historical main checks
   nor local checks authorize a subsequent build or promotion.
+
+### Follow-up controls after dd6cb74b
+
+- P2 and P6. Five focused protocol tests and Clippy passed with fixture
+  providers. Two full local Python runs had one 15-second timeout each,
+  on different peer frames. Both tests passed separately without extending
+  the deadline. All 18 strict requests then matched the pinned subset.
+  Current-source projections matched 54 local inventory frames. The local
+  decoder does not establish upstream manager parity.
+- P3 and P10. Focused checks passed on the Go download reader, four
+  .NET SDK channels and a Flutter Linux capture with ten stable releases.
+  These public routes have no bearer grant. No production credentials
+  or running registry services were used.
+- P8 and P9. Real disposable Git repositories rejected 24 ambiguous
+  workspace cases and accepted four controls across both object formats.
+  Typed approval checks covered the npm and pnpm path limits and eight
+  malformed Yarn and Bun controls. Focused decoders do not replace a full
+  CLI publication rehearsal.
+- P11. Local Ohm harnesses passed 52 SCM and reconciliation tests,
+  eight GitHub publication and JSON checks and 16 GitLab checks. The
+  transport and local Git entry point were substituted. The new checks
+  have not been observed on a live host. Production remains on hold.
