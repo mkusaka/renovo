@@ -839,7 +839,9 @@ loopback authentication and the two networkless broker passes, including
 the separate TLS broker image. The reference comparison must include
 the live public metadata lookup and offline regeneration of the frozen
 workspace links. Each required step must occur
-once with a successful conclusion. The unit suite checks the labels
+once with a successful conclusion. Step numbers must place the required
+checks in the reviewed order within each job, so a scale check cannot
+precede the build it measures. The unit suite checks the labels
 against the committed workflows and simulates each omission and skip.
 
 The two native preview builds are direct dependencies of the manual

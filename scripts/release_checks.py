@@ -90,7 +90,7 @@ def query(endpoint):
 def check_steps(name, steps):
     required = REQUIRED_STEPS[name]
     require(isinstance(steps, list))
-    found = set()
+    found = {}
     numbers = set()
     for step in steps:
         require(isinstance(step, dict) and isinstance(step.get("name"), str)
@@ -99,8 +99,9 @@ def check_steps(name, steps):
         label = step["name"]
         if label in required:
             require(label not in found and step.get("status") == "completed" and step.get("conclusion") == "success")
-            found.add(label)
-    require(found == set(required))
+            found[label] = step["number"]
+    # API array order can vary. Step numbers preserve execution order.
+    require(tuple(sorted(found, key=found.get)) == required)
 
 
 def completed_jobs(get, run_id, names, revision, seen, attempt):

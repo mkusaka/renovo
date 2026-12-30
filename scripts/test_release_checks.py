@@ -40,6 +40,8 @@ class ReleaseChecks(unittest.TestCase):
                         labels.append(line.removeprefix("      - name: "))
                     elif line.startswith("      - run: "):
                         labels.append("Run " + line.removeprefix("      - run: "))
+                self.assertEqual(tuple(label for label in labels if label in REQUIRED_STEPS[job]),
+                                 REQUIRED_STEPS[job])
                 for step in REQUIRED_STEPS[job]:
                     with self.subTest(workflow=workflow, job=job, label=step):
                         self.assertEqual(labels.count(step), 1)
@@ -76,6 +78,16 @@ class ReleaseChecks(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             check(self.sha, self.fetch)
                     job["steps"] = original
+
+    def test_review_uses_step_numbers_even_if_the_api_reorders_rows(self):
+        steps = self.jobs[900]["jobs"][0]["steps"]
+        steps.reverse()
+        check(self.sha, self.fetch)
+        build = next(step for step in steps if step["name"] == "Build a path-remapped preview")
+        scale = next(step for step in steps if step["name"] == "Run python3 -B scripts/scale_gate.py")
+        build["number"], scale["number"] = scale["number"], build["number"]
+        with self.assertRaises(ValueError):
+            check(self.sha, self.fetch)
 
     def fetch(self, path):
         if path == "/git/ref/heads/main":
