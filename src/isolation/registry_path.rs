@@ -48,6 +48,23 @@ pub(super) fn matches(
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
         }
+        "package.elm-lang.org" => {
+            source == "elm-package"
+                && package.split_once('/').is_some_and(|(author, project)| {
+                    hyphenated_name(author) && hyphenated_name(project)
+                })
+                && path
+                    .strip_prefix("/packages/")
+                    .and_then(|p| p.strip_suffix("/releases.json"))
+                    == Some(package)
+        }
+        "hackage.haskell.org" => {
+            source == "hackage"
+                && hyphenated_name(package)
+                // A numeric component can be mistaken for a release suffix.
+                && package.split('-').all(|part| part.bytes().any(|b| b.is_ascii_alphabetic()))
+                && path.strip_prefix("/package/").and_then(|p| p.strip_suffix(".json")) == Some(package)
+        }
         "hex.pm" => {
             source == "hex"
                 && component(package)
@@ -127,6 +144,10 @@ pub(super) fn matches(
 
 // Keep legacy mixed-case package identities case-sensitive. Do not decode
 // arbitrary escapes into path components or accept extra path segments.
+fn hyphenated_name(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 fn component(name: &str) -> bool {
     !name.is_empty()
         && !matches!(name, "." | "..")
@@ -434,6 +455,42 @@ mod tests {
             }
             assert!(!matches(source, key, HOST, None, "/repos/other/fork/tags"));
             assert!(matches(source, key, "mirror.invalid", None, "/feed"));
+        }
+    }
+
+    #[test]
+    fn elm_and_hackage_release_maps_require_matching_package_paths() {
+        const ELM: &str = "package.elm-lang.org";
+        const HACKAGE: &str = "hackage.haskell.org";
+        for (key, path, accepted) in [
+            (
+                "Org-A/demo-lib",
+                "/packages/Org-A/demo-lib/releases.json",
+                true,
+            ),
+            ("org/demo", "/packages/other/demo/releases.json", false),
+            ("org/demo", "/packages/org%2Fdemo/releases.json", false),
+            ("org/demo", "/packages/org/demo/1.2.3/elm.json", false),
+            (
+                "org/demo/sub",
+                "/packages/org/demo/sub/releases.json",
+                false,
+            ),
+            ("org/", "/packages/org//releases.json", false),
+            ("demo", "/all-packages", false),
+        ] {
+            assert_eq!(matches("elm-package", key, ELM, None, path), accepted);
+        }
+        for (key, path, accepted) in [
+            ("Demo-lib2", "/package/Demo-lib2.json", true),
+            ("Demo-lib2", "/package/demo-lib2.json", false),
+            ("demo", "/package/demo-1.0.json", false),
+            ("demo-1", "/package/demo-1.json", false),
+            ("demo", "/package/demo/revisions.json", false),
+            ("org/demo", "/package/org/demo.json", false),
+            ("demo.json", "/package/demo.json.json", false),
+        ] {
+            assert_eq!(matches("hackage", key, HACKAGE, None, path), accepted);
         }
     }
 

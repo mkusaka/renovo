@@ -160,6 +160,17 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
                 format!("https://jsr.io/{}/meta.json", dep.name),
                 "https://jsr.io/@example/foo/1.2.3_meta.json",
             ),
+            "elm-package" => (
+                format!(
+                    "https://package.elm-lang.org/packages/{}/releases.json",
+                    dep.name
+                ),
+                "https://package.elm-lang.org/all-packages",
+            ),
+            "hackage" => (
+                format!("https://hackage.haskell.org/package/{}.json", dep.name),
+                "https://hackage.haskell.org/package/widget/revisions.json",
+            ),
             "hex" => (
                 format!("https://hex.pm/api/packages/{}", dep.name),
                 "https://hex.pm/api/packages/widget/releases/1.2.3",
@@ -195,6 +206,8 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
                 "node-version"
                     | "jsr"
                     | "dart"
+                    | "elm-package"
+                    | "hackage"
                     | "hex"
                     | "clojure"
                     | "python-version"

@@ -561,6 +561,18 @@ mod tests {
     fn every_metadata_pair_respects_known_registry_ownership() {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
+            (
+                "package.elm-lang.org",
+                "/packages/elm/demo/releases.json",
+                "elm-package",
+                "elm/demo",
+            ),
+            (
+                "hackage.haskell.org",
+                "/package/demo.json",
+                "hackage",
+                "demo",
+            ),
             ("hex.pm", "/api/packages/demo", "hex", "demo"),
             ("clojars.org", "/api/artifacts/demo", "clojure", "demo"),
             (
@@ -775,6 +787,18 @@ mod tests {
     #[test]
     fn route_preflight_binds_known_metadata_paths_in_both_modes() {
         for (manager, datasource, package, endpoint) in [
+            (
+                "elm",
+                "elm-package",
+                "elm/demo",
+                "https://package.elm-lang.org/packages/elm/demo/releases.json",
+            ),
+            (
+                "haskell-cabal",
+                "hackage",
+                "demo",
+                "https://hackage.haskell.org/package/demo.json",
+            ),
             ("mix", "hex", "demo", "https://hex.pm/api/packages/demo"),
             (
                 "deps-edn",

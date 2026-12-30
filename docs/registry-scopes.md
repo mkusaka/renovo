@@ -18,6 +18,8 @@ independent review of their complete URLs and response formats.
 | bazel | `bcr.bazel.build` | Module metadata |
 | node-version | `nodejs.org` | Node.js release index |
 | jsr | `jsr.io` | Scoped package metadata |
+| elm-package | `package.elm-lang.org` | Author and project release timestamps |
+| hackage | `hackage.haskell.org` | One package's release statuses |
 | hex | `hex.pm` | Public package JSON |
 | clojure | `clojars.org` | Artifact JSON for the exact Leiningen or EDN key |
 | maven | `repo.clojars.org` | Artifact-level Maven metadata from the repository root |
@@ -38,7 +40,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 24 of 48 datasources
+This list describes origin-specific checks for 26 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
@@ -71,6 +73,21 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Elm and Hackage release maps
+
+These two JSON objects map versions to values and carry no package
+identity. The proxy checks the exact path and name before contacting
+the registry. The route layouts follow the pinned Renovate readers.
+
+- [Elm](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/elm-package/index.ts)
+  uses `/packages/elm/core/releases.json` for `elm/core`. Both components
+  must match, including case. A global package list or a version-specific
+  manifest cannot substitute for the release map.
+- [Hackage](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/hackage/index.ts)
+  uses `/package/demo-lib.json` for `demo-lib`. Each hyphen-separated
+  component must contain a letter to keep numeric release suffixes out
+  of package keys. The decoder skips deprecated and unpreferred versions.
 
 ## Hex and Clojars
 
@@ -236,16 +253,16 @@ cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_re
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-33 paths on 24 origins in both modes. Of 9,900 decisions, 420 must return
-the exact approved URL and 9,480 must return an invalid endpoint. The
+35 paths on 26 origins in both modes. Of 10,500 decisions, 424 must return
+the exact approved URL and 10,076 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
 checks all 22 registered manager and datasource pairs with extracted
 repository names. Both grant modes must reject swapped list endpoints
 and pull-request paths. The runtime and package tests check
-28 extracted manager and datasource pairs covering Node.js, JSR, Dart,
-Python, Ruby, Rust, Gradle, Bazel, Hex and Clojars.
+30 extracted manager and datasource pairs covering Node.js, JSR, Dart,
+Python, Ruby, Rust, Gradle, Bazel, Hex, Clojars, Elm and Hackage.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480
