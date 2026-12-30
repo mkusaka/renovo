@@ -519,6 +519,11 @@ impl Series {
 }
 
 impl<'a> Policy<'a> {
+    fn uses_dep_type(&self) -> bool {
+        self.group.is_some_and(GroupName::uses_dep_type)
+            || self.slug.is_some_and(GroupSlug::uses_dep_type)
+    }
+
     fn discard_unused_slug(&mut self, grouped_slugs: impl IntoIterator<Item = &'a GroupSlug>) {
         // An update-type rule may supply a name for only some uses of the
         // same slug setting. The unnamed update types remain ungrouped.
@@ -884,6 +889,24 @@ enum Resolution<'a> {
     Preflight(&'a mut [bool]),
 }
 
+fn go_indirect_enabled(
+    dep: &Dependency,
+    rules: &[&Rule],
+    types: &crate::providers::declaration_index::Index<'_>,
+) -> bool {
+    rules
+        .iter()
+        .rev()
+        .find_map(|rule| {
+            if rule.match_update_types.is_none() && rule.match_current_version.is_none() {
+                rule.enabled
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| types.promoted(dep))
+}
+
 fn plan_eligible(
     prepared: &PreparedPlan,
     deps: &[Dependency],
@@ -901,6 +924,9 @@ fn plan_eligible(
         Resolution::Preflight(rows) => (&empty, Some(rows)),
     };
     let mut sections = ranges::Sections::default();
+    // Digest-only types are looked up after ordinary declaration labels
+    // may already borrow the main index.
+    let mut digest_types = crate::providers::declaration_index::Index::default();
     let mut current_ages = current_age::Index::default();
     // Only source-aware snapshots can distinguish the local declaration name
     // from the registry package. Scan each manifest at most once here.
@@ -1126,6 +1152,9 @@ fn plan_eligible(
         };
         let go_path = (dep.manager == "gomod" && dep.datasource == "go")
             .then(|| crate::lockfile::go_sums::PathMajor::parse(&dep.name));
+        let go_commit = go_path
+            .filter(|_| matches!(mode, Versioning::Semver))
+            .and_then(|_| versioning::go_pseudo_commit(&dep.current));
         let current =
             current.filter(|(version, _)| go_path.is_none_or(|path| path.accepts(version)));
         let installed = current.as_ref().map(|(v, _)| v);
@@ -1140,6 +1169,16 @@ fn plan_eligible(
             return Err("wide Docker tags cannot use SemVer constraints".into());
         }
         let mut policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
+        let mut digest_policy = go_commit.map(|_| {
+            cfg.policy_for_rules(
+                dep,
+                dep_name,
+                "digest",
+                installed,
+                current_tag,
+                applicable.iter().copied(),
+            )
+        });
         let needs_age = applicable
             .iter()
             .any(|rule| rule.match_current_age.is_some());
@@ -1148,28 +1187,15 @@ fn plan_eligible(
         // it in before lookup. Keep untyped plans on their existing path.
         let dep_type = if dep.manager == "gomod"
             && dep_type.is_none()
-            && (needs_age
-                || policies.iter().any(|policy| {
-                    policy.group.is_some_and(GroupName::uses_dep_type)
-                        || policy.slug.is_some_and(GroupSlug::uses_dep_type)
-                })) {
+            && (needs_age || policies.iter().any(Policy::uses_dep_type))
+        {
             Some(sections.typed.lookup(dep, files)?)
         } else {
             dep_type
         };
         if dep.manager == "gomod"
             && dep_type == Some("indirect")
-            && !applicable
-                .iter()
-                .rev()
-                .find_map(|rule| {
-                    if rule.match_update_types.is_none() && rule.match_current_version.is_none() {
-                        rule.enabled
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or_else(|| sections.typed.promoted(dep))
+            && !go_indirect_enabled(dep, &applicable, &sections.typed)
         {
             continue;
         }
@@ -1193,7 +1219,20 @@ fn plan_eligible(
                     &dep.name
                 };
                 policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
+                digest_policy = go_commit.map(|_| {
+                    cfg.policy_for_rules(
+                        dep,
+                        dep_name,
+                        "digest",
+                        installed,
+                        current_tag,
+                        applicable.iter().copied(),
+                    )
+                });
             }
+        }
+        if let Some(policy) = &mut digest_policy {
+            policy.discard_unused_slug(policies.iter().filter_map(|p| p.group.and(p.slug)));
         }
         for policy in &mut policies {
             if policy.enabled
@@ -1249,11 +1288,7 @@ fn plan_eligible(
         }
         // Resolve only effective template fields. Unmatched or overridden
         // rules should not require a source manifest for unrelated jobs.
-        let dep_type = if dep_type.is_none()
-            && policies.iter().any(|policy| {
-                policy.group.is_some_and(GroupName::uses_dep_type)
-                    || policy.slug.is_some_and(GroupSlug::uses_dep_type)
-            }) {
+        let dep_type = if dep_type.is_none() && policies.iter().any(Policy::uses_dep_type) {
             Some(if crate::providers::declaration_index::supports(dep) {
                 sections.typed.lookup(dep, files)?
             } else {
@@ -1277,6 +1312,11 @@ fn plan_eligible(
             for (kind, policy) in KINDS.iter().zip(&policies) {
                 policy.named_key(dep, kind, dep_name, dep_type)?;
             }
+            if let Some(policy) = &digest_policy
+                && (dep_type.is_some() || !policy.uses_dep_type())
+            {
+                policy.named_key(dep, "digest", dep_name, dep_type)?;
+            }
             rows[i] = true;
             continue;
         }
@@ -1291,6 +1331,17 @@ fn plan_eligible(
             for (kind, policy) in KINDS.iter().zip(&policies) {
                 if policy.enabled {
                     blocked.insert(policy.named_key(dep, kind, dep_name, dep_type)?);
+                }
+            }
+            if let Some(policy) = &digest_policy
+                && policy.enabled
+            {
+                let mut digest_type = dep_type;
+                if digest_type.is_none() && policy.uses_dep_type() && files.is_some() {
+                    digest_type = Some(digest_types.lookup(dep, files)?);
+                }
+                if digest_type.is_some() || !policy.uses_dep_type() {
+                    blocked.insert(policy.named_key(dep, "digest", dep_name, digest_type)?);
                 }
             }
             continue;
@@ -1482,11 +1533,15 @@ fn plan_eligible(
                 }
             }
             let key = (!latest_only).then(|| (&keys[index], policy.series(KINDS[index], &next)));
-            let observed = if extended { raw.as_str() } else { "" };
+            let observed = if extended || go_commit.is_some() {
+                raw.as_str()
+            } else {
+                ""
+            };
             best.consider(
                 key,
-                (next, policy.minimum, candidate_numbers, observed),
-                |(candidate, _, digits, _), (previous, _, old_digits, _)| {
+                (next, candidate_numbers, observed),
+                |(candidate, digits, _), (previous, old_digits, _)| {
                     if rounded {
                         !rounded_image_cmp(candidate, *digits, previous, *old_digits).is_lt()
                     } else if extended {
@@ -1500,18 +1555,67 @@ fn plan_eligible(
             );
         }
         unusable_catalog |= !usable;
-        for (selected, (next, minimum, candidate_numbers, observed)) in best.ordered() {
+        for (selected, (next, candidate_numbers, observed)) in best.ordered() {
             // Release selection precedes branch naming. Only the winning
             // candidate supplies the title, series and minimum group size.
-            let (base, series) = selected.unwrap_or_else(|| {
-                let index = kind_index(&next, candidate_numbers);
-                (&keys[index], policies[index].series(KINDS[index], &next))
-            });
-            let name = (base.to_owned(), series);
-            let bucket = groups.entry(name).or_default();
-            bucket.minimum = bucket.minimum.max(minimum);
             let index = kind_index(&next, candidate_numbers);
-            let policy = &policies[index];
+            // A changed Go pseudo-version commit becomes a digest update
+            // after ordinary version checks. Do not reopen candidate selection.
+            let promoted = digest_policy.as_ref().filter(|_| {
+                go_commit.is_some_and(|(old_core, old_revision)| {
+                    versioning::go_pseudo_commit(observed).is_some_and(|(core, revision)| {
+                        core == old_core && revision != old_revision
+                    })
+                })
+            });
+            let mut emitted_type = dep_type;
+            let (policy, kind, name) = if let Some(policy) = promoted {
+                if !policy.enabled || policy.allowed.is_some_and(|r| !r.matches(&next)) {
+                    continue;
+                }
+                if emitted_type.is_none() && policy.uses_dep_type() {
+                    emitted_type = Some(digest_types.lookup(dep, files)?);
+                    if emitted_type == Some("indirect")
+                        && !go_indirect_enabled(dep, &applicable, &digest_types)
+                    {
+                        continue;
+                    }
+                }
+                if let Some(schedule) = policy.schedule
+                    && !schedule.permits(clock)?
+                {
+                    schedule_filtered = true;
+                    continue;
+                }
+                let key = policy.named_key(dep, "digest", dep_name, emitted_type)?;
+                if policy.age.0 > 0 {
+                    let age = policy
+                        .age
+                        .0
+                        .checked_add(policy.buffer.0)
+                        .ok_or("minimumReleaseAge plus buffer exceeds supported duration")?;
+                    let ctx = time.ok_or("minimumReleaseAge requires a trusted time context")?;
+                    let Some(published) =
+                        ctx.published.get(&lookup).and_then(|all| all.get(observed))
+                    else {
+                        warnings.insert(format!("{lookup}: missing release timestamp"));
+                        blocked.insert(key);
+                        continue;
+                    };
+                    if ctx.now.saturating_sub(*published) < age {
+                        continue;
+                    }
+                }
+                (policy, "digest", (key, Series::Combined))
+            } else {
+                let kind = KINDS[index];
+                let policy = &policies[index];
+                let (base, series) =
+                    selected.unwrap_or_else(|| (&keys[index], policy.series(kind, &next)));
+                (policy, kind, (base.to_owned(), series))
+            };
+            let bucket = groups.entry(name).or_default();
+            bucket.minimum = bucket.minimum.max(policy.minimum);
             bucket.explicit_slug |= policy.slug.is_some_and(|slug| !slug.short_label);
             if display_names.is_some() {
                 bucket.ungrouped |= policy.group.is_none();
@@ -1519,10 +1623,7 @@ fn plan_eligible(
                     && let Some(group) = policy.group
                 {
                     bucket.consider(
-                        (
-                            dep,
-                            group.render_named(dep, KINDS[index], dep_name, dep_type)?,
-                        ),
+                        (dep, group.render_named(dep, kind, dep_name, emitted_type)?),
                         &sections,
                     );
                 }
@@ -1550,7 +1651,7 @@ fn plan_eligible(
                     crate::providers::runner_label(&dep.name, &next)
                 } else if calendar {
                     format!("{}.{:02}", next.major, next.minor)
-                } else if extended {
+                } else if extended || promoted.is_some() {
                     observed.to_owned()
                 } else {
                     format_pin(prefix, &next, *precision, flavor)
@@ -1711,6 +1812,151 @@ fn order_key<'a>(u: &'a Candidate<'_>) -> (&'a str, &'a str, &'a str, &'a str, &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LOGHTTP: &str = "github.com/motemen/go-loghttp";
+    const GO_CURRENT: &str = "v0.0.0-20231107055348-29ae44b293f4";
+    const GO_CANDIDATE: &str = "v0.0.0-20231108055348-62759503f434";
+    const GO_OLDER: &str = "v0.0.0-20231107155348-4ab92cf65dd2";
+    const GO_LOOKUP: &str = "go:github.com/motemen/go-loghttp";
+    const GO_NOW: u64 = 1_704_067_200; // Monday 00:00 UTC
+
+    fn go_pseudo_plan(
+        config: &str,
+        requirement: &str,
+        releases: &[&str],
+        time: Option<&TimeContext>,
+    ) -> Result<EvaluatedPlan, String> {
+        let manifest =
+            format!("module github.com/mkusaka/trending\n\nrequire {LOGHTTP} {requirement}\n");
+        let deps = crate::providers::extract("go.mod", &manifest)?;
+        let files = BTreeMap::from([("go.mod".into(), manifest)]);
+        let (prepared, _) = prepare(&[config], &BTreeMap::new())?;
+        let releases = BTreeMap::from([(
+            GO_LOOKUP.into(),
+            releases.iter().map(|raw| (*raw).to_owned()).collect(),
+        )]);
+        plan_eligible(
+            &prepared,
+            &deps,
+            Resolution::Catalog(&releases),
+            time,
+            None,
+            Some(&files),
+            &[],
+        )
+    }
+
+    #[test]
+    fn go_pseudo_digest_checks_the_existing_version_winner() -> Result<(), String> {
+        let config =
+            "{groupSingleUpdates:true,digest:{groupName:'go-commits',minimumReleaseAge:'3 days'}}";
+        let mut time = TimeContext {
+            now: GO_NOW,
+            published: BTreeMap::from([(
+                GO_LOOKUP.into(),
+                BTreeMap::from([
+                    (GO_CANDIDATE.into(), GO_NOW - 259_199),
+                    (GO_OLDER.into(), GO_NOW - 259_201),
+                ]),
+            )]),
+        };
+        let candidates = [GO_CANDIDATE, GO_OLDER];
+        let pending = go_pseudo_plan(config, GO_CURRENT, &candidates, Some(&time))?;
+        assert!(pending.report.groups.is_empty() && pending.report.warnings.is_empty());
+
+        time.published
+            .get_mut(GO_LOOKUP)
+            .unwrap()
+            .insert(GO_CANDIDATE.into(), GO_NOW - 259_200);
+        let result = go_pseudo_plan(config, GO_CURRENT, &candidates, Some(&time))?;
+        let group = &result.report.groups[0];
+        assert_eq!(group.name, "go-commits");
+        assert_eq!(group.updates[0].next, GO_CANDIDATE);
+        assert!(result.report.warnings.is_empty());
+
+        time.published
+            .get_mut(GO_LOOKUP)
+            .unwrap()
+            .remove(GO_CANDIDATE);
+        let missing = go_pseudo_plan(config, GO_CURRENT, &candidates, Some(&time))?;
+        assert!(missing.report.groups.is_empty());
+        assert_eq!(
+            missing.report.warnings,
+            [format!("{GO_LOOKUP}: missing release timestamp")]
+        );
+        assert!(go_pseudo_plan(config, GO_CURRENT, &candidates, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn go_pseudo_digest_schedule_and_version_phase_both_apply() -> Result<(), String> {
+        let time = TimeContext {
+            now: GO_NOW,
+            published: BTreeMap::new(),
+        };
+        let candidates = [GO_CANDIDATE];
+        let scheduled = "{packageRules:[{matchUpdateTypes:['digest'],schedule:['* 1 * * MON']}]}";
+        let held = go_pseudo_plan(scheduled, GO_CURRENT, &candidates, Some(&time))?;
+        assert!(held.schedule_filtered && held.report.groups.is_empty());
+        let time = TimeContext {
+            now: GO_NOW + 3600,
+            ..time
+        };
+        let allowed = go_pseudo_plan(scheduled, GO_CURRENT, &candidates, Some(&time))?;
+        assert!(!allowed.schedule_filtered);
+        assert_eq!(allowed.report.groups[0].updates[0].next, GO_CANDIDATE);
+
+        for config in [
+            "{digest:{enabled:false}}",
+            "{allowedVersions:'/^v?0[.]0[.]0-OLD/'}",
+            "{packageRules:[{matchUpdateTypes:['digest'],allowedVersions:'/^v?0[.]0[.]0-OLD/'}]}",
+            "{patch:{minimumReleaseAge:'3 days'}}",
+        ] {
+            assert!(
+                go_pseudo_plan(config, GO_CURRENT, &candidates, Some(&time))?
+                    .report
+                    .groups
+                    .is_empty()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn go_pseudo_digest_does_not_reclassify_other_winners() -> Result<(), String> {
+        let config =
+            "{ignoreUnstable:false,groupSingleUpdates:true,digest:{groupName:'go-commits'}}";
+        for (old, candidate) in [
+            (GO_CURRENT, "v0.0.0"),
+            (GO_CURRENT, "v0.0.0-rc.1"),
+            (GO_CURRENT, "v0.0.0-20231108055348-29ae44b293f4"),
+            (GO_CURRENT, "v1.0.0-20231108055348-62759503f434"),
+            ("v0.0.0-00010101000000-000000000000", GO_CANDIDATE),
+        ] {
+            let plan = go_pseudo_plan(config, old, &[candidate], None)?;
+            assert_eq!(plan.report.groups.len(), 1);
+            assert_ne!(plan.report.groups[0].name, "go-commits");
+            assert_eq!(plan.report.groups[0].updates[0].next, candidate);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn go_digest_template_resolves_dep_type_only_for_digest_winners() -> Result<(), String> {
+        let config = "{groupSingleUpdates:true,digest:{groupName:'Go {{depType}}'}}";
+        let indirect = format!("{GO_CURRENT} // indirect");
+        let ordinary = go_pseudo_plan(config, &indirect, &["v0.0.1"], None)?;
+        assert_eq!(ordinary.report.groups.len(), 1);
+        assert_eq!(ordinary.report.groups[0].name, GO_LOOKUP);
+        assert_eq!(ordinary.report.groups[0].updates[0].next, "v0.0.1");
+
+        let direct = go_pseudo_plan(config, GO_CURRENT, &[GO_CANDIDATE], None)?;
+        assert_eq!(direct.report.groups.len(), 1);
+        assert_eq!(direct.report.groups[0].name, "Go require");
+        let held = go_pseudo_plan(config, &indirect, &[GO_CANDIDATE], None)?;
+        assert!(held.report.groups.is_empty());
+        Ok(())
+    }
 
     fn dep(name: &str, manager: &str) -> Dependency {
         Dependency {

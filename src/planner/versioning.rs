@@ -4,6 +4,25 @@ use semver::Version;
 use serde::Deserialize;
 use std::cmp::Ordering;
 
+/// The first Go pseudo-version form embeds a commit without a base tag.
+/// Recognize only canonical proxy labels and exclude local replacements.
+pub(super) fn go_pseudo_commit(raw: &str) -> Option<(&str, &str)> {
+    let (core, tail) = raw.strip_prefix('v')?.split_once('-')?;
+    let (_, precision) = numeric_pin(core)?;
+    let (stamp, revision) = tail.split_once('-')?;
+    (precision == 3
+        && core.ends_with(".0.0")
+        && stamp.len() == 14
+        && stamp.bytes().all(|b| b.is_ascii_digit())
+        && !matches!(stamp, "00000000000000" | "00010101000000")
+        && revision.len() == 12
+        && revision
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && revision.bytes().any(|b| b != b'0'))
+    .then_some((core, revision))
+}
+
 /// Parse one, two, or three canonical unsigned decimal components. Prefixes,
 /// suffixes, ranges, leading zeroes and overflows are rejected. The padded
 /// SemVer is for comparisons only. Preserve the returned component count.
