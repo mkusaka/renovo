@@ -105,3 +105,49 @@ fn dispatch_during_independent_refunds_preserves_fifo_and_capacity() {
     }
     assert!(multiple > 0 && waiting > 0 && immediate > 0);
 }
+
+// For each retained pair, refund a live permit at each possible callback.
+// A heavy first survivor must continue to block a lighter second survivor.
+#[test]
+fn stable_pair_under_refund_during_cancellation() {
+    let size = |value| NonZeroU64::new(value).unwrap();
+    for first in 0..7 {
+        for second in first + 1..8 {
+            for refund_at in 0..8 {
+                let mut queue = Scheduler::with_pending_capacity(size(10), 8);
+                for (id, weight) in [(8, 4), (9, 2)] {
+                    queue.enqueue(id, size(weight)).unwrap();
+                }
+                let (_, held) = queue.dispatch().unwrap();
+                let mut refund = Some(queue.dispatch().unwrap().1);
+                for id in 0..8 {
+                    let weight = if id == first { 7 } else { 1 };
+                    queue.enqueue(id, size(weight)).unwrap();
+                }
+                let mut visits = 0;
+                queue.cancel_pending(|&id| {
+                    assert_eq!(id, visits);
+                    visits += 1;
+                    if id == refund_at {
+                        drop(refund.take().unwrap());
+                    }
+                    id != first && id != second
+                });
+                assert_eq!(visits, 8);
+                assert_eq!(queue.available(), 6);
+                assert!(queue.dispatch().is_none());
+                assert_eq!(queue.pending(), 2);
+                drop(held);
+                let (a, heavy) = queue.dispatch().unwrap();
+                let (b, light) = queue.dispatch().unwrap();
+                assert_eq!((a, b), (first, second));
+                assert_eq!(queue.pending(), 0);
+                assert_eq!(queue.available(), 2);
+                drop(light);
+                assert_eq!(queue.available(), 3);
+                drop(heavy);
+                assert_eq!(queue.available(), 10);
+            }
+        }
+    }
+}
