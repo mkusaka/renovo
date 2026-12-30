@@ -281,6 +281,7 @@ pub fn with_locks(
 #[serde(deny_unknown_fields)]
 struct FormulaGroup {
     name: String,
+    #[serde(deserialize_with = "crate::lockfile::review::single_update")]
     updates: [crate::Update; 1],
 }
 
@@ -288,10 +289,11 @@ struct FormulaGroup {
 #[serde(deny_unknown_fields)]
 struct FormulaInput<'a> {
     revision: &'a str,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     group: FormulaGroup,
     source: String,
     manifest_sha256: &'a str,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "crate::unique_json::object")]
     approval: crate::lockfile::homebrew::Approval<'a>,
     archive_base64: &'a str,
 }
@@ -330,10 +332,11 @@ fn formula_archive(encoded: &str) -> Result<zeroize::Zeroizing<Vec<u8>>, &'stati
 #[serde(deny_unknown_fields)]
 struct PlatformInput<'a> {
     revision: &'a str,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     group: FormulaGroup,
     source: String,
     manifest_sha256: &'a str,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "crate::lockfile::review::fixed")]
     approvals: [crate::lockfile::homebrew::Approval<'a>; 4],
     #[serde(borrow)]
     archive_base64: [&'a str; 4],
@@ -350,7 +353,8 @@ pub fn homebrew_platforms(
     if input.len() > PLATFORM_INPUT_LIMIT || !valid_formula_target(name, base) {
         return Err(INVALID_FORMULA);
     }
-    let req: PlatformInput<'_> = serde_json::from_slice(input).map_err(|_| INVALID_FORMULA)?;
+    let req: PlatformInput<'_> =
+        crate::unique_json::from_object(input).map_err(|_| INVALID_FORMULA)?;
     if req.group.name != name
         || req.revision != base
         || !formula_source_matches(&req.source, req.manifest_sha256)
@@ -397,7 +401,7 @@ fn check_homebrew(
     if input.len() > 16 * 1024 * 1024 || !valid_formula_target(name, base) {
         return Err(INVALID);
     }
-    let request: FormulaInput<'_> = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    let request: FormulaInput<'_> = crate::unique_json::from_object(input).map_err(|_| INVALID)?;
     if request.group.name != name
         || request.revision != base
         || !formula_source_matches(&request.source, request.manifest_sha256)

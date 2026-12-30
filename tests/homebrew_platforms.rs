@@ -215,6 +215,22 @@ fn verify_cli_binds_revision_manifest_and_all_four_artifacts() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
         json!({(FILE):formula(NEXT)})
     );
+    for index in 0..4 {
+        let mut positional = request.clone();
+        let row = &request["approvals"][index];
+        positional["approvals"][index] = json!([
+            row["file"],
+            row["current_url"],
+            row["current_sha256"],
+            row["next_url"],
+            row["next_sha256"]
+        ]);
+        let output = verify(&positional);
+        assert!(!output.status.success() && output.stdout.is_empty());
+    }
+    let mut extra = request.clone();
+    extra["group"]["updates"][0]["dep"]["unexpected"] = json!(true);
+    assert!(!verify(&extra).status.success());
     for field in ["approvals", "archive_base64"] {
         let mut swapped = request.clone();
         swapped[field].as_array_mut().unwrap().swap(1, 2);

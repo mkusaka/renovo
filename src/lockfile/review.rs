@@ -103,6 +103,56 @@ where
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    #[serde(deserialize_with = "object")]
+    dep: Pin,
+    next: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pin {
+    current: String,
+    datasource: String,
+    file: String,
+    manager: String,
+    name: String,
+}
+
+impl From<Change> for crate::Update {
+    fn from(Change { dep, next }: Change) -> Self {
+        Self {
+            dep: crate::Dependency {
+                current: dep.current,
+                datasource: dep.datasource,
+                file: dep.file,
+                manager: dep.manager,
+                name: dep.name,
+            },
+            next,
+        }
+    }
+}
+
+// Preserve exact single-update and fixed-width archive contracts without a Vec.
+pub(crate) fn fixed<'de, D: Deserializer<'de>, T: Deserialize<'de>, const N: usize>(
+    d: D,
+) -> Result<[T; N], D::Error>
+where
+    [Object<T>; N]: Deserialize<'de>,
+{
+    <[Object<T>; N]>::deserialize(d).map(|rows| rows.map(|Object(value)| value))
+}
+
+pub(crate) fn single_update<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<[crate::Update; 1], D::Error> {
+    let [change]: [Change; 1] = fixed(d)?;
+    Ok([change.into()])
+}
+
 pub(crate) fn group<'de, D: Deserializer<'de>>(d: D) -> Result<Group, D::Error> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -112,37 +162,7 @@ pub(crate) fn group<'de, D: Deserializer<'de>>(d: D) -> Result<Group, D::Error> 
         updates: Vec<Change>,
     }
 
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Change {
-        #[serde(deserialize_with = "object")]
-        dep: Pin,
-        next: String,
-    }
-
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Pin {
-        current: String,
-        datasource: String,
-        file: String,
-        manager: String,
-        name: String,
-    }
-
     let Plan { name, updates } = object(d)?;
-    let updates = updates
-        .into_iter()
-        .map(|Change { dep, next }| crate::Update {
-            dep: crate::Dependency {
-                current: dep.current,
-                datasource: dep.datasource,
-                file: dep.file,
-                manager: dep.manager,
-                name: dep.name,
-            },
-            next,
-        })
-        .collect();
+    let updates = updates.into_iter().map(crate::Update::from).collect();
     Ok(Group { name, updates })
 }

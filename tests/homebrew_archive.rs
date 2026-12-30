@@ -215,6 +215,12 @@ fn proposal_rejects_wrong_base_source_and_ambiguous_transactions() {
         ),
         ("/archive_base64", json!("not base64")),
         ("/approval/file", json!("other.rb")),
+        ("/approval", json!([FILE, URL, OLD, NEXT, DIGEST])),
+        ("/group", json!(["weekly", request["group"]["updates"]])),
+        (
+            "/group/updates/0",
+            json!([request["group"]["updates"][0]["dep"], "1.2.4"]),
+        ),
         ("/group/updates", json!([])),
         (
             "/group/updates",
@@ -232,6 +238,11 @@ fn proposal_rejects_wrong_base_source_and_ambiguous_transactions() {
             "{path}"
         );
     }
+    let mut extra_field = request.clone();
+    extra_field["group"]["updates"][0]["dep"]["unexpected"] = json!(true);
+    assert!(
+        homebrew_proposal(&serde_json::to_vec(&extra_field).unwrap(), "weekly", &base).is_err()
+    );
     let mut with_extra = request;
     with_extra["proposed"] = json!("ignored");
     assert!(homebrew_proposal(&serde_json::to_vec(&with_extra).unwrap(), "weekly", &base).is_err());

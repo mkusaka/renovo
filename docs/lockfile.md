@@ -410,6 +410,12 @@ the existing matching branch. No push, checkout or PR creation occurs.
 | `approval` | Exact `file`, `current_url`, `current_sha256`, `next_url` and `next_sha256` |
 | `archive_base64` | Raw gzip archive encoded with standard padded base64 and no whitespace |
 
+The single-archive and four-platform commands require named JSON objects
+for the envelope, group, update, dependency and every approval. Positional
+records, unknown fields and duplicate decoded keys are refused. Both
+commands retain exactly one update and borrow encoded archives from
+the input until verification.
+
 Keep the full request within 16 MiB and the decoded archive within 8 MiB.
 The envelope is a trusted input. The CLI checks consistency and byte
 identity but does not authenticate the submitter. Never delegate the
