@@ -429,17 +429,49 @@ pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("Compose image pattern")
 });
 
-/// A deliberately narrow block reader. Descendants of script and environment
-/// entries cannot be mistaken for the service's own image property.
+fn compose_code(line: &str) -> &str {
+    let line = line.trim_end();
+    match line.split_once('#') {
+        Some((code, _)) if code.is_empty() || code.ends_with([' ', '\t']) => code.trim_end(),
+        _ => line,
+    }
+}
+
+fn service_name(text: &str) -> Option<&str> {
+    let (name, _) = scalar(text.strip_suffix(':')?)?;
+    let valid = |c: u8| c.is_ascii_alphanumeric() || b"._-".contains(&c);
+    (!name.is_empty() && name.bytes().all(valid)).then_some(name)
+}
+
+// V1 puts services at the root. Require a block of plain service mappings
+// and never interpret a modern document's other sections as services.
+fn legacy_compose(content: &str) -> bool {
+    content.lines().map(compose_code).all(|line| {
+        line.is_empty()
+            || line.starts_with([' ', '\t'])
+            || service_name(line).is_some_and(|name| {
+                !name.starts_with("x-")
+                    && !matches!(
+                        name,
+                        "services" | "networks" | "volumes" | "secrets" | "configs" | "models"
+                    )
+            })
+    })
+}
+
+/// Inspect direct child properties only. A later build or merge key can
+/// invalidate a previously observed image, so remember each service start.
 pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
+    let legacy = legacy_compose(content);
+    let mut names = std::collections::BTreeSet::new();
     let mut stack = Vec::new();
     let mut hits = Vec::new();
     let mut offset = 0;
+    let mut start = 0;
+    let mut blocked = true;
+    let mut seen_image = false;
     for line in content.split_inclusive('\n') {
-        let raw = line
-            .split_once('#')
-            .map_or(line, |(code, _)| code)
-            .trim_end();
+        let raw = compose_code(line);
         let text = raw.trim_start();
         let indent = raw.len() - text.len();
         let end = offset + raw.len();
@@ -450,30 +482,46 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
         while stack.last().is_some_and(|&(depth, _)| depth >= indent) {
             stack.pop();
         }
-        if matches!(stack.as_slice(),[(0,"services:"),(_,service)] if service.ends_with(':'))
-            && let Some(image) = text.strip_prefix("image:")
-        {
-            let value = image.trim_start();
-            let quoted = value.starts_with(['\'', '"']);
-            if quoted && (value.len() < 2 || value.as_bytes().first() != value.as_bytes().last()) {
-                continue;
+        let service = if legacy {
+            stack.is_empty()
+        } else {
+            matches!(stack.as_slice(), [(0, "services:")])
+        };
+        let direct = if legacy {
+            stack.len() == 1
+        } else {
+            matches!(stack.as_slice(), [(0, "services:"), _])
+        };
+        if service {
+            start = hits.len();
+            let name = service_name(text);
+            if name.is_some_and(|name| !names.insert(name)) {
+                return Vec::new();
             }
-            let value = if quoted {
-                &value[1..value.len() - 1]
-            } else {
-                value
-            };
-            if let Some(caps) = COMPOSE_IMAGE.captures(value)
-                && super::image_pin(&caps[2])
-            {
-                let end = end - usize::from(quoted);
-                hits.push(hit(
-                    file,
-                    content,
-                    ("docker-compose", "docker"),
-                    &caps[1],
-                    end - caps[2].len()..end,
-                ));
+            blocked = name.is_none();
+            seen_image = false;
+        } else if direct && !blocked {
+            let (field, value) = text.split_once(':').unwrap_or((text, ""));
+            let key = scalar(field.trim_end()).map(|(key, _)| key);
+            let held_image = seen_image || field != "image" || !value.starts_with([' ', '\t']);
+            if matches!(key, Some("build" | "<<")) || key == Some("image") && held_image {
+                hits.truncate(start);
+                blocked = true;
+            } else if key == Some("image") {
+                seen_image = true;
+                if let Some((value, quote)) = scalar(value.trim_start())
+                    && let Some(caps) = COMPOSE_IMAGE.captures(value)
+                    && super::image_pin(&caps[2])
+                {
+                    let end = end - quote;
+                    hits.push(hit(
+                        file,
+                        content,
+                        ("docker-compose", "docker"),
+                        &caps[1],
+                        end - caps[2].len()..end,
+                    ));
+                }
             }
         }
         stack.push((indent, text));

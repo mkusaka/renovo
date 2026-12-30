@@ -1,0 +1,76 @@
+//! Compose v1 and modern service images share the same byte-level editor.
+use renovo::{planner, providers, publish};
+use std::collections::BTreeMap;
+
+const FILE: &str = "docker-compose.yml";
+
+#[test]
+fn root_and_nested_services_preserve_quotes_and_other_fields() -> Result<(), String> {
+    for (prefix, indent) in [("", ""), ("services:\r\n", "  ")] {
+        let lines = [
+            "worker:",
+            "  image: \"node:10.0.0\" # 10.0.0",
+            "  environment:",
+            "    image: node:10.0.0",
+            "db:",
+            "  image: 'postgres:9.4.0'",
+            "  command: |",
+            "    image: postgres:9.4.0",
+            "local:",
+            "  image: node:10.0.0",
+            "  build:",
+            "    context: .",
+        ];
+        let mut source = String::from(prefix);
+        for line in lines {
+            source.push_str(indent);
+            source.push_str(line);
+            source.push_str("\r\n");
+        }
+        let deps = providers::extract(FILE, &source)?;
+        assert_eq!(deps.len(), 2);
+        let releases = BTreeMap::from([
+            ("docker:node".into(), vec!["10.1.0".into()]),
+            ("docker:postgres".into(), vec!["9.4.1".into()]),
+        ]);
+        let config = "{versioning:'docker',groupName:'services'}";
+        let groups = planner::plan(config, &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        let expected = source
+            .replace("\"node:10.0.0\"", "\"node:10.1.0\"")
+            .replace("'postgres:9.4.0'", "'postgres:9.4.1'");
+        let files = BTreeMap::from([(FILE.into(), source)]);
+        let output = publish::reconstruct(&groups[0], &files)?;
+        assert_eq!(output[FILE], expected);
+        let after = providers::extract(FILE, &expected)?;
+        assert!(planner::plan(config, &after, &releases)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn untrusted_or_local_image_bindings_are_never_edit_targets() -> Result<(), String> {
+    let source = "services:\n  web:\n    image: app:1.0\n";
+    let deps = providers::extract(FILE, source)?;
+    let releases = BTreeMap::from([("docker:app".into(), vec!["1.1".into()])]);
+    let groups = planner::plan("{versioning:'docker'}", &deps, &releases)?;
+    for input in [
+        "services:\n  web:\n    image: app:1.0\n    build: .",
+        "services:\n  web:\n    'build': ./web\n    image: app:1.0",
+        "web:\n  image: app:1.0\n  build:\n    context: .",
+        "web:\n  <<: *defaults\n  image: app:1.0",
+        "web:\n  image: app:1.0\n  image: app:other",
+        "web:\n  image: app:1.0\n'web':\n  build: .",
+        "web:\n  image:app:1.0",
+        "web:\n  image: app:1.0@sha256:bad",
+        "web:\n  image: app:1.0#suffix",
+        "web:\n  image: app:${TAG:-1.0}",
+        "volumes:\n  image: app:1.0",
+        "x-builder:\n  image: app:1.0\nservices:\n  api:\n    build: .",
+        "services:\n  api:\n    environment:\n      image: app:1.0",
+    ] {
+        assert!(providers::extract(FILE, input)?.is_empty(), "{input}");
+        assert!(providers::edit(input, &groups[0].updates[0]).is_err());
+    }
+    Ok(())
+}
