@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 from compare import require
 from public_corpus import read_files
@@ -188,24 +189,44 @@ def trial(binary, files, literals):
         return dict(locked_groups=0, controlled_groups=1, edits=len(expected), followup_groups=0)
 
 
+def stale_edges(lock):
+    # Change one edge in place, even when identical requirements occur
+    # under different parents. Preserve every selected version and count.
+    selected = dict(re.findall(rf"^    ({NAME}) \(({TRIPLE})(?:-[a-zA-Z0-9_.-]+)?\)$", lock, re.M))
+    selected["bundler"] = lock.rsplit("BUNDLED WITH\n   ", 1)[1].strip()
+    offset = 0
+    for line in lock.splitlines(keepends=True):
+        edge = EDGE.fullmatch(line.removesuffix("\n"))
+        if edge:
+            child, bound = edge.groups()
+            if child == "actionpack" and bound == "= 5.2.6":
+                stale = "= 5.2.7"
+            elif child == "bundler" and bound == ">= 1.3.0":
+                stale = ">= 3.0.0"
+            else:
+                stale = "!= " + selected[child]
+            yield lock[:offset] + f"      {child} ({stale})\n" + lock[offset + len(line):]
+        offset += len(line)
+
+
 def reject_stale_edges(binary, work, envelope):
-    # Keep all direct declarations, selected versions and counts intact.
-    for original, stale in [
-        ("      actionpack (= 5.2.6)", "      actionpack (= 5.2.7)"),
-        ("      bundler (>= 1.3.0)", "      bundler (>= 3.0.0)"),
-    ]:
-        require(original in envelope["lock"])
-        changed = envelope["lock"].replace(original, stale, 1)
+    deadline = time.monotonic() + 30
+    rejected = 0
+    for changed in stale_edges(envelope["lock"]):
         try:
             evidence({"Gemfile": envelope["manifest"], "Gemfile.lock": changed})
         except ValueError:
             pass
         else:
             raise ValueError("independent inspection accepted stale Ruby constraint")
-        proc = subprocess.run([binary, "verify-bundler-graph"], cwd=work, env={}, timeout=30,
+        remaining = deadline - time.monotonic()
+        require(remaining > 0)
+        proc = subprocess.run([binary, "verify-bundler-graph"], cwd=work, env={}, timeout=remaining,
                               input=json.dumps(dict(envelope, lock=changed)).encode(), capture_output=True)
         require(proc.returncode == 1 and not proc.stdout
                 and proc.stderr == b"renovo: invalid or unsupported Bundler graph\n")
+        rejected += 1
+    return rejected
 
 
 def replay(root, binary):
@@ -225,7 +246,7 @@ def replay(root, binary):
         require(not proc.stderr and json.loads(proc.stdout) == {
             "schema": 1, **{key: value for key, value in counts.items() if key != "literals"}
         })
-        reject_stale_edges(binary, work, envelope)
+        require(reject_stale_edges(binary, work, envelope) == counts["edges"])
     results = trial(binary, files, literals)
     require(results["edits"] == 9)
     return {**counts, **results}

@@ -98,12 +98,35 @@ class RubyLockCoverage(unittest.TestCase):
         envelope = dict(schema=1, manifest=MANIFEST, lock=text)
         denied = subprocess.CompletedProcess([], 1, b"", b"renovo: invalid or unsupported Bundler graph\n")
         with patch.object(subprocess, "run", return_value=denied) as run:
-            ruby.reject_stale_edges("renovo", ".", envelope)
+            self.assertEqual(ruby.reject_stale_edges("renovo", ".", envelope), 2)
             self.assertEqual(run.call_count, 2)
         for result in [(0, b"{}", b""), (1, b"", b"details"), (1, b"partial", denied.stderr)]:
             with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], *result)):
                 with self.assertRaises(ValueError):
                     ruby.reject_stale_edges("renovo", ".", envelope)
+
+    def test_mutations_distinguish_repeated_edges_and_unbounded_tool(self):
+        text = LOCK.replace("      bundler", "      beta (~> 1.3)\n      bundler")
+        ruby.evidence({**FILES, "Gemfile.lock": text})
+        changed = list(ruby.stale_edges(text))
+        self.assertEqual(len(set(changed)), 3)
+        for index, lock in enumerate(changed):
+            rows = [line for line in lock.splitlines() if line.startswith("      ")]
+            self.assertEqual([i for i, row in enumerate(rows) if "!=" in row], [index])
+            self.assertIn("!= 2.3.0" if index == 2 else "!= 1.3.5", rows[index])
+            with self.assertRaises(ValueError):
+                ruby.evidence({**FILES, "Gemfile.lock": lock})
+
+    def test_mutation_replay_stops_on_first_result_or_budget_failure(self):
+        envelope = dict(schema=1, manifest=MANIFEST, lock=LOCK)
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"{}", b"")) as run:
+            with self.assertRaises(ValueError):
+                ruby.reject_stale_edges("renovo", ".", envelope)
+            run.assert_called_once()
+        with patch.object(ruby.time, "monotonic", side_effect=[0, 31]), patch.object(subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                ruby.reject_stale_edges("renovo", ".", envelope)
+            run.assert_not_called()
 
     def test_trial_checks_both_plans_patch_and_second_pass(self):
         _, literals = ruby.evidence(FILES)

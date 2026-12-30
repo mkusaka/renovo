@@ -239,8 +239,11 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
 - The Ruby lock contains 89 specs. The independent Python reader checks
   every reachable edge against the selected version, including constraints
   on Bundler itself. All 122 edges must be accounted for. The Python and
-  Rust readers must both reject mutations to the Action Pack and Bundler
-  bounds that leave every selected version and count unchanged.
+  Rust readers must both reject each of 122 single-edge mutations. The
+  replay tightens the Action Pack and Bundler bounds and excludes the
+  selected version on other edges, including unbounded dependencies.
+  Each mutation preserves all selected versions and counts. The loop
+  stops at the first mismatch and has a shared 30-second deadline.
   The locked-only plan proposed no edits.
   A separate trial exercised nine edits under explicit rules and checked
   that a second plan was empty.
