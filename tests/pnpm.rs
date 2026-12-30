@@ -474,10 +474,105 @@ fn shared_pnpm_lock_rejects_partial_or_ambiguous_evidence() {
                 bad["files"][API] = data["files"][API]
                     .as_str()
                     .unwrap()
-                    .replace("1.0.0", "workspace:*")
+                    .replace(r#""demo":"1.0.0""#, r#""demo":"workspace:*""#)
                     .into()
             }
         }
         assert!(verify(&bad).is_err(), "case {case}");
+    }
+}
+
+fn add_empty_member(input: &mut Value, directory: &str, index: usize) {
+    let path = format!("{directory}/package.json");
+    let member = json!({"name":format!("member-{index}"),"version":"1.0.0","private":true});
+    input["files"][path] = member.to_string().into();
+    let marker = input["files"][ROSTER].as_str().unwrap();
+    input["files"][ROSTER] = format!("{marker}  - '{directory}'\n").into();
+    let point = if directory < "apps/api" {
+        "\n  apps/api:\n"
+    } else if directory < "apps/web" {
+        "\n  apps/web:\n"
+    } else {
+        "\npackages:\n"
+    };
+    let old = input["files"][SHARED].as_str().unwrap();
+    input["files"][SHARED] = old
+        .replace(point, &format!("\n  {directory}: {{}}\n{point}"))
+        .into();
+}
+
+#[test]
+fn shared_pnpm_roster_budget_and_literal_order_are_exact() {
+    use std::fmt::Write as _;
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let mut input = shared_request();
+    let mut punctuation = String::new();
+    for (i, dir) in [
+        "apps/api-a",
+        "apps/api.b",
+        "apps/api/c",
+        "apps/api1",
+        "apps/api_extra",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add_empty_member(&mut input, dir, i);
+        writeln!(punctuation, "\n  {dir}: {{}}").unwrap();
+    }
+    let patch = verify(&input).unwrap();
+    assert!(patch[SHARED].as_str().unwrap().contains(&punctuation));
+    let mut wrong_order = input.clone();
+    wrong_order["files"][SHARED] = input["files"][SHARED]
+        .as_str()
+        .unwrap()
+        .replace("apps/api-a", "apps/api.tmp")
+        .replace("apps/api.b", "apps/api-a")
+        .replace("apps/api.tmp", "apps/api.b")
+        .into();
+    assert!(verify(&wrong_order).is_err());
+
+    for i in 7..64 {
+        add_empty_member(&mut input, &format!("z{i:02}"), i);
+    }
+    assert_eq!(verify(&input).unwrap().as_object().unwrap().len(), 3);
+    add_empty_member(&mut input, "z64", 64);
+    assert!(verify(&input).is_err());
+
+    for dir in [
+        "true",
+        "false",
+        "null",
+        "on",
+        "off",
+        "n",
+        "y",
+        "no",
+        "yes",
+        "01",
+        "1.2",
+        ".hidden",
+        "-name",
+        "_name",
+        "@scope/name",
+        "node_modules",
+        "apps/../web",
+        "apps/foo.",
+        "apps//nested",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps/.git",
+        "apps/*",
+    ] {
+        let mut input = shared_request();
+        add_empty_member(&mut input, dir, 8);
+        assert!(verify(&input).is_err(), "{dir}");
     }
 }
