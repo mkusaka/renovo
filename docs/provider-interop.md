@@ -199,3 +199,12 @@ duplicate names. No package installation is involved.
 The independent launcher test uses synthetic functions to check wire
 projection, stale input, path restrictions and denial without write
 permission. Only the hosted reference job tests upstream code.
+
+### Contract runner budgets
+
+The Linux contract runner sends one of twelve fixed requests with at most
+512 bytes. It drains stdout and stderr concurrently up to 64 KiB each and
+requires the process and both pipes to finish within 15 seconds. Timeouts
+and overflows terminate the fixture process group. Production provider
+frames retain the separate 16 MiB limit. A process group does not provide
+a sandbox for arbitrary executables.

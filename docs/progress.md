@@ -1069,3 +1069,32 @@ Private process checks, worker descriptors and signed-candidate parsing
 need the hosted and deployment checks in addition to fixture tests.
 The local release subset passed 55 tests including archive and ELF checks.
 No live promotion or approval is recorded here.
+
+### Main verification at 1c109628
+
+[CI](https://github.com/mkusaka/renovo/actions/runs/52708682913),
+[reference checks](https://github.com/mkusaka/renovo/actions/runs/52708682995)
+and [both Linux preview builds](https://github.com/mkusaka/renovo/actions/runs/52708682892)
+passed. Replaying the release checker with commit-filtered workflow records,
+run details, job lists and main from GitHub accepted the six required jobs
+at attempt one. The workflow-specific list endpoint was unavailable in
+this environment. This replay does not replace the pre-signing review.
+
+- Line coverage was 31,642 of 34,910 (90.64 percent). Function and region
+  coverage reached 92.65 and 87.20 percent. The earlier subprocess timeout
+  failure did not recur. All 15 bounded Kani harnesses passed.
+- The manifest, registry and lock campaigns completed 426,476, 1,085,803
+  and 321,371 runs respectively. Each ran for 91 seconds.
+- The old Docker matrix matched 609 of 617 cases. Six calendar cases and
+  two bounds cases differed. The public capture validated 16 pairs.
+- Grouping worker peaks measured 6,252 and 471,452 KiB for Renovo and
+  Renovate across 21 requests. On the dense fixture the respective
+  peaks were 6,756 and 764,828 KiB across five requests. Both sides
+  returned the expected groups. This excludes orchestration and installers.
+- The native preview builds reported matching SBOM digests and a highest
+  GLIBC requirement of 2.39. Both reported no DT_RELR requirement.
+  The push skipped review, signing, signature verification and pair
+  verification. The release decision remains no-go.
+
+These results apply only to this main revision. Later workspace, provider,
+credential and budget changes require new verification.
