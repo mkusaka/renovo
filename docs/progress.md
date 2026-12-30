@@ -2087,3 +2087,19 @@ Public data is eligible for shadow validation. These four npm histories
 do not establish the workload mix or resource limits of a deployment.
 The optional overlap sampler needs Linux and sufficiently long-running
 plans. The release remains on hold pending the phase gates above.
+
+### Public controls awaiting hosted replay
+
+The next verification batch extends public comparisons to Ruby lock
+entries, Cargo and Go version decisions, ESLint dependency ages and
+historical pull requests. The public manifests are pinned. Constructed
+release candidates test the specified decision only. Manager schedules
+also need comparison across inherited, overridden and cleared windows.
+Clockless development pin planning rejects manager schedules because it
+cannot evaluate them.
+
+The worker now stores the first planned update inline. The dense benchmark
+compares output hashes across builds before accepting resource observations.
+A layout test alone cannot establish peak memory savings. The local Python
+suite passed 593 tests. Hosted Rust tests, pinned reference execution and
+deployment measurements remain separate checks.
