@@ -88,3 +88,15 @@ plan, patch and replay sequence. A JSON selector and a regex in the same
 directory produce two jobs, as do JSON selectors in separate directories.
 Missing releases on either side hold the whole group. An unsupported
 registry override prevents even the unrelated file from being patched.
+
+### Public mixed-manager replay
+
+`scripts/public_manager_oracle.py` also reads the hash-checked
+`pi-speed-mode` manifest. An explicit JSONata projection targets the two
+exact development pins, `oxfmt` and `oxlint`. Only those version strings
+reach the reference JSONata extractor. Renovo edits the original manifest
+and a synthetic workflow annotation using the repository's regex manager.
+The check requires one group, two manager-specific jobs, exact patches
+and an empty follow-up plan. Withholding any one of the three synthetic
+release pages must suppress the entire group. This exercise uses an
+isolated test configuration and does not enable the full repository policy.

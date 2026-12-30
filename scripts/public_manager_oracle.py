@@ -1,4 +1,4 @@
-"""Compare a hash-bound public regex manager with pinned Renovate on synthetic YAML."""
+"""Compare pinned regex and JSONata extraction on hash-checked public inputs."""
 import argparse
 import json
 import os
@@ -8,15 +8,18 @@ import tempfile
 
 from compare import REVISION, load, require, unique
 from groups_oracle import verify
-from public_custom import CONFIG, DENY, WORKFLOW, pinned
+from public_corpus import read_files
+from public_custom import CONFIG, DENY, PROJECT, WORKFLOW, pinned
 
 PROBE = """
-import {readFileSync, writeFileSync} from 'node:fs';
+import {writeFileSync} from 'node:fs';
+import {json} from 'node:stream/consumers';
 import JSON5 from 'json5';
 import {GlobalConfig} from './lib/config/global.ts';
 import {extractPackageFile} from './lib/modules/manager/custom/regex/index.ts';
+import {extractPackageFile as extractJson} from './lib/modules/manager/custom/jsonata/index.ts';
 import {doAutoReplace} from './lib/workers/repository/update/branch/auto-replace.ts';
-const {raw, file, sources, held} = JSON.parse(readFileSync(0, 'utf8'));
+const {raw, file, sources, held, projection, pins} = await json(process.stdin);
 const [manager] = JSON5.parse(raw).customManagers;
 GlobalConfig.set({localDir:process.env.HOME});
 const cases = [];
@@ -40,7 +43,9 @@ for (const source of held) {
                            versioning,extractVersion,registryUrls}) =>
     ({depName,datasource,currentValue,packageName,versioning,extractVersion,registryUrls})));
 }
-console.log(JSON.stringify({manager,cases,controls}));
+const catalog = await extractJson(JSON.stringify({devDependencies:pins}), 'package.json', projection);
+const tools = catalog.deps.map(d => [d.depName, d.datasource, d.currentValue]);
+console.log(JSON.stringify({manager,cases,controls,tools}));
 """
 
 
@@ -77,13 +82,65 @@ def held_cases():
         yield "env:\n" + source + ANNOTATION, [metadata, base]
 
 
+MANIFEST = "package.json"
+PINS = {"oxfmt": "0.81.0", "oxlint": "1.96.0"}
+PROJECTION = dict(
+    customType="jsonata", fileFormat="json", managerFilePatterns=[MANIFEST],
+    matchStrings=['devDependencies.{"depName":"' + tool + '","currentValue":`' + tool
+                  + '`,"datasource":"npm"}' for tool in PINS],
+)
+
+
+def mixed_group(run, managers, reference, manifest):
+    # The pinned reference receives just the two exact strings. Native
+    # reconstruction uses the complete hash-checked manifest, including ranges.
+    require(reference == [[tool, "npm", version] for tool, version in PINS.items()])
+    config = json.dumps(dict(customManagers=[*managers, PROJECTION],
+                             enabledManagers=["custom.regex", "custom.jsonata"],
+                             groupName="tooling"))
+    releases = {"npm:tool": ["1.2.4"], "npm:oxfmt": ["0.81.1"], "npm:oxlint": ["1.96.1"]}
+    files = {MANIFEST: manifest, WORKFLOW: "env:\n" + ANNOTATION}
+
+    def snapshot(inputs):
+        return json.dumps(dict(config=config, files=inputs, releases=releases))
+
+    raw = snapshot(files)
+    deps = run("extract", data=raw)
+    require([[d["name"], d["datasource"], d["current"]] for d in deps
+             if d["manager"] == "custom.jsonata"] == reference)
+    report = run("plan", data=raw)
+    require(not report["warnings"] and len(report["groups"]) == 1)
+    group = report["groups"][0]
+    require(group["name"] == "tooling" and sorted(group["checked_files"]) == sorted(files))
+    require(sorted((j["manager"], j["workspace"], len(j["updates"])) for j in group["jobs"]) ==
+            [("custom.jsonata", ".", 2), ("custom.regex", ".github/workflows", 1)])
+    patch = run("patch", "tooling", data=raw)
+    expected = manifest
+    for name, old in PINS.items():
+        require(expected.count(old) == 1)
+        expected = expected.replace(old, releases["npm:" + name][0])
+    require(patch == {MANIFEST: expected, WORKFLOW: files[WORKFLOW].replace("1.2.3", "1.2.4")})
+    again = run("plan", data=snapshot(patch))
+    require(not again["warnings"] and not again["groups"])
+    for key in tuple(releases):
+        page = releases.pop(key)
+        held = run("plan", data=snapshot(files))
+        require(held["warnings"] and not held["groups"])
+        releases[key] = page
+
+
 def compare(root, corpus, binary):
     verify(root)
     inventory = Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json"
-    files = pinned(corpus, load(inventory.read_bytes()))
+    inventory = load(inventory.read_bytes())
+    files = pinned(corpus, inventory)
+    digest = inventory[PROJECT]["files"][MANIFEST]
+    manifest = read_files(corpus / PROJECT, {MANIFEST: digest})[MANIFEST]
+    dev = load(manifest)["devDependencies"]
+    require({name: dev[name] for name in PINS} == PINS)
     sources = [files[WORKFLOW], *cases()]
     held = list(held_cases())
-    payload = dict(raw=files[CONFIG], file=WORKFLOW, sources=sources,
+    payload = dict(raw=files[CONFIG], file=WORKFLOW, sources=sources, projection=PROJECTION, pins=PINS,
                    held=[text for text, _ in held])
     with tempfile.TemporaryDirectory() as scratch:
         (Path(scratch) / WORKFLOW).parent.mkdir(parents=True)
@@ -103,6 +160,7 @@ def compare(root, corpus, binary):
 
         managers = run("migrate", data=files[CONFIG])["customManagers"]
         require(managers == [reference["manager"]])
+        mixed_group(run, managers, reference["tools"], manifest)
         config = json.dumps(dict(customManagers=managers, enabledManagers=["custom.regex"]))
 
         def snapshot(source):
@@ -141,7 +199,7 @@ def compare(root, corpus, binary):
                         and proc.stderr == b"renovo: custom extraction failed\n")
     return dict(revision=REVISION, cases=len(sources), dependencies=count,
                 patches=len(sources) - 1, different=0, held_controls=len(DENY),
-                held_inputs=len(held))
+                held_inputs=len(held), jsonata_pins=len(PINS), mixed_jobs=2)
 
 
 if __name__ == "__main__":
@@ -154,3 +212,4 @@ if __name__ == "__main__":
         print(json.dumps(compare(args.root.resolve(), args.corpus, args.binary.resolve(strict=True))))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(1, "Custom manager comparison failed\n")
+
