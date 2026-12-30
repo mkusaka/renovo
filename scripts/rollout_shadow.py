@@ -120,16 +120,19 @@ def validate(target, spec):
     require(report["sha256"] == approved)
     executable = str(target.resolve(strict=True))
     expected = iter(pins)
+    peak = slowest = 0
     for data, reference in corpus(directory):
         require(bind(data, reference) == next(expected, None))
         result = audit(data, load(reference), executable, 3, max_rss, max_wall)
         require(result["differences"] == result["warnings"] == 0 and not result["over_budget"])
+        peak = max(peak, result["peak_rss_kib"])
+        slowest = max(slowest, result["median_ms"])
         del data, reference
     require(next(expected, None) is None)
     # Reopen the corpus after replay. Earlier pairs can change while a later
     # benchmark runs, including during the final audit.
     require(inspect(directory, max_rss, max_wall) == report)
-    return report
+    return {**report, "peak_rss_kib": peak, "slowest_median_ms": slowest}
 
 
 if __name__ == "__main__":

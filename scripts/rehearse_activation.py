@@ -194,6 +194,10 @@ def exercise(public=False):
             else:
                 require(label != "main moved" and audits == count and current(install) == expected)
                 if promote:
+                    measured = result.pop("shadow")
+                    require(measured["cases"] == count and measured["sha256"] == shadow[3])
+                    require(0 < measured["peak_rss_kib"] <= shadow[1])
+                    require(0 <= measured["slowest_median_ms"] <= shadow[2])
                     require(result.pop("checks") == gate(revision, remote))
                     require(result.pop("evidence") == {
                         "schema": 1, "arch": platform.machine(), "archive_sha256": pin,

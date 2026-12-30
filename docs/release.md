@@ -589,3 +589,15 @@ reading. Both architectures are copied before the first attestation
 request. Later changes to the source paths cannot select different bytes.
 Authentication still checks the private copies against the exact approved
 revision. Use trusted private scratch storage throughout verification.
+
+### Main promotion evidence
+
+A successful main promotion includes an `evidence` object with schema
+version 1, native architecture, approved archive, policy and shadow
+SHA-256 digests, and both budget limits. The `shadow` object records
+the same corpus digest, case count, peak child RSS in KiB and the
+slowest case's median elapsed milliseconds. The maxima may come from
+different cases. These are planner subprocess measurements, so do not
+use this peak to estimate total worker fleet memory. No private path,
+package name or configuration value is included in the aggregate.
+Keep the receipt alongside the independent signature verification.

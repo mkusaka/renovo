@@ -292,9 +292,11 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         with patch("activate.platform.machine", return_value="x86_64"), \
              patch("activate.subprocess.run", side_effect=git), patch("verify_candidates.authenticate"), \
              patch("activate.service_uid", return_value=1001), patch("activate.validate_deployment"), \
-             patch("rollout_shadow.validate"), patch("release_checks.check", return_value={"revision": pair.revision}):
+             patch("rollout_shadow.validate", return_value={"cases": 3, "peak_rss_kib": 101}), \
+             patch("release_checks.check", return_value={"revision": pair.revision}):
             result = activate(pair.root, pair.revision, self.root, self.first, approved,
                               policy=policy, shadow=shadow, promote_main=True)
+        self.assertEqual(result["shadow"], {"cases": 3, "peak_rss_kib": 101})
         self.assertEqual(result["evidence"], {
             "schema": 1, "arch": "x86_64", "archive_sha256": approved,
             "policy_sha256": hashlib.sha256(policy[0]).hexdigest(),

@@ -23,6 +23,19 @@ class RolloutShadow(unittest.TestCase):
         self.spec = (self.data, 2000, 2, self.approved)
         self.before = switch(self.root, "empty", b"first")["current"]
 
+    @patch("rollout_shadow.audit")
+    def test_maxima_can_come_from_different_cases(self, audit):
+        from rollout_shadow import validate
+
+        (self.data / "two.snapshot.json").write_bytes(b"{}")
+        (self.data / "two.reference.json").write_bytes(b"{}")
+        good = dict(warnings=0, differences=0, over_budget=False)
+        audit.side_effect = [{**good, "peak_rss_kib": 100, "median_ms": 0.25},
+                             {**good, "peak_rss_kib": 80, "median_ms": 1.25}]
+        approved = inspect(self.data, 2000, 2)
+        result = validate(self.root / "current", (self.data, 2000, 2, approved["sha256"]))
+        self.assertEqual(result, {**approved, "peak_rss_kib": 100, "slowest_median_ms": 1.25})
+
     def test_reject_partial_or_linked_corpus(self):
         self.ref.unlink()
         with self.assertRaises(ValueError):
@@ -61,8 +74,8 @@ class RolloutShadow(unittest.TestCase):
                 switch(self.root, self.before, b"candidate", shadow=self.spec)
             path.write_bytes(original)
         audit.assert_not_called()
-        good = dict(warnings=0, differences=0, over_budget=False)
-        for key in good:
+        good = dict(warnings=0, differences=0, over_budget=False, peak_rss_kib=32, median_ms=0.5)
+        for key in ("warnings", "differences", "over_budget"):
             audit.return_value = {**good, key: 1}
             with self.assertRaises(ValueError):
                 switch(self.root, self.before, b"candidate", shadow=self.spec)
@@ -131,7 +144,7 @@ class RolloutShadow(unittest.TestCase):
                 self.ref.unlink()
             else:
                 self.ref.write_bytes(original + b" ")
-            return dict(warnings=0, differences=0, over_budget=False)
+            return dict(warnings=0, differences=0, over_budget=False, peak_rss_kib=32, median_ms=0.5)
 
         audit.side_effect = change_after_read
         for mode in ("missing", "changed"):

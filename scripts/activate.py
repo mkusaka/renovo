@@ -230,12 +230,13 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
         if shadow is not None:
             from rollout_shadow import validate
             service_uid()
-            validate(target, shadow)
+            measurements = validate(target, shadow)
             installed(target)
             require(current(directory) == previous)
         receipt = {}
         if promote is not None:
             from release_checks import check
+            receipt["shadow"] = measurements
             receipt["checks"] = check(promote)
             installed(target)
             require(current(directory) == previous)
