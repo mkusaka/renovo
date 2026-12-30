@@ -22,6 +22,9 @@ MUTATIONS = {
     "truncate_request": ("front()?.1.get() >", "front()?.1.get() as u32 as u64 >"),
     "cancel_prefix_only": ("self.queue.retain(|(job, _)| !cancel(job));",
                            "while self.queue.front().is_some_and(|(job, _)| cancel(job)) { self.queue.pop_front(); }"),
+    "repeat_cancel_predicate": ("!cancel(job)", "!cancel(job) && !cancel(job)"),
+    "rotate_survivors": ("self.queue.retain(|(job, _)| !cancel(job));",
+                         "self.queue.retain(|(job, _)| !cancel(job)); if self.queue.len() > 1 { self.queue.rotate_left(1); }"),
     "charge_one_byte": ("fetch_sub(bytes.get(),", "fetch_sub(1,"),
     "lose_release": ("fetch_add(self.reserved,", "fetch_add(self.reserved.saturating_sub(1),"),
 }

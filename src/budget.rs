@@ -169,6 +169,44 @@ mod tests {
     }
 
     #[test]
+    fn cancellation_visits_each_pending_id_once_and_preserves_fifo_after_wrap() {
+        for offset in 0..8 {
+            for mask in 0_u8..=u8::MAX {
+                let mut scheduler = Scheduler::with_pending_capacity(size(16), 8);
+                for id in 0..8 {
+                    scheduler.enqueue(id, size(1)).unwrap();
+                }
+                let mut held = Vec::new();
+                for id in 0..offset {
+                    let (actual, permit) = scheduler.dispatch().unwrap();
+                    assert_eq!(actual, id);
+                    held.push(permit);
+                    scheduler.enqueue(id + 8, size(1)).unwrap();
+                }
+                let mut visited = Vec::new();
+                let cancelled = |id: u64| mask & (1 << (id - offset)) != 0;
+                scheduler.cancel_pending(|&id| {
+                    visited.push(id);
+                    cancelled(id)
+                });
+                assert_eq!(visited, (offset..offset + 8).collect::<Vec<_>>());
+                assert_eq!(scheduler.available(), 16 - offset);
+                let survivors = visited.into_iter().filter(|&id| !cancelled(id));
+                for expected in survivors {
+                    let (actual, permit) = scheduler.dispatch().unwrap();
+                    assert_eq!(actual, expected);
+                    held.push(permit);
+                }
+                assert_eq!(scheduler.pending(), 0);
+                let free = 8 - offset + u64::from(mask.count_ones());
+                assert_eq!(scheduler.available(), free);
+                drop(held);
+                assert_eq!(scheduler.available(), 16);
+            }
+        }
+    }
+
+    #[test]
     fn small_state_space_conserves_budget_after_each_event() {
         // Enumerate every sequence of six events for capacities 1..=4.
         // Events: enqueue 1/2, dispatch, release oldest/newest, cancel queued.

@@ -590,3 +590,16 @@ zero. The isolated copies exercise skipped authorization, ignored denial
 and replacement of a denial with a generic worker error. This is a check
 of callback ordering and error propagation. The private TLS integration
 tests separately cover selection and use of registry credentials.
+
+### Pending cancellation after queue rotation
+
+The scheduler unit suite advances an eight-entry queue by zero through
+seven positions while keeping each dispatched permit alive. It exercises
+all 256 cancellation masks at each offset. It checks callback order and
+multiplicity, retained job identity, remaining capacity at cancellation and
+after dispatch, and the final refund after dropping all permits. Jobs have
+equal costs so a wrong identity cannot hide behind the accounting checks.
+
+Two mutation controls invoke the predicate twice on survivors or rotate
+the retained queue by one position. This bounded runtime test covers 2,048
+histories on the real queue. It does not model arbitrary concurrency.
