@@ -252,6 +252,17 @@ CASES += (
 )
 
 
+for name, current, candidates, selected in (
+    ("fifth", "1.2.3.4.9", ("1.2.3.4.010", "1.2.3.4.09"), "1.2.3.4.010"),
+    ("sixth", "1.2.3.4.9.10-prod", ("1.2.3.5.0.0-prod",), "1.2.3.5.0.0-prod"),
+    ("fifth-marker", "1.2.3.4.5rc2", ("1.2.3.4.5",), "1.2.3.4.5"),
+    ("fifth-shape", "1.2.3.4.5", ("2.2.3.4", "2.2.3.4.5.6"), None),
+    ("fifth-padding", "1.2.3.004.05", ("1.2.3.4.5",), None),
+    ("tail-limit", "1." * 63 + "1", ("1." * 63 + "10",), "1." * 63 + "10"),
+):
+    CASES += (Case(name, current, candidates, selected, selected, "docker"),)
+
+
 def check(binary, case, work, **options):
     custom = case.name == "custom"
     path = "images.env" if custom else "Dockerfile"
@@ -305,7 +316,7 @@ def check(binary, case, work, **options):
 
 def replay(root, binary):
     verify(root)
-    require(len(CASES) == len({case.name for case in CASES}) == 625)
+    require(len(CASES) == len({case.name for case in CASES}) == 631)
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])

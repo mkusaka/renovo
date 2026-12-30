@@ -1037,13 +1037,13 @@ pub fn plan_prepared(
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
-        if matches!(current, Some((_, 4)))
+        if matches!(current, Some((_, 4..)))
             && (policies
                 .iter()
                 .any(|p| matches!(p.allowed, Some(Constraint::Ranges(_))))
                 || applicable.iter().any(|rule| rule.has_current_range()))
         {
-            return Err("four-part Docker tags cannot use SemVer constraints".into());
+            return Err("extended Docker tags cannot use SemVer constraints".into());
         }
         // Config validation forbids update-type selectors on rangeStrategy.
         // The effective strategy is therefore identical across all kinds.

@@ -829,9 +829,9 @@ then uses the same Docker compatibility and ordering probe as the numeric
 tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
 tag pairs. The separate history script above checks the actual workflow bytes.
 
-The 625 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+The 631 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
 include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
-610 of 614 cases, including the three Circli tag pairs. Calendar mode agrees
+616 of 620 cases, including the three Circli tag pairs. Calendar mode agrees
 in five of 11 cases. The script sets `ignoreUnstable: false` to compare
 ordering with the raw upstream versioning API. It checks each side against
 fixed expectations, applies every selected edit and requires an empty replan.
@@ -846,6 +846,7 @@ fixed expectations, applies every selected edit and requires an empty replan.
 | 10 case | Mixed-case markers, digit order, stability and suffixes | None |
 | 10 word | Arbitrary attached words, underscores and commit exclusions | None |
 | 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Two `docker-bounds` differences from parser limits |
+| 6 longer sequences | Five, six and 64 components, exact precision, markers and padding | None |
 | 8 wide revisions | Padding, stable markers, tag length, precision and list order beyond 64 bits | Two `docker-precision` differences from JavaScript number rounding |
 
 The tie cases start at `1.2`. With candidates `v1.3` then `1.03`, both
@@ -876,7 +877,7 @@ The two bounds differences are a 129-byte tag and a major above
 `u64::MAX`. Renovo keeps the 128-byte registry limit. Major, minor and
 patch feed the SemVer policy engine and must fit its unsigned fields.
 
-The fourth component is a borrowed decimal string. Comparing significant
+Components after the third share a borrowed substring. Comparing significant
 digit counts and then the digits gives exact ordering up to the tag limit
 without allocating a big integer. For example, the pinned implementation
 maps revisions `18446744073709551616` and `18446744073709551617` to the same
@@ -901,7 +902,7 @@ follow the explicit date contract. The ordinary Docker cases exercise
 `versioning: "docker"` for Docker images allows up to four unsigned decimal
 components, including leading zeroes.
 Component count and the complete dash suffix must match. A leading `v`
-or `V` can change or disappear. On one to four components, an attached
+or `V` can change or disappear. After the final component, an attached
 word of ASCII letters, digits and underscores marks a prerelease. The
 initial run of decimal digits always belongs to the last number. Whole
 tags of 7 through 40 lowercase hexadecimal characters containing at least
@@ -916,11 +917,11 @@ the last eligible tag wins, matching the stable sort in the pinned probe.
 All numeric components precede the marker in ordering. With
 `ignoreUnstable: false`, `1.2.3.6alpha1` follows `1.2.3.5`. By default an
 unstable tag may advance to another unstable tag sharing its major, minor
-and patch numbers. The fourth component affects ordering and uses patch
+and patch numbers. Each additional component affects ordering and uses patch
 policy. Five extra release-filter cases check this behavior. On the one
 page missing the installed stable tag, the pinned filter allows a newer
 unstable revision. Renovo still holds that upgrade because the manifest
-identifies a stable pin. Four-component SemVer range constraints are rejected.
+identifies a stable pin. SemVer ranges require at most three components.
 Only the planner enforces calendar and prefix selection rules. The generic
 editor receives the complete approved replacement and checks advancement,
 precision and flavor. It cannot infer a versioning policy from an update.

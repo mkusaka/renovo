@@ -6,6 +6,8 @@ const CONFIG: &str = "{versioning:'docker',separateMajorMinor:false}";
 fn exact_observed_spelling_survives_extended_numeric_ordering() -> Result<(), String> {
     for (old, new) in [
         ("01", "02"),
+        ("1.2.3.4.9", "1.2.3.4.010"),
+        ("1.2.3.4.9.10-prod", "1.2.3.5.0.0-prod"),
         ("v1.2", "1.3"),
         ("1.2", "V1.3"),
         ("V2.2.01", "v2.2.02"),
@@ -366,5 +368,28 @@ fn long_revisions_compare_significant_digits_before_markers() -> Result<(), Stri
         };
         assert!(providers::edit(&edited, &rollback).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn extended_tail_precedence_is_numeric_and_requires_each_component() -> Result<(), String> {
+    let text = "FROM org/image:1.2.3.4.008-prod\n";
+    let deps = providers::extract("Dockerfile", text)?;
+    assert_eq!(deps.len(), 1);
+    let tags = [
+        "1.2.3.4.8-prod",
+        "1.2.3.5.-prod",
+        "1.2.3..10-prod",
+        "1.2.3.9..3-prod",
+        "2.0.0.0-prod",
+        "2.0.0.0.0.0-prod",
+        "1.2.3.4.010-prod",
+        "1.2.3.4.9-prod",
+    ];
+    let releases = BTreeMap::from([("docker:org/image".into(), tags.map(String::from).to_vec())]);
+    let range = "{versioning:'docker',allowedVersions:'<2'}";
+    assert!(planner::plan(range, &deps, &releases).is_err());
+    let groups = planner::plan(CONFIG, &deps, &releases)?;
+    assert_eq!(groups[0].updates[0].next, "1.2.3.4.010-prod");
     Ok(())
 }

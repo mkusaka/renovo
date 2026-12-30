@@ -1412,9 +1412,9 @@ to opt into one- and two-component tags such as `20-alpine3.20` and
 The `loose` option for the Docker datasource follows the same precision
 and flavor constraints and requires canonical unsigned decimal components.
 Explicit `docker` versioning on Docker images additionally supports
-[leading zeroes and four components](providers.md#docker-differential-replay).
+[leading zeroes and longer numeric sequences](providers.md#docker-differential-replay).
 It accepts optional `v` or `V` on either side and emits the exact observed
-tag. On one to four components, an attached word of ASCII letters, digits
+tag. After the final component, an attached word of ASCII letters, digits
 and underscores marks a prerelease subject to `ignoreUnstable`. Initial
 digits belong to the last numeric component. For example, `1.2RC1` and
 `1.2preview_2` have markers. `1.2-RC1` has a compatibility suffix. Whole
@@ -1427,7 +1427,7 @@ aliases such as `latest` remain outside this parser.
 
 For explicit Docker versioning, `allowedVersions` and `matchCurrentVersion`
 regexes see the entire observed tag including prefix, spelling and suffix.
-Numeric range constraints remain unsupported for four-part tags and
+Numeric range constraints remain unsupported for tags with four or more parts and
 prerelease markers containing underscores.
 
 ## Source URL selectors
