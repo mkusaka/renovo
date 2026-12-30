@@ -14,7 +14,10 @@ def run(root, binary):
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
     names.append("flag-probe")
     rules = [
-        dict(matchDepNames=["flag-probe"], groupName="flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}"),
+        dict(matchDepNames=["flag-probe"], matchUpdateTypes=["@(MINOR|patch)"],
+             groupName="flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}"),
+        dict(matchDepNames=["flag-probe"], matchUpdateTypes=["!@(minor|patch)"],
+             groupName="unexpected update type"),
         dict(matchDepNames=["api-tools", "db-tools"], groupName="{{lookup (split packageName '-') 1}}"),
         dict(matchDepNames=["@org/helper"], groupName='service {{{lookup (split depName "/") 1}}}'),
         dict(matchDepNames=["small"], groupName="missing:{{lookup (split packageName '-') 9}}end"),

@@ -47,6 +47,14 @@ extension. Other path segments can use `*` and `?`. Nested alternatives
 and wildcards in the segment containing the alternatives fail validation.
 An escaped operator such as `\@` retains its literal meaning.
 
+The same bounded alternatives work in `matchUpdateTypes`. For example,
+`"matchUpdateTypes": "@(minor|patch)"` selects minor and patch updates.
+`["!@(minor|patch)"]` excludes both. Matching is case-insensitive for
+globs. A rule inherited from a preset can add alternatives to an existing
+selector list. The planner compiles the merged list once, before examining
+dependencies. The [group comparison](../scripts/group_case_oracle.py)
+exercises both positive and negative alternatives with the pinned matcher.
+
 When upgrading, review rules that relied on a single wildcard crossing a
 slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does

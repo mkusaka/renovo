@@ -428,6 +428,12 @@ impl Resolver<'_> {
                 if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
                     file_patterns::normalize(patterns)?;
                 }
+                // Update types use the same minimatch alternation syntax.
+                // Normalize once after scalar expansion and preset merging.
+                if let Some(Value::Array(patterns)) = resolved.get_mut("matchUpdateTypes") {
+                    file_patterns::normalize(patterns)
+                        .map_err(|_| "unsupported matchUpdateTypes extglob")?;
+                }
                 if widen
                     && !matches!(
                         resolved.get("matchDepTypes").and_then(Value::as_array).map(Vec::as_slice),
