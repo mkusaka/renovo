@@ -22,12 +22,32 @@ pub(crate) fn shared(name: &str) -> bool {
     name.ends_with(".props") || name.ends_with(".targets")
 }
 
+// NuGet.Client probes this name before packages.lock.json. Only spaces
+// become underscores. Dots in the project stem remain significant.
+pub(crate) fn project_lock(name: &str) -> Option<String> {
+    let (stem, _) = name.rsplit_once('.')?;
+    (!stem.is_empty()).then(|| format!("packages.{}.lock.json", stem.replace(' ', "_")))
+}
+
+pub(crate) fn named_lock(name: &str) -> bool {
+    let Some((prefix, rest)) = name.split_once('.') else {
+        return false;
+    };
+    const SUFFIX: &str = ".lock.json";
+    prefix.eq_ignore_ascii_case("packages")
+        && rest.len() > SUFFIX.len()
+        && rest
+            .get(rest.len() - SUFFIX.len()..)
+            .is_some_and(|suffix| suffix.eq_ignore_ascii_case(SUFFIX))
+}
+
 // Central version declarations can affect multiple projects. Without an
 // evaluated import graph even a project outside this directory may import it.
 fn any_locked_project(files: &Files) -> bool {
     files.iter().any(|(file, source)| {
         let name = file.rsplit('/').next().unwrap_or_default();
         name.eq_ignore_ascii_case("packages.lock.json")
+            || named_lock(name)
             || (super::xml::nuget_file(name) && LOCK_SETTING.is_match(source))
     })
 }
@@ -45,6 +65,13 @@ fn locked(file: &str, source: &str, files: &Files) -> bool {
             path.push_str("packages.lock.json");
             if files.contains_key(&path) {
                 return true;
+            }
+            if let Some(lock) = project_lock(&file[start..]) {
+                path.truncate(start);
+                path.push_str(&lock);
+                if files.contains_key(&path) {
+                    return true;
+                }
             }
         }
         // A nearer props file may import a parent. Do not interpret project
