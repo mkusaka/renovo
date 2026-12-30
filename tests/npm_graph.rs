@@ -165,6 +165,31 @@ fn closest_nested_install_shadows_ancestors_and_siblings_remain_independent() {
     assert!(inspect(&req["files"]).is_err());
 }
 #[test]
+fn reachable_local_peer_shadows_a_valid_hoisted_copy_even_when_optional() {
+    let mut files = request()["files"].take();
+    let mut graph = lock(&files);
+    let child = "node_modules/alpha/node_modules/middle";
+    let local = "node_modules/alpha/node_modules/foundation";
+    let owner = "node_modules/alpha";
+    let records = &mut graph["packages"];
+    records[child] = records["node_modules/middle"].clone();
+    records[local] = records["node_modules/foundation"].clone();
+    // Both foundations are reachable through ordinary dependencies.
+    files[LOCK] = graph.to_string().into();
+    assert_eq!(inspect(&files).unwrap()["nested"], 2);
+    graph["packages"][owner]["peerDependencies"] = json!({"foundation":"^1"});
+    files[LOCK] = graph.to_string().into();
+    assert!(inspect(&files).is_err());
+    graph["packages"][owner]["peerDependenciesMeta"] = json!({"foundation":{"optional":true}});
+    files[LOCK] = graph.to_string().into();
+    assert!(inspect(&files).is_err());
+    graph["packages"].as_object_mut().unwrap().remove(local);
+    files[LOCK] = graph.to_string().into();
+    let report = inspect(&files).unwrap();
+    assert_eq!(report["peer_edges"], 1);
+    assert_eq!(report["nested"], 1);
+}
+#[test]
 fn scoped_grandchildren_resolve_the_nearest_ancestor_sibling() {
     let mut req = request();
     let mut graph = lock(&req["files"]);

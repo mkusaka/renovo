@@ -722,8 +722,12 @@ pair and requires identical preview output hashes.
 
 The candidate indexes the sorted names of nested installations. A name
 absent from this list can only resolve at the root. All other names
-retain the existing ancestor walk, including the peer rule that skips
-the requester's child directory. A separate maximum-depth test keeps
+retain the ancestor walk. The original benchmark skipped the requester's
+child directory for peer edges. The current verifier checks that directory
+first and rejects a matching child, following Arborist's `PEER LOCAL`
+rule. This includes optional peers, even if a second edge uses the child
+and a compatible version exists at the root. The timed fixture has only
+root-installed peers. A separate maximum-depth test keeps
 both a local and a root copy reachable, verifies that the incompatible
 nearer copy blocks resolution, then checks the compatible alternative.
 

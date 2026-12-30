@@ -82,14 +82,13 @@ fn parent(path: &str) -> &str {
     path.rsplit_once(MODULE).map_or("", |(dir, _)| dir)
 }
 
-// A local incompatible child shadows a compatible ancestor. A peer must
-// resolve beside the requesting package or above it, never from its child.
+// A local child shadows a compatible ancestor for every edge. Peer
+// placement is checked separately so an invalid child never looks absent.
 fn resolve(
     records: &[(&str, Version)],
     nested_names: &[&str],
     path: &str,
     name: &str,
-    peer: bool,
     key: &mut String,
 ) -> Option<usize> {
     // A name with no nested installation cannot be shadowed. Otherwise
@@ -98,8 +97,6 @@ fn resolve(
         if path.is_empty() || nested_names.is_empty() || nested_names.binary_search(&name).is_err()
         {
             ""
-        } else if peer {
-            parent(path)
         } else {
             path
         };
@@ -268,7 +265,7 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                     return None;
                 }
                 let spec = spec.as_str()?;
-                let Some(index) = resolve(&versions, &nested_names, path, name, peer, &mut scratch)
+                let Some(index) = resolve(&versions, &nested_names, path, name, &mut scratch)
                 else {
                     if !audit
                         || !(section == "optionalDependencies"
@@ -281,6 +278,11 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                     continue;
                 };
                 let (key, version) = &versions[index];
+                // Arborist reports PEER LOCAL even for an optional peer and
+                // even when another edge legitimately uses the local copy.
+                if peer && !path.is_empty() && parent(key) == path {
+                    return None;
+                }
                 if !(if audit {
                     range(spec, Some(version))?
                 } else {
