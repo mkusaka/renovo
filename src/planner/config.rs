@@ -428,11 +428,20 @@ impl Resolver<'_> {
                 if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
                     file_patterns::normalize(patterns)?;
                 }
-                // Update types use the same minimatch alternation syntax.
-                // Normalize once after scalar expansion and preset merging.
-                if let Some(Value::Array(patterns)) = resolved.get_mut("matchUpdateTypes") {
-                    file_patterns::normalize(patterns)
-                        .map_err(|_| "unsupported matchUpdateTypes extglob")?;
+                // These selectors share Renovate's minimatch list semantics.
+                // Lower after merging so inherited negations retain their scope.
+                for key in [
+                    "matchUpdateTypes",
+                    "matchPackageNames",
+                    "matchDepNames",
+                    "matchManagers",
+                    "matchDatasources",
+                    "matchDepTypes",
+                ] {
+                    if let Some(Value::Array(patterns)) = resolved.get_mut(key) {
+                        file_patterns::normalize(patterns)
+                            .map_err(|_| format!("unsupported {key} extglob"))?;
+                    }
                 }
                 if widen
                     && !matches!(
@@ -621,6 +630,56 @@ pub(super) fn check_depth(source: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alternatives_keep_package_and_local_names_distinct() -> Result<(), String> {
+        let catalog = BTreeMap::from([(
+            "local:shared".into(),
+            "{matchPackageNames:['@scope/@(core|tools)'],matchManagers:'@(NPM|bun)'}".into(),
+        )]);
+        let source = "{
+            packageRules:[{
+                extends:['local:shared'],
+                matchPackageNames:'!@scope/@(tools|docs)',
+                matchDepNames:'alias-@(one|two)',
+                matchDatasources:'@(npm|crate)',
+                matchDepTypes:'@(dependencies|devDependencies)',
+                enabled:false
+            }]
+        }";
+        let config = read(&[source], &catalog)?;
+        let rule = &config.package_rules[0];
+        let mut dep = crate::Dependency {
+            current: "1.0.0".into(),
+            datasource: "npm".into(),
+            file: "package.json".into(),
+            manager: "npm".into(),
+            name: "@scope/core".into(),
+        };
+        assert!(rule.matches(&dep, None, "alias-one", Some("dependencies")));
+        assert!(!rule.matches(&dep, None, "alias-three", Some("dependencies")));
+        assert!(!rule.matches(&dep, None, "alias-two", Some("peerDependencies")));
+        assert!(!rule.matches(&dep, None, "alias-one", None));
+        dep.name = "@scope/tools".into();
+        assert!(!rule.matches(&dep, None, "alias-one", Some("dependencies")));
+        Ok(())
+    }
+
+    #[test]
+    fn unsupported_selector_alternatives_fail_during_resolution() {
+        for key in [
+            "matchPackageNames",
+            "matchDepNames",
+            "matchManagers",
+            "matchDatasources",
+            "matchDepTypes",
+        ] {
+            for pattern in ["@(a|)", "@(a|b*)", "@(a|@(b|c))"] {
+                let source = json!({"packageRules":[{(key):pattern, "enabled":false}]});
+                assert!(read(&[&source.to_string()], &BTreeMap::new()).is_err());
+            }
+        }
+    }
 
     // Captured from mergeChildConfig and resolveConfigPresets at the inventory
     // revision. Keep duplicate datasource selectors to detect accidental dedup.

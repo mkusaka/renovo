@@ -57,6 +57,13 @@ def replay(binary, files):
         require({j["manager"] for j in jobs["review"]} == set(CASES) - {"bundler"})
         require([j["manager"] for j in jobs["review (major)"]] == ["bundler"])
 
+        # Exercise both inclusive and exclusion-only minimatch lists on
+        # the same real declarations, preserving job and update identities.
+        for selectors in [["@(npm|cargo)", "@(gomod|bundler)"], ["!@(dockerfile|nuget)"]]:
+            policy["packageRules"][0]["matchManagers"] = selectors
+            snapshot["config"] = json.dumps(policy)
+            require(run("plan") == split)
+        policy["packageRules"][0]["matchManagers"] = list(CASES)
         policy["separateMajorMinor"] = False
         snapshot["config"] = json.dumps(policy)
         plan = run("plan")
@@ -114,3 +121,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

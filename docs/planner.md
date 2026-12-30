@@ -47,7 +47,16 @@ extension. Other path segments can use `*` and `?`. Nested alternatives
 and wildcards in the segment containing the alternatives fail validation.
 An escaped operator such as `\@` retains its literal meaning.
 
-The same bounded alternatives work in `matchUpdateTypes`. For example,
+The same bounded alternatives work in `matchPackageNames`, `matchDepNames`,
+`matchManagers`, `matchDatasources`, `matchDepTypes` and `matchUpdateTypes`.
+For example, `"matchPackageNames": ["@scope/@(core|tools)", "!@scope/tools"]`
+selects only the scoped core package. For an npm alias, `matchDepNames`
+tests the local name while `matchPackageNames` tests the registry identity.
+The [public grouping replay](../scripts/public_grouping.py) compares a
+four-manager allowlist with inclusive and exclusion-only alternatives on
+the same npm, Cargo, Go and Bundler manifests.
+
+For update types,
 `"matchUpdateTypes": "@(minor|patch)"` selects minor and patch updates.
 `["!@(minor|patch)"]` excludes both. Matching is case-insensitive for
 globs. A rule inherited from a preset can add alternatives to an existing
@@ -60,7 +69,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 42 selectors on 24 npm dependencies with the pinned reference.
+to compare 52 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -378,13 +387,14 @@ The last supported registry image in a `FROM`, `COPY --from` or
 `RUN --mount=from` instruction has type `final`. Earlier registry images
 have type `stage`. The order follows consuming instructions even when a
 `FROM` tag is stored in a global `ARG`. The same rules apply to supported
-Containerfile names.
+Containerfile names. The first-line frontend image has type `syntax` and
+does not participate in stage ordering.
 
 ```json
 {
   "versioning": "docker",
   "packageRules": [
-    {"matchManagers":["dockerfile"],"matchDepTypes":["stage","final"],"groupName":"docker {{depType}}"}
+    {"matchManagers":["dockerfile"],"matchDepTypes":["stage","final","syntax"],"groupName":"docker {{depType}}"}
   ]
 }
 ```
@@ -398,7 +408,7 @@ templates retains its previous behavior.
 See [Dockerfile external image options](providers.md#dockerfile-external-image-options)
 for supported copy and mount syntax. Continuation lines, unresolved
 arguments and unrecognized `FROM` expressions fail the lookup. The
-Dockerfile oracle compares seven supported layouts with the pinned
+Dockerfile oracle compares thirteen supported layouts with the pinned
 extractor and rules and holds one duplicate identity.
 
 ## Go module dependency types

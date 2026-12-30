@@ -95,6 +95,16 @@ SELECTORS = [
     {"matchFileNames": ["**/p@(ack|ost)age.json"]},
     {"matchFileNames": ["web/.@(private|test)/**"]},
     {"matchFileNames": ["!apps/bar-@(server|test)/**"]},
+    {"matchPackageNames": ["@scope/@(CORE|tools)", "!@scope/tools"]},
+    {"matchPackageNames": ["!@(foo|bar)-ui"]},
+    {"matchDepNames": ["@(foo|bar)-ui"]},
+    {"matchDepNames": ["@other/@(lib|cli)", "@scope/core"]},
+    {"matchManagers": ["@(NPM|cargo)"]},
+    {"matchManagers": ["!@(npm|cargo)"]},
+    {"matchDatasources": ["@(npm|crate)"]},
+    {"matchDatasources": ["!@(npm|crate)"]},
+    {"matchDepTypes": ["@(dependencies|devDependencies)"]},
+    {"matchDepTypes": ["!@(dependencies|devDependencies)"]},
     {"matchPackageNames": ["@scope*"]},
     {"matchPackageNames": ["@SCOPE/*", "!@scope/tools"]},
     {"matchPackageNames": ["*", "!/^@other/"]},
@@ -237,7 +247,8 @@ def probe_failure(stderr):
 
 def reference(root, rows, scopes):
     verify(root)
-    deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name)
+    deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name,
+                 depType="dependencies")
             for name, file, source in CASES]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
