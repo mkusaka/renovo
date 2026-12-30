@@ -669,8 +669,12 @@ specific deployment and image, without authenticating other images.
 ## Observe an isolated batch
 
 `renovo artifact-stats` accepts exactly the private `artifacts` envelope.
-It runs the actual offline resolvers, discards candidate files and returns
-only schema 1, success and aggregate dispatch counters. The command exits
+It runs the actual offline resolvers and returns only schema 1, success
+and aggregate dispatch counters. Both this command and `artifact-memory`
+drop each accepted payload on the coordinator immediately after checking
+its path and byte allowance. Library callers can choose `dispatch::artifact_stats`
+for this behavior or `dispatch::artifacts_measured` to retain the proposed
+files. The command exits
 unsuccessfully for a rejected batch. A request that never reached dispatch
 can result in no report. An invalid dispatch request produces zero counters.
 

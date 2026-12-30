@@ -101,6 +101,24 @@ pub fn artifacts_measured(input: &[u8], stats: &mut DispatchStats) -> Result<Fil
     generate_with_stats(&runtime, &group, &files, stats)
 }
 
+/// Run offline resolution for counters only. The cumulative output budget
+/// remains charged after the coordinator drops each checked proposal.
+pub fn artifact_stats(input: &[u8], stats: &mut DispatchStats) -> Result<(), &'static str> {
+    run_diagnostic(input, stats, execute)
+}
+
+fn run_diagnostic(
+    input: &[u8],
+    stats: &mut DispatchStats,
+    resolve: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+) -> Result<(), &'static str> {
+    *stats = DispatchStats::default();
+    let (runtime, group, files) = parse_request(input)?;
+    ensure_independent(&group, &files)?;
+    collect_admitted(&runtime, &group, &files, stats, |_| Ok(()), resolve, drop)?;
+    Ok(())
+}
+
 /// A complete diagnostic run. Samples are sorted numerically, with no
 /// paths or job identifiers. Peaks on different workers need not coincide.
 #[derive(serde::Serialize)]
@@ -114,8 +132,6 @@ pub struct MemoryReport {
 /// Launch normal offline jobs, require a validated cgroup sample from each
 /// successful worker, and discard all proposed files before returning.
 pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
-    let (runtime, group, files) = parse_request(input)?;
-    ensure_independent(&group, &files)?;
     let mut stats = DispatchStats::default();
     let samples = std::sync::Mutex::new(Vec::new());
     let measure = |work: &Work<'_>, signal: &Cancellation| {
@@ -131,15 +147,7 @@ pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
         samples.lock().map_err(|_| FAILED)?.push(sample);
         Ok(artifact)
     };
-    collect_admitted(
-        &runtime,
-        &group,
-        &files,
-        &mut stats,
-        |_| Ok(()),
-        measure,
-        drop,
-    )?;
+    run_diagnostic(input, &mut stats, measure)?;
     let mut workers = samples.into_inner().map_err(|_| FAILED)?;
     if workers.len() != stats.queued_jobs || stats.accepted_jobs != stats.queued_jobs {
         return Err(FAILED);
@@ -631,6 +639,32 @@ mod tests {
             .unwrap();
             assert_eq!(result.len(), 3);
         }
+    }
+
+    #[test]
+    fn diagnostic_retains_only_counters_and_resets_them_before_parsing() {
+        let input = serde_json::to_vec(&json!({
+            "schema":1,"workers":1,"capacity_mib":128,
+            "managers":{"npm":{"image":image("a"),"memory_mib":128,"timeout_secs":5}},
+            "group":{"name":"demo","updates":[{"next":"1.1.0","dep":{
+                "name":"leaf","current":"1.0.0","manager":"npm","datasource":"npm",
+                "file":"package.json"
+            }}]},
+            "files":{"package.json":"{}"}
+        }))
+        .unwrap();
+        let mut stats = DispatchStats::default();
+        let result = run_diagnostic(&input, &mut stats, |work, _| {
+            Ok(Artifact {
+                path: work.lock.clone(),
+                content: "synthetic".into(),
+            })
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(stats.accepted_jobs, 1);
+        assert_eq!(stats.reserved_at_exit_mib, 0);
+        assert_eq!(artifact_stats(b"{}", &mut stats), Err(INVALID));
+        assert_eq!(stats, DispatchStats::default());
     }
 
     #[test]
