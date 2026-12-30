@@ -38,6 +38,13 @@ def fixtures():
                 '"datasource":"npm"}')
     data = {"pinned-tools": [{"package-name": "alpha", "pin": {"release version": "1.0.0"}}]}
     yield selector, data, {}, ["alpha"]
+    mixed = {"tools": [first, dict(second, datasource="crate"), {}, dict(first, datasource="NPM")]}
+    yield "tools[datasource='npm']", mixed, {}, ["alpha"]
+    yield '$.tools[ datasource = "absent" ]', mixed, {}, []
+    selector = """tools.pins[`tool type`='node'].{"depName":name,"currentValue":pin.version,"datasource":"npm"}"""
+    data = {"tools": [{"pins": [{"tool type": "ruby"}]},
+                      {"pins": [{"tool type": "node", "name": "beta", "pin": {"version": "1.0.0"}}]}]}
+    yield selector, data, {}, ["beta"]
 
 
 def compare(root, binary):

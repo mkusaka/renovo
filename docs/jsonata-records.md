@@ -34,7 +34,7 @@ key, including spaces, dots, hyphens, slashes, `@` and initial digits.
 For example, `` $.`@team/tools`.`v.1` `` selects the exact key `v.1`
 inside `@team/tools`. The same syntax works inside a projection.
 Unquoted keywords (`true`, `false`, `null`, `and`, `or`, `in`), escapes,
-predicates, indexes, wildcards and function calls are rejected. Renovo
+indexes, wildcards and function calls are rejected. Renovo
 never evaluates a JSONata program.
 
 Each selected object must supply one name (`depName` or `packageName`),
@@ -52,10 +52,35 @@ afterward. Matching version text elsewhere in the file stays unchanged.
 No registry lookup, credential access or package execution occurs during
 extraction.
 
+## Filtering a mixed catalog
+
+Use `tools[datasource="npm"]` to select npm records in a mixed catalog.
+A filter can also precede an explicit projection. For example:
+
+```json
+{
+  "customType": "jsonata",
+  "fileFormat": "json",
+  "managerFilePatterns": ["tools.json"],
+  "matchStrings": [
+    "tools[kind='node'].{\"depName\":name,\"currentValue\":pin.version,\"datasource\":\"npm\"}"
+  ]
+}
+```
+
+Only the final selector step accepts one equality test. The left side
+must be a single key distinct from the field containing the version. The
+right side is a single- or double-quoted literal of 1–128 ASCII letters,
+digits, spaces, underscores, hyphens, periods, slashes or `@` characters.
+Comparison is case-sensitive. A missing or unequal field skips the row.
+A non-string filter value, duplicate key anywhere or invalid selected
+record fails the entire extraction. Filters never evaluate functions or
+compound expressions. Renovo rechecks the selected spans after edits.
+
 ## Verification
 
 Run `python3 -B scripts/jsonata_records_oracle.py CHECKOUT --binary target/debug/renovo`
-with the pinned Renovate checkout. Eleven fixed cases compare the extracted
+with the pinned Renovate checkout. Fourteen fixed cases compare the extracted
 names, datasources and versions, including empty results. Native tests in
 `tests/custom_json_records.rs` also exercise grouped publication, malformed
 records and parser limits. Two CLI scenarios check the full extraction,

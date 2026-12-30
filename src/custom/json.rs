@@ -145,8 +145,91 @@ impl Field {
     }
 }
 
+// Filter only the last path step, before resolving any projected fields.
+// Keep unfiltered traversal allocation-free after configuration parsing.
+struct Selector {
+    path: Path,
+    filter: Option<Box<Filter>>,
+}
+
+struct Filter {
+    key: String,
+    expected: String,
+}
+
+impl Filter {
+    fn compile(raw: &str) -> Result<Self, String> {
+        let (field, value) = raw.split_once('=').ok_or("expected JSON equality filter")?;
+        let mut field = Path::new(field.trim())?.0;
+        if field.len() != 1 {
+            return Err("expected one JSON filter key".into());
+        }
+        let value = value.trim();
+        let quote = value.chars().next().ok_or("missing JSON filter literal")?;
+        if !matches!(quote, '\'' | '"') {
+            return Err("expected quoted JSON filter literal".into());
+        }
+        let literal = value
+            .strip_prefix(quote)
+            .and_then(|s| s.strip_suffix(quote))
+            .ok_or("unterminated JSON filter literal")?;
+        if !(1..=128).contains(&literal.len())
+            || !literal
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" _-./@".contains(&b))
+        {
+            return Err("unsupported JSON filter literal".into());
+        }
+        Ok(Self {
+            key: field.remove(0),
+            expected: literal.to_owned(),
+        })
+    }
+
+    fn accepts(&self, row: &Node<'_>) -> Result<bool, String> {
+        let Node::Object(fields) = row else {
+            return Err("expected a JSON filter object".into());
+        };
+        match fields.get(&self.key) {
+            None => Ok(false),
+            Some(Node::Text(actual)) => Ok(actual.as_ref() == self.expected.as_str()),
+            _ => Err("expected a JSON filter string".into()),
+        }
+    }
+}
+
+impl Selector {
+    fn compile(raw: &str) -> Result<Self, String> {
+        if raw == "$" {
+            return Ok(Self {
+                path: Path(Vec::new()),
+                filter: None,
+            });
+        }
+        let (path, filter) = if let Some((path, tail)) = raw.split_once('[') {
+            let condition = tail.strip_suffix(']').ok_or("invalid JSON filter")?;
+            (path, Some(Box::new(Filter::compile(condition)?)))
+        } else {
+            (raw, None)
+        };
+        Ok(Self {
+            path: Path::new(path.strip_prefix("$.").unwrap_or(path))?,
+            filter,
+        })
+    }
+
+    fn check_target(&self, current: &Path) -> Result<(), String> {
+        if let Some(filter) = &self.filter
+            && current.0.first() == Some(&filter.key)
+        {
+            return Err("JSON filter cannot depend on the edited field".into());
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct Projection {
-    selector: Path,
+    selector: Selector,
     metadata: Metadata,
     current: Path,
 }
@@ -199,13 +282,11 @@ impl Projection {
         let Some((prefix, body)) = raw.split_once('{') else {
             return Self::record(raw, spec);
         };
-        let selector = match prefix.trim() {
-            "" | "$." => Path(vec![]),
-            expr => {
-                let path = expr.strip_suffix('.').ok_or("invalid JSON selector")?;
-                Path::new(path.strip_prefix("$.").unwrap_or(path))?
-            }
+        let path = match prefix.trim() {
+            "" => "$",
+            expr => expr.strip_suffix('.').ok_or("invalid JSON selector")?,
         };
+        let selector = Selector::compile(path)?;
         let mut name = None;
         let mut datasource = None;
         let mut current = None;
@@ -242,22 +323,22 @@ impl Projection {
             }
             datasource = Some(Field::Literal(template.clone()));
         }
+        let current = current.ok_or("missing JSON current value")?;
+        selector.check_target(&current)?;
         Ok(Self {
             selector,
             metadata: Metadata::Projected {
                 name: name.ok_or("missing JSON name")?,
                 datasource: datasource.ok_or("missing JSON datasource")?,
             },
-            current: current.ok_or("missing JSON current value")?,
+            current,
         })
     }
 
     fn record(raw: &str, spec: &Spec) -> Result<Self, String> {
-        let selector = if raw == "$" {
-            Path(Vec::new())
-        } else {
-            Path::new(raw.strip_prefix("$.").unwrap_or(raw))?
-        };
+        let selector = Selector::compile(raw)?;
+        let current = Path::new("currentValue")?;
+        selector.check_target(&current)?;
         let name = spec
             .dep_name_template
             .as_ref()
@@ -277,7 +358,7 @@ impl Projection {
                 name: name.cloned(),
                 datasource: datasource.cloned(),
             },
-            current: Path::new("currentValue")?,
+            current,
         })
     }
 
@@ -288,7 +369,7 @@ impl Projection {
         file: &str,
         hits: &mut Vec<Hit>,
     ) -> Result<(), String> {
-        self.visit(root, &self.selector.0, content, file, hits)
+        self.visit(root, &self.selector.path.0, content, file, hits)
     }
 
     // JSONata maps a path step over each input row in order. Keep the
@@ -314,6 +395,11 @@ impl Projection {
                 if let Some(next) = fields.get(key) {
                     self.visit(next, rest, content, file, hits)?;
                 }
+                continue;
+            }
+            if let Some(filter) = &self.selector.filter
+                && !filter.accepts(row)?
+            {
                 continue;
             }
             let Some(Node::Text(Cow::Borrowed(version))) = self.current.get(row) else {

@@ -149,6 +149,54 @@ fn quoted_paths_select_literal_keys_and_only_their_version_bytes() -> Result<(),
 }
 
 #[test]
+fn terminal_filters_keep_excluded_rows_out_of_edits() -> Result<(), String> {
+    let source = r#"{"tools":[
+        {"depName":"a","datasource":"npm","currentValue":"1.0.0"},
+        {"depName":"a","datasource":"crate","currentValue":"1.0.0"},
+        {"depName":"b","datasource":"NPM","currentValue":"1.0.0"},
+        {"other":true}
+    ]}"#;
+    for selector in ["tools[datasource='npm']", r#"$.tools[ datasource = "npm" ]"#] {
+        let manager = CustomManagers::parse(&config(selector, json!({})))?;
+        let mut deps = manager.extract(FILE, source)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].datasource, "npm");
+        let update = Update {
+            dep: deps.remove(0),
+            next: "1.1.0".into(),
+        };
+        let edited = manager.edit(source, &update)?;
+        assert_eq!(edited, source.replacen("1.0.0", "1.1.0", 1));
+        for invalid in [
+            r#"{"datasource":["npm"]}"#,
+            r#"{"datasource":"npm","currentValue":"1.0.0"}"#,
+            r#"{"datasource":"npm","datasource":"crate"}"#,
+        ] {
+            let bad = source.replace(r#"{"other":true}"#, invalid);
+            assert!(manager.extract(FILE, &bad).is_err());
+            assert!(manager.edit(&bad, &update).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn filter_precedes_projection_without_copying_rows() -> Result<(), String> {
+    let selector = r#"tools.pins[`tool type`='node'].{
+        "depName":name,"currentValue":pin.version,"datasource":"npm"
+    }"#;
+    let manager = CustomManagers::parse(&config(selector, json!({})))?;
+    let source = r#"{"tools":[
+        {"pins":[{"tool type":"ruby","pin":{"version":"1.0.0"}}]},
+        {"pins":[{"tool type":"node","name":"demo","pin":{"version":"1.0.0"}}]}
+    ]}"#;
+    let deps = manager.extract(FILE, source)?;
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps[0].name, "demo");
+    Ok(())
+}
+
+#[test]
 fn direct_selector_remains_a_bounded_path() {
     for selector in [
         "",
@@ -156,6 +204,18 @@ fn direct_selector_remains_a_bounded_path() {
         "$eval(tools)",
         "tools.*",
         "tools[0]",
+        "tools[currentValue='1.0.0']",
+        "tools[a.b='x']",
+        "tools[a='x'].pins",
+        "tools[a='x'][b='y']",
+        "tools[a='x' or b='y']",
+        "tools[a!='x']",
+        "tools[a=b]",
+        "tools[a=true]",
+        "tools[a='x]",
+        "tools[a='']",
+        &format!("tools[a='{}']", "x".repeat(129)),
+        r#"tools[pin='1.0.0'].{"depName":name,"datasource":"npm","currentValue":pin}"#,
         "tools..pins",
         "tools.true",
         r#"tools.{"depName":name,"datasource":"npm","currentValue":pin.true}"#,

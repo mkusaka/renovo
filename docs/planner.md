@@ -1337,7 +1337,10 @@ For this example, a release of `npm:widget` can change only the nested
   Publication replaces only the validated version span, then checks that
   the new dependency is extracted exactly once. Regex and JSON managers
   share the match limits and can be filtered separately by `enabledManagers`.
-- No functions, predicates, computed fields, wildcards, indexes, YAML, TOML,
+- A [literal equality filter](jsonata-records.md#filtering-a-mixed-catalog)
+  such as `tools.packages[kind="npm"]` can restrict the last selector step
+  before reading the projected fields.
+- No functions, other predicates, computed fields, wildcards, indexes, YAML, TOML,
   digest edits or arbitrary JSONata evaluation are supported.
 
 ## Preset coverage and rejection
@@ -1411,9 +1414,10 @@ one or more ASCII letters, digits, periods, underscores or hyphens. The
 full tag is bounded to 128 bytes. Digest references, dotted markers and
 aliases such as `latest` remain outside this parser.
 
-For explicit Docker versioning, `allowedVersions` regexes see the entire
-observed tag including prefix, spelling and suffix. Four-part numeric range
-constraints remain unsupported.
+For explicit Docker versioning, `allowedVersions` and `matchCurrentVersion`
+regexes see the entire observed tag including prefix, spelling and suffix.
+Numeric range constraints remain unsupported for four-part tags and
+prerelease markers containing underscores.
 
 ## Source URL selectors
 
