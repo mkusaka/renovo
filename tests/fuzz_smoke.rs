@@ -3,6 +3,22 @@
 mod manifest_input;
 
 #[test]
+fn snapshot_map_keys_agree_after_decoding() {
+    for prefix in 0..6 {
+        for name in [
+            b"".as_slice(),
+            b"quote\"slash\\",
+            b"\xff\x00",
+            "更新".as_bytes(),
+        ] {
+            let mut input = vec![prefix * 16 + 9];
+            input.extend_from_slice(name);
+            manifest_input::check(&input);
+        }
+    }
+}
+
+#[test]
 fn mutations_of_synthetic_manifests_preserve_parser_invariants() {
     let seeds: &[&[u8]] = &[
         br#"{"dependencies":{"example":"^1.0.0"}}"#,

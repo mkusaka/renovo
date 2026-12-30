@@ -6,7 +6,8 @@ import sys
 FLOORS = {"lines": 85, "functions": 85, "regions": 80}
 REQUIRED = ("planner", "main", "budget", "isolation", "dispatch", "lockfile",
             "workspace", "providers", "publish", "scm", "protocol", "protocol/client",
-            "isolation/channel", "isolation/paired", "registry/identity", "sandbox/worker")
+            "isolation/channel", "isolation/paired", "registry/identity", "sandbox/worker",
+            "snapshot", "unique_json", "reconcile/dashboard/github")
 
 
 def unique(pairs):

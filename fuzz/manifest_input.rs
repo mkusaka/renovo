@@ -14,6 +14,11 @@ const FILES: [&str; 5] = [
 
 pub fn check(bytes: &[u8]) {
     if let [flags, rest @ ..] = bytes
+        && flags & 15 == 9
+    {
+        check_snapshot(*flags, rest);
+    }
+    if let [flags, rest @ ..] = bytes
         && flags & 15 == 6
     {
         check_series(flags >> 4, rest);
@@ -67,6 +72,40 @@ pub fn check(bytes: &[u8]) {
             };
             let _ = edit(text, &arbitrary);
         }
+    }
+}
+
+// Keep arbitrary bytes inside a quoted key. The two spellings differ on
+// the wire and represent the same decoded key, even with escaped suffixes.
+fn check_snapshot(flags: u8, bytes: &[u8]) {
+    use renovo::snapshot::{Input, decode};
+    let name = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
+    let key = serde_json::to_string(&format!("x{name}")).unwrap();
+    let alias = key.replacen('x', r"\u0078", 1);
+    for duplicate in [false, true] {
+        let map = |value: &str| {
+            if duplicate {
+                format!("{{{key}:{value},{alias}:{value}}}")
+            } else {
+                format!("{{{alias}:{value}}}")
+            }
+        };
+        let body = match (flags >> 4) % 6 {
+            0 => format!(r#""files":{},"releases":{{}}"#, map(r#""value""#)),
+            1 => format!(r#""files":{{}},"releases":{}"#, map("[]")),
+            n => {
+                let extra = match n {
+                    2 => format!(r#""sources":{}"#, map("null")),
+                    3 => format!(r#""presets":{}"#, map(r#""value""#)),
+                    4 => format!(r#""time":{{"now":3,"published":{}}}"#, map("{}")),
+                    _ => format!(r#""time":{{"now":3,"published":{{"p":{}}}}}"#, map("1")),
+                };
+                format!(r#""files":{{}},"releases":{{}},{extra}"#)
+            }
+        };
+        let wire = format!(r#"{{"config":"{{}}",{body}}}"#);
+        let parsed = decode::<Input>(wire.as_bytes(), "invalid");
+        assert_eq!(parsed.is_err(), duplicate);
     }
 }
 

@@ -7,6 +7,15 @@ checks that successful fixed-version edits still parse. Unsupported inputs and
 ambiguous edits may return errors. Neither network access nor credentials are needed
 by the target.
 
+One in sixteen leading-byte values also selects a planning snapshot.
+The next 512 bytes supply a key suffix, including invalid UTF-8,
+quotes or control characters. The harness constructs a valid map with
+an escaped key and repeats the same case with a second wire spelling
+of that key. It requires acceptance of the first and rejection of the
+second across files, releases, sources, presets and both levels of
+publication times. This exercise never starts a lookup or applies a
+plan. The separate snapshot tests cover the streaming decoder.
+
 With a nightly Rust toolchain and cargo-fuzz installed, run from the repository root:
 
 ```sh
