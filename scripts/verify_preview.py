@@ -47,38 +47,42 @@ def _checked_digests(archive, checksum, manifest, arch, binary):
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
     try:
-        with gzip.GzipFile(fileobj=archive, mode="rb") as gz, \
-                tarfile.open(fileobj=gz, mode="r|") as tar:
-            for index, member in enumerate(tar):
-                if index == 0 and binary is None:
-                    require(member.name == "renovo")
-                require(member.name in expected)
-                data = expected.pop(member.name)
-                require(member.type == tarfile.REGTYPE and not member.linkname and not member.pax_headers)
-                require(not member.uname and not member.gname)
-                require(member.uid == member.gid == member.mtime == 0)
-                if data is not None:
-                    require(member.size == len(data))
-                if member.name == "renovo":
+        with gzip.GzipFile(fileobj=archive, mode="rb") as gz:
+            # The packager emits four ordered, short-name regular files.
+            # Compare raw headers before any archive-controlled extension
+            # (PAX, long name, sparse metadata) could allocate a buffer.
+            for name, data in expected.items():
+                raw = gz.read(tarfile.BLOCKSIZE)
+                info = tarfile.TarInfo.frombuf(raw, "utf-8", "strict")
+                member = tarfile.TarInfo(name)
+                member.mode = 0o755 if name == "renovo" else 0o644
+                member.size = info.size if data is None else len(data)
+                if name == "renovo":
                     require(20 <= member.size <= 64 << 20)
-                require(member.mode == (0o755 if member.name == "renovo" else 0o644))
-                with tar.extractfile(member) as stream:
-                    for offset in range(0, member.size, 65536):
-                        size = min(65536, member.size - offset)
-                        chunk = stream.read(size)
-                        require(len(chunk) == size)
-                        if member.name == "renovo":
-                            digest.update(chunk)
-                        elif member.name == "bom.cdx.json":
-                            sbom.update(chunk)
-                        if member.name == "renovo" and offset == 0:
-                            require(chunk[:7] == b"\x7fELF\x02\x01\x01")
-                            require(chunk[18:20] == MACHINES[arch].to_bytes(2, "little"))
-                        if data is not None:
-                            require(chunk == memoryview(data)[offset:offset + size])
-    except zlib.error as error:
+                require(raw == member.tobuf())
+                for offset in range(0, member.size, 65536):
+                    size = min(65536, member.size - offset)
+                    chunk = gz.read(size)
+                    require(len(chunk) == size)
+                    if member.name == "renovo":
+                        digest.update(chunk)
+                    elif member.name == "bom.cdx.json":
+                        sbom.update(chunk)
+                    if member.name == "renovo" and offset == 0:
+                        require(chunk[:7] == b"\x7fELF\x02\x01\x01")
+                        require(chunk[18:20] == MACHINES[arch].to_bytes(2, "little"))
+                    if data is not None:
+                        require(chunk == memoryview(data)[offset:offset + size])
+                padding = -member.size % tarfile.BLOCKSIZE
+                require(gz.read(padding) == bytes(padding))
+            # Two end blocks, padded to the packager's record boundary.
+            # Read one byte past the expected end to verify the gzip
+            # trailer and reject hidden payloads after the tar terminator.
+            tail = 2 * tarfile.BLOCKSIZE
+            tail += -(gz.tell() + tail) % tarfile.RECORDSIZE
+            require(gz.read(tail + 1) == bytes(tail))
+    except (tarfile.HeaderError, zlib.error, gzip.BadGzipFile, EOFError) as error:
         raise ValueError("invalid compressed archive") from error
-    require(not expected)
     return digest.hexdigest(), sbom.hexdigest()
 
 

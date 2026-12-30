@@ -624,3 +624,14 @@ and `jobs`. The parallel maps `run_attempts` and `job_attempts` identify
 the results that were actually reviewed. On a partial retry, a job that
 succeeded earlier can have a lower attempt number than the enclosing run.
 A change in the selected attempt during collection invalidates the check.
+
+### Exact preview layout
+
+Verification accepts only the archive layout emitted by the reviewed
+packager. It compares each fixed-size tar header before reading the
+corresponding payload. The four files must appear in order with zeroed
+member padding, two end blocks and zero fill up to the record boundary.
+An extension header cannot request a larger metadata buffer. Reading
+through the gzip trailer also catches truncation and extra decompressed
+content. Repacking a valid build with another archive tool may fail this
+check. Keep the original archive bytes for attestation and activation.

@@ -1,4 +1,5 @@
 from contextlib import redirect_stderr, redirect_stdout
+import gzip
 import hashlib
 import io
 import json
@@ -121,3 +122,19 @@ class Candidate(unittest.TestCase):
             verify(data, manifest, binary[:-1] + b"y", ())
         with self.assertRaises(ValueError):
             verify(data, manifest, None, ())
+
+    def test_only_packaged_headers_and_exact_terminator_are_accepted(self):
+        archive = assemble(self.binary, Path("Cargo.lock").read_text(),
+                           Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+        raw = gzip.decompress(archive)
+        edited = bytearray(raw)
+        edited[tarfile.BLOCKSIZE + len(self.binary)] = 1
+        extension = tarfile.TarInfo("pax")
+        extension.type = tarfile.XHDTYPE
+        extension.size = 1 << 30
+        for altered in [gzip.compress(edited), gzip.compress(raw[:-1]), archive[:-4],
+                        archive + gzip.compress(b"extra"), gzip.compress(raw + bytes(10240)),
+                        gzip.compress(extension.tobuf() + raw)]:
+            manifest = (hashlib.sha256(altered).hexdigest() + "  renovo.tar.gz\n").encode()
+            with self.assertRaises(ValueError):
+                verify(altered, manifest, self.binary, ())
