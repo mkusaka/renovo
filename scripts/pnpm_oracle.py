@@ -264,7 +264,7 @@ def shared_files(version):
         return json.dumps(dict(name=name, private=True, version=OLD, **deps), indent=2) + "\n"
 
     return {
-        "pnpm-workspace.yaml": "packages:\n  - 'apps/web'\n  - 'apps/idle'\n  - 'apps/api'\n",
+        "pnpm-workspace.yaml": "packages:\n  - 'apps/web'\n  - \"apps/idle\"\n  - apps/api\n",
         "package.json": member("root", devDependencies={DEV: version}),
         "apps/api/package.json": member("api", dependencies={PACKAGE: version}),
         "apps/web/package.json": member("web", devDependencies={PACKAGE: version, OTHER: OLD}),

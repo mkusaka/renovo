@@ -29,17 +29,14 @@ fn documents(files: &Files) -> Result<Documents<'_>, String> {
     let mut docs = BTreeMap::from([(".", (MANIFEST, read(MANIFEST)?))]);
     for line in marker.strip_prefix("packages:\n").ok_or(BAD)?.lines() {
         let dir = line
-            .strip_prefix("  - '")
-            .and_then(|s| s.strip_suffix('\''))
+            .strip_prefix("  - ")
+            .and_then(crate::workspace::pnpm_member_literal)
             .ok_or(BAD)?;
         if docs.len() > 64
             || dir.len() > 499
-            || dir.split('/').any(|part| {
-                !key(part)
-                    || part.starts_with('@')
-                    || part.ends_with('.')
-                    || matches!(part, "node_modules" | MANIFEST | LOCK | MARKER)
-            })
+            || dir
+                .split('/')
+                .any(|part| !key(part) || part.starts_with('@') || part.ends_with('.'))
         {
             return Err(BAD.into());
         }

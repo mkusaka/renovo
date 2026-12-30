@@ -160,12 +160,13 @@ command does not read a repository or establish provenance.
 In this mode `files` must contain exactly one root `package.json`, the
 root `pnpm-lock.yaml`, `pnpm-workspace.yaml` and every member manifest.
 The reviewed marker is the complete membership list. Use a `packages:`
-line followed by one single-quoted literal directory per line, indented
-by two spaces. For example,
+line followed by one literal directory per line, indented by two spaces.
+The same restricted path works unquoted, single-quoted or double-quoted.
+Escapes, comments and surrounding whitespace are rejected. For example,
 
 ```yaml
 packages:
-  - 'apps/api'
+  - apps/api
   - 'apps/web'
 ```
 

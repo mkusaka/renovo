@@ -502,6 +502,39 @@ fn add_empty_member(input: &mut Value, directory: &str, index: usize) {
 }
 
 #[test]
+fn shared_pnpm_roster_matches_only_unescaped_literal_rows() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let mut data = shared_request();
+    let expected = verify(&data).unwrap();
+    for row in ["apps/api", "'apps/api'", "\"apps/api\""] {
+        data["files"][ROSTER] = format!("packages:\n  - apps/web\n  - {row}\n").into();
+        assert_eq!(verify(&data).unwrap(), expected);
+    }
+    for row in [
+        "'apps/api\"",
+        "\"apps/api",
+        "apps/api'",
+        "apps/api # note",
+        " apps/api",
+        "apps/api ",
+        "!apps/api",
+        "apps/*",
+        r#""apps\x2fapi""#,
+        "&path apps/api",
+        "*path",
+    ] {
+        data["files"][ROSTER] = format!("packages:\n  - apps/web\n  - {row}\n").into();
+        assert!(verify(&data).is_err(), "{row}");
+    }
+}
+
+#[test]
 fn shared_pnpm_roster_budget_and_literal_order_are_exact() {
     use std::fmt::Write as _;
     let verify = |input: &Value| {
@@ -568,6 +601,12 @@ fn shared_pnpm_roster_budget_and_literal_order_are_exact() {
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
+        "pnpm-workspace.yml",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "apps/yarn.lock/web",
+        "bun.lock",
+        "bun.lockb",
         "apps/.git",
         "apps/*",
     ] {

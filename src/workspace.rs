@@ -106,6 +106,23 @@ fn node_lock_name(name: &str) -> Option<&'static str> {
         .find(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
+// A reviewed member directory cannot double as a manager input. Keep
+// this list in sync with discovery even when adding a new lock format.
+pub(crate) fn pnpm_member_literal(item: &str) -> Option<&str> {
+    if item.trim() != item {
+        return None;
+    }
+    let directory = pnpm::literal(item)?;
+    directory
+        .split('/')
+        .all(|part| {
+            !matches!(part, "node_modules" | "package.json")
+                && !locks::PNPM_MARKERS.contains(&part)
+                && node_lock_name(part).is_none()
+        })
+        .then_some(directory)
+}
+
 impl<'a> NpmTargets<'a> {
     pub(crate) fn new(paths: impl Iterator<Item = &'a str>) -> Self {
         let mut targets = Self::default();

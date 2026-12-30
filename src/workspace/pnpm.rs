@@ -20,7 +20,7 @@ fn scalar(item: &str) -> Option<&str> {
     Some(value)
 }
 
-fn literal(item: &str) -> Option<&str> {
+pub(super) fn literal(item: &str) -> Option<&str> {
     let value = scalar(item)?;
     let path = value.strip_prefix('!').unwrap_or(value);
     if path.is_empty()
