@@ -851,7 +851,9 @@ statistics remained zero, and no launch, tool call or output appeared.
 #### Rehearse an upgrade and rollback
 
 Supply two independently reviewed, byte-distinct Linux builds supporting
-schema 3 inspection. Both commands below exercise the same sequence.
+schema 3 inspection policies. The previous build must accept scoped control
+schema 1 and the candidate must accept control schema 2. Both commands
+below exercise the same sequence.
 Use the first on a trusted host with Bubblewrap and the second where
 rootless Podman is available and a private network namespace is needed.
 
@@ -864,7 +866,10 @@ RENOVO_REHEARSAL=podman python3 -I -B scripts/rehearse_private.py \
 The driver exposes both executables read-only and replaces a temporary
 symlink to select the previous build, the candidate, then the previous
 build again. All three selections use the same disposable replay state.
-Each must reject all earlier switch pins and accept a fresh one. Success
+Every attempt uses the selected build's control format. The previous build
+gets schema 1 with explicit scoped credentials and the candidate gets schema
+2 with no flag. Only the control envelope changes on replay. Each build
+must reject all earlier switch pins and accept a fresh one. Success
 adds `"switch":{"selections":3,"replay_denials":3}` under `inspection`.
 The run uses only synthetic credentials. Never supply private grant files
 or real tokens to this driver. The default Bubblewrap setup shares the

@@ -452,6 +452,12 @@ copy of the same revision's debug build as a previous executable.
 Both builds stay inside a new private temporary installation. No service
 directory, attestation, deployment token or repository write is involved.
 
+The deployment check in both worker switch and simulated activation
+uses `sandbox-check --policy` with deployment and runtime schema 1.
+These records contain no credential mode. The [private command rehearsal](security.md#rehearse-an-upgrade-and-rollback)
+separately switches between private control versions on two selected
+executables and checks single-use approvals.
+
 The exercise calls the switch layer directly. Each successful switch
 checks all three real worker profiles sequentially at 128 MiB per
 profile and replays nine pinned plans. An attempted switch with a

@@ -42,7 +42,7 @@ def trusted_checkout():
 
     require(git("rev-parse", "HEAD") == revision.encode())
     git("diff", "--quiet", "HEAD", "--", "Cargo.toml", "Cargo.lock", "LICENSE",
-        "README.md", "scripts", "src", "fixtures/oracle")
+        "README.md", "scripts", "src", "fixtures/oracle", "fixtures/mixed.json")
 
 
 def read(path, limit=LIMIT):

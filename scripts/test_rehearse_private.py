@@ -36,6 +36,7 @@ class ScopeRecovery(unittest.TestCase):
         self.control["state"] = str(self.root / "state")
         seen = set()
         selections = []
+        versions = {}
 
         def invoke(args, **options):
             control = json.loads(options["input"].split(b"\n", 1)[0])
@@ -44,9 +45,18 @@ class ScopeRecovery(unittest.TestCase):
             fresh = pin not in seen
             seen.add(pin)
             if args[0] != "/renovo":
-                self.assertEqual(control["schema"], 1)
-                self.assertIs(control["scoped_credentials"], True)
                 selected = os.readlink(args[0])
+                if selected == "/previous":
+                    self.assertEqual(control["schema"], 1)
+                    self.assertIs(control["scoped_credentials"], True)
+                else:
+                    self.assertEqual(selected, "/renovo")
+                    self.assertEqual(control["schema"], 2)
+                    self.assertNotIn("scoped_credentials", control)
+                grant = Path(control["policy"]).read_bytes()
+                self.assertEqual(json.loads(grant)["schema"], 3)
+                self.assertEqual(rehearsal.sha256(grant).hexdigest(), pin)
+                versions.setdefault(pin, []).append(control["schema"])
                 selections.append((selected, fresh))
                 if not fresh and accept_replay:
                     fresh = True
@@ -58,8 +68,10 @@ class ScopeRecovery(unittest.TestCase):
         self.assertEqual(self.exercise(invoke, switch=True)["switch"], dict(selections=3, replay_denials=3))
         self.assertEqual(selections, [("/previous", True), ("/renovo", False), ("/renovo", True),
                                       ("/previous", False), ("/previous", False), ("/previous", True)])
+        self.assertEqual(list(versions.values()), [[1, 2, 1], [2, 1], [1]])
         seen.clear()
         selections.clear()
+        versions.clear()
         accept_replay = True
         with self.assertRaises(ValueError):
             self.exercise(invoke, switch=True)

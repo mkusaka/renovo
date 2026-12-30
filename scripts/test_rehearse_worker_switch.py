@@ -32,6 +32,7 @@ class WorkerSwitch(unittest.TestCase):
                 patch("rehearse_worker_switch.subprocess.run", return_value=head) as git:
             rehearsal.trusted_checkout()
             self.assertEqual(git.call_count, 2)
+            self.assertIn("fixtures/mixed.json", git.call_args.args[0])
             for key, value in (("GITHUB_REF", "refs/heads/topic"), ("GITHUB_SHA", "b" * 40),
                                ("GITHUB_REPOSITORY", "other/example"),
                                ("GITHUB_EVENT_NAME", "pull_request"), ("GITHUB_ACTIONS", "")):
@@ -70,7 +71,11 @@ class WorkerSwitch(unittest.TestCase):
 
         def probe(argv, *, input, **options):
             self.assertEqual(argv[1:], ["sandbox-check", "--policy"])
-            runtime = json.loads(input)["runtime"]
+            deployment = json.loads(input)
+            self.assertEqual(deployment["schema"], 1)
+            self.assertNotIn("scoped_credentials", deployment)
+            runtime = deployment["runtime"]
+            self.assertEqual(runtime["schema"], 1)
             managers = runtime["managers"]
             capacities.append(runtime["capacity_mib"])
             if len(managers) == 1:

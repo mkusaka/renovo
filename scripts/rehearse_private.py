@@ -104,11 +104,21 @@ def inspect_scopes(control, policy, body, *, switch=False):
             for index, target in enumerate(("/previous", "/renovo", "/previous"), start=3):
                 pending.symlink_to(target)
                 pending.replace(current)
+                # Select the control envelope for the running binary, even
+                # on replay. An unreadable envelope cannot prove pin reuse.
+                def selected(request):
+                    envelope = dict(request)
+                    if target == "/previous":
+                        envelope.update(schema=1, scoped_credentials=True)
+                    else:
+                        envelope["schema"] = 2
+                        envelope.pop("scoped_credentials", None)
+                    return envelope
+
                 for old in used:
-                    probe(old, binary=str(current))
-                # Use a mutually understood scoped control during rollback.
-                fresh = dict(approval(index), schema=1, scoped_credentials=True)
-                probe(fresh, accept=True, binary=str(current))
+                    probe(selected(old), binary=str(current))
+                fresh = approval(index)
+                probe(selected(fresh), accept=True, binary=str(current))
                 used.append(fresh)
             summary["switch"] = dict(selections=3, replay_denials=3)
     finally:
