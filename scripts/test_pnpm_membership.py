@@ -232,7 +232,10 @@ class SharedUpdate(unittest.TestCase):
                 self.assertNotIn("candidates", data)
                 partial = len(data["trusted"]) == 2
                 stale = files["pnpm-lock.yaml"] == oracle.NEW
-                if (partial and defect != "partial") or (stale and defect != "stale"):
+                positional = isinstance(data["archives"][0], list)
+                unknown = "unexpected" in data["group"]["updates"][0]["dep"]
+                if ((partial and defect != "partial") or (stale and defect != "stale")
+                        or (positional and defect != "positional") or (unknown and defect != "unknown")):
                     return subprocess.CompletedProcess(args, 1, b"", b"renovo: invalid pnpm workspace transaction\n")
                 out = {k: v for k, v in oracle.shared_files(oracle.NEW).items() if k in (root, api, web)}
                 out["pnpm-lock.yaml"] = oracle.NEW
@@ -244,12 +247,12 @@ class SharedUpdate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
             result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs)
         self.assertEqual(calls, [oracle.OLD, oracle.NEW, oracle.NEW])
-        self.assertEqual(result, dict(importers=4, archives=2, updates=3, changed_files=4, negative_cases=2))
+        self.assertEqual(result, dict(importers=4, archives=2, updates=3, changed_files=4, negative_cases=4))
 
     def test_planner_to_frozen_workspace(self):
         self.check_cases()
 
     def test_partial_stale_or_overbroad_transaction_fails(self):
-        for defect in ("merged", "idle", "partial", "stale", "drift"):
+        for defect in ("merged", "idle", "partial", "stale", "drift", "positional", "unknown"):
             with self.subTest(defect=defect), self.assertRaises(ValueError):
                 self.check_cases(defect)

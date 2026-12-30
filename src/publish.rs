@@ -508,17 +508,11 @@ pub fn workspace(
     serde_json::to_value(published).map_err(|_| INVALID)
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PnpmInput {
-    revision: String,
-    group: Group,
-    files: Files,
-    trusted: Vec<crate::lockfile::batch::Release>,
-    archives: Vec<crate::lockfile::shared::Archive>,
-}
-
-fn pnpm_request(input: &[u8], name: &str, base: &str) -> Result<PnpmInput, &'static str> {
+fn pnpm_request(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<workspace_input::PnpmInput, &'static str> {
     const INVALID: &str = "invalid pnpm transaction";
     if input.len() > 16 * 1024 * 1024
         || !matches!(base.len(), 40 | 64)
@@ -530,8 +524,8 @@ fn pnpm_request(input: &[u8], name: &str, base: &str) -> Result<PnpmInput, &'sta
     {
         return Err(INVALID);
     }
-    let crate::lockfile::Strict(data) = serde_json::from_slice(input).map_err(|_| INVALID)?;
-    let request: PnpmInput = serde_json::from_value(data).map_err(|_| INVALID)?;
+    let request: workspace_input::PnpmInput =
+        crate::unique_json::from_object(input).map_err(|_| INVALID)?;
     if request.revision != base || request.group.name != name {
         return Err(INVALID);
     }

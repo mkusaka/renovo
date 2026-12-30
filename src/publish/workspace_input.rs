@@ -27,6 +27,21 @@ pub(super) struct Input {
     pub archives: Vec<Archive>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PnpmInput {
+    pub revision: String,
+    #[serde(deserialize_with = "group")]
+    pub group: Group,
+    // 64 members, root manifest, roster and shared lock.
+    #[serde(deserialize_with = "files::<67, _>")]
+    pub files: Files,
+    #[serde(deserialize_with = "objects")]
+    pub trusted: Vec<Release>,
+    #[serde(deserialize_with = "objects")]
+    pub archives: Vec<Archive>,
+}
+
 fn files<'de, const LIMIT: usize, D: Deserializer<'de>>(d: D) -> Result<Files, D::Error> {
     struct Paths<const N: usize>;
     impl<'de, const N: usize> Visitor<'de> for Paths<N> {

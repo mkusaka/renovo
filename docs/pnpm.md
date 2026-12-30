@@ -157,6 +157,13 @@ snapshot at the approved revision and checks that there are no unreviewed
 package-manager settings or competing inputs outside the snapshot. The
 command does not read a repository or establish provenance.
 
+The shared and standalone pnpm commands accept one JSON object of at
+most 16 MiB. Every group, update, dependency, receipt and archive must be
+an object with named fields. The decoder rejects positional arrays,
+unknown fields and duplicate decoded paths. It bounds the inventory at
+67 entries, allowing the full 64-member roster plus the root, lock and
+marker. Each list of updates, receipts or archives is capped at 256.
+
 In this mode `files` must contain exactly one root `package.json`, the
 root `pnpm-lock.yaml`, `pnpm-workspace.yaml` and every member manifest.
 The reviewed marker is the complete membership list. Use a `packages:`
@@ -209,7 +216,8 @@ must retain three jobs, including two members that consume the same leaf
 in different dependency sections. Two archives cover three receipts.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies
-that a partial update and a replay against the updated base are rejected.
+that a partial update, a replay against the updated base, positional
+archives and an unknown dependency field are rejected.
 
 ### Isolated replay evidence
 

@@ -711,3 +711,57 @@ fn pnpm_record_order_keeps_prefix_sibling_integrity_with_the_right_importers() {
         assert!(lock.ends_with("  demo-extra@1.0.0: {}\n\n  demo@1.1.0: {}\n"));
     }
 }
+
+#[test]
+fn pnpm_transactions_require_named_records_in_both_modes() {
+    let base = "a".repeat(40);
+    for shared in [false, true] {
+        let input = if shared { shared_request() } else { request() };
+        let verify = |bytes: &[u8]| {
+            if shared {
+                renovo::publish::pnpm_workspace(bytes, "weekly", &base)
+            } else {
+                renovo::publish::pnpm(bytes, "weekly", &base, false)
+            }
+        };
+        let body = input.to_string();
+        assert!(verify(body.as_bytes()).is_ok());
+        let duplicate = body.replacen(
+            r#""files":{"#,
+            r#""files":{"pnpm-lock.yam\u006c":"shadow","#,
+            1,
+        );
+        assert_ne!(duplicate, body);
+        assert!(verify(duplicate.as_bytes()).is_err());
+        let group = &input["group"];
+        let update = &group["updates"][0];
+        let archive = &input["archives"][0];
+        for (path, positional) in [
+            (
+                "",
+                json!([
+                    input["revision"],
+                    group,
+                    input["files"],
+                    input["trusted"],
+                    input["archives"]
+                ]),
+            ),
+            ("/group", json!([group["name"], group["updates"]])),
+            ("/group/updates/0", json!([update["dep"], update["next"]])),
+            (
+                "/archives/0",
+                json!([archive["package"], archive["tgz_base64"]]),
+            ),
+        ] {
+            let mut changed = input.clone();
+            *changed.pointer_mut(path).unwrap() = positional;
+            assert!(verify(&serde_json::to_vec(&changed).unwrap()).is_err());
+        }
+        for path in ["/group", "/group/updates/0", "/group/updates/0/dep"] {
+            let mut changed = input.clone();
+            changed.pointer_mut(path).unwrap()["unexpected"] = true.into();
+            assert!(verify(&serde_json::to_vec(&changed).unwrap()).is_err());
+        }
+    }
+}

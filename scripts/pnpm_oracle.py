@@ -337,7 +337,12 @@ def shared_update(run, binary, root, registry, blobs):
     partial = dict(data, group=dict(name="trial", updates=expected[1:]), trusted=data["trusted"][1:])
     verify(partial, False)
     verify(dict(data, files=after), False)
-    return dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=2)
+    # Keep the complete valid values. Only the record shape is ambiguous.
+    positional = [[row["package"], row["tgz_base64"]] for row in data["archives"]]
+    verify(dict(data, archives=positional), False)
+    extended = [dict(updates[0], dep=dict(updates[0]["dep"], unexpected=True)), *updates[1:]]
+    verify(dict(data, group=dict(name="trial", updates=extended)), False)
+    return dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=4)
 
 
 def replay(binary, pnpm, root):
