@@ -84,3 +84,22 @@ class RubyOracle(unittest.TestCase):
                 self.assertRaises(SystemExit) as err:
             oracle.main()
         self.assertEqual(str(err.exception), "Ruby reference verification failed")
+
+    def test_bundler_graph_requires_canonical_pins_and_denial_of_excluded_releases(self):
+        ok = SimpleNamespace(returncode=0, stdout=(
+            b'{"schema":1,"direct":2,"specs":3,"edges":2,"platform_without_spec":0,"unversioned":0}'
+        ), stderr=b"")
+        denied = SimpleNamespace(returncode=1, stdout=b"",
+                                 stderr=b"renovo: invalid or unsupported Bundler graph\n")
+        responses = [ok, ok, denied, denied, denied]
+        with patch.object(oracle.subprocess, "run", side_effect=responses) as run:
+            self.assertEqual(oracle.graph_cases("renovo"), 5)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0], ["renovo", "verify-bundler-graph"])
+                self.assertEqual(call.kwargs["env"], {})
+        for index, changed in enumerate(responses):
+            bad = responses.copy()
+            bad[index] = ok if changed is denied else denied
+            with patch.object(oracle.subprocess, "run", side_effect=bad):
+                with self.assertRaises(ValueError):
+                    oracle.graph_cases("renovo")

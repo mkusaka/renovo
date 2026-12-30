@@ -130,3 +130,42 @@ fn every_selected_version_and_edge_is_checked() {
         assert!(verify(MANIFEST, &LOCK.replace(old, new)).is_err(), "{old}");
     }
 }
+
+#[test]
+fn direct_requirements_compare_canonical_operators_and_original_precision() {
+    for (literal, recorded) in [
+        ("1.9.2", "= 1.9.2"),
+        ("=1.9.2", "= 1.9.2"),
+        ("~>1.9", "~> 1.9"),
+        (">=1.8", ">= 1.8"),
+        ("!=1.9.1", "!= 1.9.1"),
+    ] {
+        let manifest = MANIFEST.replace("~> 1.2", literal);
+        let lock = LOCK.replace("~> 1.2", recorded);
+        assert!(verify(&manifest, &lock).is_ok());
+        assert!(verify(&manifest, LOCK).is_err());
+    }
+    let manifest = MANIFEST.replace("~> 1.2", "1.9.2");
+    for recorded in ["1.9.2", "=1.9.2", "= 1.9", "= 1.9.3", ">= 1.9.2"] {
+        assert!(verify(&manifest, &LOCK.replace("~> 1.2", recorded)).is_err());
+    }
+    for invalid in ["", "*", "==1.9.2", "~1.2", "1.9.2-pre", "01.9.2"] {
+        assert!(verify(&MANIFEST.replace("~> 1.2", invalid), LOCK).is_err());
+    }
+}
+
+#[test]
+fn exclusions_apply_to_direct_transitive_and_bundler_requirements() {
+    let manifest = MANIFEST.replace("'< 4'", "'!=3.1.1'");
+    let lock = LOCK
+        .replace(">= 3.1.0, < 4", ">= 3.1.0, != 3.1.1")
+        .replace("> 0.7, < 1", "> 0.7, != 0.8.4")
+        .replace("bundler (>= 2.1)", "bundler (!= 2.2.15)");
+    assert!(verify(&manifest, &lock).is_ok());
+    let denied = manifest.replace("3.1.1", "3.1.0");
+    assert!(verify(&denied, &lock.replace("3.1.1", "3.1.0")).is_err());
+    assert!(verify(&manifest, &lock.replace("!= 0.8.4", "!= 0.8.3")).is_err());
+    assert!(verify(&manifest, &lock.replace("!= 2.2.15", "!= 2.2.16")).is_err());
+    let reversed = lock.replace(">= 3.1.0, != 3.1.1", "!= 3.1.1, >= 3.1.0");
+    assert!(verify(&manifest, &reversed).is_err());
+}

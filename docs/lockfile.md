@@ -50,9 +50,13 @@ or publication authority.
 The reader accepts one RubyGems.org source, an explicit Ruby release and
 a single GEM section with PLATFORMS, DEPENDENCIES, RUBY VERSION and
 BUNDLED WITH. It checks both direct and transitive constraints against
-three-part numeric selections. Up to two bounds may use `=`, `>`, `>=`,
-`<`, `<=` or `~>` with one to three numeric components. Direct bounds must
-match the lock text in order. All specs must be reachable. This checks
+three-part numeric selections. Up to two bounds may use `=`, `!=`, `>`, `>=`,
+`<`, `<=` or `~>` with one to three numeric components. The reader
+normalizes a plain numeric Gemfile requirement such as `5.2.6` to `= 5.2.6`
+and a compact operator such as `~>1.4` to `~> 1.4`. This follows
+[RubyGems requirement parsing](https://docs.ruby-lang.org/en/master/Gem/Requirement.html).
+Direct bounds must match the canonical lock text in order, including
+the original number of components. All specs must be reachable. This checks
 the supplied selections without solving the graph, authenticating archives
 or proving the lock lists every edge published by the registry.
 

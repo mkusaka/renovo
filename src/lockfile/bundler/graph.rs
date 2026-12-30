@@ -47,6 +47,7 @@ fn satisfies(v: &Version, requirement: &str) -> bool {
         };
         match op {
             "=" => v == &bound,
+            "!=" => v != &bound,
             ">" => v > &bound,
             "<" => v < &bound,
             ">=" => v >= &bound,
@@ -56,6 +57,27 @@ fn satisfies(v: &Version, requirement: &str) -> bool {
         }
     });
     valid && terms.next().is_none()
+}
+
+// RubyGems interprets a bare numeric requirement as equality. Bundler
+// records an explicit operator and one space before the original number.
+fn append_bound(requirement: &mut String, bound: &str) -> Option<()> {
+    if bound.len() > 70 {
+        return None;
+    }
+    let (operator, raw) = ["~>", ">=", "<=", "!=", "=", ">", "<"]
+        .into_iter()
+        .find_map(|op| bound.strip_prefix(op).map(|number| (op, number)))
+        .unwrap_or(("=", bound));
+    let number = raw.trim_start_matches(' ');
+    numeric_pin(number)?;
+    if !requirement.is_empty() {
+        requirement.push_str(", ");
+    }
+    requirement.push_str(operator);
+    requirement.push(' ');
+    requirement.push_str(number);
+    Some(())
 }
 
 struct Direct {
@@ -109,7 +131,8 @@ fn declarations(text: &str, ruby: &str, platform: &str) -> Option<BTreeMap<Strin
         } else {
             let (key, mut rest) = quoted(line.strip_prefix("gem ")?)?;
             let key = name(key)?;
-            let mut bounds = Vec::new();
+            let mut requirement = String::new();
+            let mut bounds = 0;
             let mut inactive = false;
             while !rest.is_empty() {
                 let token = rest.strip_prefix(", ")?;
@@ -117,21 +140,18 @@ fn declarations(text: &str, ruby: &str, platform: &str) -> Option<BTreeMap<Strin
                     "require: false" | "groups: [:development]" => break,
                     "platforms: [:mri, :mingw, :x64_mingw]" if platform != "ruby" => break,
                     "platforms: [:mingw, :mswin, :x64_mingw, :jruby]"
-                        if platform != "ruby" && bounds.is_empty() =>
+                        if platform != "ruby" && bounds == 0 =>
                     {
                         inactive = true;
                         break;
                     }
                     _ => {
                         let (bound, tail) = quoted(token)?;
-                        if bounds.len() >= 2
-                            || bound.is_empty()
-                            || bound.len() > 70
-                            || bound.contains(',')
-                        {
+                        if bounds == 2 {
                             return None;
                         }
-                        bounds.push(bound);
+                        append_bound(&mut requirement, bound)?;
+                        bounds += 1;
                         rest = tail;
                     }
                 }
@@ -141,7 +161,7 @@ fn declarations(text: &str, ruby: &str, platform: &str) -> Option<BTreeMap<Strin
                     .insert(
                         key.to_owned(),
                         Direct {
-                            requirement: bounds.join(", "),
+                            requirement,
                             inactive,
                         },
                     )

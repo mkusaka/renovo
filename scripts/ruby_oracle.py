@@ -134,6 +134,56 @@ def compare(binary, samples, answers):
                 compound_refusals=holds, cases=len(samples), reference_sha256=digest)
 
 
+def graph_cases(binary):
+    # Small synthetic graph based on locked versions from the Rails control.
+    # Matching these declarations does not authorize a Gemfile or lock edit.
+    manifest = """source 'https://rubygems.org'
+ruby '2.7.3'
+gem 'rails', '5.2.6'
+gem 'sqlite3', '~>1.4', '!=1.4.1'
+"""
+    lock = """GEM
+  remote: https://rubygems.org/
+  specs:
+    actionpack (5.2.6)
+    rails (5.2.6)
+      actionpack (= 5.2.6)
+      bundler (>= 1.3.0, != 2.2.15)
+    sqlite3 (1.4.2)
+
+PLATFORMS
+  x86_64-darwin-19
+
+DEPENDENCIES
+  rails (= 5.2.6)
+  sqlite3 (~> 1.4, != 1.4.1)
+
+RUBY VERSION
+   ruby 2.7.3p183
+
+BUNDLED WITH
+   2.2.16
+"""
+    cases = [
+        (manifest, lock, True),
+        (manifest.replace("'5.2.6'", "'=5.2.6'"), lock, True),
+        (manifest, lock.replace("rails (= 5.2.6)", "rails (>= 5.2.6)"), False),
+        (manifest.replace("!=1.4.1", "!=1.4.2"), lock.replace("!= 1.4.1", "!= 1.4.2"), False),
+        (manifest, lock.replace("!= 2.2.15", "!= 2.2.16"), False),
+    ]
+    expected = dict(schema=1, direct=2, specs=3, edges=2, platform_without_spec=0, unversioned=0)
+    for source, text, accept in cases:
+        payload = json.dumps(dict(schema=1, manifest=source, lock=text)).encode()
+        proc = subprocess.run([binary, "verify-bundler-graph"], input=payload,
+                              env={}, capture_output=True, timeout=15)
+        if accept:
+            require(proc.returncode == 0 and not proc.stderr and load(proc.stdout) == expected)
+        else:
+            require(proc.returncode == 1 and not proc.stdout
+                    and proc.stderr == b"renovo: invalid or unsupported Bundler graph\n")
+    return len(cases)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -143,6 +193,7 @@ def main():
         samples = cases()
         summary = compare(args.binary, samples, reference(args.root, samples))
         require(summary["compound_refusals"] == 3)
+        summary["native_graph_cases"] = graph_cases(args.binary)
         print(json.dumps(summary, sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, tarfile.TarError):
         sys.exit("Ruby reference verification failed")
