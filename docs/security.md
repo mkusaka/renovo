@@ -458,7 +458,8 @@ owners, permissions or changed directory identities reject the load.
 After verifying the pin, the loader opens the state directory by descriptor.
 It exclusively creates an empty mode 0600 marker named `used-` followed by
 the lowercase hexadecimal SHA-256 digest. It synchronizes the marker and
-directory before returning. A concurrent or later attempt using the same
+directory, then verifies the entry still names the original empty file
+with one link and private permissions. A concurrent or later attempt using the same
 bytes fails. The marker is retained even if parsing, preflight, resolution
 or delivery fails. A retry requires a fresh administrator approval with a
 different pin. A crash can consume an approval without completing the job.

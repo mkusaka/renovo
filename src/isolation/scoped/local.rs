@@ -105,6 +105,21 @@ fn private_state(path: &Path, owner: u32) -> Result<(u64, u64), Denied> {
     Ok((info.dev(), info.ino()))
 }
 
+fn check_marker(path: &Path, marker: &File, owner: u32) -> Result<(), Denied> {
+    let entry = fs::symlink_metadata(path).map_err(|_| BAD)?;
+    let info = marker.metadata().map_err(|_| BAD)?;
+    if !info.is_file()
+        || info.nlink() != 1
+        || info.uid() != owner
+        || info.mode() & 0o7777 != 0o600
+        || info.len() != 0
+        || (entry.dev(), entry.ino()) != (info.dev(), info.ino())
+    {
+        return Err(BAD);
+    }
+    Ok(())
+}
+
 // The service controls the parent path and retains this directory across
 // restarts. Never replace an existing marker, including one left by a crash.
 fn claim(path: &Path, owner: u32, digest: &sha2::digest::Output<Sha256>) -> Result<(), Denied> {
@@ -114,26 +129,21 @@ fn claim(path: &Path, owner: u32, digest: &sha2::digest::Output<Sha256>) -> Resu
     if (info.dev(), info.ino()) != identity {
         return Err(BAD);
     }
+    let name = format!("/proc/self/fd/{}/used-{digest:x}", directory.as_raw_fd());
+    let name = Path::new(&name);
     let marker = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(format!(
-            "/proc/self/fd/{}/used-{digest:x}",
-            directory.as_raw_fd()
-        ))
+        .open(name)
         .map_err(|_| BAD)?;
-    let info = marker.metadata().map_err(|_| BAD)?;
-    if !info.is_file() || info.nlink() != 1 || info.uid() != owner || info.mode() & 0o7777 != 0o600
-    {
-        return Err(BAD);
-    }
+    check_marker(name, &marker, owner)?;
     marker.sync_all().map_err(|_| BAD)?;
     directory.sync_all().map_err(|_| BAD)?;
     if private_state(path, owner)? != identity {
         return Err(BAD);
     }
-    Ok(())
+    check_marker(name, &marker, owner)
 }
 
 /// One broker-side admission attempt per pinned snapshot. This type never
@@ -450,6 +460,29 @@ mod tests {
         let big = fixture(b"");
         big.as_file().set_len(MAX_BYTES + 1).unwrap();
         assert!(Source::load(big.reopen().unwrap(), digest, private_dir().path()).is_err());
+    }
+
+    #[test]
+    fn replay_marker_must_still_name_the_original_empty_file() {
+        let state = private_dir();
+        let path = state.path().join("used");
+        let mut marker = File::create_new(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let owner = marker.metadata().unwrap().uid();
+        assert_eq!(check_marker(&path, &marker, owner), Ok(()));
+        marker.write_all(b"x").unwrap();
+        assert!(check_marker(&path, &marker, owner).is_err());
+        marker.set_len(0).unwrap();
+        let moved = state.path().join("moved");
+        fs::rename(&path, &moved).unwrap();
+        assert!(check_marker(&path, &marker, owner).is_err());
+        File::create_new(&path)
+            .unwrap()
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .unwrap();
+        assert!(check_marker(&path, &marker, owner).is_err());
+        fs::hard_link(&moved, state.path().join("alias")).unwrap();
+        assert!(check_marker(&moved, &marker, owner).is_err());
     }
 
     #[test]
