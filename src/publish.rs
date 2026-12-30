@@ -110,6 +110,7 @@ pub fn check_plan<'a>(
             return Err("unordered planner group".into());
         }
         let original = files.get(path).ok_or("missing manifest")?;
+        providers::nuget::check(path, original, files)?;
         if chunk.len() > 1
             && !providers::bun_scope(path, files)
             && providers::npm_batch::check(path, original, chunk)?
@@ -160,7 +161,13 @@ pub(crate) fn reconstruct_observed(
             return Err("duplicate planned dependency".into());
         }
         let original = files.get(file).ok_or("missing manifest")?;
-        let current = staged.get(file).unwrap_or(original);
+        let current = match staged.get(file) {
+            Some(current) => current,
+            None => {
+                providers::nuget::check(file, original, files)?;
+                original
+            }
+        };
         let changed = transform(files, custom, current, update, &mut observe)?;
         staged.insert(file.clone(), changed);
     }

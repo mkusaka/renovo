@@ -28,6 +28,7 @@ pub mod hermit;
 mod json_check;
 mod literal;
 pub(crate) mod npm_batch;
+pub(crate) mod nuget;
 pub(crate) mod package_manager;
 mod runtime;
 mod sources;

@@ -1,0 +1,73 @@
+//! Keep manifest-only edits from bypassing unsupported NuGet lock updates.
+use regex::Regex;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+type Files = BTreeMap<String, String>;
+
+static LOCK_SETTING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i-u:NuGetLockFilePath|RestorePackagesWithLockFile|RestoreLockedMode)")
+        .expect("MSBuild lock properties")
+});
+
+fn shared(name: &str) -> bool {
+    name.ends_with(".props") || name.ends_with(".targets")
+}
+
+// Central version declarations can affect multiple projects. Without an
+// evaluated import graph even a project outside this directory may import it.
+fn any_locked_project(files: &Files) -> bool {
+    files.iter().any(|(file, source)| {
+        let name = file.rsplit('/').next().unwrap_or_default();
+        name.eq_ignore_ascii_case("packages.lock.json")
+            || (super::xml::nuget_file(name) && LOCK_SETTING.is_match(source))
+    })
+}
+
+fn locked(file: &str, source: &str, files: &Files) -> bool {
+    if LOCK_SETTING.is_match(source) {
+        return true;
+    }
+    let mut path = String::with_capacity(file.len() + 24);
+    let ancestors = file.rmatch_indices('/').map(|(i, _)| i + 1).chain([0]);
+    for (depth, start) in ancestors.enumerate() {
+        path.clear();
+        path.push_str(&file[..start]);
+        if depth == 0 {
+            path.push_str("packages.lock.json");
+            if files.contains_key(&path) {
+                return true;
+            }
+        }
+        // A nearer props file may import a parent. Do not interpret project
+        // expressions, conditions, or repository-controlled paths here.
+        for name in [
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "Directory.Packages.props",
+        ] {
+            path.truncate(start);
+            path.push_str(name);
+            if files.get(&path).is_some_and(|s| LOCK_SETTING.is_match(s)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn check(file: &str, source: &str, files: &Files) -> Result<(), String> {
+    let name = file.rsplit('/').next().unwrap_or_default();
+    if !super::xml::nuget_file(name) || name == "packages.config" {
+        return Ok(());
+    }
+    let held = if shared(name) {
+        any_locked_project(files)
+    } else {
+        locked(file, source, files)
+    };
+    if held {
+        return Err("NuGet lock verification required".into());
+    }
+    Ok(())
+}

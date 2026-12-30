@@ -256,6 +256,30 @@ The [boundary tests](../tests/provider_boundaries.rs) distinguish three cases.
 
 The last two cases sit outside the built-in matrix. The tests check the closed lookup policy even when a caller supplies a matching public grant. Custom text matching is still possible on files explicitly selected by a custom configuration. It cannot carry out artifact operations.
 
+### NuGet lock ownership
+
+The comparison between Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+and [the candidate revision](https://github.com/renovatebot/renovate/blob/d20d23f28f297b4ff3308e6bb60e7effc05e2a58/lib/modules/manager/nuget/lock-file.ts)
+changes the lock associated with a project. PackageReference syntax stays
+the same. The candidate can resolve `NuGetLockFilePath` in a project or
+inherited `Directory.Build.props` and collect the corresponding artifact.
+The reference pin remains unchanged.
+
+Renovo keeps extraction available. The [snapshot checks](../tests/nuget_locks.rs)
+reject manifest-only dry runs and patch reconstruction for projects with
+a sibling `packages.lock.json` or a lock setting in the project or an
+ancestor's `Directory.Build.props`, `Directory.Build.targets` or
+`Directory.Packages.props`. Shared props and targets are held if any
+supported project in the snapshot has a lock setting or any default lock
+is present. Legacy `packages.config` is outside this check.
+
+The caller must supply complete project, ancestor and lock inputs. A
+case-insensitive text check for `NuGetLockFilePath`,
+`RestorePackagesWithLockFile` and `RestoreLockedMode` also holds comments,
+conditions, resets and missing custom locks. It does not evaluate MSBuild,
+follow arbitrary imports, regenerate locks or inspect the host filesystem.
+A single-file edit or a dependency-only plan cannot certify lock coverage.
+
 ## Public metadata provenance
 
 The four [registry projections](../fixtures/registry-projections/) were reduced
