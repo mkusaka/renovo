@@ -128,3 +128,26 @@ fn azure_suffix_and_bitbucket_cloud_hosts_precede_self_hosted_patterns() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn or_preserves_conjunctions_and_the_global_alternative_budget() -> Result<(), String> {
+    let body = r#"{"dependencies":{"local":"npm:library@1.0.0"}}"#;
+    for (condition, expected) in [
+        (
+            "depName='local' or manager='cargo' and depType='devDependencies'",
+            "selected",
+        ),
+        (
+            "manager='cargo' and depType='dependencies' or packageName='library'",
+            "selected",
+        ),
+        (
+            "manager='cargo' and depType='dependencies' or packageName='local'",
+            "default",
+        ),
+    ] {
+        let groups = run("package.json", body, &[condition; 16])?;
+        assert_eq!(groups[0].name, expected);
+    }
+    Ok(())
+}

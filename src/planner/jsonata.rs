@@ -107,10 +107,7 @@ impl Expressions {
     }
 }
 
-fn expression(text: &str) -> Option<Vec<Term>> {
-    if text.len() > 512 || !text.is_ascii() || text.bytes().any(|b| b.is_ascii_control()) {
-        return None;
-    }
+fn conjunction(text: &str) -> Option<Vec<Term>> {
     let mut terms = Vec::<Term>::new();
     for token in text.split(" and ") {
         let (key, raw) = token.split_once('=')?;
@@ -165,11 +162,22 @@ impl<'de> Deserialize<'de> for Expressions {
         if !(1..=32).contains(&values.len()) {
             return Err(D::Error::custom("invalid matchJsonata list"));
         }
-        values
-            .iter()
-            .map(|v| expression(v))
-            .collect::<Option<_>>()
-            .map(Self)
-            .ok_or_else(|| D::Error::custom("unsupported matchJsonata condition"))
+        let mut alternatives = Vec::with_capacity(values.len());
+        for text in values {
+            if text.len() > 512 || !text.is_ascii() || text.bytes().any(|b| b.is_ascii_control()) {
+                return Err(D::Error::custom("invalid matchJsonata expression"));
+            }
+            // Spaces are excluded from literals. Split the lower-precedence
+            // operator first and bound all disjuncts across the entire rule.
+            for clause in text.split(" or ") {
+                if alternatives.len() >= 32 {
+                    return Err(D::Error::custom("too many matchJsonata alternatives"));
+                }
+                let terms = conjunction(clause)
+                    .ok_or_else(|| D::Error::custom("unsupported matchJsonata condition"))?;
+                alternatives.push(terms);
+            }
+        }
+        Ok(Self(alternatives))
     }
 }

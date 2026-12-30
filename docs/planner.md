@@ -283,7 +283,9 @@ checks fetch a remote preset.
 
 `matchJsonata` accepts a nonempty array of up to 32 expressions in
 `packageRules`. Expressions are alternatives. Inside an expression, join
-exact, case-sensitive string comparisons with ` and `. Each of `manager`,
+exact, case-sensitive string comparisons with ` and `. Separate conjunctions
+with ` or `. AND binds more tightly than OR. The entire array may contain
+at most 32 alternatives after splitting on OR. In each conjunction, `manager`,
 `datasource`, `packageName`, `packageFile`, `depName` and `depType`
 may appear once. For aliases, `depName` selects the local name while
 `packageName` selects the registry package. A required `depType` is

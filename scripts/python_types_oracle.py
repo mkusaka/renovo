@@ -43,7 +43,7 @@ POLICY = dict(groupSingleUpdates=True, packageRules=[
         "dependencies", "dev-dependencies", "packages", "dev-packages", "extras", "qa-tools", "Docs"
     ], groupName="py {{depType}}"),
     dict(matchJsonata=[
-        "manager = 'pep621' and depType = 'project.dependencies' and packageName = 'requests'",
+        "manager = 'pep621' and depType = 'project.dependencies' and packageName = 'requests' or "
         "datasource = 'pypi' and depName = 'httpx' and depType = 'dependencies'",
         'packageFile = "Pipfile" and packageName = "flask" and depType = "packages"'
     ], groupName="runtime"),
