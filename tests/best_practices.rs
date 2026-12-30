@@ -253,6 +253,34 @@ fn npm_checks_keep_pin_and_pin_digest_distinct_and_apply_explicit_overrides() {
         report,
         json!({"schema":1,"full_config_supported":false,"decisions":expected})
     );
+
+    let optional = std::str::from_utf8(policy).unwrap().replacen(
+        "minimumReleaseAge:'7 days'",
+        "minimumReleaseAge:'7 days',minimumReleaseAgeBehaviour:'timestamp-optional'",
+        1,
+    );
+    let output = invoke_args(&args, optional.as_bytes());
+    assert!(output.status.success() && output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut expected = expected;
+    for row in &mut expected {
+        row["missing_timestamp_pending"] = json!(false);
+    }
+    assert_eq!(
+        report,
+        json!({"schema":1,"full_config_supported":false,"decisions":expected})
+    );
+
+    for config in [
+        optional.as_str(),
+        "{minimumReleaseAgeBehaviour:'timestamp-optional'}",
+    ] {
+        let snapshot = json!({"config":config,"files":{},"releases":{}});
+        let plan = invoke("plan", &serde_json::to_vec(&snapshot).unwrap());
+        assert_eq!(plan.status.code(), Some(1));
+        assert!(plan.stdout.is_empty());
+        assert_eq!(plan.stderr, b"renovo: invalid or unsupported config\n");
+    }
 }
 
 #[test]
@@ -261,7 +289,8 @@ fn npm_checks_reject_unsupported_age_context_or_manager_settings() {
     for setting in [
         "minimumReleaseAgePackageManagerSync:true",
         "minimumReleaseAgePackageManager:'2 days'",
-        "minimumReleaseAgeBehaviour:'timestamp-optional'",
+        "patch:{minimumReleaseAgeBehaviour:'timestamp-optional'}",
+        "minimumReleaseAgeBehaviour:'timestamp-optional',patch:{minimumReleaseAgeBehaviour:'timestamp-required'}",
         "internalChecksFilter:'none'",
         "minor:{minimumReleaseAge:'2 days'}",
         "packageRules:[{extends:['group:allNonMajor']}]",

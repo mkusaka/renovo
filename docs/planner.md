@@ -983,7 +983,7 @@ that ordinary conversion retains the original zero-buffer behavior.
 
 Root settings are overridden per field by `major`, `minor` or `patch`, then
 by matching package rules in order. Explicit `null` clears the corresponding
-age or buffer. Only `timestamp-required` is supported. Invalid durations,
+age or buffer. Manifest planning supports only `timestamp-required`. Invalid durations,
 overflow and `timestamp-optional` are rejected. The release-age comparison
 checks required and optional timestamps against three upstream age
 profiles. It reports optional-mode differences separately for undated
@@ -2596,3 +2596,36 @@ The Gradle and Node.js message-only presets and the full recommended
 bundle must continue to report an unsupported configuration until the
 planner can execute their complete policies. The separate recommended
 group projection remains opt-in.
+
+### ESLint release-age and grouping probe
+
+The probe compares pinned Renovate and an explicit Renovo policy projection
+on four declarations in the hash-checked `eslint-plugin-with-tsc-error`
+manifest. Renovate resolves the original JSON5 policy against synthetic
+patch candidates at three release ages. Renovo plans against the same
+manifest and candidates with an explicit three-day age, a 30-minute buffer,
+and the ordered non-major and DefinitelyTyped groups. The projection enables
+only the four selected packages.
+
+A missing timestamp holds all four updates and produces four warnings.
+One second before the cutoff the updates are held without warnings. At
+the cutoff the two `@types` packages fall into `definitelyTyped` and the two
+runtime packages fall into `all non-major dependencies`. The probe checks
+group membership and timing. The original policy still fails normal Renovo
+planning. The probe makes no registry requests, checks no lockfile updates,
+and runs no Yarn deduplication, artifact jobs, or publication commands.
+
+### Inspecting optional npm release timestamps
+
+`renovo inspect-best-practices-ages --npm-checks` also accepts a root
+`minimumReleaseAgeBehaviour: "timestamp-optional"` on the supported inspection
+profile. For the fixed npm development dependency, a missing timestamp then
+clears the release-age wait. The effective age, internal check filter and
+package manager settings retain their existing values. Package rule and
+update-type timestamp overrides are unsupported in this profile.
+
+The pinned comparison checks the original public ESLint and Pi policies,
+then checks explicitly modified copies that add only the optional root
+setting. Normal planning also rejects a standalone configuration containing
+the optional setting. The inspection reports policy observations and grants
+no authority to change manifests, run package managers, or publish updates.

@@ -101,6 +101,7 @@ pub struct NpmChecks {
     pub decisions: Vec<Check>,
 }
 
+#[cfg_attr(test, derive(PartialEq, Eq))]
 #[derive(Debug, Serialize)]
 pub struct Check {
     pub update_type: &'static str,
@@ -121,28 +122,63 @@ const EXEMPT: [&str; 6] = [
     "rollback",
 ];
 
-/// Probe a development dependency without a release timestamp. These inputs
-/// cannot override the filter, sync mode, floor or timestamp requirement.
-/// A disabled synchronization leaves any legacy npm fallback out of scope.
-pub fn inspect_npm_checks(source: &str) -> Result<NpmChecks, String> {
-    let (review, ()) = super::checked_with(source, |root| {
-        if !root.get("extends")?.as_array()?.iter().all(|name| {
-            matches!(
-                name.as_str(),
-                Some("group:allNonMajor" | "group:definitelyTyped")
-            )
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TimestampRequirement {
+    Required,
+    Optional,
+}
+
+const TIMESTAMP_BEHAVIOUR: &str = "minimumReleaseAgeBehaviour";
+
+fn npm_checks_projection(root: &mut Map<String, Value>) -> Option<TimestampRequirement> {
+    if !root.get("extends")?.as_array()?.iter().all(|name| {
+        matches!(
+            name.as_str(),
+            Some("group:allNonMajor" | "group:definitelyTyped")
+        )
+    }) {
+        return None;
+    }
+    let requirement = match root.get(TIMESTAMP_BEHAVIOUR) {
+        None => TimestampRequirement::Required,
+        Some(value) => match value.as_str()? {
+            "timestamp-required" => TimestampRequirement::Required,
+            "timestamp-optional" => TimestampRequirement::Optional,
+            _ => return None,
+        },
+    };
+    if let Some(rules) = root.get("packageRules") {
+        let rules = rules.as_array()?;
+        if rules.len() > 4096
+            || rules.iter().any(|rule| {
+                rule.get("extends").is_some()
+                    || (requirement == TimestampRequirement::Optional
+                        && rule.get(TIMESTAMP_BEHAVIOUR).is_some())
+            })
+        {
+            return None;
+        }
+    }
+    if requirement == TimestampRequirement::Optional {
+        // This probe models only the root override. Leave other fields for
+        // regular validation, including any unsupported manager settings.
+        if KINDS.iter().any(|kind| {
+            root.get(*kind)
+                .is_some_and(|fields| fields.get(TIMESTAMP_BEHAVIOUR).is_some())
         }) {
             return None;
         }
-        if let Some(rules) = root.get("packageRules") {
-            let rules = rules.as_array()?;
-            if rules.len() > 4096 || rules.iter().any(|rule| rule.get("extends").is_some()) {
-                return None;
-            }
-        }
-        Some(())
-    })
-    .ok_or(INVALID)?;
+        root.remove(TIMESTAMP_BEHAVIOUR);
+    }
+    Some(requirement)
+}
+
+/// Probe a development dependency without a release timestamp. The root
+/// timestamp behavior can vary independently of the fixed filter, sync mode
+/// and floor. A disabled sync leaves legacy npm fallback outside this probe.
+pub fn inspect_npm_checks(source: &str) -> Result<NpmChecks, String> {
+    let (review, requirement) =
+        super::checked_with_projection(source, npm_checks_projection).ok_or(INVALID)?;
     let cfg = validated(&review)?;
     let mut dep = probe("npm", "npm");
     dep.file = "package.json".into();
@@ -156,7 +192,8 @@ pub fn inspect_npm_checks(source: &str) -> Result<NpmChecks, String> {
         decisions.push(Check {
             update_type: kind,
             effective_seconds: decision.effective_seconds,
-            missing_timestamp_pending: decision.effective_seconds > 0,
+            missing_timestamp_pending: decision.effective_seconds > 0
+                && requirement == TimestampRequirement::Required,
             internal_checks_filter: "strict",
             package_manager_floor_seconds: 3 * 86400,
             package_manager_sync: false,
@@ -245,7 +282,7 @@ impl Decision {
 
 #[cfg(test)]
 mod tests {
-    use super::{Source, inspect};
+    use super::{Source, inspect, inspect_npm_checks};
 
     #[test]
     fn preset_overrides_root_then_local_rules_override_preset() -> Result<(), String> {
@@ -313,6 +350,61 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn optional_root_timestamp_changes_only_the_missing_timestamp_decisions() -> Result<(), String> {
+        let policy = |behaviour: &str| {
+            format!(
+                "{{extends:['config:best-practices','group:allNonMajor'],minimumReleaseAge:'7 days',{behaviour}}}"
+            )
+        };
+        let defaults = inspect_npm_checks(&policy(""))?;
+        let required_source = policy("minimumReleaseAgeBehaviour:'timestamp-required'");
+        let required = inspect_npm_checks(&required_source)?;
+        let optional_source = policy("minimumReleaseAgeBehaviour:'timestamp-optional'");
+        let optional = inspect_npm_checks(&optional_source)?;
+        assert_eq!(optional.schema, 1);
+        assert!(!optional.full_config_supported);
+        assert_eq!(optional.decisions.len(), 10);
+        assert_eq!(defaults.decisions, required.decisions);
+        assert!(
+            defaults
+                .decisions
+                .iter()
+                .any(|row| row.missing_timestamp_pending)
+        );
+        for (mut expected, observed) in defaults.decisions.into_iter().zip(optional.decisions) {
+            assert_eq!(
+                expected.missing_timestamp_pending,
+                expected.effective_seconds > 0
+            );
+            expected.missing_timestamp_pending = false;
+            assert_eq!(expected, observed);
+        }
+        assert!(inspect(&optional_source).is_err());
+        let standalone = "{minimumReleaseAgeBehaviour:'timestamp-optional'}";
+        assert!(crate::planner::config::read(&[standalone], &Default::default()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn optional_root_projection_leaves_all_residual_validation_in_place() {
+        for field in [
+            "minimumReleaseAgeBehaviour:null",
+            "minimumReleaseAgeBehaviour:'unknown'",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',minimumReleaseAgeBehaviour:'timestamp-required'",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',postUpgradeTasks:{}",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',minimumReleaseAge:'invalid'",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',npm:{minimumReleaseAgeBehaviour:'timestamp-required'}",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',patch:{minimumReleaseAgeBehaviour:'timestamp-required'}",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',packageRules:[{matchManagers:['npm'],minimumReleaseAgeBehaviour:'timestamp-required'}]",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',packageRules:[{matchManagers:['npm'],extends:['group:allNonMajor']}]",
+            "minimumReleaseAgeBehaviour:'timestamp-optional',packageRules:[{minimumReleaseAge:'2 days'}]",
+        ] {
+            let source = format!("{{extends:['config:best-practices'],{field}}}");
+            assert!(inspect_npm_checks(&source).is_err(), "{field}");
+        }
     }
 
     #[test]

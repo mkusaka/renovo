@@ -143,6 +143,15 @@ fn checked_with<T>(
     source: &str,
     capture: fn(&Map<String, Value>) -> Option<T>,
 ) -> Option<(Review, T)> {
+    checked_with_projection(source, |root| capture(root))
+}
+
+// A probe may interpret selected fields independently before applying the
+// same operational and residual validation as the other read-only reviews.
+fn checked_with_projection<T>(
+    source: &str,
+    capture: impl FnOnce(&mut Map<String, Value>) -> Option<T>,
+) -> Option<(Review, T)> {
     if source.len() > 1024 * 1024 {
         return None;
     }
@@ -158,7 +167,7 @@ fn checked_with<T>(
         return None;
     }
     presets.remove(0);
-    let observations = capture(&root)?;
+    let observations = capture(&mut root)?;
     let mut holds = BTreeSet::from(["best_practices"]);
     let root_overrides = operations(&mut root, true, &mut holds)?;
     let mut rule_overrides = 0;

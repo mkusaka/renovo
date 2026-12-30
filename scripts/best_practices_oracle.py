@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from compare import REVISION, load, require
+from compare import REVISION, load, normalize, require
 from groups_oracle import verify
 from public_corpus import read_files
 
@@ -14,10 +14,25 @@ ROOT = Path(__file__).resolve().parents[1]
 ESLINT = "eslint-plugin-with-tsc-error"
 PI = "pi-speed-mode"
 WORKFLOW = ".github/workflows/ci.yml"
+ESLINT_PROBE_NOW = 1_700_000_000
+# Exercise the policy on real declarations with synthetic next releases and
+# timestamps. Neither target availability nor lockfile changes are tested.
+ESLINT_PATCHES = {
+    "@types/eslint": ("^7.2.11", "7.2.12"),
+    "@types/estree": ("^0.0.47", "0.0.48"),
+    "compare-versions": ("^3.6.0", "3.6.1"),
+    "tslib": ("^2.2.0", "2.2.1"),
+}
+ESLINT_AGES = (None, 260999, 261000)
+
 
 # Resolve only digest-checked public policies and the pinned fixture matrix.
 PROBE = r"""
 import {readFileSync} from 'node:fs';
+import {mock} from 'node:test';
+import {classifyRelease} from './lib/workers/repository/process/lookup/update-type.ts';
+import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
+import npmVersioning from './lib/modules/versioning/npm/index.ts';
 import json5 from 'json5';
 import {toMs} from './lib/util/pretty-time.ts';
 import {getConfig} from './lib/config/defaults.ts';
@@ -41,7 +56,27 @@ const effects = new Map([
 ]);
 const output = {};
 const defaults = getConfig();
-for (const {project,raw,workflow,manifest} of JSON.parse(readFileSync(0,'utf8'))) {
+async function npmChecks(config) {
+  const checks = [];
+  for (const updateType of ['major','minor','patch','pinDigest','pin','replacement',
+                            'lockFileMaintenance','bump','lockfileUpdate','rollback']) {
+    const probe = {manager:'npm',datasource:'npm',depType:'devDependencies',updateType,
+      depName:'tool',packageName:'tool',currentValue:'1.2.3',packageFile:'package.json',
+      isLockFileMaintenance:updateType === 'lockFileMaintenance'};
+    const p = await applyPackageRules({...config,...probe});
+    const age = checkMinimumReleaseAge(p,null);
+    const sync = calculatePackageManagerMinimumReleaseAgeMs({
+      config:p,upgrades:[p],manager:'npm',packageFile:'package.json'});
+    checks.push({update_type:updateType,internal_checks_filter:p.internalChecksFilter,
+      effective_seconds:age.minimumReleaseAgeMs/1000,missing_timestamp_pending:age.isPending,
+      package_manager_floor_seconds:toMs(p.minimumReleaseAgePackageManager)/1000,
+      package_manager_sync:p.minimumReleaseAgePackageManagerSync,
+      synchronized_age_seconds:sync === null ? null : sync/1000});
+  }
+  return checks;
+}
+
+for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync(0,'utf8'))) {
   const original = json5.parse(raw);
   const allowed = new Set(['group:allNonMajor','group:definitelyTyped']);
   if (original.extends[0] !== 'config:best-practices' ||
@@ -115,23 +150,41 @@ for (const {project,raw,workflow,manifest} of JSON.parse(readFileSync(0,'utf8'))
       });
     }
     const npm = getManagerConfig(full,'npm');
-    const checks = [];
-    for (const updateType of ['major','minor','patch','pinDigest','pin','replacement',
-                              'lockFileMaintenance','bump','lockfileUpdate','rollback']) {
-      const probe = {manager:'npm',datasource:'npm',depType:'devDependencies',updateType,
-        depName:'tool',packageName:'tool',currentValue:'1.2.3',packageFile:'package.json',
-        isLockFileMaintenance:updateType === 'lockFileMaintenance'};
-      const p = await applyPackageRules({...npm,...probe});
-      const age = checkMinimumReleaseAge(p,null);
-      const sync = calculatePackageManagerMinimumReleaseAgeMs({
-        config:p,upgrades:[p],manager:'npm',packageFile:'package.json'});
-      checks.push({update_type:updateType,internal_checks_filter:p.internalChecksFilter,
-        effective_seconds:age.minimumReleaseAgeMs/1000,missing_timestamp_pending:age.isPending,
-        package_manager_floor_seconds:toMs(p.minimumReleaseAgePackageManager)/1000,
-        package_manager_sync:p.minimumReleaseAgePackageManagerSync,
-        synchronized_age_seconds:sync === null ? null : sync/1000});
+    output[project].checks = await npmChecks(npm);
+    const originalPolicy = output[project].original;
+    if (Object.hasOwn(originalPolicy,'minimumReleaseAgeBehaviour')) throw Error();
+    const modified = {...originalPolicy,minimumReleaseAgeBehaviour:'timestamp-optional'};
+    const optional = await resolveConfigPresets(modified);
+    output[project].modified_optional_checks = await npmChecks(
+      getManagerConfig(mergeChildConfig(defaults,optional.config),'npm')
+    );
+    if (patchProbe) {
+      const {now,patches,ages}=patchProbe;
+      mock.timers.enable({apis:['Date'],now:now*1000});
+      const rows=[];
+      for (const dep of extractPackageJson(JSON.parse(manifest),'package.json').deps) {
+        normalizeDepNames(dep);
+        const proposal=patches[dep.packageName];
+        if (!proposal) continue;
+        const [current,target]=proposal;
+        if(dep.currentValue!==current || dep.datasource!=='npm' ||
+            !['dependencies','devDependencies'].includes(dep.depType)) throw Error();
+        const kind=classifyRelease(npmVersioning,current.slice(1),target);
+        if(kind!=='patch') throw Error();
+        const policy=await resolveUpdateTypeConfig({...npm,...dep,manager:'npm',packageFile:'package.json'},kind);
+        rows.push({
+          name:dep.packageName,
+          group:policy.groupName,
+          decisions:ages.map(age=>{
+            const timestamp=age===null?undefined:new Date((now-age)*1000).toISOString();
+            const check=checkMinimumReleaseAge(policy,timestamp);
+            return {pending:check.isPending,has_timestamp:check.hasTimestamp};
+          }),
+        });
+      }
+      mock.timers.reset();
+      output[project].patch_probe=rows;
     }
-    output[project].checks = checks;
     const ranges = [], actual = [];
     const apply = async dep => {
       normalizeDepNames(dep);
@@ -286,6 +339,38 @@ def compare_inspections(binary, case, facts):
     return groups
 
 
+def compare_modified_optional_npm_checks(binary, facts):
+    # The original policy is independently checked by compare_inspections.
+    # Change only this one root value in the diagnostic variant.
+    behaviour = "minimumReleaseAgeBehaviour"
+    original = facts["original"]
+    require(behaviour not in original)
+    config = dict(original, minimumReleaseAgeBehaviour="timestamp-optional")
+    required = facts["checks"]
+    modified = facts["modified_optional_checks"]
+    require(len(required) == 10 and any(row["missing_timestamp_pending"] for row in required))
+    equal(modified, [dict(row, missing_timestamp_pending=False) for row in required])
+
+    proc = subprocess.run(
+        [binary, "inspect-best-practices-ages", "--npm-checks"],
+        input=json.dumps(config).encode(), env={}, capture_output=True, check=True, timeout=15,
+    )
+    require(not proc.stderr)
+    equal(load(proc.stdout), dict(schema=1, full_config_supported=False, decisions=modified))
+
+    # The standalone control isolates optional behavior from other unsupported
+    # bundle settings. Both controls must fail ordinary planning before any
+    # artifact or publication decision is possible.
+    standalone = {behaviour: config[behaviour]}
+    for policy in (config, standalone):
+        payload = json.dumps(dict(config=json.dumps(policy), files={}, releases={})).encode()
+        result = subprocess.run([binary, "plan"], input=payload,
+                                env={}, capture_output=True, timeout=15)
+        require(result.returncode == 1 and not result.stdout
+                and result.stderr == b"renovo: invalid or unsupported config\n")
+    return dict(decisions=len(modified), plan_rejections=2)
+
+
 def legacy_pi(original):
     """Construct the equivalent legacy spelling for this single public policy."""
     legacy = json.loads(json.dumps(original))
@@ -373,13 +458,71 @@ def check_worker_options(binary, case, facts):
                     and result.stderr == b"renovo: invalid or unsupported config\n")
 
 
+def compare_eslint_patches(binary, manifest, rows):
+    """Compare an explicit native policy projection against the original policy."""
+    names = sorted(ESLINT_PATCHES)
+    expected = {row["name"]: row for row in rows}
+    require(len(rows) == len(names) and sorted(expected) == names)
+    for row in rows:
+        require(len(row["decisions"]) == len(ESLINT_AGES))
+
+    # Keep exactly the ordered grouping and age behavior under inspection.
+    # The full public policy stays rejected by check_migration.
+    policy = {
+        "extends": ["group:allNonMajor"],
+        "rangeStrategy": "bump",
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes",
+        "groupSingleUpdates": True,
+        "packageRules": [
+            {"matchPackageNames": ["*"], "enabled": False},
+            {"matchPackageNames": names, "enabled": True},
+            {"matchPackageNames": ["@types/**"], "groupName": "definitelyTyped"},
+        ],
+    }
+    snapshot = dict(files={"package.json": manifest}, config=json.dumps(policy),
+                    releases={"npm:" + name: [target] for name, (_, target) in ESLINT_PATCHES.items()})
+    for index, age in enumerate(ESLINT_AGES):
+        published = {} if age is None else {
+            "npm:" + name: {target: ESLINT_PROBE_NOW - age} for name, (_, target) in ESLINT_PATCHES.items()
+        }
+        snapshot["time"] = dict(now=ESLINT_PROBE_NOW, published=published)
+        proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                              capture_output=True, check=True, timeout=15, env={})
+        require(not proc.stderr)
+        report = load(proc.stdout)
+        groups, warnings = normalize(report, reference=False, require_checked_files=True)
+
+        reference_groups = {}
+        reference_warnings = []
+        for name, (current, target) in ESLINT_PATCHES.items():
+            row = expected[name]
+            case = row["decisions"][index]
+            require(case["has_timestamp"] is (age is not None))
+            require(case["pending"] is (index < len(ESLINT_AGES) - 1))
+            if case["pending"]:
+                if not case["has_timestamp"]:
+                    reference_warnings.append(f"npm:{name}: missing release timestamp")
+                continue
+            dep = dict(manager="npm", datasource="npm", name=name, current=current, file="package.json")
+            reference_groups.setdefault(row["group"], []).append(dict(dep=dep, next="^" + target))
+        reference = dict(schema=1, groups=[
+            dict(name=name, updates=updates) for name, updates in reference_groups.items()
+        ], warnings=reference_warnings)
+        require((groups, warnings) == normalize(reference, reference=True))
+    return dict(declarations=len(names), decisions=len(names) * len(ESLINT_AGES), different=0)
+
+
 def run(root, binary, public):
     inventory = load((ROOT / "fixtures/public-corpus.json").read_bytes())
     cases = []
     for project in (ESLINT, PI):
         files = read_files(public / project, inventory[project]["files"])
-        cases.append(dict(project=project, raw=files["renovate.json5"], manifest=files["package.json"],
-                          workflow=files[WORKFLOW] if project == PI else None))
+        case = dict(project=project, raw=files["renovate.json5"], manifest=files["package.json"],
+                    workflow=files[WORKFLOW] if project == PI else None)
+        if project == ESLINT:
+            case["patchProbe"] = dict(now=ESLINT_PROBE_NOW, patches=ESLINT_PATCHES, ages=ESLINT_AGES)
+        cases.append(case)
     reference = capture(root, cases)
     result = {}
     for case in cases:
@@ -398,6 +541,11 @@ def run(root, binary, public):
                                group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
                                automerge_intents=sum(g["automerge"] for g in groups),
                                effective_seconds=sorted({row[-1] for row in facts["decisions"]}))
+        result[project]["modified_optional_npm_checks"] = compare_modified_optional_npm_checks(
+            binary, facts)
+        if project == ESLINT:
+            result[project]["manifest_patch_probe"] = compare_eslint_patches(
+                binary, case["manifest"], facts["patch_probe"])
         result[project]["upstream_only"] = {
             "resolved_rules": facts["resolved_rules"], "resolved_managers": facts["resolved_managers"],
             "groups": facts["groups"], "decisions": len(facts["decisions"]),
