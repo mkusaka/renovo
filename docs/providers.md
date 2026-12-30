@@ -16,7 +16,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | pep621 | pyproject.toml | `pypi:foo` | Literal equality pins in project.dependencies, optional-dependencies and dependency-groups arrays. |
 | poetry | pyproject.toml | `pypi:foo` | Main, development and group dependency tables, string or inline version. |
 | gradle | *.versions.toml | `maven:org.example:foo` | Literal library versions using shorthand coordinates, module or group/name, including single-use `version.ref` aliases. Shared and ambiguous aliases are skipped. See [paired verification](lockfile.md#gradle-catalog-verification). |
-| nuget | *.csproj, *.fsproj, *.vbproj, Directory.Packages.props, Directory.Build.props/targets, packages.config | `nuget:Example` | PackageReference and PackageVersion attributes or nested Version, plus legacy package entries. |
+| nuget | *.csproj, *.fsproj, *.vbproj, Directory.Packages.props, Directory.Build.props/targets, packages.config | `nuget:Example` | PackageReference, PackageVersion, GlobalPackageReference and DotNetCliToolReference with literal Version or VersionOverride, plus legacy package entries. |
 | maven | pom.xml | `maven:org.example:foo` | Explicit groupId, artifactId and version for dependencies, plugins, extensions and parents. |
 | terraform | *.tf, *.tofu | `terraform-provider:hashicorp/aws`, `terraform-module:example/vpc/aws` | Public-style source paths in required_providers and registry modules. Preserves a literal = or ~> operator. |
 | helmv3 | Chart.yaml or Chart.yml | `helm:foo` | Block-form dependency lists with literal chart names and versions. |

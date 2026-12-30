@@ -384,12 +384,17 @@ settings use `build`, including dependencies with an explicit scope.
 Parent POM classification requires multi-module resolution. Typed rules
 hold those references, ambiguous versions and unsupported scope values.
 
-NuGet `PackageReference` and `PackageVersion` declarations with literal
-versions in supported project, props and targets files use `nuget`.
+Literal NuGet `PackageReference`, `PackageVersion`, `GlobalPackageReference`
+and `DotNetCliToolReference` declarations in supported project, props and
+targets files use `nuget`. This matches the [pinned extractor](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/manager/nuget/extract.ts#L32-L86).
+The editor accepts a single literal `Version`, lowercase `version` attribute
+or `VersionOverride`. It preserves surrounding whitespace and holds competing
+sources, including a property expression next to an explicit version.
 Legacy `packages.config` remains outside typed planning. This does not
-enable MSBuild evaluation or custom registry access. The pinned comparison
-checks eleven declarations across three manifests, including a plugin
-dependency and a shared NuGet group, then verifies exact edits and replay.
+enable MSBuild evaluation, lock regeneration or custom registry access.
+The pinned comparison checks fifteen declarations across three manifests,
+including a plugin dependency and six NuGet declarations in one group,
+then verifies exact edits and replay.
 
 ## Terraform registry declarations
 
@@ -888,7 +893,10 @@ Sunday is 0 or 7. Month and weekday fields also accept three-letter names
 without case sensitivity. A day-of-month list may include `L` for the
 last day of the month, as in `* 1 1,15,L * MON-FRI`. Each weekday or
 weekday range accepts `#1` through `#5` or `#L` for its occurrence within
-the month. A comma combines these alternatives. For example,
+the month. The final occurrence also accepts a bare suffix, so `FRIL`,
+`5L` and `Fri#l` select the same dates. The marker `L` is case-insensitive
+in both day fields. A range such as `MON-FRIL` selects each weekday's
+last occurrence independently. A comma combines these alternatives. For example,
 `* 1 * * MON#1,MON#3,FRI#L` selects the first and third Mondays and the
 last Friday during the 01:00 hour. The expressions `* 1 1-7 FEB MON`
 and `* 1 * FEB MON#1` both select the first Monday in February during the
@@ -969,10 +977,10 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 108 weekday-list, weekday-span,
+uses that prepared checkout directly. It compares 115 weekday-list, weekday-span,
 exact-time, 24-hour, ordinal-day, mixed cron and month-interval expressions at
 142 UTC instants, including adjacent seconds, every date of leap February
-and the year boundary. The 15,336
+and the year boundary. The 16,330
 decisions use the pinned migration and
 schedule functions with a fixed clock.
 

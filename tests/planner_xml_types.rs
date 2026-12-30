@@ -96,6 +96,57 @@ fn nuget_attribute_and_child_versions_group_together() -> Result<(), String> {
 }
 
 #[test]
+fn nuget_tool_global_and_override_forms_preserve_exact_version_spans() -> Result<(), String> {
+    let project = r#"<Project><ItemGroup>
+      <DotNetCliToolReference Include="Tool" version=' 1.0.0 ' />
+      <PackageReference Include="Lib" VersionOverride="1.0.0" />
+      <PackageReference Update="Other"><VersionOverride> 1.0.0 </VersionOverride></PackageReference>
+    </ItemGroup></Project>"#;
+    verify("src/App.csproj", project, "nuget")?;
+    let central = r#"<Project><ItemGroup><GlobalPackageReference Include="Analyzers" Version="1.0.0" PrivateAssets="all" /></ItemGroup></Project>"#;
+    verify("Directory.Packages.props", central, "nuget")?;
+    let plans = plan("src/App.csproj", project)?;
+    let files = BTreeMap::from([
+        ("src/App.csproj".into(), project.into()),
+        ("src/packages.lock.json".into(), "{}".into()),
+    ]);
+    assert_eq!(
+        publish::reconstruct(&plans[0], &files).unwrap_err(),
+        "NuGet lock verification required"
+    );
+    Ok(())
+}
+
+#[test]
+fn competing_nuget_versions_and_dynamic_overrides_never_produce_an_edit() -> Result<(), String> {
+    for declaration in [
+        r#"Version="1.0.0" version="1.0.1"/>"#,
+        r#"Version="1.0.0" VersionOverride="$(EffectiveVersion)"/>"#,
+        r#"version="1.0.0"><VersionOverride>2.0.0</VersionOverride></PackageReference>"#,
+        r#"><Version>1.0.0</Version><VersionOverride>2.0.0</VersionOverride></PackageReference>"#,
+        r#"><VersionOverride>1.0.0</VersionOverride><VersionOverride>2.0.0</VersionOverride></PackageReference>"#,
+    ] {
+        let body = format!(
+            r#"<Project><ItemGroup><PackageReference Include="App" {declaration}</ItemGroup></Project>"#
+        );
+        assert_eq!(
+            providers::extract("app.csproj", &body).unwrap_err(),
+            "conflicting NuGet versions"
+        );
+    }
+    for declaration in [
+        r#"<PackageReference Include="App" VersionOverride="$(EffectiveVersion)" />"#,
+        r#"<PackageReference Include="App"><VersionOverride>[1.0.0,2.0.0)</VersionOverride></PackageReference>"#,
+        r#"<GlobalPackageReference Include="App" Update="Other" Version="1.0.0"/>"#,
+        r#"<DotNetCliToolReference Include="Tool" version="1.0.*"/>"#,
+    ] {
+        let body = format!("<Project><ItemGroup>{declaration}</ItemGroup></Project>");
+        assert!(providers::extract("app.csproj", &body)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn ambiguous_and_dynamic_scopes_do_not_fall_back_to_compile() {
     for extra in [
         "<scope>custom</scope>",

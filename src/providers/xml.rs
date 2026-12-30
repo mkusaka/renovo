@@ -45,6 +45,35 @@ pub(super) fn nuget_file(name: &str) -> bool {
         .any(|ext| name.ends_with(ext))
 }
 
+// Do not guess an effective MSBuild value when several declarations
+// compete. Even a dynamic override can shadow an apparently literal version.
+fn nuget_version(node: Node<'_, '_>, content: &str) -> Result<Option<Range<usize>>, String> {
+    let mut attributes = node
+        .attributes()
+        .filter(|attr| matches!(attr.name(), "Version" | "version" | "VersionOverride"));
+    let mut children = node.children().filter(|child| {
+        child.is_element() && matches!(child.tag_name().name(), "Version" | "VersionOverride")
+    });
+    let attribute = attributes.next();
+    let child = children.next();
+    if attributes.next().is_some()
+        || children.next().is_some()
+        || (attribute.is_some() && child.is_some())
+    {
+        return Err("conflicting NuGet versions".into());
+    }
+    if let Some(attr) = attribute {
+        if attr.namespace().is_some() {
+            return Ok(None);
+        }
+        let span = attr.range_value();
+        let raw = &content[span.clone()];
+        let start = span.start + raw.len() - raw.trim_start().len();
+        return Ok(Some(start..start + raw.trim().len()));
+    }
+    Ok(child.and_then(|value| literal(value, content)))
+}
+
 fn nuget(file: &str, content: &str, root: Node<'_, '_>) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let is_packages = root.tag_name().name() == "packages" && file.ends_with("packages.config");
@@ -53,15 +82,16 @@ fn nuget(file: &str, content: &str, root: Node<'_, '_>) -> Result<Vec<Hit>, Stri
     }
     for node in root.descendants().filter(Node::is_element) {
         let (name, version) = match node.tag_name().name() {
-            "PackageVersion" | "PackageReference"
+            "PackageVersion"
+            | "PackageReference"
+            | "GlobalPackageReference"
+            | "DotNetCliToolReference"
                 if !is_packages
                     && node
                         .parent_element()
                         .is_some_and(|p| p.tag_name().name() == "ItemGroup") =>
             {
-                if node.has_attribute("VersionOverride")
-                    || node.has_attribute("Update") && node.has_attribute("Include")
-                {
+                if node.has_attribute("Update") && node.has_attribute("Include") {
                     continue;
                 }
                 let Some(name) = node
@@ -70,15 +100,8 @@ fn nuget(file: &str, content: &str, root: Node<'_, '_>) -> Result<Vec<Hit>, Stri
                 else {
                     continue;
                 };
-                let child_version = child(node, "Version");
-                let span = match (node.attribute_node("Version"), child_version) {
-                    (Some(attr), None) => attr.range_value(),
-                    (None, Some(v)) => match literal(v, content) {
-                        Some(span) => span,
-                        None => continue,
-                    },
-                    (Some(_), Some(_)) => return Err("conflicting NuGet versions".into()),
-                    _ => continue,
+                let Some(span) = nuget_version(node, content)? else {
+                    continue;
                 };
                 (name, span)
             }

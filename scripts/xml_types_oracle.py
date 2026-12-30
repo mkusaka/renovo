@@ -30,8 +30,18 @@ FILES = {
             "nested", "1.0.8", "<scope>test</scope>") + "</dependencies>", "plugin")
         + "</plugins></build></project>"
     ),
-    "app.csproj": '<Project><ItemGroup><PackageReference Include="Alpha"><Version>1.0.9</Version></PackageReference></ItemGroup></Project>',
-    "Directory.Packages.props": '<Project><ItemGroup><PackageVersion Include="Beta" Version="1.0.10" /></ItemGroup></Project>',
+    "app.csproj": (
+        '<Project><ItemGroup><PackageReference Include="Alpha"><Version>1.0.9</Version></PackageReference>'
+        '<DotNetCliToolReference Include="Tool" version=" 1.0.11 " />'
+        '<PackageReference Include="Lib" VersionOverride="1.0.12" />'
+        '<PackageReference Update="Other"><VersionOverride> 1.0.13 </VersionOverride></PackageReference>'
+        '</ItemGroup></Project>'
+    ),
+    "Directory.Packages.props": (
+        '<Project><ItemGroup><PackageVersion Include="Beta" Version="1.0.10" />'
+        '<GlobalPackageReference Include="Analyzers" Version="1.0.14" PrivateAssets="all" />'
+        '</ItemGroup></Project>'
+    ),
 }
 POLICY = dict(groupSingleUpdates=True, packageRules=[
     dict(matchDepTypes=SCOPES + ["build", "nuget"], groupName="xml {{depType}}"),
@@ -85,6 +95,10 @@ def compare(rows, binary):
     expected = [
         ["Directory.Packages.props", "nuget", "Beta", "1.0.10", None, "nuget", "xml nuget"],
         ["app.csproj", "nuget", "Alpha", "1.0.9", None, "nuget", "xml nuget"],
+        ["app.csproj", "nuget", "Tool", "1.0.11", None, "nuget", "xml nuget"],
+        ["app.csproj", "nuget", "Lib", "1.0.12", None, "nuget", "xml nuget"],
+        ["app.csproj", "nuget", "Other", "1.0.13", None, "nuget", "xml nuget"],
+        ["Directory.Packages.props", "nuget", "Analyzers", "1.0.14", None, "nuget", "xml nuget"],
     ]
     for index, name in enumerate(SCOPES + ["plugin", "nested"]):
         role = name if name in SCOPES else "build"
@@ -135,6 +149,6 @@ if __name__ == "__main__":
         binary = args.binary.resolve(strict=True)
         compare(reference(args.root), binary)
         projects = locks.replay(binary)
-        print(json.dumps(dict(revision=REVISION, declarations=11, groups=9, edits=11, lock_projects=projects)))
+        print(json.dumps(dict(revision=REVISION, declarations=15, groups=9, edits=15, lock_projects=projects)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("XML declaration comparison failed")
