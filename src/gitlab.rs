@@ -81,6 +81,11 @@ struct MergeRequest {
     draft: bool,
     merged_at: Option<String>,
     closed_at: Option<String>,
+    closed_by: Option<Author>,
+    merge_commit_sha: Option<String>,
+    detailed_merge_status: Option<String>,
+    #[serde(default)]
+    rebase_in_progress: bool,
     source_project_id: u64,
     target_project_id: u64,
     project_id: u64,
@@ -111,6 +116,12 @@ pub(crate) fn path_safe(name: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         })
+}
+
+// These states concern the existence or stability of the MR and its diff.
+// CI, review and mergeability checks are separate from branch identity.
+pub(crate) fn stable_source(status: Option<&str>, rebasing: bool) -> bool {
+    !rebasing && !matches!(status, Some("commits_status" | "not_open" | "preparing"))
 }
 
 fn hash(v: &str) -> bool {
@@ -183,6 +194,9 @@ fn observe(
             || row.state != "opened"
             || row.closed_at.is_some()
             || row.merged_at.is_some()
+            || row.closed_by.is_some()
+            || row.merge_commit_sha.is_some()
+            || !stable_source(row.detailed_merge_status.as_deref(), row.rebase_in_progress)
             || row.source_branch != head
             || row.target_branch != a.base
             || row.sha != a.commit)
@@ -468,6 +482,44 @@ mod tests {
             let mut data = pages();
             data[1][0][key] = json!("present");
             assert_eq!(simulate(data), Err(STALE));
+        }
+    }
+
+    #[test]
+    fn source_transitions_block_a_retry_without_conflating_ci_or_auto_merge() {
+        for (field, value) in [
+            ("closed_by", json!({"id":6})),
+            ("merge_commit_sha", json!(approval().commit)),
+            ("rebase_in_progress", json!(true)),
+            ("detailed_merge_status", json!("commits_status")),
+            ("detailed_merge_status", json!("not_open")),
+            ("detailed_merge_status", json!("preparing")),
+        ] {
+            // Matching incomplete responses on both passes must also fail.
+            let mut data = pages();
+            data[1][0][field] = value;
+            assert_eq!(simulate(data), Err(STALE), "{field}");
+        }
+        let mut data = pages();
+        data[1][0]["merge_user"] = json!({"id":6});
+        data[1][0]["rebase_in_progress"] = json!(false);
+        data[1][0]["detailed_merge_status"] = json!("ci_still_running");
+        assert_eq!(simulate(data), simulate(pages()));
+    }
+
+    #[test]
+    fn absent_request_still_requires_both_branches_on_both_passes() {
+        for step in [4, 5, 9, 10] {
+            let mut a = approval();
+            a.expectation = Expectation::Absent {};
+            let mut data = pages();
+            data[1] = json!([]);
+            let result = simulate_with(a, data, |index, page| {
+                if index == step {
+                    *page = json!({"message":"404 Branch Not Found"});
+                }
+            });
+            assert_eq!(result, Err(FAILED));
         }
     }
 

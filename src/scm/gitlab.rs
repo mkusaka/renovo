@@ -1,6 +1,6 @@
 //! Offline GitLab project, branch and detailed merge request evidence.
 use super::{BAD, Result, cloud_sha, id, label};
-use crate::gitlab::path_safe;
+use crate::gitlab::{path_safe, stable_source};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -86,6 +86,9 @@ impl Snapshot {
         let merge_base = label(row, "/diff_refs/base_sha")?;
         let start = label(row, "/diff_refs/start_sha")?;
         if id(row, "/project_id")? != self.project_metadata.id
+            || ["closed_by", "merge_commit_sha"]
+                .iter()
+                .any(|field| row.get(field).is_some_and(|value| !value.is_null()))
             || ![head, diff_head, merge_base, start]
                 .into_iter()
                 .all(cloud_sha)
@@ -94,7 +97,18 @@ impl Snapshot {
         }
         // The diff's common ancestor is not a current branch observation.
         // Require both independent branch evidence and a non-diverged diff.
-        Ok(head == diff_head && start == approved && merge_base == approved)
+        let status = match row.get("detailed_merge_status") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(value.as_str().ok_or(BAD)?),
+        };
+        let rebasing = match row.get("rebase_in_progress") {
+            Some(value) => value.as_bool().ok_or(BAD)?,
+            None => false,
+        };
+        Ok(stable_source(status, rebasing)
+            && head == diff_head
+            && start == approved
+            && merge_base == approved)
     }
 }
 
@@ -150,6 +164,31 @@ mod tests {
         assert_eq!(action(&input), Ok(Action::Unchanged));
         input["pages"][1][0]["id"] = json!(100);
         assert!(action(&input).is_err());
+    }
+
+    #[test]
+    fn unstable_source_holds_even_with_consistent_diff_hashes() {
+        for status in ["commits_status", "not_open", "preparing"] {
+            let mut input = fixture();
+            input["pages"][0][0]["detailed_merge_status"] = json!(status);
+            assert_eq!(action(&input), Ok(Action::HoldIncomplete));
+        }
+        for (field, value) in [
+            ("closed_by", json!({"id":6})),
+            ("merge_commit_sha", json!("c".repeat(40))),
+            ("rebase_in_progress", json!("true")),
+            ("detailed_merge_status", json!(true)),
+        ] {
+            let mut input = fixture();
+            input["pages"][0][0][field] = value;
+            assert!(action(&input).is_err());
+        }
+        let mut input = fixture();
+        input["pages"][0][0]["rebase_in_progress"] = json!(true);
+        assert_eq!(action(&input), Ok(Action::HoldIncomplete));
+        input["pages"][0][0]["rebase_in_progress"] = json!(false);
+        input["pages"][0][0]["detailed_merge_status"] = json!("draft_status");
+        assert_eq!(action(&input), Ok(Action::Unchanged));
     }
 
     #[test]

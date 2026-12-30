@@ -39,11 +39,21 @@ or authorize a subsequent write.
 2. List [merge requests](https://docs.gitlab.com/api/merge_requests/) in all states for the source branch `renovo/{revision}/{tree}` across all target branches, with a two-row limit. A retargeted MR must remain visible even when both targets point to the same commit. Accept either no result or one open result with matching project, source and target project IDs, branches and source SHA. Require positive global MR, project-local MR and author IDs, and an empty second page. Hold ambiguous, closed, merged, stale and forked results.
 3. Check both [branches](https://docs.gitlab.com/api/branches/) even for an empty list. Require exact branch names and tips and the single approved parent on the source commit.
 4. Repeat all three steps. Both passes must agree on MR presence, identity,
-   author, draft status and the approved refs. Descriptions and titles do
+   author, draft status, reported detailed merge status and the approved refs. Descriptions and titles do
    not affect this comparison. The ten GETs share a 64 MiB response budget
    and the adapter starts no new request after 90 seconds. The stable
    author ID establishes consistency only. The supervisor still needs
    independent evidence of bot ownership.
+
+An open result must not include a closing actor or a merge commit SHA.
+GitLab's [merge status fields](https://docs.gitlab.com/api/merge_requests/#merge-status)
+can report unavailable source commits (`commits_status`), a request that
+is no longer open (`not_open`) or a diff still being produced
+(`preparing`). Any of these, or an explicit `rebase_in_progress: true`,
+stops inspection even if both reads agree. The list API may omit rebase
+information, so a successful observation cannot rule out a concurrent
+rebase. A running pipeline or a `merge_user` field alone does not mean
+the request has merged. GitLab can set that user for auto-merge.
 
 Success returns only `head`, `base` and `merge_request`. The last value is either null or an object with a positive `iid` and a Boolean `draft`. Missing branches, invalid payloads, transport errors and mismatches return an error. Treat every failure as a hold. These reads are sequential, so the result is a point-in-time observation and grants no write authority.
 
@@ -61,8 +71,9 @@ python3 -B scripts/public_lifecycle.py --binary target/release/renovo
 The first command reads a [synthetic capture](../fixtures/public-gitlab-status.json)
 and returns `offline: true` and an `observation` containing the base and
 head SHAs and draft IID 42. The second command is the reference workflow's
-lifecycle stage. It includes 18 status checks covering both expectation
-modes and the default observation, plus the separate SCM replay below.
+lifecycle stage. It includes 24 status checks covering both expectation
+modes, incomplete transitions, and missing branch data on each pass
+even with an empty MR list, plus the separate SCM replay below.
 
 The version 1 envelope contains `schema`, a `scope` with the supervisor
 fields except `bearer`, and exactly ten ordered `responses` with `path`
@@ -99,6 +110,8 @@ or evidence for a different platform is an error.
   The source SHA must agree with `diff_refs.head_sha`. Both the diff start
   and common ancestor must equal the approved base. This conservative
   rule holds diverged or outdated diffs, including otherwise valid merges.
+  The same three unstable merge statuses and an explicit rebase suspend
+  the batch. Closing actors or merge commit SHAs invalidate the open row.
 
 A stale branch tip or a disagreement among valid commit IDs marks the
 observation incomplete. Existing ownership checks still apply. The common
@@ -117,9 +130,9 @@ The projection excludes text, contact details and URLs. This is a published
 example. It provides no live authentication, bot identity or proof of freshness.
 
 The synthetic ledger uses the example's local IID and commit. Its branch
-differs, so the first decision must be `hold_foreign`. The remaining nine
+differs, so the first decision must be `hold_foreign`. The remaining twelve
 controls use a synthetic matching branch to isolate each condition. They
 check an unchanged decision, foreign author and fork holds, two stale diff
-holds, a manual head change, an absent MR, and rejection of duplicate or
-closed evidence. Rejections require an exact diagnostic and empty stdout.
+holds, a manual head change, an absent MR, unavailable commits, an
+active rebase, and rejection of duplicate or closed evidence. Rejections require an exact diagnostic and empty stdout.
 The GitLab replay never invokes the live command.

@@ -42,6 +42,9 @@ def cases():
     yield dict(sample, pages=[[]]), "hold_incomplete"
     yield dict(sample, pages=[[row], [dict(row)]]), None
     yield dict(sample, pages=[[dict(row, closed_at="present")]]), None
+    yield dict(sample, pages=[[dict(row, detailed_merge_status="commits_status")]]), "hold_incomplete"
+    yield dict(sample, pages=[[dict(row, rebase_in_progress=True)]]), "hold_incomplete"
+    yield dict(sample, pages=[[dict(row, closed_by={"id": 6})]]), None
 
 
 def replay(binary):
@@ -103,6 +106,16 @@ def status_cases():
     case = deepcopy(sample)
     case["scope"]["expectation"] = None
     yield case, invalid
+    # Identical stale MR summaries on both reads still fail.
+    for key, value in (("detailed_merge_status", "preparing"), ("merge_commit_sha", "f" * 40)):
+        case = deepcopy(sample)
+        for index in (1, 6):
+            case["responses"][index]["body"][0][key] = value
+        yield case, stale
+    for index in (3, 4, 8, 9):
+        case = deepcopy(absent)
+        case["responses"][index]["body"] = {"message": "404 Branch Not Found"}
+        yield case, b"renovo: GitLab inspection failed\n"
 
 
 def replay_status(binary):
