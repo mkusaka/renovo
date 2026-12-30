@@ -254,13 +254,13 @@ async function respond(){
   }
   check(op==='extract'||op==='edit');
   const file=op==='extract'?request.file:request.update.dep.file;
+  const npmPin=/^([~^]?)((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/;
   let npmValue;
   if(file==='package.json' && op==='edit'){
     // This bridge only edits literal three-part pins and the simple
     // caret/tilde forms. A target may repeat or omit the current operator.
     const {dep,next}=request.update;
-    const pin=/^([~^]?)((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/;
-    const from=pin.exec(dep.current), to=pin.exec(next);
+    const from=npmPin.exec(dep.current), to=npmPin.exec(next);
     check(from && to && (!to[1] || to[1]===from[1]));
     npmValue=from[1]+to[2];
   }
@@ -631,7 +631,16 @@ async function respond(){
     const {deps}=extractPackageJson(parsed,file);
     const dependencies=deps.map(d=>{
       d.packageName ??= d.depName;
-      check(d.datasource==='npm' && d.packageName===d.depName && typeof d.currentValue==='string');
+      check(d.datasource==='npm' && typeof d.currentValue==='string');
+      if(d.npmPackageAlias===true){
+        const validName=/^(?:@[A-Za-z0-9._-]{1,100}\/)?[A-Za-z0-9._-]{1,100}$/;
+        check(!d.skipReason && typeof d.depName==='string' && typeof d.packageName==='string'
+          && npmPin.test(d.currentValue) && validName.test(d.packageName)
+          && validName.test(d.depName) && ['dependencies','devDependencies'].includes(d.depType)
+          && parsed[d.depType]?.[d.depName]==='npm:'+d.packageName+'@'+d.currentValue);
+      }else{
+        check(d.packageName===d.depName && !d.currentValue.startsWith('npm:'));
+      }
       return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
     });
     return {deps,dependencies,name:parsed.name,version:parsed.version,isPrivate:parsed.private};
@@ -651,7 +660,8 @@ async function respond(){
   const {deps:updated,dependencies:after}=result;
   dependencies[pos].current=npmValue;
   check(after.length===dependencies.length
-    && deps.every((d,i)=>d.depType===updated[i].depType)
+    && deps.every((d,i)=>d.depType===updated[i].depType && d.depName===updated[i].depName
+      && d.npmPackageAlias===updated[i].npmPackageAlias)
     && dependencies.every((d,i)=>Object.entries(d).every(([k,v])=>after[i][k]===v)));
   return {op,contents};
 }
@@ -1078,6 +1088,10 @@ def check_bun_rebound(binary, root, directory):
                            "weekly", 2, patch_files={"package.json": row["manifest"]})
 
 
+def npm_alias_snapshot(*, updated=False):
+    return edit_snapshot("npm-alias-profile.json", updated=updated)
+
+
 def bun_runtime_snapshot(*, updated=False):
     return edit_snapshot("bun-runtime-profile.json", updated=updated)
 
@@ -1255,7 +1269,11 @@ def run(root, binary, mark=lambda _code: None):
                                   bun_runtime_snapshot(updated=True), "bun-toolchain", 3)
         mark(88)
         rebound = check_bun_rebound(binary, root, directory)
-        return dict(report, bun_rebound=rebound, bun_runtime=runtime, cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
+        mark(89)
+        npm_aliases = check_two_edits(binary, peer, directory, npm_alias_snapshot(),
+                                      npm_alias_snapshot(updated=True), "aliased", 2)
+        return dict(report, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
+                    cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,

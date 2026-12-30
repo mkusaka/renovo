@@ -202,6 +202,16 @@ native wire responses for both operators, operator changes, an empty
 target, a dist-tag and an alias replacement. The separate range and
 alias oracles continue to cover planning behavior.
 
+The alias profile accepts an existing literal `npm:package@version` in
+dependencies or devDependencies when the pinned extractor reports the
+same alias, section, registry target and exact or simple range. The
+wire name is the registry target. The pinned editor receives both names.
+Re-extraction verifies that the local key, alias flag and target survive.
+Ambiguous edits and changes to the alias target fail. The paired fixture
+`fixtures/npm-alias-profile.json` mirrors `tests/npm_alias.rs` with two
+scoped/unscoped directions, decoy releases for local keys and CRLF.
+It checks caret and tilde bumps and a zero-edit repeat.
+
 The separate metadata probe checks a local npm inventory decoder against
 the Rust CLI. The Python launcher rejects duplicate keys anywhere in the
 page, non-finite numbers, malformed rows, conflicting version fields and
@@ -504,6 +514,7 @@ Code 85 covers static Python project pins and the optional dependency hold.
 Code 86 covers Cargo aliases, build and target edits and a dev dependency hold.
 Code 87 covers a Bun runtime pin and npm development dependency.
 Code 88 covers Bun manager selection with single-manifest npm wire identity.
+Code 89 covers npm alias registry and declaration names.
 
 ### Contract runner budgets
 

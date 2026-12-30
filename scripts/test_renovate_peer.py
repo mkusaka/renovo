@@ -16,7 +16,7 @@ from unittest.mock import patch
 from renovate_peer import (ADMISSION, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
-                           mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
+                           mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors,
                            nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
@@ -627,12 +627,30 @@ class PipPeer(unittest.TestCase):
             extract.write_text("""
                 if (!globalThis.ready) console.error('logger must precede manager import');
                 export function extractPackageJson(input) {
-                  return {deps:Object.entries(input.dependencies).map(([depName,currentValue])=>
-                    ({depName,currentValue,datasource:'npm'}))};
+                  const deps=[];
+                  for (const depType of ['dependencies','devDependencies']){
+                    for (const [depName,value] of Object.entries(input[depType]??{})){
+                      const d={depName,depType,currentValue:value,datasource:'npm'};
+                      if(value.startsWith('npm:')){
+                        const split=value.lastIndexOf('@');
+                        d.npmPackageAlias=true;
+                        d.packageName=value.slice(4,split);
+                        d.currentValue=value.slice(split+1);
+                        if(d.currentValue==='1.0.8')d.packageName='unexpected';
+                      }
+                      deps.push(d);
+                    }
+                  }
+                  return {deps};
                 }
             """)
             update.write_text("""
                 export function updateDependency({fileContent,upgrade}) {
+                  if(upgrade.npmPackageAlias){
+                    const prefix='npm:'+upgrade.packageName+'@';
+                    const result=fileContent.replace(prefix+upgrade.currentValue,prefix+upgrade.newValue);
+                    return upgrade.newValue==='^1.0.9'?result.replace('web-ui','alternate'):result;
+                  }
                   const edited=fileContent.replace(upgrade.currentValue,upgrade.newValue);
                   return upgrade.newValue==='1.0.9' ? edited.replace('2.0.0','2.9.0') : edited;
                 }
@@ -653,6 +671,24 @@ class PipPeer(unittest.TestCase):
                 self.assertEqual((response.returncode, response.stderr), (0, b""))
                 self.assertEqual(json.loads(response.stdout), dict(schema=1, id=1, result=expected))
 
+            file = "package.json"
+            source = npm_alias_snapshot()["files"][file]
+            expected = npm_alias_snapshot(updated=True)["files"][file]
+            aliases = [dict(name=name, file=file, manager="npm", datasource="npm", current=value)
+                       for name, value in (("@example/ui", "^1.2.3"), ("tools", "~1.2.3"))]
+            check_edit(dict(op="extract", contents=source, file=file), {"Ok": dict(op="extract", dependencies=aliases)})
+            for dep, target in [(dict(aliases[0], name="web-ui"), "1.3.4"), (aliases[0], "1.0.9")]:
+                check_edit(dict(op="edit", contents=source, update=dict(dep=dep, next=target)), {"Err": "rejected"})
+            for value in ("1.0.8", "latest", "^1.2.3 || ^2.0.0"):
+                changed = source.replace("^1.2.3", value)
+                check_edit(dict(op="extract", contents=changed, file=file), {"Err": "rejected"})
+            duplicate = source.replace("npm:tools@~1.2.3", "npm:@example/ui@^1.2.3")
+            check_edit(dict(op="edit", contents=duplicate, update=dict(dep=aliases[0], next="1.3.4")),
+                       {"Err": "rejected"})
+            middle = source.replace("~1.2.3", "~1.3.4")
+            for before, after, dep in [(source, middle, aliases[1]), (middle, expected, aliases[0])]:
+                check_edit(dict(op="edit", contents=before, update=dict(dep=dep, next="1.3.4")),
+                           {"Ok": dict(op="edit", contents=after)})
             for request, expected in npm_edit_vectors():
                 check_edit(request, expected)
             request, _ = next(npm_edit_vectors())
