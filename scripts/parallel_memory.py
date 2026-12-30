@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 
+from compare import load
 from scale_gate import fixture, dense_fixture, verify, verify_dense, run_plan, OUTPUT_LIMIT
 
 
@@ -31,11 +32,60 @@ def stop(child):
     child.wait()
 
 
-def measure(binary, count):
+MANAGERS = (
+    ("npm", "npm", "package.json", '{"dependencies":{"widget":"1.0.0"}}', "1.1.0"),
+    ("bundler", "rubygems", "Gemfile", "gem 'widget', '1.0.0'\n", "1.2.0"),
+    ("cargo", "crate", "Cargo.toml", '[dependencies]\nwidget = "1.0.0"\n', "1.3.0"),
+    ("dockerfile", "docker", "Dockerfile", "FROM widget:1.0.0\n", "1.4.0"),
+)
+
+
+def mixed_case(count, colocated):
+    if count <= 0 or count % len(MANAGERS):
+        raise ValueError("incomplete workspace")
+    files = {}
+    expected = {}
+    releases = {}
+    for i in range(count // len(MANAGERS)):
+        for manager, source, filename, content, target in MANAGERS:
+            directory = f"jobs/{i}" if colocated else f"jobs/{i}/{manager}"
+            path = f"{directory}/{filename}"
+            files[path] = content
+            releases[source + ":widget"] = [target]
+            expected[(manager, directory)] = dict(
+                dep=dict(current="1.0.0", name="widget", manager=manager, datasource=source, file=path),
+                next=target,
+            )
+    data = json.dumps(dict(files=files, config="{groupName:'shared'}", releases=releases),
+                      separators=(",", ":")).encode()
+
+    def audit(raw, size):
+        report = load(raw)
+        group, = report["groups"]
+        if (report["schema"] != 1 or report["warnings"] or report["dependencies"] != size
+                or group["name"] != "shared" or group["checked_files"] != sorted(files)
+                or len(group["jobs"]) != size):
+            raise ValueError("invalid mixed group")
+        remaining = expected.copy()
+        for job in group["jobs"]:
+            update, = job["updates"]
+            key = (job["manager"], job["workspace"])
+            if key not in remaining or remaining.pop(key) != update:
+                raise ValueError("incorrect manager or workspace assignment")
+        if remaining:
+            raise ValueError("missing manager")
+
+    return data, audit
+
+
+def measure(binary, count, *, mixed=False):
     binary = Path(binary).resolve(strict=True)
     cases = []
-    for make, audit in ((fixture, verify), (dense_fixture, verify_dense)):
-        data = make(count)
+    for colocated, make, audit in ((True, fixture, verify), (False, dense_fixture, verify_dense)):
+        if mixed:
+            data, audit = mixed_case(count, colocated)
+        else:
+            data = make(count)
         with tempfile.TemporaryFile() as source:
             source.write(data)
             source.flush()
@@ -94,8 +144,12 @@ def measure(binary, count):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="target/release/renovo")
+    parser.add_argument("--mixed", action="store_true", help="compare colocated and separated manager inputs")
     args = parser.parse_args()
     try:
-        print(json.dumps(measure(args.binary, 4096)))
+        result = measure(args.binary, 4096, mixed=args.mixed)
+        if args.mixed:
+            result["workload"] = "mixed"
+        print(json.dumps(result))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(2, "Concurrent memory observation unavailable or invalid\n")

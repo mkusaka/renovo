@@ -846,3 +846,19 @@ observations. No production limit was inferred from these trials.
 | 1 | 57 | 30,666 | 74,976 |
 | 2 | 38 | 30,127 | 74,196 |
 | 3 | 82 | 33,371 | 78,244 |
+
+### Mixed manager contention
+
+Add `--mixed` to the parallel memory command to run four simultaneous
+planners with 4,096 updates each. Two plans place npm, Bundler, Cargo
+and Dockerfile manifests in each of 1,024 directories. The other two
+use a separate directory per manager. Each manifest refers to the same
+package name. Four different target versions distinguish the sources.
+The serial audit checks every manager, workspace, file, source and
+version in the common group before comparing concurrent report bytes.
+
+A local debug build with SHA-256 prefix `00dc5db9` produced 128 complete
+overlapping sweeps. The peak observed total PSS was 31,855 KiB and peak
+observed total RSS was 75,548 KiB. This measures grouped planning only.
+It does not measure four package installations, private workers or
+memory enforced by a container runtime.

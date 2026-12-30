@@ -1352,3 +1352,22 @@ post-change registry matrix and latest platform checks remain pending.
   CI run 52708682913 and Reference checks run 52708682995 at 1c109628.
   Only step metadata was replayed. No current main approval, artifact
   signature or production activation is implied.
+
+### Cross-manager replay and runtime checks
+
+- P7. An offline pnpm 11.29.1 experiment confirmed importer sort order
+  for eleven rows. It exposed a separate package-key difference for
+  prefix siblings such as `demo` and `demo-a`. The renderer now orders
+  package and snapshot entries with the separator and keeps importer
+  keys in plain name order. The new proposal remains offline only.
+- P13. The output and worker input tests detected 14 and 12 mutations
+  respectively. A separate Python discovery passed 423 tests before the
+  latest mixed workload and frame source checks were added.
+- P14. The standalone retry replay passed 14 scheduler tests and one
+  concrete restoration test, including 10,240 enqueue rounds with two
+  independent permit refund threads. The thread schedule is uncontrolled.
+- P15. A [mixed manager observation](benchmark.md#mixed-manager-contention)
+  verified the outputs of four overlapping plans and sampled 31,855 KiB
+  aggregate peak PSS. The executor did not expose worker cgroups.
+- The next full Clippy attempt ended with signal 9 before a successful
+  build. Hosted jobs and updated native tests remain necessary.
