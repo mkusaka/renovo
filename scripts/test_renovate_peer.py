@@ -1,13 +1,18 @@
 """Exercise the actual wire bridge against local synthetic manager functions."""
+import contextlib
+import io
+import itertools
 import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from renovate_peer import (compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
+from renovate_peer import (ADMISSION, compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
                            go_mixed_snapshot, launcher,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
                            nuget_snapshot, registry_page_vectors)
@@ -27,6 +32,33 @@ def install_logger(root):
 
 
 class PipPeer(unittest.TestCase):
+    def test_request_shape_precedes_schema_negotiation(self):
+        dep = dict(file="package.json", manager="npm", datasource="npm", name="demo", current="1.0.0")
+        fields = dict(file="package.json", contents="{}", update=dict(dep=dep, next="1.1.0"),
+                      datasource="npm", body="{}")
+        shapes = dict(describe=set(), extract={"file", "contents"}, edit={"contents", "update"},
+                      releases={"datasource", "body"})
+        # Compile the checked-in admission program once. Only the synthetic
+        # JSON on stdin varies. No manager or filesystem is needed.
+        program = compile(ADMISSION, "<admission>", "exec")
+        for op, required in shapes.items():
+            for flags in itertools.product((False, True), repeat=len(fields)):
+                present = {k: v for (k, v), use in zip(fields.items(), flags, strict=True) if use}
+                with self.subTest(op=op, fields=tuple(present)):
+                    frame = dict(id=1, min_schema=2, max_schema=2, request=dict(present, op=op))
+                    stdin = SimpleNamespace(buffer=io.BytesIO(json.dumps(frame).encode()))
+                    stdout, stderr = io.StringIO(), io.StringIO()
+                    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                        with self.assertRaises(SystemExit) as result:
+                            exec(program, {"sys": SimpleNamespace(stdin=stdin, exit=sys.exit)})
+                    self.assertFalse(stderr.getvalue())
+                    if present.keys() == required:
+                        self.assertEqual(result.exception.code, 0)
+                        self.assertEqual(json.loads(stdout.getvalue()), dict(
+                            schema=1, id=1, result={"Err": "unsupported_schema"}))
+                    else:
+                        self.assertEqual((result.exception.code, stdout.getvalue()), (1, ""))
+
     @unittest.skipUnless(Path("/usr/bin/python3").exists(), "requires the Python launcher")
     def test_local_metadata_never_starts_node_or_returns_partial_pages(self):
         with tempfile.TemporaryDirectory() as directory:
