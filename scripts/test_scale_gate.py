@@ -36,3 +36,23 @@ class DenseGate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_dense(json.dumps(self.report), 3)
             item[key] = original
+
+
+class SparseGate(unittest.TestCase):
+    def test_spurious_or_missing_checked_files_and_substituted_packages(self):
+        from scale_gate import verify
+        dep = dict(manager="npm", datasource="npm", current="1.0.0", name="widget",
+                   file="projects/0/package.json")
+        job = dict(manager="npm", workspace="projects/0", updates=[dict(dep=dep, next="1.1.0")])
+        group = dict(name="all", jobs=[job], checked_files=[dep["file"]])
+        report = dict(schema=1, dependencies=1, warnings=[], groups=[group])
+        verify(json.dumps(report), 1)
+        for target, key, value in [(dep, "name", "other"), (dep, "current", "1.0.1"),
+                                   (dep, "datasource", "other"), (dep, "manager", "bun"),
+                                   (group, "checked_files", []),
+                                   (group, "checked_files", [dep["file"], "extra"])]:
+            original = target[key]
+            target[key] = value
+            with self.assertRaises(ValueError):
+                verify(json.dumps(report), 1)
+            target[key] = original

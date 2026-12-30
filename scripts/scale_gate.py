@@ -3,27 +3,31 @@ import argparse
 import hashlib
 import json
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
-from benchmark import benchmark
+from benchmark import benchmark, run_plan
+from compare import load
 from scale import fixture
 from git_scale import trial
-from workspace_scale import measure as measure_workspaces
+from workspace_scale import OUTPUT_LIMIT, measure as measure_workspaces
 
 
 def verify(data, count):
-    report = json.loads(data)
+    report = load(data)
     if report["schema"] != 1 or report["warnings"] or report["dependencies"] != count:
         raise ValueError("unexpected scan")
     group, = report["groups"]
     expected = {f"projects/{i}" for i in range(count)}
-    if group["name"] != "all" or len(group["jobs"]) != count:
+    if (group["name"] != "all" or len(group["jobs"]) != count
+            or group["checked_files"] != sorted(name + "/package.json" for name in expected)):
         raise ValueError("unexpected plan")
     for job in group["jobs"]:
         update, = job["updates"]
-        if (job["manager"] != "npm" or update["next"] != "1.1.0"
-                or update["dep"]["file"] != job["workspace"] + "/package.json"):
+        wanted = dict(manager="npm", datasource="npm", file=job["workspace"] + "/package.json",
+                      name="widget", current="1.0.0")
+        if job["manager"] != "npm" or update["next"] != "1.1.0" or update["dep"] != wanted:
             raise ValueError("incorrect partition")
         expected.remove(job["workspace"])
     if expected:
@@ -40,7 +44,7 @@ def dense_fixture(count):
 
 
 def verify_dense(data, count):
-    report = json.loads(data)
+    report = load(data)
     group, = report["groups"]
     job, = group["jobs"]
     if (report["schema"] != 1 or report["warnings"] or report["dependencies"] != count
@@ -92,13 +96,16 @@ def main():
     try:
         for jobs, make, check in ((count, fixture, verify), (1, dense_fixture, verify_dense)):
             snapshot = make(count)
-            result = benchmark(args.binary, snapshot, 3)
-            data = subprocess.run([args.binary, "plan"], input=snapshot, env={},
-                                  capture_output=True, timeout=60, check=True).stdout
+            result = benchmark(args.binary, snapshot, 3, output_limit=OUTPUT_LIMIT)
+            with tempfile.TemporaryFile() as source:
+                source.write(snapshot)
+                source.flush()
+                audit, data = run_plan(args.binary, source, output_limit=OUTPUT_LIMIT)
             check(data, count)
             if hashlib.sha256(data).hexdigest() != result["report_sha256"]:
                 raise ValueError("unstable output")
-            rss = max(result["first"]["child_max_rss_kib"], result["repeated_peak_child_rss_kib"])
+            rss = max(result["first"]["child_max_rss_kib"], result["repeated_peak_child_rss_kib"],
+                      audit["child_max_rss_kib"])
             wall = result["repeated_median_wall_ns"] / 1_000_000
             print(json.dumps({"jobs": jobs, "updates": count, "peak_rss_kib": rss,
                               "median_ms": round(wall, 3)}), flush=True)
