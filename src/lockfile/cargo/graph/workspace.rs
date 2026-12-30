@@ -198,7 +198,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
     if ws.iter().any(|(k, _)| {
         !matches!(
             k,
-            "resolver" | "members" | "dependencies" | "package" | "exclude"
+            "resolver" | "members" | "default-members" | "dependencies" | "package" | "exclude"
         )
     }) || !matches!(ws.get("resolver")?.as_str()?, "2" | "3")
     {
@@ -235,9 +235,26 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
             return None;
         }
     }
+    let members = expand(list, files, graph)?;
+    // Cargo defaults select root commands. They never reduce the audited
+    // member set or the inputs bound to each independent approval.
+    if let Some(item) = ws.get("default-members") {
+        let defaults = item.as_array()?;
+        if !(1..=members.len()).contains(&defaults.len()) {
+            return None;
+        }
+        let mut seen = BTreeSet::new();
+        for value in defaults {
+            let dir = value.as_str()?;
+            if !members.contains(dir) || !seen.insert(dir) {
+                return None;
+            }
+        }
+        graph.binding_required = true;
+    }
     let mut used = BTreeSet::new();
     let mut remaining = 65536usize;
-    for dir in expand(list, files, graph)? {
+    for dir in members {
         if !directory(dir) || !paths.insert(dir.to_ascii_lowercase()) {
             return None;
         }

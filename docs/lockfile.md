@@ -649,6 +649,15 @@ with no symlinks, submodules, competing Cargo manifests, locks or
 also tolerates missing excluded directories and unrelated nested projects.
 Untracked checkout files play no role in the reviewed commit.
 
+An optional `default-members` array can select one or more distinct literal
+directories from the expanded member list. Every approval must carry the
+full `workspace_sha256`. Empty arrays, glob selectors, excluded directories
+and path aliases in this array are held even when Cargo accepts them.
+Defaults affect which packages a root command selects. Renovo continues
+to inspect every member, including dependencies used only by packages
+outside the default selection. Neither member ownership nor the set of
+files bound to the approval is reduced.
+
 The virtual root contains only
 `[workspace]` with resolver 2 or 3, members, non-optional shared dependencies
 and optional `[workspace.package]` defaults for version and edition. Every
@@ -724,7 +733,7 @@ before and after the edit, including disambiguating version strings.
 When any member supplies either option, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options or wildcards need no new field. If any row supplies the digest,
+these member options, wildcards or `default-members` need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -746,6 +755,9 @@ synthetic members and three inherited edges, including shared and added
 features and an optional target dependency. It calls
 `cargo metadata --offline --no-deps` before and after an update, compares
 the root edit to pinned Renovate and checks every byte of the proposed lock.
+Both metadata calls must show `alpha` as the only default and retain both
+`alpha` and `beta` in the workspace. The shared update includes `tool`,
+used only by `beta`.
 Cargo metadata verifies declaration inheritance only. No project builds or
 dependency resolution take place. Synthetic archive receipts do not prove
 registry provenance.

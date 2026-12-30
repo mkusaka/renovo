@@ -277,7 +277,7 @@ pub struct Approval {
     pub package: String,
     pub version: String,
     pub previous_checksum: String,
-    /// Required on all approvals for member wildcards, features or optional flags.
+    /// Required on all approvals for member wildcards, default-members, features or optional flags.
     #[serde(default)]
     pub workspace_sha256: Option<String>,
     pub checksum: String,

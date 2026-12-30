@@ -889,3 +889,98 @@ fn reordered_batch_with_shorter_versions_preserves_unrelated_literals() {
     req["files"]["Cargo.lock"] = original.into();
     assert_eq!(proposal(&req).unwrap(), expected);
 }
+
+fn with_defaults(mut input: Value, selectors: &str) -> Value {
+    let root = input["files"]["Cargo.toml"].as_str().unwrap();
+    input["files"]["Cargo.toml"] = root
+        .replacen(
+            "[workspace]",
+            &format!("[workspace]\ndefault-members = {selectors}"),
+            1,
+        )
+        .into();
+    input
+}
+
+#[test]
+fn default_members_do_not_narrow_the_approved_lock_graph() {
+    let mut input = with_defaults(workspace(), r#"["apps/a"]"#);
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.workspace_binding_required, Some(true));
+    assert_eq!(report.edges, 5);
+    let patch = proposal(&input).unwrap();
+    assert_eq!(
+        patch["Cargo.lock"],
+        proposal(&workspace()).unwrap()["Cargo.lock"]
+    );
+    assert_eq!(
+        patch["Cargo.toml"],
+        input["files"]["Cargo.toml"]
+            .as_str()
+            .unwrap()
+            .replace("1.0.0", "1.0.1")
+    );
+    // tool is used only by beta, which is outside the default selection.
+    let mut reselected = input.clone();
+    reselected["files"]["Cargo.toml"] =
+        with_defaults(workspace(), r#"["apps/b"]"#)["files"]["Cargo.toml"].take();
+    assert!(proposal(&reselected).is_err());
+    let mut changed = input.clone();
+    changed["files"]["apps/b/Cargo.toml"] = format!(
+        "{}\n",
+        input["files"]["apps/b/Cargo.toml"].as_str().unwrap()
+    )
+    .into();
+    assert!(proposal(&changed).is_err());
+    let mut missing = input.clone();
+    missing["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("apps/b/Cargo.toml");
+    bind_workspace(&mut missing);
+    assert!(proposal(&missing).is_err());
+    for approval in 0..input["trusted"].as_array().unwrap().len() {
+        let mut partial = input.clone();
+        partial["trusted"][approval]
+            .as_object_mut()
+            .unwrap()
+            .remove("workspace_sha256");
+        assert!(proposal(&partial).is_err());
+    }
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn default_members_require_a_distinct_literal_subset_after_expansion() {
+    let mut excluded = with_defaults(excluded_workspace(r#"["apps/docs"]"#), r#"["apps/docs"]"#);
+    bind_workspace(&mut excluded);
+    assert!(proposal(&excluded).is_err());
+    for selectors in [r#"["apps/b"]"#, r#"["apps/b","apps/a"]"#] {
+        let mut valid = with_defaults(glob_workspace(), selectors);
+        bind_workspace(&mut valid);
+        assert!(proposal(&valid).is_ok());
+    }
+    for selectors in [
+        "[]",
+        "[3]",
+        r#""apps/a""#,
+        r#"["apps/*"]"#,
+        r#"["."]"#,
+        r#"["./apps/a"]"#,
+        r#"["apps/A"]"#,
+        r#"["apps/missing"]"#,
+        r#"["apps/a","apps/a"]"#,
+        r#"["apps/a","apps/b","apps/b"]"#,
+    ] {
+        let mut invalid = with_defaults(workspace(), selectors);
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{selectors}");
+    }
+}

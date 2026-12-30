@@ -16,6 +16,7 @@ from compare import REVISION, load, require
 ROOT = """[workspace]
 resolver = "3"
 members = ["apps/*"]
+default-members = ["apps/a"]
 exclude = ["apps/docs"]
 
 [workspace.package]
@@ -109,6 +110,8 @@ def metadata(root_manifest, required):
         require(data["resolve"] is None and len(data["workspace_members"]) == 2)
         packages = {package["name"]: package for package in data["packages"]}
         require(set(packages) == {"alpha", "beta"})
+        require(set(data["workspace_members"]) == {p["id"] for p in packages.values()})
+        require(data["workspace_default_members"] == [packages["alpha"]["id"]])
         for name, edition, edges in (
             ("alpha", "2024", [("widget", None, "cfg(unix)")]),
             ("beta", "2021", [("widget", None, None), ("tool", "dev", 'cfg(target_arch = "wasm32")')]),
@@ -265,6 +268,8 @@ def replay(root, binary):
                            workspace_sha256=digest.hexdigest()))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
+    owner, = plan["workspaces"]
+    require(owner["members"] == sorted(MEMBERS))
     duplicate = dict(snapshot, files={**files, "apps/b/Cargo.toml": duplicate_member()})
     with TemporaryDirectory() as work:
         rejected = subprocess.run([binary, "plan"], cwd=work, env={}, timeout=30,
