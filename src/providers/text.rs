@@ -308,12 +308,12 @@ struct Block<'a> {
 }
 pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
+    let manager = if file.rsplit('/').next() == Some(".tflint.hcl") {
+        "tflint-plugin"
+    } else {
+        "terraform"
+    };
     walk_terraform(file, content, |source, name, _, span| {
-        let manager = if source == "github-releases" {
-            "tflint-plugin"
-        } else {
-            "terraform"
-        };
         hits.push(hit(file, content, (manager, source), name, span));
         Ok(())
     })?;
@@ -326,6 +326,8 @@ pub(super) fn walk_terraform<'a>(
     mut visit: impl FnMut(&'static str, &str, Option<&'a str>, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
     let lint = file.rsplit('/').next() == Some(".tflint.hcl");
+    let terraform_cli = file.ends_with(".tf");
+    let mut required_version = false;
     let mut stack = Vec::<Block>::new();
     let mut prev = "";
     let mut before = "";
@@ -337,6 +339,16 @@ pub(super) fn walk_terraform<'a>(
         }
         match word {
             "<<" => return Err("HCL heredocs require a full parser".into()),
+            "=" if terraform_cli
+                && prev == "required_version"
+                && before != "."
+                && matches!(stack.as_slice(), [root] if root.kind == "terraform") =>
+            {
+                if required_version {
+                    return Err("duplicate Terraform CLI requirement".into());
+                }
+                required_version = true;
+            }
             "{" => {
                 let kind = match stack.as_slice() {
                     [] if lint && before == "plugin" && prev.starts_with('"') => "tflint-plugin",
@@ -389,6 +401,20 @@ pub(super) fn walk_terraform<'a>(
                 let literal = &word[1..word.len() - 1];
                 if let Some(b) = stack.last_mut() {
                     match before {
+                        "required_version" if terraform_cli && b.kind == "terraform" => {
+                            let rest = content[token.end()..].trim_start_matches([' ', '\t']);
+                            if matches!(super::numeric_pin(literal), Some((_, 3)))
+                                && (rest.starts_with(['\r', '\n', '}', '#'])
+                                    || rest.starts_with("//"))
+                            {
+                                visit(
+                                    "github-releases",
+                                    "hashicorp/terraform",
+                                    None,
+                                    token.start() + 1..token.end() - 1,
+                                )?;
+                            }
+                        }
                         "source" if b.source.replace(literal).is_some() => {
                             return Err("duplicate source".into());
                         }

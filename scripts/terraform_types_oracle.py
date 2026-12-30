@@ -29,9 +29,10 @@ module "sample" {
 """
 QUALIFIED = TF.replace("hashicorp/aws", "registry.terraform.io/hashicorp/aws")
 SUBDIRECTORY = TF.replace("example/network/aws", "example/network/aws//modules/peering/v2")
-SOURCES = (TF, QUALIFIED, SUBDIRECTORY)
-POLICY = dict(groupSingleUpdates=True, packageRules=[
-    dict(matchDepTypes=["module", "required_provider"], groupName="tf {{depType}}"),
+CLI = TF.replace("terraform {", 'terraform {\n  required_version = "1.8.1" # Terraform CLI', 1)
+SOURCES = (TF, QUALIFIED, SUBDIRECTORY, CLI)
+POLICY = dict(enabledManagers=['terraform'], groupSingleUpdates=True, packageRules=[
+    dict(matchManagers=["terraform"], matchDepTypes=["module", "required_provider", "required_version"], groupName="tf {{depType}}"),
     dict(matchDepNames=["cloud"], matchPackageNames=["hashicorp/aws"], groupName="{{depName}} {{depType}}"),
 ])
 PROBE = """
@@ -41,6 +42,7 @@ import {GlobalConfig} from './lib/config/global.ts';
 import {extractPackageFile} from './lib/modules/manager/terraform/extract.ts';
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
+import {api as hashicorp} from './lib/modules/versioning/hashicorp/index.ts';
 import {compile} from './lib/util/template/index.ts';
 await init();
 GlobalConfig.set({localDir:process.env.HOME});
@@ -53,6 +55,10 @@ for (const [index,source] of sources.entries()) {
   normalizeDepNames(dep);
   if(index===1 && dep.depName==='cloud' &&
      (dep.registryUrls?.length!==1 || dep.registryUrls[0]!=='https://registry.terraform.io'))throw Error();
+  if(dep.depType==='required_version') {
+   const next=hashicorp.getNewValue({currentValue:dep.currentValue,newVersion:'1.8.2',rangeStrategy:'replace'});
+   if(dep.versioning!=='hashicorp' || next!=='1.8.2')throw Error();
+  }
   const p=await applyPackageRules({...dep,manager:'terraform',packageFile:'main.tf',packageRules});
   rows.push([dep.depType,dep.datasource,dep.depName,dep.packageName,dep.currentValue,dep.skipReason,compile(p.groupName,p)]);
  }
@@ -73,11 +79,14 @@ def reference(root):
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
             capture_output=True, check=True, timeout=300,
         )
-    bare, qualified, subdirectory = load(result.stdout)
+    bare, qualified, subdirectory, cli = load(result.stdout)
     require(sorted(bare) == sorted(qualified) == sorted(subdirectory))
+    require(sorted(cli) == sorted([*bare, CLI_ROW]))
     return sorted(bare)
 
 
+CLI_ROW = ["required_version", "github-releases", "hashicorp/terraform", "hashicorp/terraform",
+           "1.8.1", None, "tf required_version"]
 EXPECTED = [
     ["module", "terraform-module", "example/network/aws", "example/network/aws", "3.0.0", None, "tf module"],
     ["required_provider", "terraform-provider", "cloud", "hashicorp/aws", "1.0.0", None, "cloud required_provider"],
@@ -87,7 +96,9 @@ EXPECTED = [
 
 def compare(rows, binary, manifest):
     require(rows == EXPECTED)
-    targets = {"1.0.0": "1.1.0", "2.0.0": "2.1.0", "3.0.0": "3.1.0"}
+    if manifest == CLI:
+        rows = [*rows, CLI_ROW]
+    targets = {"1.8.1": "1.8.2", "1.0.0": "1.1.0", "2.0.0": "2.1.0", "3.0.0": "3.1.0"}
     releases = {row[1] + ":" + row[3]: [targets[row[4]]] for row in rows}
     inputs = dict(files={"main.tf": manifest}, releases=releases, config=json.dumps(POLICY))
 
@@ -98,7 +109,7 @@ def compare(rows, binary, manifest):
         return load(result.stdout)
 
     report = invoke("plan")
-    require(report["dependencies"] == 3 and not report["warnings"])
+    require(report["dependencies"] == len(rows) and not report["warnings"])
     expected = {row[-1]: row for row in rows}
     final = manifest
     for group in report["groups"]:
@@ -114,7 +125,7 @@ def compare(rows, binary, manifest):
     require(not expected)
     inputs["files"] = {"main.tf": final}
     again = invoke("plan")
-    require(again["dependencies"] == 3 and not again["warnings"] and not again["groups"])
+    require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
 
 
 if __name__ == "__main__":
@@ -126,6 +137,6 @@ if __name__ == "__main__":
         rows = reference(args.root)
         for manifest in SOURCES:
             compare(rows, args.binary.resolve(strict=True), manifest)
-        print(json.dumps(dict(revision=REVISION, declarations=9, groups=9, edits=9)))
+        print(json.dumps(dict(revision=REVISION, declarations=13, groups=13, edits=13)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Terraform declaration comparison failed")

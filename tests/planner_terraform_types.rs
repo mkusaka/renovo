@@ -225,3 +225,90 @@ fn ambiguous_bindings_and_stale_sources_fail_without_registry_fallback() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn terraform_cli_has_an_offline_role_independent_of_provider_aliases() -> Result<(), String> {
+    use renovo::isolation::{Denied, lookup};
+    use serde_json::json;
+    let file = "main.tf";
+    let source = BODY.replacen(
+        "terraform {",
+        "terraform {\n  required_version = \"1.8.1\" # retain 1.8.1",
+        1,
+    );
+    let deps = providers::extract(file, &source)?;
+    assert_eq!(deps.len(), 4);
+    let cli = &deps[0];
+    assert_eq!(cli.name, "hashicorp/terraform");
+    assert_eq!(cli.manager, "terraform");
+    assert_eq!(cli.datasource, "github-releases");
+    let scope = json!({"repository":"example/sample","workspace":".","manager":cli.manager,"datasource":cli.datasource,"package":cli.name});
+    let request = json!({"job":scope,"grant":{"scope":scope,"endpoint":"https://api.github.com/repos/hashicorp/terraform/releases","mode":"public","ttl_seconds":30}});
+    assert_eq!(
+        lookup::check(request.to_string().as_bytes()),
+        Err(Denied::OutsideJob)
+    );
+    let config = r#"{
+        packageRules:[
+          {matchDepTypes:['module','required_provider'],enabled:false},
+          {matchDepTypes:['required_version'],groupName:'cli {{depType}}'}
+        ]
+    }"#;
+    let files = BTreeMap::from([(file.to_string(), source.clone())]);
+    let releases = BTreeMap::from([(
+        "github-releases:hashicorp/terraform".into(),
+        vec!["1.8.2".into()],
+    )]);
+    let (groups, warnings) = plan_with_files(
+        &[config],
+        &BTreeMap::new(),
+        &deps,
+        &releases,
+        None,
+        None,
+        Some(&files),
+    )?;
+    assert!(warnings.is_empty());
+    let [group] = groups.as_slice() else {
+        return Err("expected only a CLI update".into());
+    };
+    assert_eq!(group.name, "cli required_version");
+    let updated = publish::reconstruct(group, &files)?;
+    assert_eq!(updated[file], source.replacen("1.8.1", "1.8.2", 1));
+    assert!(providers::edit(&updated[file], &group.updates[0]).is_err());
+    for bad in ["1.8.1", "1.8.0", "1.9.0-beta", "1.9.0+build", "v1.9.0"] {
+        let mut update = group.updates[0].clone();
+        update.next = bad.into();
+        assert!(providers::edit(&source, &update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn dynamic_and_ambiguous_terraform_versions_are_not_pins() -> Result<(), String> {
+    for value in [
+        "~> 1.8.1",
+        "= 1.8.1",
+        ">= 1.8.1",
+        "1.8",
+        "1.8.1-rc.1",
+        "1.8.1+build",
+        "${var.cli}",
+    ] {
+        let source = format!("terraform {{ required_version = \"{value}\" }}");
+        assert!(providers::extract("main.tf", &source)?.is_empty());
+    }
+    for body in [
+        r#"terraform { required_version = var.cli }"#,
+        r#"terraform { required_version = "1.8.1" != var.cli ? var.cli : "1.8.2" }"#,
+        r#"terraform { backend "remote" { required_version = "1.8.1" } }"#,
+        r#"locals { required_version = "1.8.1" }"#,
+    ] {
+        assert!(providers::extract("main.tf", body)?.is_empty());
+    }
+    let body = r#"terraform { required_version = "1.8.1" }"#;
+    assert!(providers::extract("main.tofu", body)?.is_empty());
+    assert!(providers::extract(".tflint.hcl", body)?.is_empty());
+    assert!(providers::extract("main.tf", &format!("{body}\n{body}")).is_err());
+    Ok(())
+}
