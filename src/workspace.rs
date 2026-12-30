@@ -306,6 +306,30 @@ impl<'a> Selector<'a> {
     }
 }
 
+fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String> {
+    let members = spec.members.iter().map(|raw| {
+        if let Some(path) = raw.strip_prefix('!').filter(|_| npm) {
+            (path, false)
+        } else {
+            (raw.as_str(), true)
+        }
+    });
+    let excludes = spec.exclude.iter().map(|raw| (raw.as_str(), false));
+    // Keep the final occurrence so intervening patterns retain their
+    // precedence. A positive glob must still report missing matches even
+    // when it also appears as an exclusion. Charge all entries upstream.
+    let mut globs = BTreeSet::new();
+    let mut result = Vec::new();
+    for (raw, include) in members.chain(excludes).rev() {
+        if raw.contains(['*', '?']) && !globs.insert((raw, include)) {
+            continue;
+        }
+        result.push(Selector::parse(raw, include)?);
+    }
+    result.reverse();
+    Ok(result)
+}
+
 // Only selected members need an identity. Keep ordinary unescaped names
 // borrowed and avoid retaining package metadata for independent manifests.
 fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, String> {
@@ -370,17 +394,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         } else {
             ("cargo", "Cargo.lock")
         };
-        let mut selectors = Vec::new();
-        for raw in &spec.members {
-            let negated = npm && raw.starts_with('!');
-            selectors.push(Selector::parse(
-                if negated { &raw[1..] } else { raw },
-                !negated,
-            )?);
-        }
-        for raw in &spec.exclude {
-            selectors.push(Selector::parse(raw, false)?);
-        }
+        let selectors = selectors(spec, npm)?;
         let mut matched = vec![false; selectors.len()];
         let mut members = Vec::new();
         let mut names = BTreeSet::new();
@@ -465,6 +479,23 @@ mod tests {
                 }));
             }
         }
+    }
+
+    #[test]
+    fn repeated_globs_retain_only_the_last_of_each_polarity() -> Result<(), String> {
+        let mut spec = super::Declaration {
+            members: vec!["apps/*".into(); MAX_PATTERNS - 3],
+            exclude: Vec::new(),
+        };
+        spec.members.push("!apps/*".into());
+        spec.members.push("apps/web".into());
+        spec.members.push("apps/*".into());
+        let reduced = super::selectors(&spec, true)?;
+        assert_eq!(reduced.len(), 3);
+        assert!(!reduced[0].include);
+        assert!(!reduced[1].matches("apps/api"));
+        assert!(reduced[2].include && reduced[2].matches("apps/api"));
+        Ok(())
     }
 
     #[test]

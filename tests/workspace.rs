@@ -339,6 +339,20 @@ fn npm_list_budgets_apply_to_both_shapes_and_decoded_paths() -> Result<(), Strin
 }
 
 #[test]
+fn glob_pruning_preserves_warnings_and_cannot_reduce_budget_charges() -> Result<(), String> {
+    let npm = r#"{"workspaces":["absent/*","absent/*","!absent/*"]}"#;
+    let result = graph(&[("package.json", npm)])?;
+    assert_eq!(result.warnings.len(), 1);
+    let cargo = "[workspace]\nmembers=['apps/*','apps/*']\nexclude=['apps/*','apps/*']";
+    let result = graph(&[("Cargo.toml", cargo), ("apps/api/Cargo.toml", "")])?;
+    assert!(result.warnings.is_empty());
+    assert!(result.workspaces[0].members.is_empty());
+    let over = serde_json::json!({"workspaces": vec!["apps/*"; 4097]});
+    assert!(graph(&[("package.json", &over.to_string())]).is_err());
+    Ok(())
+}
+
+#[test]
 fn cargo_lists_reject_excess_before_selector_compilation() {
     for entries in ["'app',".repeat(4097), format!("'{}'", "x".repeat(517))] {
         let manifest = format!("[workspace]\nmembers=[{entries}]");

@@ -56,6 +56,10 @@ manifests do not create a workspace implicitly.
   and a trailing slash. Cargo lists are checked before copying paths out
   of the TOML document. Literal paths borrow their normalized text. Only
   selectors containing `*` or `?` require a compiled glob.
+  Repeated identical globs count against both input and matching budgets.
+  After applying the limits, discovery compiles the last occurrence of
+  each raw glob per inclusion or exclusion. Missing positive patterns
+  continue to warn even if the same glob also excludes paths.
 
 ### npm member identity
 
