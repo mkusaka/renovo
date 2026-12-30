@@ -793,6 +793,14 @@ with owner, stream, extra, other, open("/dev/null", "rb") as file:
                 pass_fds=(fd,), timeout=5)
             assert result.returncode == 1 and not result.stdout
             assert result.stderr == b"renovo: " + error + b"\n"
+        # Wrong argument counts keep the existing CLI usage error.
+        invalid = [sys.argv[1], args[0], "wrong", "arity", "unused"]
+        result = subprocess.run(invalid, env=dict(os.environ), stdin=stream,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(extra.fileno(),), timeout=5)
+        usage = (b"expected a launch directory" if args[0] in ("tracked-artifacts", "sandbox-status")
+                 else b"usage: renovo COMMAND [ARGUMENTS] (see renovo --help)")
+        assert result.returncode == 1 and not result.stdout
+        assert result.stderr == b"renovo: " + usage + b"\n"
 "#,
             ])
             .arg(env!("CARGO_BIN_EXE_renovo"));

@@ -49,6 +49,13 @@ struct Reconciliation {
     complete: bool,
 }
 
+// Clearing a child's environment does not close a launcher socket. Check
+// after argument validation, before touching input, ledgers or Podman.
+#[cfg(target_os = "linux")]
+fn check_sandbox_launcher() -> Result<(), &'static str> {
+    isolation::paired::require_private_descriptors().map_err(|_| "sandbox launcher rejected")
+}
+
 #[cfg(target_os = "linux")]
 fn supervised(command: &str, path: &std::path::Path) -> Result<(), String> {
     use renovo::sandbox::inspection::{Ledger, Observation, State};
@@ -129,25 +136,6 @@ fn run() -> Result<(), String> {
                 .map_err(|_| "output failed".into());
         }
     }
-    // Clearing a child's environment does not close a launcher socket.
-    // Check before reading a batch, opening a ledger or spawning Podman.
-    // Private artifacts and the deployment policy have dedicated guards.
-    #[cfg(target_os = "linux")]
-    if matches!(
-        command,
-        Some(
-            "artifacts"
-                | "artifact-memory"
-                | "artifact-stats"
-                | "tracked-artifacts"
-                | "sandbox-status"
-                | "resolve-locked"
-        )
-    ) || (command == Some("sandbox-check") && args.len() == 2 && args[1] != "--policy")
-    {
-        isolation::paired::require_private_descriptors()
-            .map_err(|_| "sandbox launcher rejected")?;
-    }
     #[cfg(target_os = "linux")]
     if command == Some("private-artifacts") {
         let error = "private artifact batch failed";
@@ -173,6 +161,7 @@ fn run() -> Result<(), String> {
         if args.len() != 2 {
             return Err("expected a launch directory".into());
         }
+        check_sandbox_launcher()?;
         return supervised(mode, std::path::Path::new(&args[1]));
     }
     if command == Some("inspect-pip-hashes") && args.len() == 1 {
@@ -524,6 +513,8 @@ fn run() -> Result<(), String> {
         return output(&serde_json::json!({"schema":1,"offline":true,"profiles_checked":checked}));
     }
     if command == Some("sandbox-check") && args.len() == 2 {
+        #[cfg(target_os = "linux")]
+        check_sandbox_launcher()?;
         renovo::sandbox::probe(args[1].to_str().ok_or("invalid image")?)
             .map_err(|_| "sandbox probe failed")?;
         return output(&serde_json::json!({"schema":1,"offline":true,"disposable_jobs":2}));
@@ -722,6 +713,13 @@ fn run() -> Result<(), String> {
         )
     {
         return Err("usage: renovo COMMAND [ARGUMENTS] (see renovo --help)".into());
+    }
+    #[cfg(target_os = "linux")]
+    if matches!(
+        command,
+        Some("artifacts" | "artifact-memory" | "artifact-stats" | "resolve-locked")
+    ) {
+        check_sandbox_launcher()?;
     }
     if command == Some("provider") {
         return renovo::protocol::respond_reader(
