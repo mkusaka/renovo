@@ -234,9 +234,10 @@ pub(crate) fn tracked_after<const PINNED: bool>(
 ) -> Result<Files, &'static str> {
     let (runtime, group, files) = parse_request(input)?;
     ensure_independent(&group, &files)?;
-    if !ledger.entries().map_err(|_| FAILED)?.is_empty() {
-        return Err("launch ledger already used");
-    }
+    let batch = ledger.reserve_dispatch().map_err(|error| match error {
+        crate::sandbox::SandboxError::Command => "launch ledger already used",
+        _ => FAILED,
+    })?;
     run_admitted(
         &runtime,
         &group,
@@ -251,7 +252,7 @@ pub(crate) fn tracked_after<const PINNED: bool>(
                 w.previous,
                 w.policy.limits(),
                 signal,
-                |entry| ledger.record(entry),
+                |entry| batch.record(entry),
             )
             .map_err(|_| FAILED)
         },
@@ -742,6 +743,43 @@ mod tests {
             })
             .unwrap();
             assert_eq!(result.len(), 3);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reentrant_dispatch_cannot_authorize_a_second_batch_on_an_empty_ledger() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let ledger = crate::sandbox::inspection::Ledger::open(dir.path()).unwrap();
+        let input = serde_json::to_vec(&json!({
+            "schema":1,"workers":1,"capacity_mib":128,
+            "managers":{"npm":{"image":image("a"),"memory_mib":128,"timeout_secs":5}},
+            "group":{"name":"demo","updates":[{"next":"1.1.0","dep":{
+                "name":"leaf","current":"1.0.0","manager":"npm","datasource":"npm",
+                "file":"package.json"
+            }}]},
+            "files":{"package.json":r#"{"dependencies":{"leaf":"1.0.0"}}"#}
+        }))
+        .unwrap();
+        // No launch occurred, so a fresh admission is possible after
+        // the first authorization returns its denial.
+        for _ in 0..2 {
+            let mut stats = DispatchStats::default();
+            let result = tracked_after::<true>(&input, &ledger, &mut stats, |_, _, _| {
+                let mut nested = DispatchStats::default();
+                let competing = tracked_after::<false>(&input, &ledger, &mut nested, |_, _, _| {
+                    panic!("second group entered authorization")
+                });
+                assert_eq!(competing, Err(FAILED));
+                assert_eq!(nested, DispatchStats::default());
+                Err("denied")
+            });
+            assert_eq!(result, Err("denied"));
+            assert_eq!(stats, DispatchStats::default());
+            assert!(ledger.entries().unwrap().is_empty());
         }
     }
 

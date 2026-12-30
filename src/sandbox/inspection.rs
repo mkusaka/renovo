@@ -9,7 +9,7 @@ use std::{
 #[cfg(target_os = "linux")]
 mod ledger;
 #[cfg(target_os = "linux")]
-pub use ledger::Ledger;
+pub use ledger::{Batch, Ledger};
 
 const ROW_LIMIT: usize = 256;
 const DEADLINE: Duration = Duration::from_secs(10);

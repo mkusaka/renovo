@@ -10,7 +10,7 @@ use std::{
         unix::fs::{MetadataExt, OpenOptionsExt},
     },
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, RwLock, RwLockWriteGuard},
 };
 
 const FAILED: SandboxError = SandboxError::Unavailable;
@@ -22,6 +22,21 @@ pub struct Ledger {
     directory: File,
     owner: u32,
     gate: Mutex<()>,
+    dispatch: RwLock<()>,
+}
+
+/// Only callbacks holding this reservation may append to a tracked
+/// dispatch. The separate record gate still permits concurrent inspection.
+pub struct Batch<'a> {
+    ledger: &'a Ledger,
+    _dispatch: RwLockWriteGuard<'a, ()>,
+}
+
+impl Batch<'_> {
+    /// Persist a launch in the batch that owns the current reservation.
+    pub fn record(&self, entry: Tracked<'_>) -> Result<(), SandboxError> {
+        self.ledger.append(entry)
+    }
 }
 
 fn same(a: &Metadata, b: &Metadata) -> bool {
@@ -50,6 +65,7 @@ impl Ledger {
             directory,
             owner,
             gate: Mutex::new(()),
+            dispatch: RwLock::new(()),
         };
         ledger.read_entries()?;
         Ok(ledger)
@@ -66,9 +82,28 @@ impl Ledger {
         )))
     }
 
+    /// Claim an empty ledger for one dispatch. A recursive authorization
+    /// callback or competing group must fail immediately, even before the
+    /// first launch. Recovery reads never need this reservation.
+    pub fn reserve_dispatch(&self) -> Result<Batch<'_>, SandboxError> {
+        let batch = Batch {
+            ledger: self,
+            _dispatch: self.dispatch.try_write().map_err(|_| FAILED)?,
+        };
+        if !self.entries().map_err(|_| FAILED)?.is_empty() {
+            return Err(SandboxError::Command);
+        }
+        Ok(batch)
+    }
+
     /// Synchronous launch callback. A failed or partial write leaves evidence
     /// in place and prevents launch. No record is overwritten or deleted.
     pub fn record(&self, entry: Tracked<'_>) -> Result<(), SandboxError> {
+        let _manual = self.dispatch.try_read().map_err(|_| FAILED)?;
+        self.append(entry)
+    }
+
+    fn append(&self, entry: Tracked<'_>) -> Result<(), SandboxError> {
         if entry.id.is_some() {
             return Err(SandboxError::Command);
         }
@@ -314,6 +349,54 @@ mod tests {
         let dir = directory();
         symlink("missing", dir.path().join(NAME)).unwrap();
         assert!(Ledger::open(dir.path()).is_err());
+    }
+
+    #[test]
+    fn tracked_dispatch_excludes_competing_groups_and_manual_writes() {
+        let dir = directory();
+        let ledger = Ledger::open(dir.path()).unwrap();
+        let separate = directory();
+        let other = Ledger::open(separate.path()).unwrap();
+        let image = format!("sha256:{}", "8".repeat(64));
+        let entry = Tracked {
+            name: NAME,
+            image: &image,
+            id: None,
+        };
+        let batch = ledger.reserve_dispatch().unwrap();
+        assert!(ledger.reserve_dispatch().is_err());
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                assert!(ledger.reserve_dispatch().is_err());
+                assert_eq!(ledger.record(entry), Err(FAILED));
+                assert!(ledger.entries().unwrap().is_empty());
+                other.reserve_dispatch().unwrap().record(entry).unwrap();
+            });
+        });
+        assert!(ledger.entries().unwrap().is_empty());
+        std::thread::scope(|scope| {
+            scope.spawn(|| batch.record(entry).unwrap());
+            scope.spawn(|| {
+                batch
+                    .record(Tracked {
+                        name: OTHER,
+                        ..entry
+                    })
+                    .unwrap()
+            });
+        });
+        assert_eq!(ledger.entries().unwrap().len(), 2);
+        drop(batch);
+        assert!(matches!(
+            ledger.reserve_dispatch(),
+            Err(SandboxError::Command)
+        ));
+        assert_eq!(other.entries().unwrap().len(), 1);
+        drop(ledger);
+        assert_eq!(
+            Ledger::open(dir.path()).unwrap().entries().unwrap().len(),
+            2
+        );
     }
 
     #[test]

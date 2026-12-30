@@ -856,6 +856,21 @@ and file and directory synchronization. Linux procfs must be available.
 Open the ledger once and share its reference across the batch. The
 exclusive advisory lock lasts for the lifetime of that handle.
 
+The tracked dispatcher calls `Ledger::reserve_dispatch` before metadata
+authorization. This reserves the empty ledger until the coordinator
+joins all workers. A second group sharing the handle, a recursive call
+from authorization or a manual `Ledger::record` during dispatch fails
+immediately. Workers in that dispatch use `Batch::record`. Read-only
+inspection stays available. A denied authorization that wrote no launch
+record leaves the ledger available for a later dispatch. Once a launch
+is recorded, keep that directory for recovery and provision a fresh
+directory for the next group.
+
+Reservations and cancellation are per dispatch. Two simultaneous groups
+on separate ledgers with 256 MiB each can reserve 512 MiB of worker
+limits together. Budget supervisor and runtime overhead separately.
+Individual worker peaks cannot establish a simultaneous host peak.
+
 Use the tracked artifact entry point with the same arguments as
 `generate_artifact_cancellable` plus a final synchronous callback.
 
