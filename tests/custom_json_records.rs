@@ -125,6 +125,30 @@ fn mixed_arrays_fail_together_on_unmodeled_fields_or_unwritable_pins() -> Result
 }
 
 #[test]
+fn quoted_paths_select_literal_keys_and_only_their_version_bytes() -> Result<(), String> {
+    let selector = r#"$.`@team/tools`.`v.1`.{
+        "depName": `package-name`, "currentValue": pin.`release version`, "datasource": "npm"
+    }"#;
+    let manager = CustomManagers::parse(&config(selector, json!({})))?;
+    let source = r#"{"@team/tools":{
+        "v":{"1":"1.0.0"},
+        "v.1":{"package-name":"demo","pin":{"release version":"1.0.0","note":"1.0.0"}}
+    }}"#;
+    let mut deps = manager.extract(FILE, source)?;
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps[0].name, "demo");
+    let update = Update {
+        dep: deps.remove(0),
+        next: "1.2.0".into(),
+    };
+    let edited = manager.edit(source, &update)?;
+    let expected = source.replace("version\":\"1.0.0", "version\":\"1.2.0");
+    assert_eq!(edited, expected);
+    assert_eq!(manager.extract(FILE, &edited)?[0].current, "1.2.0");
+    Ok(())
+}
+
+#[test]
 fn direct_selector_remains_a_bounded_path() {
     for selector in [
         "",
@@ -134,6 +158,15 @@ fn direct_selector_remains_a_bounded_path() {
         "tools[0]",
         "tools..pins",
         "tools.true",
+        r#"tools.{"depName":name,"datasource":"npm","currentValue":pin.true}"#,
+        "tools.``",
+        "tools.`open",
+        "tools.`pins`extra",
+        "tools.`pins`[0]",
+        "tools.`pins`.`a+b`",
+        "tools.`a``b`",
+        "tools.`$eval(name)`",
+        &format!("tools.`{}`", "x".repeat(129)),
         "tools.",
         "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q",
         &"x".repeat(129),

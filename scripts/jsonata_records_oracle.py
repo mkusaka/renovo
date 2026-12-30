@@ -1,4 +1,4 @@
-"""Compare direct JSON record extraction against the pinned Renovate manager."""
+"""Compare direct JSON records and literal-key projections against the pinned Renovate manager."""
 import argparse
 import json
 import os
@@ -10,10 +10,10 @@ from groups_oracle import verify
 
 FILE = "tools.json"
 PROBE = """
-import { readFileSync } from 'node:fs';
+import { json } from 'node:stream/consumers';
 import { extractPackageFile } from './lib/modules/manager/custom/jsonata/index.ts';
 const rows = [];
-for (const {source, manager, file} of JSON.parse(readFileSync(0, 'utf8'))) {
+for (const {source, manager, file} of await json(process.stdin)) {
   const result = await extractPackageFile(source, file, manager);
   rows.push((result?.deps ?? []).map(d => [d.depName ?? d.packageName, d.datasource, d.currentValue]));
 }
@@ -32,6 +32,12 @@ def fixtures():
     yield "tools", dict(tools=dict(currentValue="1.0.0")), dict(packageNameTemplate="beta", datasourceTemplate="npm"), ["beta"]
     yield "tools", dict(tools=[]), {}, []
     yield "tools", {}, {}, []
+    yield "$.`@team/tools`.`v.1`", {"@team/tools": {"v.1": [first], "v": {"1": second}}}, {}, ["alpha"]
+    yield "`tool records`.`release-pins`", {"tool records": [{"release-pins": second}]}, {}, ["beta"]
+    selector = ('`pinned-tools`.{"depName":`package-name`, "currentValue":pin.`release version`, '
+                '"datasource":"npm"}')
+    data = {"pinned-tools": [{"package-name": "alpha", "pin": {"release version": "1.0.0"}}]}
+    yield selector, data, {}, ["alpha"]
 
 
 def compare(root, binary):

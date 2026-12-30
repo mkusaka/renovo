@@ -29,9 +29,13 @@ Use `$` for a root object or array. Paths such as `$.tools.pins` and
 `tools.pins` are equivalent. Each path step traverses arrays of objects in
 source order. Absent paths and empty arrays yield no dependencies. The
 parser accepts at most 16 dotted ASCII identifiers of up to 128 bytes
-each, starting with a letter or underscore. It rejects JSONata keywords
-(`true`, `false`, `null`, `and`, `or`, `in`), predicates, indexes, wildcards
-and function calls. Renovo never evaluates a JSONata program.
+each, starting with a letter or underscore. Backticks quote a single literal
+key, including spaces, dots, hyphens, slashes, `@` and initial digits.
+For example, `` $.`@team/tools`.`v.1` `` selects the exact key `v.1`
+inside `@team/tools`. The same syntax works inside a projection.
+Unquoted keywords (`true`, `false`, `null`, `and`, `or`, `in`), escapes,
+predicates, indexes, wildcards and function calls are rejected. Renovo
+never evaluates a JSONata program.
 
 Each selected object must supply one name (`depName` or `packageName`),
 a `datasource` and an unescaped `currentValue` string containing a literal
@@ -51,7 +55,7 @@ extraction.
 ## Verification
 
 Run `python3 -B scripts/jsonata_records_oracle.py CHECKOUT --binary target/debug/renovo`
-with the pinned Renovate checkout. Eight fixed cases compare the extracted
+with the pinned Renovate checkout. Eleven fixed cases compare the extracted
 names, datasources and versions, including empty results. Native tests in
 `tests/custom_json_records.rs` also exercise grouped publication, malformed
 records and parser limits. Two CLI scenarios check the full extraction,

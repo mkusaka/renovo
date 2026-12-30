@@ -75,21 +75,41 @@ pub(super) fn parse(content: &str) -> Result<Node<'_>, String> {
 struct Path(Vec<String>);
 
 impl Path {
-    fn new(text: &str) -> Result<Self, String> {
+    fn new(mut text: &str) -> Result<Self, String> {
         let mut keys = Vec::new();
-        for part in text.split('.') {
-            if keys.len() >= 16
-                || part.is_empty()
-                || part.len() > 128
-                || part.as_bytes()[0].is_ascii_digit()
-                || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            {
+        loop {
+            // Quoted names are literal object keys. A dot within the quotes
+            // never causes descent, and escapes and expressions are rejected.
+            let (part, remaining) = if let Some(quoted) = text.strip_prefix('`') {
+                let (key, tail) = quoted.split_once('`').ok_or("unterminated JSON key")?;
+                if !key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b" _-./@".contains(&b))
+                {
+                    return Err("unsupported quoted JSON key".into());
+                }
+                (key, tail)
+            } else {
+                let (key, tail) = text.split_at(text.find('.').unwrap_or(text.len()));
+                if key.starts_with(|c: char| c.is_ascii_digit())
+                    || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    || matches!(key, "true" | "false" | "null" | "and" | "or" | "in")
+                {
+                    return Err("unsupported JSON identifier".into());
+                }
+                (key, tail)
+            };
+            if keys.len() >= 16 || part.is_empty() || part.len() > 128 {
                 return Err("unsupported JSON path".into());
             }
             keys.push(part.to_owned());
+            if remaining.is_empty() {
+                return Ok(Self(keys));
+            }
+            text = remaining.strip_prefix('.').ok_or("invalid JSON path")?;
         }
-        Ok(Self(keys))
     }
+
     fn get<'a, 'b>(&self, mut value: &'a Node<'b>) -> Option<&'a Node<'b>> {
         for key in &self.0 {
             let Node::Object(fields) = value else {
@@ -238,14 +258,6 @@ impl Projection {
         } else {
             Path::new(raw.strip_prefix("$.").unwrap_or(raw))?
         };
-        if selector.0.iter().any(|key| {
-            matches!(
-                key.as_str(),
-                "true" | "false" | "null" | "and" | "or" | "in"
-            )
-        }) {
-            return Err("unsupported JSON path keyword".into());
-        }
         let name = spec
             .dep_name_template
             .as_ref()

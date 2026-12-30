@@ -1321,7 +1321,10 @@ For this example, a release of `npm:widget` can change only the nested
 - Start at the root with an object projection, or navigate through dotted
   field names to an object or array of objects. An absent selector yields
   no matches. Paths allow up to 16 ASCII identifiers of at most 128 bytes,
-  beginning with a letter or underscore. Each path step visits intermediate
+  beginning with a letter or underscore. Backticks quote a literal key
+  such as `` `package-name` `` or `` pin.`release.version` ``. Quoted keys
+  also accept spaces, dots, hyphens, slashes, `@` and initial digits.
+  Each path step visits intermediate
   arrays of objects in document order. When records already use the expected
   fields, a [direct selector](jsonata-records.md) can omit the projection.
 - Set exactly one of `depName` and `packageName`, plus `datasource`, through
@@ -1407,6 +1410,10 @@ zero-padded year and month tags. An optional dash must be followed by
 one or more ASCII letters, digits, periods, underscores or hyphens. The
 full tag is bounded to 128 bytes. Digest references, dotted markers and
 aliases such as `latest` remain outside this parser.
+
+For explicit Docker versioning, `allowedVersions` regexes see the entire
+observed tag including prefix, spelling and suffix. Four-part numeric range
+constraints remain unsupported.
 
 ## Source URL selectors
 
