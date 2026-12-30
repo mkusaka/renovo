@@ -74,6 +74,9 @@ struct ObservedBase {
 struct GitRef {
     name: String,
     object_id: String,
+    #[serde(default)]
+    is_locked: bool,
+    is_locked_by: Option<serde::de::IgnoredAny>,
 }
 type Result<T> = std::result::Result<T, &'static str>;
 const BAD: &str = "invalid SCM snapshot";
@@ -156,11 +159,12 @@ fn branch(name: &str, qualified: bool) -> Result<&str> {
     }
 }
 
-fn git_refs(refs: Option<Vec<GitRef>>, reserved_only: bool) -> Result<BTreeMap<String, String>> {
+fn git_refs(refs: Option<Vec<GitRef>>, azure: bool) -> Result<BTreeMap<String, String>> {
     let mut tips = BTreeMap::new();
     for entry in refs.ok_or(BAD)? {
         let name = branch(&entry.name, true)?;
-        if (reserved_only && !name.starts_with("renovo/"))
+        if (azure
+            && (!name.starts_with("renovo/") || entry.is_locked || entry.is_locked_by.is_some()))
             || !cloud_sha(&entry.object_id)
             || tips.insert(name.to_owned(), entry.object_id).is_some()
         {
@@ -307,10 +311,12 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
                         .any(|field| row.get(field).is_some_and(|v| !v.is_null()))))
                 || (gitlab && row.get("project_id").is_some_and(|id| id != &repository_id))
                 || (azure
-                    && (row
-                        .pointer("/repository/isDisabled")
-                        .is_some_and(|v| v != false)
-                        || row.get("closedDate").is_some_and(|v| !v.is_null())))
+                    && (["/repository/isDisabled", "/repository/isInMaintenance"]
+                        .iter()
+                        .any(|path| row.pointer(path).is_some_and(|v| v != false))
+                        || ["closedDate", "closedBy"]
+                            .iter()
+                            .any(|field| row.get(field).is_some_and(|v| !v.is_null()))))
                 || (bitbucket && row.get("closed_by").is_some_and(|v| !v.is_null()))
                 || (matches!(
                     platform,
@@ -394,9 +400,13 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             if !valid_head(head, width) {
                 return Err(BAD);
             }
+            let fork = azure && row.get("forkSource").is_some_and(|v| !v.is_null());
+            if azure && !fork && branch == base {
+                return Err(BAD);
+            }
             let owned = matches_id(&row, author, &bot_id)?
                 && matches_id(&row, source, &repository_id)?
-                && !(azure && row.get("forkSource").is_some_and(|v| !v.is_null()));
+                && !fork;
             vendor::Observation {
                 number,
                 source: branch,
@@ -718,6 +728,42 @@ mod tests {
         let mut cloud = bitbucket();
         cloud["pages"][0][0]["closed_by"] = json!({"uuid":cloud["bot_id"]});
         assert!(decisions(cloud.to_string().as_bytes()).is_err());
+    }
+
+    #[test]
+    fn azure_requires_an_available_repository_and_unlocked_sources() {
+        let mut input = azure_input();
+        input["pages"][0][0]["repository"]["isInMaintenance"] = json!(false);
+        input["pages"][0][0]["closedBy"] = Value::Null;
+        input["source_refs"][0]["isLocked"] = json!(false);
+        input["source_refs"][0]["isLockedBy"] = Value::Null;
+        assert_eq!(
+            decisions(input.to_string().as_bytes()).unwrap()[0].action,
+            Action::Unchanged
+        );
+        for (path, value) in [
+            ("/pages/0/0/repository/isInMaintenance", json!(true)),
+            ("/pages/0/0/repository/isInMaintenance", Value::Null),
+            ("/pages/0/0/closedBy", json!({"id":input["bot_id"]})),
+            ("/source_refs/0/isLocked", json!(true)),
+            ("/source_refs/0/isLocked", json!("false")),
+            ("/source_refs/0/isLockedBy", json!({"id":input["bot_id"]})),
+        ] {
+            let mut changed = input.clone();
+            *changed.pointer_mut(path).unwrap() = value;
+            assert_eq!(
+                decisions(changed.to_string().as_bytes()),
+                Err(BAD),
+                "{path}"
+            );
+        }
+        input["pages"][0][0]["sourceRefName"] = json!("refs/heads/main");
+        assert_eq!(decisions(input.to_string().as_bytes()), Err(BAD));
+        input["pages"][0][0]["forkSource"] = json!({"name":"refs/heads/main"});
+        assert_eq!(
+            decisions(input.to_string().as_bytes()).unwrap()[0].action,
+            Action::HoldForeign
+        );
     }
 
     #[test]

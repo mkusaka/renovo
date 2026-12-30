@@ -256,6 +256,11 @@ the prefix. A fork or different creator cannot establish ownership.
 The last merge evaluation may lag current commits. Supply `source_refs`
 as a flat list of [Git refs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/refs/list?view=azure-devops-rest-7.1)
 with `name` and `objectId` for the repository's Renovo branches only.
+Preserve `isLocked` and `isLockedBy` when present. A locked branch or
+a reported lock owner rejects the snapshot even when its SHA still
+matches. Omitted lock fields provide no proof of write access. A
+same-repository PR cannot use the target as its source. A fork with
+that branch name remains foreign.
 Missing tracked tips or mismatched merge metadata suspend the batch.
 Verify the target tip separately and set `complete` to false on partial
 pagination of either the PR or refs list.
@@ -391,8 +396,8 @@ synthetic records shaped after the linked vendor APIs.
 - GitHub, GitLab, Gitea and Forgejo must have no terminal timestamps on
   open rows. GitLab project IDs must agree with the target. The GitHub
   and GitLab live readers also reject archived projects.
-- Azure DevOps rejects disabled repositories or a closing date. Bitbucket
-  Cloud rejects a closing actor. Bitbucket Server rejects an inactive author
+- Azure DevOps rejects disabled repositories, maintenance mode and a
+  closing date or actor on an active PR. Bitbucket Cloud rejects a closing actor. Bitbucket Server rejects an inactive author
   or archived target repository.
 - [CodeCommit merge metadata](https://docs.aws.amazon.com/codecommit/latest/APIReference/API_MergeMetadata.html)
   must have no merge commit or merging actor on an open target.
