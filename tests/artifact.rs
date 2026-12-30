@@ -202,7 +202,9 @@ fn npm_output_limit_cancels_a_running_bundler_worker() {
     // Keep the real resolver alive until cancellation. Its deadline is
     // longer than both the observation window and the npm deadline.
     let gemfile = "source 'https://rubygems.org'\nsleep 180\ngem 'rake', '12.0.0'\n";
-    let dep = providers::extract("web/Gemfile", gemfile).unwrap().remove(0);
+    let dep = providers::extract("web/Gemfile", gemfile)
+        .unwrap()
+        .remove(0);
     let sibling = Job {
         manager: "bundler".into(),
         workspace: "web".into(),

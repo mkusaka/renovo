@@ -333,9 +333,8 @@ mod tests {
     #[test]
     fn grouped_edits_keep_the_sequential_result_and_workspace_checks() {
         for current in ["1.0.0", "^1.0.0"] {
-            let source = format!(
-                r#"{{"dependencies":{{"a":"{current}","b":"1.0.0","c":"1.0.0"}}}}"#
-            );
+            let source =
+                format!(r#"{{"dependencies":{{"a":"{current}","b":"1.0.0","c":"1.0.0"}}}}"#);
             let updates = providers::extract("web/package.json", &source)
                 .unwrap()
                 .into_iter()
