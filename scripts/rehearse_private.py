@@ -182,23 +182,27 @@ def exercise(*, switch=False):
     grant = ROOT / "grants" / "policy"
     grant.write_bytes(policy)
     inspection = None
-    for attempt in ("mismatch", "scope", "approved", "replay"):
+    offsets = {"mismatch": 1, "scope": 2, "raw": 3}
+    for attempt in (*offsets, "approved", "replay"):
         for route in routes:
             header = dict(route, schema=1, repository=repo)
             if attempt == "scope":
                 header["workspace"] = "unapproved"
+            # Both unbound values are valid for the synthetic transport.
+            # Falling back to legacy mode would reach a tool and fail this test.
+            prefix = b"" if attempt == "raw" else encode(header) + b"\n"
             (ROOT / "secrets" / route["handle"]).write_bytes(
-                encode(header) + b"\nsynthetic-" + route["manager"].encode("ascii")
+                prefix + b"synthetic-" + route["manager"].encode("ascii")
             )
         output = ROOT / ("output-" + attempt)
         launches = ROOT / ("launches-" + attempt)
         output.mkdir()
         launches.mkdir()
         control = dict(schema=2, repository=repo, revision=revision, policy_sha256=sha256(policy).hexdigest(),
-                       policy=str(grant), secrets="/tmp/secrets", state="/tmp/state",
+                       policy=str(grant), secrets=str(ROOT / "secrets"), state=str(ROOT / "state"),
                        launches=str(launches), output=str(output))
-        if attempt in ("mismatch", "scope"):
-            offset = 1 if attempt == "mismatch" else 2
+        if attempt in offsets:
+            offset = offsets[attempt]
             stale = grant.with_name(attempt)
             stale.write_bytes(encode(dict(json.loads(policy), issued_at=now-offset, expires_at=now+60-offset)))
             control.update(policy=str(stale), policy_sha256=sha256(stale.read_bytes()).hexdigest())
@@ -206,9 +210,20 @@ def exercise(*, switch=False):
             inspection = inspect_scopes(control, policy, body, switch=switch)
             inspection["invalid_input_denials"] = reject_invalid_edits(control, policy, body)
         data = body + (b" " if attempt == "mismatch" else b"")
-        proc = subprocess.run(["/renovo", "private-artifacts", "--stats"], env={}, capture_output=True,
-                              input=encode(control)+b"\n"+data, timeout=45)
         approved = attempt == "approved"
+        used = ROOT / "state" / ("used-" + control["policy_sha256"])
+        require(used.exists() == (attempt == "replay"))
+        marker = ROOT / "inspecting"
+        if not approved:
+            marker.touch(exist_ok=False)
+        try:
+            proc = subprocess.run(["/renovo", "private-artifacts", "--stats"], env={}, capture_output=True,
+                                  input=encode(control)+b"\n"+data, timeout=45)
+        finally:
+            if not approved:
+                marker.unlink()
+        require(not (ROOT / "unexpected-tool").exists())
+        require(used.is_file() and used.stat().st_size == 0)
         require(proc.returncode == (0 if approved else 1))
         require(proc.stderr == (b"" if approved else b"renovo: private artifact batch failed\n"))
         count = 2 if approved else 0
@@ -228,7 +243,7 @@ def exercise(*, switch=False):
             require(not any(output.iterdir()) and not any(launches.iterdir()))
             require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
     require(inspection is not None)
-    print(json.dumps(dict(simulated=True, workers=2, denied=3, accepted=1, inspection=inspection)))
+    print(json.dumps(dict(simulated=True, workers=2, denied=4, accepted=1, inspection=inspection)))
 
 
 if __name__ == "__main__":

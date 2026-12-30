@@ -134,6 +134,37 @@ class ScopeRecovery(unittest.TestCase):
             retry.assert_not_called()
         self.assertFalse((self.root / "inspecting").exists())
 
+    def test_dispatch_cannot_open_a_transport_on_legacy_bearer_fallback(self):
+        def invoke(args, **options):
+            self.assertTrue((self.root / "inspecting").exists())
+            header, body = options["input"].split(b"\n", 1)
+            request = json.loads(header)
+            self.assertEqual(request["schema"], 2)
+            self.assertNotIn("scoped_credentials", request)
+            digest = request["policy_sha256"]
+            grant = Path(request["policy"]).read_bytes()
+            self.assertEqual(rehearsal.sha256(grant).hexdigest(), digest)
+            (self.root / "state" / ("used-" + digest)).touch(exist_ok=False)
+            if Path(request["policy"]).name == "raw":
+                self.assertEqual(json.loads(grant)["batch_sha256"], rehearsal.sha256(body).hexdigest())
+                for manager in rehearsal.IMAGES:
+                    path = Path(request["secrets"]) / ("only-" + manager)
+                    self.assertEqual(path.read_bytes(), b"synthetic-" + manager.encode())
+                (self.root / "unexpected-tool").touch()
+            stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                         peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                         accepted_jobs=0, reserved_at_exit_mib=0)
+            output = rehearsal.encode(dict(schema=1, success=False, stats=stats, artifacts=None))
+            return subprocess.CompletedProcess(args, 1, output, b"renovo: private artifact batch failed\n")
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(rehearsal, "ROOT", Path(directory)), \
+                patch.object(rehearsal.subprocess, "run", side_effect=invoke), patch.object(rehearsal.os, "umask"):
+            self.root = Path(directory)
+            with self.assertRaisesRegex(ValueError, "^private rehearsal mismatch$"):
+                rehearsal.exercise()
+            self.assertTrue((self.root / "unexpected-tool").exists())
+            self.assertFalse((self.root / "inspecting").exists())
+
     def test_unexpected_tool_or_private_output_stops_the_rehearsal(self):
         for failure in ("tool", "stdout", "stderr", "artifact", "launch"):
             def invoke(args, **options):

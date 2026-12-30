@@ -825,11 +825,11 @@ neither makes network calls. Each metadata process receives only its
 expected synthetic header over stdin. Each simulated worker launch
 must have the selected image, offline flags and its own edited manifest.
 The CLI must return aggregate statistics and persist both locks only
-in the private output. A byte mismatch and a mismatched credential workspace
-each consume their own admission. The successful case needs a separate
-grant. A replay uses fresh output and launch directories with the original
-replay state. All three denials must finish before any transport or worker
-launch in these cases. The rehearsal also tests the offline inspection
+in the private output. A byte mismatch, a mismatched credential workspace
+and a pair of valid but unbound legacy bearer files each consume a distinct
+approval. The successful case needs a separate grant. A replay uses fresh
+output and launch directories with the original replay state. All four
+denials must finish before any transport or worker launch. The rehearsal also tests the offline inspection
 and verifies that a fresh inspection-only policy cannot start dispatch.
 
 The fixture deliberately puts the synthetic npm binding in the Bundler
