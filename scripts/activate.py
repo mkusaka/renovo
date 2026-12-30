@@ -223,6 +223,10 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
         else:
             finish_staging(directory, target, size, fd)
         installed(target)
+        # Probes revalidate the old selection themselves. Plain activation
+        # must also detect a change while streaming or recovering a file.
+        if policy is None and shadow is None:
+            require(current(directory) == previous)
         if policy is not None:
             validate_deployment(target, policy)
             installed(target)
@@ -245,9 +249,12 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
             pending.symlink_to(key)
             try:
                 os.replace(pending, directory / "current")
-                os.fsync(fd)
             finally:
                 pending.unlink(missing_ok=True)
+        # A previous invocation may have exited after rename but before
+        # syncing the directory. A matching link is not a durable receipt.
+        os.fsync(fd)
+        require(os.readlink(directory / "current") == key)
         return {"previous": previous, "current": key, **receipt}
     finally:
         os.close(fd)

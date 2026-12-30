@@ -148,6 +148,64 @@ class Activation(unittest.TestCase):
         self.assertFalse(list(self.root.glob("pending-*")))
         self.assertEqual(switch(self.root, self.first, b"second")["previous"], self.first)
 
+    def test_unconfirmed_directory_sync_must_be_retried_without_renaming(self):
+        second = hashlib.sha256(b"second").hexdigest()
+        sync = os.fsync
+        for previous, selected, data in [(self.first, second, b"second"), (second, self.first, b"first")]:
+            with self.subTest(selected=selected):
+                def fail_after_rename(fd):
+                    if current(self.root) == selected:
+                        self.assertTrue(os.path.samestat(os.fstat(fd), self.root.stat()))
+                        raise OSError("directory sync unavailable")
+                    sync(fd)
+
+                with patch("activate.os.fsync", side_effect=fail_after_rename):
+                    with self.assertRaises(OSError):
+                        switch(self.root, previous, data)
+                    self.assertEqual(current(self.root), selected)
+                    with self.assertRaises(ValueError):
+                        switch(self.root, previous, data)
+                    with patch("activate.os.replace", side_effect=AssertionError("unexpected rename")):
+                        with self.assertRaises(OSError):
+                            switch(self.root, selected, data)
+                with patch("activate.os.fsync", wraps=sync) as retried:
+                    receipt = switch(self.root, selected, data)
+                retried.assert_called_once()
+                self.assertEqual(receipt, {"previous": selected, "current": selected})
+                self.assertFalse(list(self.root.glob("pending-*")))
+
+    def test_plain_activation_rechecks_the_previous_pointer_after_staging(self):
+        from activate import switch_stream
+
+        second = switch(self.root, self.first, b"second")["current"]
+        root, first = self.root, self.first
+
+        class Changed(io.BytesIO):
+            def read(self, n):
+                if not self.tell():
+                    (root / "replacement").symlink_to(first)
+                    os.replace(root / "replacement", root / "current")
+                return super().read(n)
+
+        digest = hashlib.sha256(b"third").hexdigest()
+        with self.assertRaises(ValueError):
+            switch_stream(root, second, Changed(b"third"), 5, digest)
+        self.assertEqual(current(root), first)
+        self.assertFalse(list(root.glob("pending-*")))
+
+    def test_pointer_change_during_sync_cannot_produce_a_success_receipt(self):
+        sync = os.fsync
+        second = switch(self.root, self.first, b"second")["current"]
+
+        def moved(fd):
+            sync(fd)
+            (self.root / "replacement").symlink_to(self.first)
+            os.replace(self.root / "replacement", self.root / "current")
+
+        with patch("activate.os.fsync", side_effect=moved), self.assertRaises(ValueError):
+            switch(self.root, second, b"second")
+        self.assertEqual(current(self.root), self.first)
+
     def test_process_loss_at_link_and_rename_boundaries(self):
         import sys
 

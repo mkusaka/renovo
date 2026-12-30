@@ -566,6 +566,19 @@ digest must fail. Retrying against the observed digest and rolling back
 must succeed. The tests simulate process exit, not a loss of durable
 storage or a real attestation service.
 
+If the directory sync fails after replacement, the new selection may
+already be visible. Keep dispatch stopped and inspect the link and file
+digest. Retry with that observed digest as the expected value, the same
+approved candidate and all required checks. A retry with the selected
+digest still syncs the locked directory and checks the resulting link
+before acknowledging success. Persistent sync errors require storage
+recovery. The same procedure applies to an interrupted rollback.
+
+An activation without runtime probes also rechecks the previous selection
+after staging. All tools that update the selection must still honor the
+directory lock. These checks can detect some unexpected changes but cannot
+serialize an independent writer that ignores the lock.
+
 ### Recheck main immediately before promotion
 
 For a new Linux deployment add `--promote-main` to the activation
