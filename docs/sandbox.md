@@ -145,6 +145,15 @@ The checks never print their values. These names cover common accidental
 injections. Other credential names, image files and runtime configuration
 still require independent review.
 
+The ignored `pinned_registry_then_offline_workers_reject_foreign_credentials_at_entry`
+test launches two disposable containers per resolver image. Its fixed
+probe first checks that only standard descriptors remain open and that
+the injected variable reached the shell. The regular guard must accept an
+unrelated marker and reject a synthetic Docker credential in npm, an npm
+credential in Bundler and a Bundler credential in Cargo. No registry
+calls, real credentials or package manifests are involved. Only the test
+launcher adds these variables.
+
 The artifact recipes start each resolver through `env -i`. All three
 receive `HOME=/tmp` and the trusted image's `PATH`. Bundler also receives
 `GEM_HOME` and `GEM_PATH` when configured. Cargo may receive `CARGO_HOME`

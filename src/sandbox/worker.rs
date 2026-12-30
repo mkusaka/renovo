@@ -263,6 +263,46 @@ pub(super) mod tests {
     }
 
     #[test]
+    #[ignore = "requires rootless Podman and all three provisioned resolver images"]
+    fn pinned_registry_then_offline_workers_reject_foreign_credentials_at_entry() {
+        use crate::sandbox::{Cancellation, spec, supervisor};
+
+        // The test launcher adds exactly one synthetic variable. First
+        // prove Podman delivered it, then run the unchanged entry guard
+        // in a fresh shell so its set -e works independently of this test.
+        let limits = Limits {
+            memory_mib: 256,
+            timeout_secs: 30,
+        };
+        let guard = preflight(limits);
+        for (source, foreign) in [
+            ("RENOVO_NPM_IMAGE", "DOCKER_AUTH_CONFIG"),
+            ("RENOVO_BUNDLER_IMAGE", "NPM_TOKEN"),
+            ("RENOVO_CARGO_IMAGE", "BUNDLE_RUBYGEMS__ORG"),
+        ] {
+            let image = std::env::var(source).expect("missing resolver image");
+            for (key, expected) in [("UNRELATED", "entered"), (foreign, "refused")] {
+                let probe = format!(
+                    r#"set -eu
+test "${{{key}+x}}" = x
+for fd in /proc/self/fd/*; do
+    case "$fd" in /proc/self/fd/[012]) continue ;; esac
+    test ! -L "$fd"
+done
+if /bin/sh -c "$1"; then printf entered; else printf refused; fi
+"#
+                );
+                let args = ["/bin/sh", "-c", &probe, "probe", &guard];
+                let mut flags = spec(&image, &args, limits).unwrap();
+                flags.insert(1, format!("--env={key}=synthetic"));
+                let bytes = supervisor::run(flags, limits, &Cancellation::default(), None, 16)
+                    .expect("worker entry probe failed");
+                assert!(bytes == expected.as_bytes());
+            }
+        }
+    }
+
+    #[test]
     fn credential_variables_block_artifact_and_deployment_checks_without_echo() {
         let root = tempfile::tempdir().unwrap();
         install(root.path());
