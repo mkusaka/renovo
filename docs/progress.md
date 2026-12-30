@@ -1744,3 +1744,27 @@ covers changes through `35ca82cf` only.
   [encoded budget mutants](../verification/README.md#encoded-batch-size)
   subsequently passed their checks. The machine-word replay passed.
   Pinact checked the extended reference workflow without changing pins.
+
+### Integration evidence after the first candidate measurement
+
+- P2. The pinned Compose extractor matched 21 cases with fixture adapters.
+  The Dockerfile comparison adds a syntax directive and a stage reference.
+  The isolated upstream and native checks used separate runs. Integrated
+  comparison is still pending.
+- P5. The case helper comparison now covers 26 titles and 35 updates,
+  including empty versus missing split segments. The literal split subset
+  passed 360 JSONata comparisons. This does not cover arbitrary expressions.
+- P8 and P9. Offline npm 11.21.3 agreed on exact root and one-hop sibling
+  workspace links. The Cargo rehearsal covered 15 lock generations and
+  seven temporary commits with stale holds and unchanged retries. These
+  checks used focused drivers and do not replace the full CLI run.
+- P10. The incubator archive yielded 60 Jaeger and seven Artifactory
+  versions. Public Go module lists use a separate anonymous route.
+  A toolchain request without its own grant stops the batch before reads.
+  Go version selection used stored replies.
+- P15. The [x86 preview](https://github.com/mkusaka/renovo/actions/runs/52761785133/job/163304125306)
+  passed the full candidate rejection control and both existing input
+  controls at a40817ef. ARM verification remains outstanding.
+- P17. Promotion verification now checks mismatched receipts on simulated
+  initial activation and upgrade. Six input and five promotion tests
+  passed. No deployment, signing or promotion was performed.

@@ -1011,3 +1011,20 @@ The host was busy. One original eight-series observation exceeded
 1,500 ms. These timings exclude parsing, real version comparison,
 group rendering and publication. The allocation behavior motivates
 the change. End-to-end profiling remains necessary.
+
+### Full CLI rejection controls at a40817ef
+
+The [Linux x86-64 preview job](https://github.com/mkusaka/renovo/actions/runs/52761785133/job/163304125306)
+ran the packaged executable and an independent build of the same revision.
+Each pair below follows that order.
+
+| Control | Input bytes | Peak KiB | Median ms |
+| --- | ---: | ---: | ---: |
+| Candidate | 6,292,629 | 22,304 / 22,304 | 19.50 / 19.20 |
+| Public | 12,601,598 | 22,304 / 22,304 | 26.82 / 26.86 |
+| Locked | 12,601,567 | 22,304 / 22,304 | 27.19 / 27.02 |
+
+All three controls passed. Identical peaks may reflect the process launch
+floor. This comparison tests reproducibility on one runner. It cannot
+measure the change between revisions or establish a memory advantage over
+Renovate. Keep the isolated ownership measurement separate.
