@@ -89,6 +89,9 @@ Each driver runs in its own POSIX session with a ten-minute deadline.
 On expiry the coordinator kills the stage process group, waits for the
 driver and records `timeout_seconds` with value 600. Subsequent stages
 still run. This covers commands that stay in the stage process group.
+On SIGTERM during replay the CLI stops the active stage group, reaps
+the driver, removes the scratch directory and exits 143. It skips later
+stages and does not emit a partial JSON report.
 The `best_practices` driver maps a nested child timeout to exit code 124
 and a child signal to 128 plus the signal number (137 for SIGKILL).
 Comparison failures and other child errors return 1. These diagnostics

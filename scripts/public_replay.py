@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,15 +48,42 @@ def digest(path):
 
 
 STAGE_SECONDS = 600
+WAIT_INTERVAL = 0.2
 
 
-def run_stage(argv, **options):
+class ReplayInterrupted(Exception):
+    """The replay received a termination request."""
+
+
+def check_interrupted(interrupted):
+    if interrupted is not None and interrupted():
+        raise ReplayInterrupted()
+
+
+def wait_stage(child, argv, interrupted):
+    if interrupted is None:
+        return child.wait(timeout=STAGE_SECONDS)
+    deadline = time.monotonic() + STAGE_SECONDS
+    while True:
+        check_interrupted(interrupted)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(argv, STAGE_SECONDS)
+        try:
+            status = child.wait(timeout=min(WAIT_INTERVAL, remaining))
+        except subprocess.TimeoutExpired:
+            continue
+        return status
+
+
+def run_stage(argv, *, interrupted=None, **options):
     # The trusted drivers use nested commands. A direct child timeout alone
     # would leave those commands running against the next stage's scratch.
+    check_interrupted(interrupted)
     with subprocess.Popen(argv, start_new_session=True, **options) as child:
         try:
-            return subprocess.CompletedProcess(argv, child.wait(timeout=STAGE_SECONDS))
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            return subprocess.CompletedProcess(argv, wait_stage(child, argv, interrupted))
+        except (subprocess.TimeoutExpired, KeyboardInterrupt, ReplayInterrupted):
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -64,7 +92,7 @@ def run_stage(argv, **options):
             raise
 
 
-def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
+def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None, interrupted=None):
     node = shutil.which("node")
     if (not node or not all(path.is_dir() for path in (corpus, npm_corpus, reference))
             or not all(path.is_file() and os.access(path, os.X_OK) for path in (binary, helper))):
@@ -95,7 +123,8 @@ def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
             argv = [sys.executable, "-B", "-E", "-s", ROOT / "scripts" / (script + ".py"), *args]
             try:
                 result = run_stage(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, interrupted=interrupted)
+                check_interrupted(interrupted)
                 if result.returncode < 0:
                     failures[label] = {"signal": -result.returncode}
                 elif result.returncode > 0:
@@ -109,6 +138,7 @@ def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
             print(label, status, file=sys.stderr, flush=True)
         if (digest(cli), digest(action)) != fingerprints:
             raise ValueError("replay executable changed")
+        check_interrupted(interrupted)
         return dict(schema=1, binary_sha256=fingerprints[0], helper_sha256=fingerprints[1],
                     stages=results, failures=failures, passed=sum(v == "passed" for v in results.values()))
 
@@ -120,6 +150,14 @@ def main():
     parser.add_argument("--binary-sha256", help="approved digest of the Renovo executable")
     parser.add_argument("--actions-helper-sha256", help="approved digest of the Actions helper")
     args = parser.parse_args()
+    terminated = False
+
+    def request_termination(_signum, _frame):
+        # Do not unwind from inside Popen before the child is tracked.
+        nonlocal terminated
+        terminated = True
+
+    previous = signal.signal(signal.SIGTERM, request_termination)
     try:
         approved = args.binary_sha256, args.actions_helper_sha256
         if approved == (None, None):
@@ -128,10 +166,16 @@ def main():
             raise ValueError("incomplete executable approval")
         report = execute(*(path.resolve(strict=True) for path in (
             args.binary, args.actions_helper, args.corpus, args.npm_corpus, args.renovate_root)),
-            approved=approved)
+            approved=approved, interrupted=lambda: terminated)
+        check_interrupted(lambda: terminated)
+    except ReplayInterrupted:
+        print("Public replay interrupted", file=sys.stderr)
+        return 128 + signal.SIGTERM
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         print("Replay inputs or executable verification failed", file=sys.stderr)
         return 2
+    finally:
+        signal.signal(signal.SIGTERM, previous)
     print(json.dumps(report, sort_keys=True))
     return int(not report["stages"] or report["passed"] != len(report["stages"]))
 

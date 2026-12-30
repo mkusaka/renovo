@@ -3,9 +3,13 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import signal
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -127,6 +131,75 @@ class PublicReplay(unittest.TestCase):
             self.assertEqual(child.wait.call_count, 2)
             child.wait.assert_any_call(timeout=600)
             child.wait.assert_called_with()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux process group accounting")
+    def test_term_stops_active_group_and_removes_scratch_without_partial_report(self):
+        fixture = self.root / "drivers"
+        fixture.mkdir()
+        scripts = fixture / "scripts"
+        scripts.mkdir()
+        ready = self.root / "ready"
+        later = self.root / "later"
+        (scripts / "hold.py").write_text("""
+import json, os, subprocess, sys
+from pathlib import Path
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+ready = Path(sys.argv[1])
+temporary = ready.with_suffix(".tmp")
+temporary.write_text(json.dumps([os.getpid(), child.pid, os.environ["TMPDIR"]]))
+temporary.rename(ready)
+child.wait()
+""")
+        (scripts / "later.py").write_text("from pathlib import Path\nimport sys\nPath(sys.argv[1]).touch()\n")
+        driver = """
+from pathlib import Path
+import public_replay
+import sys
+public_replay.ROOT = Path(sys.argv[1])
+ready, later = sys.argv[2:4]
+public_replay.shutil.which = lambda name: "/usr/bin/node"
+public_replay.stages = lambda *args: [("hold", "hold", (ready,)), ("later", "later", (later,))]
+sys.argv = ["public_replay.py", *sys.argv[4:]]
+raise SystemExit(public_replay.main())
+"""
+        env = {**os.environ, "PYTHONPATH": str(Path(replay.__file__).parent)}
+        process = subprocess.Popen([sys.executable, "-B", "-c", driver, str(fixture), str(ready), str(later),
+                                    *self.args[1:]], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stage = nested = None
+        try:
+            deadline = time.monotonic() + 10
+            while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(ready.is_file())
+            stage, nested, scratch = json.loads(ready.read_bytes())
+            process.send_signal(signal.SIGTERM)
+            out, err = process.communicate(timeout=10)
+            self.assertEqual(process.returncode, 128 + signal.SIGTERM)
+            self.assertEqual(out, b"")
+            self.assertEqual(err, b"Public replay interrupted\n")
+            self.assertFalse(Path(scratch).exists())
+            self.assertFalse(later.exists())
+            self.assertFalse(Path(f"/proc/{stage}").exists())
+            nested_stat = Path(f"/proc/{nested}/stat")
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                try:
+                    if nested_stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                        break
+                except FileNotFoundError:
+                    break
+                time.sleep(0.02)
+            else:
+                self.fail("the nested replay command remained alive")
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate(timeout=5)
+            if stage is not None and Path(f"/proc/{stage}").exists():
+                try:
+                    os.killpg(stage, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def test_empty_or_duplicate_plans_never_dispatch(self):
         for plan in ([], [("actions", "public_actions_history", ()), ("actions", "public_lifecycle", ())]):
