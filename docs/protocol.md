@@ -38,10 +38,16 @@ round trip and several rejected replies.
 Use `Client::connect(|request, frame| process::exchange(path, timeout, request, frame))`
 with a supervisor-selected absolute path to a trusted, non-forking Renovo
 binary. Each call starts the provider subcommand in an empty temporary
-directory with a cleared environment, discarded stderr and a private
+directory with a cleared environment, bounded stderr and a private
 socket for stdin and stdout. A single deadline spans writes, reads and
 exit. The transport terminates and waits for the direct child on failure.
 Select a positive deadline no greater than 60 seconds.
+
+The supervisor drains and discards at most 64 KiB of diagnostics per
+process over a separate socket. Additional bytes or a diagnostic socket
+still open after exit invalidate the exchange, including a complete reply.
+No diagnostic text reaches the client. Request and response I/O check this
+socket at intervals of at most 50 ms within the original deadline.
 
 Use one `process::Session` for the entire comparison, including negotiation.
 It requires a regular executable without setuid or setgid bits. The session
@@ -127,7 +133,7 @@ runs after a timeout surfaced as `WouldBlock` on a loaded host.
 audit. Use this option only with trusted, side-effect-free peers. The CLI
 uses one 60-second transport deadline for negotiation and all subsequent
 calls, including recovery. A replay requires a fully sent request, EOF
-without a single response byte and a reaped child terminated by a signal.
+without a single response or diagnostic byte and a reaped child terminated by a signal.
 It uses the same bytes and request ID in a new directory and process.
 There is no retry for an ordinary error exit, a partial reply, a timeout
 or an ambiguous transport failure. The default is still one attempt.

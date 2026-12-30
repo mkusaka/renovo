@@ -48,6 +48,18 @@ def main():
     assert sys.argv[1:] == ["provider"] and not os.listdir(".")
     assert not ({"HOME", "PATH", "RENOVO_SENTINEL"} & set(os.environ))
     mode = os.path.basename(sys.argv[0])
+    if mode == "diagnostic-limit":
+        for entry in os.listdir("/proc/self/fd"):
+            if int(entry) > 2:
+                try:
+                    assert not os.get_inheritable(int(entry))
+                except OSError as error:
+                    assert error.errno == 9  # closed directory enumerator
+        sys.stderr.buffer.write(b"x" * 65536)
+        sys.stderr.buffer.flush()
+    if mode == "diagnostic-before":
+        sys.stderr.buffer.write(b"x" * (1 << 20))
+        sys.stderr.buffer.flush()
     data = sys.stdin.buffer.read(LIMIT + 1)
     assert len(data) <= LIMIT
     msg = json.loads(data)
@@ -78,6 +90,9 @@ def main():
             signal.raise_signal(signal.SIGTERM)
         if mode == "loss-permissions":
             os.chmod(__file__, 0o500)
+        if mode == "loss-diagnostic":
+            os.write(2, b"synthetic")
+            signal.raise_signal(signal.SIGTERM)
         fail = ((mode == "loss-edit" and op == "edit" and entry not in prior
                  and not any(row[1] == "edit" for row in prior)) or
                 (mode == "loss-twice" and entry not in prior) or mode == "loss-always")
@@ -97,6 +112,9 @@ def main():
     for start in range(0, len(raw), 997):
         sys.stdout.buffer.write(raw[start:start + 997])
         sys.stdout.buffer.flush()
+    if mode == "diagnostic-after":
+        sys.stderr.buffer.write(b"x" * 65537)
+        sys.stderr.buffer.flush()
     if mode == "exit-error":
         sys.exit(2)
     if mode == "delay-exit":

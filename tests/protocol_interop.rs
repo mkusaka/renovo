@@ -262,6 +262,7 @@ fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
         ("loss-always", true, 2),
         ("loss-partial", true, 1),
         ("loss-status", true, 1),
+        ("loss-diagnostic", true, 1),
         ("loss-replaced", true, 1),
         ("loss-permissions", true, 1),
         ("loss-twice", true, 3),
@@ -302,6 +303,27 @@ fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
 }
 
 #[test]
+fn provider_diagnostics_are_bounded_and_never_enter_the_reply() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let data = json!({"files":{"package.json":SOURCE},"config":"{groupName:'local-only'}",
+        "releases":{"npm:alpha":["1.1.0"],"npm:beta":["1.2.0"]}});
+    for mode in ["diagnostic-before", "diagnostic-after", "diagnostic-limit"] {
+        let (_dir, path) = peer(mode);
+        let output = audit_options(&path, &data, true);
+        if mode == "diagnostic-limit" {
+            assert!(output.status.success() && output.stderr.is_empty());
+            let report = serde_json::from_slice::<Value>(&output.stdout).unwrap();
+            assert_eq!(report["dependencies"], 2);
+        } else {
+            assert!(!output.status.success() && output.stdout.is_empty());
+            assert!(output.stderr == b"renovo: provider unavailable\n");
+        }
+    }
+}
+
+#[test]
 fn session_rejects_retargeted_executables_before_the_next_request() {
     use renovo::protocol::process::Session;
     use std::os::unix::fs::symlink;
@@ -327,42 +349,43 @@ fn session_rejects_retargeted_executables_before_the_next_request() {
 }
 
 #[test]
-fn check_provider_rejects_an_inherited_pipe_before_negotiation() {
+fn check_provider_rejects_inherited_authority_before_negotiation() {
     let _fixtures = FIXTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (dir, path) = peer("loss-always");
-    let mut child = Command::new("/usr/bin/python3")
+    let mut harness = Command::new("/usr/bin/python3");
+    harness
         .env_clear()
         .args([
             "-I",
             "-S",
             "-c",
             r#"
-import os, sys
-os.dup2(0, 9, inheritable=True)
-os.execv(sys.argv[1], sys.argv[1:])
+import os, socket, subprocess, sys
+owner, input_fd = socket.socketpair()
+extra, other = socket.socketpair()
+with owner, input_fd, extra, other, open("/dev/null", "rb") as file:
+    read_fd, write_fd = os.pipe()
+    try:
+        for fd in (read_fd, write_fd, extra.fileno(), file.fileno()):
+            # A preflight that waits for any snapshot bytes will time out.
+            result = subprocess.run([sys.argv[1], "check-provider", "--recover", sys.argv[2]],
+                stdin=input_fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                env=dict(os.environ), timeout=5, pass_fds=(fd,))
+            assert result.returncode == 1 and not result.stdout
+            assert result.stderr == b"renovo: provider unavailable\n"
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
 "#,
             env!("CARGO_BIN_EXE_renovo"),
-            "check-provider",
-            "--recover",
         ])
-        .arg(path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(include_bytes!("../fixtures/mixed.json"))
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("provider unavailable"));
+        .arg(path);
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        harness.env("LLVM_PROFILE_FILE", profile);
+    }
+    assert!(harness.output().unwrap().status.success());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 

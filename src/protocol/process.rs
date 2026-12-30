@@ -17,14 +17,32 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .ok_or(io::ErrorKind::TimedOut.into())
 }
 
-// Our socket is blocking with a per-call timeout. Unix can report the
-// elapsed socket timer as EAGAIN even when the caller expects a deadline.
-fn socket_error(error: io::Error) -> io::Error {
-    if error.kind() == io::ErrorKind::WouldBlock {
-        io::ErrorKind::TimedOut.into()
-    } else {
-        error
+const STDERR_LIMIT: usize = 64 * 1024;
+const IO_SLICE: Duration = Duration::from_millis(50);
+
+// Drain diagnostics while both reading and writing the protocol socket.
+// A peer blocked on stderr must not stall an otherwise valid exchange.
+fn discard(mut stream: &UnixStream, budget: &mut usize, exited: bool) -> io::Result<()> {
+    let mut scratch = zeroize::Zeroizing::new([0; 4096]);
+    loop {
+        match stream.read(&mut scratch[..]) {
+            Ok(0) => return Ok(()),
+            Ok(count) => {
+                *budget = budget
+                    .checked_sub(count)
+                    .ok_or_else(|| io::Error::other("provider diagnostic limit"))?;
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && !exited => return Ok(()),
+            Err(e) => return Err(e),
+        }
     }
+}
+
+fn stalled(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+    )
 }
 
 /// Pass this exchange to Client::connect. The operator selects an immutable
@@ -119,18 +137,25 @@ fn attempt(
 ) -> io::Result<Outcome> {
     let dir = tempfile::tempdir()?;
     let (mut socket, peer) = UnixStream::pair()?;
+    let (diagnostics, sink) = UnixStream::pair()?;
+    diagnostics.set_nonblocking(true)?;
+    let mut budget = STDERR_LIMIT;
     let mut child = Command::new(executable)
         .arg("provider")
         .current_dir(dir.path())
         .env_clear()
         .stdin(Stdio::from(OwnedFd::from(peer.try_clone()?)))
         .stdout(Stdio::from(OwnedFd::from(peer)))
-        .stderr(Stdio::null())
+        .stderr(Stdio::from(OwnedFd::from(sink)))
         .spawn()?;
     let result = (|| {
         while !request.is_empty() {
-            socket.set_write_timeout(Some(remaining(deadline)?))?;
-            let written = socket.write(request).map_err(socket_error)?;
+            discard(&diagnostics, &mut budget, false)?;
+            socket.set_write_timeout(Some(remaining(deadline)?.min(IO_SLICE)))?;
+            let written = match socket.write(request) {
+                Err(error) if stalled(&error) => continue,
+                result => result?,
+            };
             if written == 0 {
                 return Err(io::ErrorKind::WriteZero.into());
             }
@@ -139,8 +164,12 @@ fn attempt(
         socket.shutdown(Shutdown::Write)?;
         let mut buf = [0; 8192];
         loop {
-            socket.set_read_timeout(Some(remaining(deadline)?))?;
-            let n = socket.read(&mut buf).map_err(socket_error)?;
+            discard(&diagnostics, &mut budget, false)?;
+            socket.set_read_timeout(Some(remaining(deadline)?.min(IO_SLICE)))?;
+            let n = match socket.read(&mut buf) {
+                Err(error) if stalled(&error) => continue,
+                result => result?,
+            };
             if n == 0 {
                 break;
             }
@@ -149,9 +178,10 @@ fn attempt(
         loop {
             let left = remaining(deadline)?;
             if let Some(status) = child.try_wait()? {
+                discard(&diagnostics, &mut budget, true)?;
                 return if status.success() {
                     Ok(Outcome::Delivered)
-                } else if status.code().is_none() && out.is_fresh() {
+                } else if status.code().is_none() && out.is_fresh() && budget == STDERR_LIMIT {
                     // The complete request was sent and the socket reached EOF.
                     // try_wait already reaped this child. Never concatenate replies.
                     Ok(Outcome::Lost)
@@ -159,6 +189,7 @@ fn attempt(
                     Err(io::Error::other("provider failed"))
                 };
             }
+            discard(&diagnostics, &mut budget, false)?;
             std::thread::sleep(left.min(Duration::from_millis(2)));
         }
     })();
