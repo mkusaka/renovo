@@ -619,11 +619,33 @@ record is visible. A failed launch or namespace check stops the run.
 There is no host-network fallback. Run `python3 -IB scripts/test_paired_split.py`
 for offline relay failure and cleanup tests with stand-in processes.
 
-The split test uses the real CLI on both sides and a fixture transport.
-It does not prove destination-restricted HTTPS egress for a deployed
-broker. The TLS replay uses shared loopback. Combining an isolated worker
-with a separately supervised broker, a live destination policy and a
-production secret store still requires deployment evidence.
+The mandatory split test uses the real CLI on both sides and a fixture
+transport. To exercise system curl as well, keep the same reader image
+and build a separate broker image from trusted Linux x86-64 Debian or
+Ubuntu binaries. This optional step needs OpenSSL 3, curl with the
+Debian CA bundle location and active loopback in the offline namespace.
+
+```sh
+RENOVO_TLS_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo --tls-broker)
+export RENOVO_TLS_IMAGE
+python3 -IB scripts/paired_split.py --tls-broker
+```
+
+Both images still run with `--network=none` and no capabilities. PID 1
+in each TLS broker creates a disposable certificate in its own tmpfs.
+Only the broker image links its system CA file to this ephemeral root.
+The local TLS server listens on numeric IPv4 loopback, accepts a single
+connection and checks the exact method, manager path, Host and one
+synthetic bearer before responding. It removes the private key file
+before the broker starts. Missing loopback or a failed TLS handshake
+fails the rehearsal. Do not change the network policy to retry.
+
+These tests leave the worker's default egress denial in place. No
+production destination policy or credential authority is installed.
+The broker fixture and server share loopback in one network namespace.
+A separate supervised broker with destination-restricted HTTPS to a
+real registry and a production secret store still needs deployment
+evidence and approval.
 
 For a grouped update, pass the complete result of `isolation::jobs` to
 `scoped::preflight_jobs` with the approved bindings in any order. The

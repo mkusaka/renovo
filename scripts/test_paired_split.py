@@ -78,7 +78,7 @@ class SplitChannels(unittest.TestCase):
 
     def test_no_shared_or_remote_profile(self):
         command = RUN["command"]
-        for role in ("split-reader", "split-broker"):
+        for role in ("split-reader", "split-broker", "split-tls"):
             args = command(IMAGE, "probe", role, "npm")
             for required in ("--network=none", "--pid=private", "--pull=never", "--read-only",
                              "--cap-drop=all", "--security-opt=no-new-privileges",
@@ -86,10 +86,22 @@ class SplitChannels(unittest.TestCase):
                              "--memory=256m", "--entrypoint=/probe"):
                 self.assertEqual(args.count(required), 1)
             self.assertNotIn("--privileged", args)
-            self.assertEqual("npm" in args, role == "split-broker")
+            self.assertEqual("npm" in args, role != "split-reader")
         for image in ("", "latest", "example.invalid/other", IMAGE + "\n"):
             with self.assertRaises(REJECTED):
                 command(image, "probe", "split-reader", "npm")
+
+    def test_tls_requires_a_different_local_broker_image(self):
+        with patch.object(os, "geteuid", return_value=1000), \
+                patch.dict(os.environ, {"RENOVO_PAIRED_IMAGE": IMAGE}), \
+                patch.object(subprocess, "Popen") as launch:
+            for image in ("", IMAGE, "example.invalid/broker"):
+                os.environ["RENOVO_TLS_IMAGE"] = image
+                with self.assertRaises(REJECTED):
+                    RUN["main"](["--tls-broker"])
+            with self.assertRaises(REJECTED):
+                RUN["main"](["--network=host"])
+            launch.assert_not_called()
 
     def test_failed_launch_does_not_retry_with_host_network(self):
         with patch.object(subprocess, "Popen", side_effect=OSError) as launch, \

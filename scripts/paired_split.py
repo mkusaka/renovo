@@ -23,7 +23,7 @@ class Rejected(Exception):
 def command(image, name, role, manager):
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", image):
         raise Rejected("local image ID")
-    if role not in ("split-reader", "split-broker") or manager not in REPLIES:
+    if role not in ("split-reader", "split-broker", "split-tls") or manager not in REPLIES:
         raise Rejected("worker profile")
     return [
         PODMAN, "run", "--rm", "--interactive", "--pull=never", "--name", name,
@@ -35,7 +35,7 @@ def command(image, name, role, manager):
         "--uts=private", "--cgroupns=private", "--cgroups=enabled", "--cpus=1",
         "--pids-limit=64", "--memory=256m", "--memory-swap=256m", "--timeout=60",
         "--log-driver=none", "--sdnotify=ignore", "--entrypoint=/probe", image, role,
-        *([manager] if role == "split-broker" else []),
+        *([manager] if role != "split-reader" else []),
     ]
 
 
@@ -112,21 +112,30 @@ def exchange(reader, broker, manager, deadline):
     reply(reader, response, REPLIES[manager], deadline)
 
 
-def main():
+def main(args):
+    if args not in ([], ["--tls-broker"]):
+        raise Rejected("invalid arguments")
     if os.geteuid() == 0 or not sys.platform.startswith("linux"):
         raise Rejected("rootless Linux required")
     image = os.environ.get("RENOVO_PAIRED_IMAGE", "")
+    broker_image, role = image, "split-broker"
+    if args:
+        broker_image = os.environ.get("RENOVO_TLS_IMAGE", "")
+        if image == broker_image or not re.fullmatch(r"sha256:[a-f0-9]{64}", broker_image):
+            raise Rejected("separate local broker image")
+        role = "split-tls"
     for manager in REPLIES:
         deadline = time.monotonic() + 45
         with container(image, "split-reader", manager) as reader, \
-                container(image, "split-broker", manager) as broker:
+                container(broker_image, role, manager) as broker:
             exchange(reader, broker, manager, deadline)
-    print("PASS split metadata channels, 2 jobs, 4 networkless containers")
+    label = "loopback TLS" if args else "metadata"
+    print(f"PASS split {label} channels, 2 jobs, 4 networkless containers")
 
 
 if __name__ == "__main__":
     try:
-        main()
+        main(sys.argv[1:])
     except Rejected as error:
         sys.exit(f"Split metadata probe failed during {error}")
     except (OSError, subprocess.SubprocessError):

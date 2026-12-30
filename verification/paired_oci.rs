@@ -1,5 +1,5 @@
 //! Test-only PID 1 and transport adapter for a private scratch image.
-//! No networking, shell, third-party crates, or production credentials.
+//! No external networking, shell, third-party crates or production credentials.
 #![forbid(unsafe_code)]
 use std::{
     env, fs,
@@ -9,6 +9,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+mod paired_tls;
 
 const HIT: &str = "/tmp/metadata-request";
 const CLI: &str = "/renovo";
@@ -189,7 +191,7 @@ mod split {
         }
     }
 
-    pub(super) fn broker(manager: &str) {
+    pub(super) fn broker(manager: &str, tls: bool) {
         let request = bounded(std::io::stdin());
         assert!(request == GET);
         // The synthetic proof value exists only inside this disposable
@@ -200,11 +202,17 @@ mod split {
             .read_exact(&mut random)
             .unwrap();
         let nonce = format!("synthetic-{:032x}", u128::from_ne_bytes(random));
-        fs::File::create_new(NONCE)
-            .unwrap()
-            .write_all(nonce.as_bytes())
-            .unwrap();
-        let (grant, expected) = grant_for(manager, &nonce);
+        let (mut grant, expected) = grant_for(manager, &nonce);
+        let server = if tls {
+            grant = grant.replace("127.0.0.1/", "127.0.0.1:18443/");
+            Some(super::paired_tls::start())
+        } else {
+            fs::File::create_new(NONCE)
+                .unwrap()
+                .write_all(nonce.as_bytes())
+                .unwrap();
+            None
+        };
         let (mut relay, channel) = UnixStream::pair().unwrap();
         let (mut owner, control) = UnixStream::pair().unwrap();
         let mut child = Command::new(CLI)
@@ -222,9 +230,12 @@ mod split {
         owner.write_all(grant.as_bytes()).unwrap();
         relay.write_all(&request).unwrap();
         relay.shutdown(Shutdown::Write).unwrap();
+        if let Some(server) = server {
+            super::paired_tls::serve(server, manager, &nonce);
+        }
         let body = bounded(&relay);
         assert!(child.wait().unwrap().success() && body == expected);
-        assert!(Path::new(HIT).is_file());
+        assert_eq!(Path::new(HIT).try_exists().unwrap(), !tls);
         emit(&body);
     }
 
@@ -293,7 +304,9 @@ fn main() {
         split::ready();
         return match role.as_str() {
             "split-reader" => split::reader(),
-            "split-broker" => split::broker(&env::args().nth(2).unwrap()),
+            "split-broker" | "split-tls" => {
+                split::broker(&env::args().nth(2).unwrap(), role == "split-tls")
+            }
             _ => panic!("unknown role"),
         };
     }

@@ -52,6 +52,14 @@ echo private-marker
 for arg; do
     case "$arg" in --iidfile=*) path=${arg#--iidfile=} ;; esac
 done
+if [[ $CASE == tls ]]; then
+    root=${!#}/root
+    [[ -x $root/usr/bin/openssl && -x $root/usr/bin/curl ]]
+    [[ $(readlink "$root/etc/ssl/certs/ca-certificates.crt") == /tmp/cert.pem ]]
+    [[ ! -e $root/tmp/cert.pem && ! -e $root/tmp/key.pem ]]
+else
+    [[ ! -e ${!#}/root/usr/bin/openssl ]]
+fi
 case "$CASE" in
     build) exit 1 ;;
     absent) exit 0 ;;
@@ -63,12 +71,12 @@ case "$CASE" in
 esac
 """)
 
-    def invoke(self, case):
+    def invoke(self, case, *options):
         script = Path(__file__).with_name("paired_oci.sh").resolve()
         env = dict(PATH=f"{self.root}:/usr/bin:/bin", TMPDIR=str(self.scratch), CASE=case, ID="a"*64)
         cli = self.root / ("private-marker" if case == "input" else "rustc")
         try:
-            process = subprocess.run(["/bin/bash", script, cli], env=env, cwd=self.root,
+            process = subprocess.run(["/bin/bash", script, cli, *options], env=env, cwd=self.root,
                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             raise AssertionError("Could not finish paired OCI log check") from None
@@ -82,6 +90,17 @@ esac
                 self.assertEqual(proc.returncode, 0)
                 self.assertFalse(proc.stderr)
                 self.assertTrue(proc.stdout == b"sha256:" + b"a"*64 + b"\n")
+
+    @unittest.skipUnless(all(Path("/usr/bin", name).is_file() for name in ("curl", "openssl")),
+                         "system TLS tools")
+    def test_separate_broker_image_has_no_baked_in_key_or_root(self):
+        proc = self.invoke("tls", "--tls-broker")
+        self.assertEqual(proc.returncode, 0)
+        self.assertFalse(proc.stderr)
+        self.assertTrue(proc.stdout == b"sha256:" + b"a"*64 + b"\n")
+        proc = self.invoke("normal", "--other")
+        self.assertEqual(proc.returncode, 2)
+        self.assertFalse(proc.stdout)
 
     def test_failed_stage_does_not_relay_command_diagnostics(self):
         cases = {"input": "input validation", "test-compile": "test compilation",
