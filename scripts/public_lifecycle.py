@@ -12,6 +12,13 @@ import public_gitlab
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 REPOSITORY = "mkusaka/eslint-plugin-with-tsc-error"
+# Two successive merges used the same branch name. Pin each object and
+# both tips separately even if the reference is reused again.
+BRANCH = "renovate/all-minor-patch"
+RECEIPTS = {
+    4: (512338179, "df71714fcfee19c4da36401dc0c78099f97ca3d1", "2a132b93b3776938d0b638005c994c317b1836f4"),
+    5: (515285081, "b9fae8199a67fcec1a615ae0baf2f034e1c0c01b", "2ac7e67355aa731a9d85a1e727d4d4773cd43e0a"),
+}
 SHAPE = {"state": "closed", "merged": True, "draft": False, "mergeable": None,
          "mergeable_state": "unknown", "auto_merge": None}
 
@@ -37,7 +44,8 @@ def observed(number, merge):
         require(pull[tip]["repo"]["private"] is False)
         require(pull[tip]["repo"]["full_name"] == REPOSITORY)
         require(re.fullmatch("[a-f0-9]{40}", pull[tip]["sha"]))
-    require(pull["head"]["ref"].startswith("renovate/"))
+    require(pull["base"]["ref"] == "main" and pull["head"]["ref"] == BRANCH)
+    require((pull["id"], pull["base"]["sha"], pull["head"]["sha"]) == RECEIPTS[number])
     require({k: pull[k] for k in SHAPE} == SHAPE)
     reviews = get(path + "/reviews?per_page=100&page=1")
     runs = get("/commits/" + pull["head"]["sha"] +
@@ -87,11 +95,32 @@ def identity_controls(snapshot):
     yield legacy, "checks_passed"
 
 
+def receipt_controls(snapshot):
+    """Isolate a reused ref by changing only pull identities on synthetic evidence."""
+    previous, current = RECEIPTS[4][0], RECEIPTS[5][0]
+    require(previous != current)
+    scoped = deepcopy(snapshot)
+    for scope in (scoped["expected"], scoped["approval"]["scope"], scoped["observed"]["scope"]):
+        scope["pull_id"] = current
+    for side in ("before", "after"):
+        scoped["observed"][side]["id"] = current
+    yield scoped, "checks_passed"
+    stale = deepcopy(scoped)
+    stale["approval"]["scope"]["pull_id"] = previous
+    yield stale, "hold_approval"
+    moved = deepcopy(scoped)
+    for side in ("before", "after"):
+        moved["observed"][side]["id"] = previous
+    yield moved, "hold_changed"
+
+
 def replay(binary, refresh):
     snapshot = load((FIXTURES / "github-lifecycle.json").read_bytes())
     data = snapshot["observed"]
     check(binary, snapshot, "checks_passed")
     for changed, status in identity_controls(snapshot):
+        check(binary, changed, status)
+    for changed, status in receipt_controls(snapshot):
         check(binary, changed, status)
     # Preserve the synthetic ledger and PR identities to isolate the state gate.
     for key in ("before", "after"):

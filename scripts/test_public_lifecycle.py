@@ -2,15 +2,16 @@ from copy import deepcopy
 from unittest import TestCase
 from unittest.mock import patch
 
-from public_lifecycle import FIXTURES, REPOSITORY, SHAPE, identity_controls, load, observed, replay
+from public_lifecycle import BRANCH, RECEIPTS, receipt_controls, FIXTURES, REPOSITORY, SHAPE, identity_controls, load, observed, replay
 
 
 class HistoricalLifecycle(TestCase):
     @staticmethod
     def pull():
         tip = {"repo": {"private": False, "full_name": REPOSITORY}, "sha": "a" * 40}
-        return {**SHAPE, "number": 4, "merge_commit_sha": "c" * 40,
-                "base": {**tip, "sha": "b" * 40}, "head": {**tip, "ref": "renovate/example"}}
+        return {**SHAPE, "number": 4, "id": RECEIPTS[4][0], "merge_commit_sha": "c" * 40,
+                "base": {**tip, "ref": "main", "sha": RECEIPTS[4][1]},
+                "head": {**tip, "ref": BRANCH, "sha": RECEIPTS[4][2]}}
 
     def test_offline_does_not_fetch(self):
         with patch("public_lifecycle.get", side_effect=AssertionError), \
@@ -23,7 +24,8 @@ class HistoricalLifecycle(TestCase):
         self.assertEqual([c.args[-1] for c in inspect.call_args_list],
                          ["checks_passed", "hold_changed", "hold_reviews",
                           "hold_pull_request", "hold_pull_request", "hold_pull_request",
-                          "checks_passed", "checks_passed", "hold_pull_request"])
+                          "checks_passed", "checks_passed", "checks_passed", "hold_approval",
+                          "hold_changed", "hold_pull_request"])
 
     def test_approval_identity_controls_are_isolated_from_the_historical_projection(self):
         snapshot = load((FIXTURES / "github-lifecycle.json").read_bytes())
@@ -46,6 +48,20 @@ class HistoricalLifecycle(TestCase):
         with self.assertRaises(ValueError):
             list(identity_controls(snapshot))
 
+    def test_receipts_isolate_approval_and_observation_changes(self):
+        original = load((FIXTURES / "github-lifecycle.json").read_bytes())
+        history = load((FIXTURES / "public-history-npm.json").read_bytes())
+        self.assertEqual(RECEIPTS[5][1], history["cases"]["eslint-pr4"]["merge"])
+        valid, stale, moved = [case for case, _ in receipt_controls(original)]
+        self.assertNotIn("pull_id", original["expected"])
+        self.assertEqual(stale["approval"]["scope"]["pull_id"], RECEIPTS[4][0])
+        stale["approval"]["scope"]["pull_id"] = RECEIPTS[5][0]
+        self.assertEqual(stale, valid)
+        for side in ("before", "after"):
+            self.assertEqual(moved["observed"][side]["id"], RECEIPTS[4][0])
+            moved["observed"][side]["id"] = RECEIPTS[5][0]
+        self.assertEqual(moved, valid)
+
     def test_checks_exact_history_and_terminal_empty_lists(self):
         pull = self.pull()
         runs = {"total_count": 0, "check_runs": []}
@@ -53,8 +69,10 @@ class HistoricalLifecycle(TestCase):
             self.assertEqual(observed(4, "c" * 40), (pull, [], runs))
         self.assertEqual([c.args[0] for c in get.call_args_list], [
             "/pulls/4", "/pulls/4/reviews?per_page=100&page=1",
-            "/commits/" + "a" * 40 + "/check-runs?filter=latest&per_page=100&page=1"])
-        for rows in [[{**pull, "number": 5}], [{**pull, "mergeable": False}],
+            "/commits/" + RECEIPTS[4][2] + "/check-runs?filter=latest&per_page=100&page=1"])
+        for rows in [[{**pull, "id": RECEIPTS[5][0]}],
+                     [{**pull, "head": {**pull["head"], "sha": RECEIPTS[5][2]}}],
+                     [{**pull, "number": 5}], [{**pull, "mergeable": False}],
                      [{**pull, "merge_commit_sha": "e" * 40}],
                      [{**pull, "head": {**pull["head"], "sha": "not-a-sha"}}],
                      [pull, [{}], runs], [pull, [], {**runs, "total_count": 1}]]:

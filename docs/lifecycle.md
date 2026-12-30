@@ -215,7 +215,15 @@ keeping the synthetic ledger and branch identity, returns `hold_pull_request`.
 Add `--refresh` for six anonymous HTTPS GETs against the two public
 [historical npm cases](../fixtures/public-history-npm.json). The replay
 checks each pinned merge commit, public same-repository refs and the
-Renovate branch prefix. Both merged PRs returned a closed, non-draft
+exact shared branch name, REST pull ID and both commit tips. PRs
+[4](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/4) and
+[5](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/5)
+used the same head ref but different pull IDs and revisions. The second
+base was the first merge. The offline receipt controls substitute these
+two IDs into the synthetic record while holding every other field fixed.
+A stale approval must yield `hold_approval`. Replacing both reads with
+the other ID must yield `hold_changed`. The controls never treat either
+public PR as approved. Both merged PRs returned a closed, non-draft
 state, null `mergeable` and `auto_merge`, and `mergeable_state` of
 `unknown` in the REST response. Both review lists and both latest check
 run lists were empty at collection time. That does not establish whether
