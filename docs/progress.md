@@ -1205,3 +1205,22 @@ The workflow update used pinact 5.0.2 and refreshed install-action in all
 three workflows. All six unique tag resolutions and all 19 references
 were checked. The offline syntax check and full workspace formatting
 check passed before submission.
+
+### Dispatch preflight and rollback consistency
+
+The verification runs [52719797162](https://github.com/mkusaka/renovo/actions/runs/52719797162)
+and [52720435308](https://github.com/mkusaka/renovo/actions/runs/52720435308)
+stopped at the scoped batch assertion. A prior lock containing a NUL
+fails structural admission before the policy callback. A stale dependency
+declaration still consumes its one-shot approval before denial. Both
+must leave the credential resolver and launch ledger untouched. The Rust
+expectations, isolated rehearsal and upgrade simulation distinguish
+these paths. The simulated switch now retains twelve claims across both
+builds, excluding two malformed frames. The dispatch campaign also
+injects a zero byte charge on invalid frames.
+
+The local script suite passed 397 tests after correcting the switch
+simulation. Workspace formatting passed. Hosted verification of the Rust
+assertion, rootless host projection and publication owner checks is pending.
+Neither the simulated switch nor the GitHub response fixtures demonstrate
+a successful production promotion.
