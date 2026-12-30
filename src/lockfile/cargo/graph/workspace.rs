@@ -71,7 +71,14 @@ fn inherited(
         for (dep, spec) in deps.as_table()?.iter() {
             *remaining = remaining.checked_sub(1)?;
             let fields = spec.as_table_like()?;
-            if !fields.get("workspace")?.as_bool()? || !graph.direct.contains_key(dep) {
+            // Resolve only the declared local key. A member cannot inherit
+            // the registry name in place of the workspace alias.
+            let declaration = shared.get(dep)?;
+            let package = match declaration.get("package") {
+                Some(value) => value.as_str()?,
+                None => dep,
+            };
+            if !fields.get("workspace")?.as_bool()? || !graph.direct.contains_key(package) {
                 return None;
             }
             graph.report.target_specific += usize::from(target.is_some());
@@ -79,7 +86,7 @@ fn inherited(
                 graph.binding_required = true;
                 continue;
             }
-            if !edges.insert(dep.to_owned()) {
+            if !edges.insert(package.to_owned()) {
                 return None;
             }
             for (key, value) in fields.iter() {
@@ -101,7 +108,7 @@ fn inherited(
                     "default-features" => {
                         // Never infer an effective override across Cargo editions.
                         // Only admit a repetition of a disabled workspace default.
-                        if value.as_bool()? || shared.get(dep)?.get(key)?.as_bool()? {
+                        if value.as_bool()? || declaration.get(key)?.as_bool()? {
                             return None;
                         }
                     }
@@ -113,7 +120,7 @@ fn inherited(
                 graph.binding_required = true;
             }
             graph.report.development += usize::from(section == "dev-dependencies");
-            used.insert(dep.to_owned());
+            used.insert(package.to_owned());
         }
     }
     Some(())
@@ -252,12 +259,22 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
     } else {
         None
     };
-    declarations(ws, false, graph)?;
+    declarations(ws, super::Scope::Workspace, graph)?;
     if graph.direct.is_empty() || graph.report.optional > 0 {
         return None;
     }
     let list = ws.get("members")?.as_array()?;
     let shared = ws.get("dependencies")?.as_table()?;
+    if shared.iter().any(|(_, item)| item.get("package").is_some()) {
+        // Cargo normalizes hyphens in Rust crate identifiers. Keep distinct
+        // local keys from collapsing onto a single import name.
+        let mut imports = BTreeSet::new();
+        for (name, _) in shared.iter() {
+            if !imports.insert(name.replace('-', "_")) {
+                return None;
+            }
+        }
+    }
 
     let mut roots = Roots::new();
     let mut paths = BTreeSet::new();
@@ -313,7 +330,11 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
             return None;
         }
         version(v).ok()?;
-        if !valid(name) || package.contains_key("workspace") || graph.direct.contains_key(name) {
+        if !valid(name)
+            || package.contains_key("workspace")
+            || graph.direct.contains_key(name)
+            || shared.contains_key(name)
+        {
             return None;
         }
         let mut edges = BTreeSet::new();

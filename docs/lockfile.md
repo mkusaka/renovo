@@ -678,6 +678,15 @@ for editions 2015, 2018, 2021 and 2024. The resolved member version must
 match its local lock record. A shared dependency update never rewrites
 the workspace package version.
 
+A virtual workspace can rename a registry dependency once, for example
+`local_widget = { package = "widget", version = "1.0.0" }`. Members must
+inherit `local_widget`. The lock, update group and authenticated approvals
+must use `widget`. Each receipt must carry the full workspace digest even
+when the lock bytes are identical to those of an unaliased dependency.
+The verifier rejects duplicate registry targets, local names that collide
+after replacing hyphens with underscores, aliases that shadow member names
+or other declaration keys, and source overrides.
+
 Normal, development and build dependencies use `workspace = true`.
 Members may also declare inherited dependencies under up to
 128 target tables. The reader accepts `cfg(unix)`, `cfg(windows)`, literal
@@ -752,8 +761,8 @@ before and after the edit, including disambiguating version strings.
 When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options, wildcards, `default-members`, paired targets or
-split direct identities need no new field. If any row supplies the digest,
+these member options, wildcards, `default-members`, paired targets,
+workspace aliases or split direct identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -813,12 +822,17 @@ report both target kinds on one edge. Cargo emits the same lockfile bytes
 as for the unconditional declaration. The oracle requires a fresh approval
 over the changed member despite the unchanged lockfile.
 
-The last two resolutions provide a synthetic `widget` crate whose
+Two additional resolutions provide a synthetic `widget` crate whose
 `default` feature activates `enabled`. The workspace disables defaults
 and `alpha` repeats that choice explicitly. Cargo must report disabled
 defaults for both members and activate only the requested `shared` and
 `fast` features. The verifier compares both complete output files and
 rejects three conflicting or incomplete settings after rebinding.
+
+The final pair renames `widget` to `local_widget`. Cargo must retain the
+canonical package ID on both renamed member edges. The verifier compares
+the exact outputs and holds an approval for the local name, a stale digest
+and an incorrectly inherited registry name even with a fresh digest.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

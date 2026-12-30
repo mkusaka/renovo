@@ -114,8 +114,22 @@ def check_disabled(metadata):
     require(sorted(node["features"]) == ["fast", "shared"])
 
 
-def resolve(manifest, members, version, registry, *, mixed=False, split=False, paired=False, disabled=False):
+def check_rename(metadata):
+    packages = {p["name"]: p for p in metadata["packages"]}
+    nodes = {n["id"]: n for n in metadata["resolve"]["nodes"]}
+    for name in ("alpha", "beta"):
+        member = packages[name]
+        declaration, = [dep for dep in member["dependencies"] if dep["name"] == "widget"]
+        require(declaration["rename"] == "local_widget")
+        edge, = [dep for dep in nodes[member["id"]]["deps"] if dep["name"] == "local_widget"]
+        require(edge["pkg"] == packages["widget"]["id"])
+
+
+def resolve(manifest, members, version, registry, *, case="plain"):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
+    require(case in {"plain", "mixed", "split", "paired", "disabled", "renamed"})
+    mixed = case == "mixed"
+    split = case == "split"
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
     require(version in ("1.0.0", "1.0.1"))
     with TemporaryDirectory() as work:
@@ -137,7 +151,7 @@ def resolve(manifest, members, version, registry, *, mixed=False, split=False, p
             (path.parent / "src/lib.rs").write_bytes(b"")
             path.write_text(body)
         versions = {name: version if name in ("widget", "tool") else "1.0.0" for name in EDGES}
-        archives = {name: install(vendor, name, versions[name], split=split, with_default=disabled)
+        archives = {name: install(vendor, name, versions[name], split=split, with_default=case == "disabled")
                     for name in FEATURES}
         if split:
             versions["support 1.0.0"] = versions.pop("support")
@@ -157,10 +171,12 @@ def resolve(manifest, members, version, registry, *, mixed=False, split=False, p
         metadata = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features"))
         require((root / "Cargo.lock").read_bytes() == lock)
         check(lock.decode(), metadata, versions, archives, registry, mixed=mixed, split=split)
-        if paired:
+        if case == "paired":
             check_target_pair(metadata)
-        if disabled:
+        elif case == "disabled":
             check_disabled(metadata)
+        elif case == "renamed":
+            check_rename(metadata)
         return lock.decode(), archives
 
 

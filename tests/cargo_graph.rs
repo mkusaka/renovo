@@ -1225,3 +1225,118 @@ fn member_may_repeat_only_an_explicitly_disabled_workspace_default() {
         assert!(proposal(&invalid).is_err(), "{file} {to}");
     }
 }
+
+fn renamed_workspace() -> Value {
+    let mut input = workspace();
+    input["files"]["Cargo.toml"] = input["files"]["Cargo.toml"]
+        .as_str()
+        .unwrap()
+        .replace("widget = {", r#"local_widget = { package = "widget","#)
+        .into();
+    for member in ["apps/a/Cargo.toml", "apps/b/Cargo.toml"] {
+        input["files"][member] = input["files"][member]
+            .as_str()
+            .unwrap()
+            .replace("widget", "local_widget")
+            .into();
+    }
+    input
+}
+
+#[test]
+fn workspace_rename_binds_local_inheritance_to_one_registry_identity() {
+    let mut input = renamed_workspace();
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.workspace_binding_required, Some(true));
+    assert_eq!((report.direct, report.edges), (2, 5));
+    let patch = proposal(&input).unwrap();
+    assert_eq!(
+        patch["Cargo.toml"],
+        input["files"]["Cargo.toml"]
+            .as_str()
+            .unwrap()
+            .replace("1.0.0", "1.0.1")
+    );
+    assert_eq!(
+        patch["Cargo.lock"],
+        proposal(&workspace()).unwrap()["Cargo.lock"]
+    );
+    let mut wrong = input.clone();
+    for row in wrong["trusted"].as_array_mut().unwrap() {
+        if row["package"] == "widget" {
+            row["package"] = "local_widget".into();
+        }
+    }
+    assert!(proposal(&wrong).is_err());
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn ambiguous_and_shadowed_workspace_aliases_cannot_be_reapproved() {
+    let input = renamed_workspace();
+    let root = "Cargo.toml";
+    for (path, from, to) in [
+        (root, "local_widget", "alpha"),
+        (root, r#"package = "widget""#, r#"package = "tool""#),
+        (root, r#"package = "widget""#, r#"package = "local_widget""#),
+        (
+            root,
+            r#"package = "widget""#,
+            r#"package = "widget", registry = "other""#,
+        ),
+        (
+            root,
+            r#"package = "widget""#,
+            r#"package = "widget", path = "vendor""#,
+        ),
+        (
+            root,
+            "tool = \"1.0.0\"",
+            r#"another = {package = "widget", version = "1.0.0"}"#,
+        ),
+        ("apps/a/Cargo.toml", "local_widget", "widget"),
+        (
+            "apps/b/Cargo.toml",
+            "workspace = true }",
+            "workspace = true, package = 'widget' }",
+        ),
+        ("Cargo.lock", r#"["widget"]"#, r#"["local_widget"]"#),
+    ] {
+        let mut invalid = input.clone();
+        invalid["files"][path] = input["files"][path]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+        assert_ne!(invalid, input);
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{path} {to}");
+    }
+    for name in ["alpha", "local-widget"] {
+        let mut shadowed = input.clone();
+        shadowed["files"][root] = input["files"][root]
+            .as_str()
+            .unwrap()
+            .replace(
+                "tool = \"1.0.0\"",
+                &format!(r#"{name} = {{package = "tool", version = "1.0.0"}}"#),
+            )
+            .into();
+        shadowed["files"]["apps/b/Cargo.toml"] = input["files"]["apps/b/Cargo.toml"]
+            .as_str()
+            .unwrap()
+            .replace("tool.workspace", &format!("{name}.workspace"))
+            .into();
+        bind_workspace(&mut shadowed);
+        assert!(proposal(&shadowed).is_err());
+    }
+    let single = MANIFEST.replace("widget = {", r#"alias = { package = "widget","#);
+    assert!(verify(&single, &lock()).is_err());
+}

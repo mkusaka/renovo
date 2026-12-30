@@ -236,7 +236,7 @@ def reject_mixed_registry(binary, request, before):
     # proposal, even when beta is outside the default selection and the
     # old and new tarball evidence is still valid.
     mixed = ROOT.replace('tool = "1.0.0"', 'tool = { version = "1.0.0", registry = "fixture-alt" }')
-    lock, crates = resolve(mixed, MEMBERS, "1.0.0", REGISTRY, mixed=True)
+    lock, crates = resolve(mixed, MEMBERS, "1.0.0", REGISTRY, case="mixed")
     files = request["files"]
     require(crates == before and lock.count(ALTERNATE) == 1)
     require(lock.replace(ALTERNATE, REGISTRY) == files["Cargo.lock"])
@@ -257,8 +257,8 @@ def split_direct(binary, request, updated):
     members["apps/a/Cargo.toml"] += "[dependencies]\nsupport.workspace = true\n"
     declaration = 'support = "1.0.0"\n'
     manifest = ROOT + declaration
-    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, split=True)
-    next_lock, after = resolve(updated + declaration, members, "1.0.1", REGISTRY, split=True)
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, case="split")
+    next_lock, after = resolve(updated + declaration, members, "1.0.1", REGISTRY, case="split")
     for version in ("1.0.0", "2.0.0"):
         name = "support " + version
         require(before[name] == after[name])
@@ -307,8 +307,8 @@ def paired_targets(binary, request, updated, expected_lock):
 widget.workspace = true
 
 [target.'cfg(windows)'.dependencies]""")
-    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, paired=True)
-    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, paired=True)
+    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, case="paired")
+    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, case="paired")
     require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
     files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **members}
     binding = workspace_digest(files)
@@ -333,8 +333,8 @@ def disabled_defaults(binary, request, updated):
     path = "apps/a/Cargo.toml"
     members[path] = members[path].replace("optional = true", "optional = true, default-features = false")
     manifest = disable(ROOT)
-    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, disabled=True)
-    next_lock, after = resolve(disable(updated), members, "1.0.1", REGISTRY, disabled=True)
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, case="disabled")
+    next_lock, after = resolve(disable(updated), members, "1.0.1", REGISTRY, case="disabled")
     files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
     trusted = approvals(before, after, "1.0.1", workspace_digest(files))
     check_proposal(binary, dict(request, files=files, trusted=trusted),
@@ -347,6 +347,27 @@ def disabled_defaults(binary, request, updated):
     ]:
         rows = approvals(before, after, "1.0.1", workspace_digest(changed))
         check_proposal(binary, dict(request, files=changed, trusted=rows), None)
+
+
+def renamed_dependency(binary, request, updated, expected_lock):
+    def rename(source):
+        return source.replace("widget = {", 'local_widget = { package = "widget",')
+
+    members = {path: body.replace("widget = {", "local_widget = {") for path, body in MEMBERS.items()}
+    manifest = rename(ROOT)
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, case="renamed")
+    next_lock, after = resolve(rename(updated), members, "1.0.1", REGISTRY, case="renamed")
+    require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
+    files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
+    trusted = approvals(before, after, "1.0.1", workspace_digest(files))
+    candidate = dict(request, files=files, trusted=trusted)
+    check_proposal(binary, candidate, {"Cargo.toml": rename(updated), "Cargo.lock": next_lock})
+    check_proposal(binary, dict(candidate, trusted=request["trusted"]), None)
+    incorrect = [dict(row, package="local_widget") if row["package"] == "widget" else row for row in trusted]
+    check_proposal(binary, dict(candidate, trusted=incorrect), None)
+    wrong = {**files, "apps/b/Cargo.toml": MEMBERS["apps/b/Cargo.toml"]}
+    rebound = approvals(before, after, "1.0.1", workspace_digest(wrong))
+    check_proposal(binary, dict(candidate, files=wrong, trusted=rebound), None)
 
 
 def replay(root, binary):
@@ -410,6 +431,7 @@ def replay(root, binary):
     split_direct(binary, request, updated)
     paired_targets(binary, request, updated, expected_lock)
     disabled_defaults(binary, request, updated)
+    renamed_dependency(binary, request, updated, expected_lock)
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -423,7 +445,8 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=9, disabled_default_holds=3, split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
+                resolved_edges=5, generated_locks=11, rename_holds=3, disabled_default_holds=3,
+                split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
 

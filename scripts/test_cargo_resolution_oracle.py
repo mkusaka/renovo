@@ -35,6 +35,19 @@ class CargoResolution(unittest.TestCase):
                         self.assertEqual(tar.extractfile(f"{package}/{path}").read(), raw)
                         self.assertEqual(oracle.digest(raw), digest)
 
+    def test_registry_identity_and_member_import_name_are_both_checked(self):
+        members = [dict(name=name, id=name, dependencies=[dict(name="widget", rename="local_widget")])
+                   for name in ("alpha", "beta")]
+        nodes = [dict(id=item["id"], deps=[dict(name="local_widget", pkg="widget-id")]) for item in members]
+        metadata = dict(packages=[*members, dict(name="widget", id="widget-id")], resolve=dict(nodes=nodes))
+        oracle.check_rename(metadata)
+        for item, field in [(members[0]["dependencies"][0], "rename"), (nodes[1]["deps"][0], "pkg")]:
+            original = item[field]
+            item[field] = "other"
+            with self.assertRaises(ValueError):
+                oracle.check_rename(metadata)
+            item[field] = original
+
     def test_disabled_defaults_are_checked_on_consumers_and_resolved_crate(self):
         widget = dict(name="widget", id="widget", features={"default": ["enabled"]}, dependencies=[])
         packages = [dict(name=name, dependencies=[dict(name="widget", uses_default_features=False)])

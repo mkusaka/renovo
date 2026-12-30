@@ -48,19 +48,35 @@ struct Graph<'a> {
     incoming: BTreeSet<&'a str>,
 }
 
-fn declarations(parent: &Table, target: bool, graph: &mut Graph<'_>) -> Option<()> {
-    if target && parent.iter().any(|(k, _)| !SECTIONS.contains(&k)) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Package,
+    Target,
+    Workspace,
+}
+
+fn declarations(parent: &Table, scope: Scope, graph: &mut Graph<'_>) -> Option<()> {
+    if scope == Scope::Target && parent.iter().any(|(k, _)| !SECTIONS.contains(&k)) {
         return None;
     }
     for section in SECTIONS {
         let Some(entries) = parent.get(section) else {
             continue;
         };
-        for (name, spec) in entries.as_table()?.iter() {
+        let entries = entries.as_table()?;
+        for (name, spec) in entries.iter() {
+            let mut package = name;
             let raw = if let Some(fields) = spec.as_table_like() {
                 for (k, v) in fields.iter() {
                     match k {
                         "version" => {}
+                        "package" if scope == Scope::Workspace => {
+                            package = v.as_str()?;
+                            if !valid(package) || entries.contains_key(package) {
+                                return None;
+                            }
+                            graph.binding_required = true;
+                        }
                         "optional" | "default-features" => {
                             graph.report.optional += usize::from(v.as_bool()? && k == "optional");
                         }
@@ -76,11 +92,14 @@ fn declarations(parent: &Table, target: bool, graph: &mut Graph<'_>) -> Option<(
             version(current).ok()?;
             if !valid(name)
                 || graph.direct.len() >= 4096
-                || graph.direct.insert(name.into(), current.into()).is_some()
+                || graph
+                    .direct
+                    .insert(package.into(), current.into())
+                    .is_some()
             {
                 return None;
             }
-            graph.report.target_specific += usize::from(target);
+            graph.report.target_specific += usize::from(scope == Scope::Target);
             graph.report.development += usize::from(section == "dev-dependencies");
         }
     }
@@ -138,10 +157,10 @@ fn single(manifest: &Table, graph: &mut Graph<'_>) -> Option<workspace::Roots> {
     if !valid(root) || project.contains_key("workspace") {
         return None;
     }
-    declarations(manifest, false, graph)?;
+    declarations(manifest, Scope::Package, graph)?;
     if let Some(targets) = manifest.get("target") {
         for (_, target) in targets.as_table()?.iter() {
-            declarations(target.as_table()?, true, graph)?;
+            declarations(target.as_table()?, Scope::Target, graph)?;
         }
     }
     Some(BTreeMap::from([(
