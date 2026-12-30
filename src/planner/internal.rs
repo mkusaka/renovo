@@ -1,7 +1,8 @@
 //! Resolve npm workspace identities before registry collection. A member
 //! name has meaning only inside its declaring package.json workspace.
 use super::{
-    PlanReport, PreparedPlan, TimeContext, package_manager, plan_eligible, ranges::Sections,
+    PlanReport, PreparedPlan, Resolution, TimeContext, package_manager, plan_eligible,
+    ranges::Sections,
 };
 use crate::{
     Dependency,
@@ -159,7 +160,32 @@ impl PreparedPlan {
 }
 
 impl WorkspacePlan<'_> {
-    /// The public broker must receive permits for exactly these dependencies.
+    /// Preserve declaration order while removing rows that cannot reach a
+    /// release read. Use the same trusted context for the subsequent plan.
+    /// This performs no I/O. The broker still requires exact, nonempty grants.
+    pub fn public_scope(
+        mut self,
+        time: Option<&TimeContext>,
+        sources: Option<&BTreeMap<String, Option<String>>>,
+    ) -> Result<Self, &'static str> {
+        let mut selected = vec![false; self.deps.len()];
+        plan_eligible(
+            &self.bound.policy,
+            &self.deps,
+            Resolution::Preflight(&mut selected),
+            time,
+            sources,
+            Some(self.bound.files),
+            &[],
+        )
+        .map_err(|_| "invalid or unsupported config")?;
+        let mut flags = selected.into_iter();
+        self.deps.retain(|_| flags.next() == Some(true));
+        Ok(self)
+    }
+
+    /// Workspace-filtered declarations. After public_scope, each remaining
+    /// declaration needs one exact permit before any registry operation.
     pub fn dependencies(&self) -> &[Dependency] {
         &self.deps
     }
@@ -185,9 +211,9 @@ impl BoundPlan<'_> {
         sources: Option<&BTreeMap<String, Option<String>>>,
     ) -> Result<(PlanReport, Graph), &'static str> {
         let report = plan_eligible(
-            self.policy,
+            &self.policy,
             deps,
-            releases,
+            Resolution::Catalog(releases),
             time,
             sources,
             Some(self.files),

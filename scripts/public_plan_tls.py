@@ -34,10 +34,25 @@ APP = "project/pkgs/app"
 APP_FILE = f"{APP}/package.json"
 LIB_FILE = "project/pkgs/lib/package.json"
 DENIED = {"invalid", "workspace_extra", "workspace_wrong_owner",
-          "workspace_missing", "workspace_alias_permit"}
-DUAL = {"dual", "inconsistent", "workspace_external_alias", "workspace_optin"}
+          "workspace_missing", "workspace_alias_permit", "policy_stale", "policy_empty"}
+DUAL = {"dual", "inconsistent", "workspace_external_alias", "workspace_optin",
+        "policy_reenabled", "policy_minimum"}
+POLICIES = {
+    "policy_ignored": {"ignoreDeps": ["paint"]},
+    "policy_stale": {"ignoreDeps": ["paint"]},
+    "policy_disabled": {"packageRules": [{"matchDepNames": ["paint"], "enabled": False}]},
+    "policy_scheduled": {"packageRules": [{"matchDepNames": ["paint"], "schedule": "* 1 * * *"}]},
+    "policy_reenabled": {"packageRules": [
+        {"matchDepNames": ["paint"], "enabled": False},
+        {"matchDepNames": ["paint"], "matchUpdateTypes": ["minor"], "enabled": True},
+    ]},
+    "policy_empty": {"enabled": False},
+    "policy_missing_clock": {"schedule": "* 1 * * *"},
+    "policy_minimum": {"minimumGroupSize": 3},
+}
 ERRORS = {
     **dict.fromkeys(sorted(DENIED), "public lookup not approved"),
+    "policy_missing_clock": "invalid or unsupported config",
     "inconsistent": "inconsistent public registry reads",
     "incomplete": "public lookup failed",
     "mismatch": "public lookup failed",
@@ -100,6 +115,18 @@ class PublicRegistry(http.server.BaseHTTPRequestHandler):
 
 
 def request_for(mode):
+    if mode in POLICIES:
+        # Start from two external lookups for the same registry package.
+        request = request_for("workspace_external_alias")
+        snapshot = request["snapshot"]
+        snapshot["config"] = json.dumps(dict(POLICIES[mode], groupName="weekly"))
+        if mode == "policy_scheduled":
+            snapshot["time"] = {"now": 0}
+        if mode in ("policy_ignored", "policy_disabled", "policy_scheduled"):
+            request["permits"] = request["permits"][:1]
+        if mode == "policy_empty":
+            request["permits"] = []
+        return request
     request = json.loads(FIXTURE.read_text(encoding="utf-8"))
     if mode in ("dual", "inconsistent", "invalid"):
         request["permits"].append({
@@ -159,7 +186,7 @@ def trial(command, server, mode):
     response = subprocess.run(
         command, input=json.dumps(request).encode(), env={}, capture_output=True, timeout=30,
     )
-    count = 0 if mode in DENIED else 2 if mode in DUAL else 1
+    count = 0 if mode in DENIED or mode == "policy_missing_clock" else 2 if mode in DUAL else 1
     if server.reads != [("/picocolors", True)] * count:
         raise RuntimeError(f"{mode}: unexpected route, authorization or read count")
     if mode in ERRORS:
@@ -171,13 +198,15 @@ def trial(command, server, mode):
             raise RuntimeError(f"{mode}: planning failed")
         report = json.loads(response.stdout)
         groups = report["groups"]
-        if mode == "all_deprecated":
+        if mode in POLICIES and (report["dependencies"] != 2 or report["warnings"]):
+            raise RuntimeError(f"{mode}: incomplete inventory")
+        if mode in ("all_deprecated", "policy_minimum"):
             if groups:
-                raise RuntimeError("deprecated releases survived filtering")
+                raise RuntimeError(f"{mode}: unexpected candidate after filtering")
         else:
             jobs = [job for group in groups for job in group["jobs"]]
             expected = {"web", "api"} if mode == "dual" else {"web"}
-            if mode.startswith("workspace_"):
+            if mode.startswith("workspace_") or mode in POLICIES:
                 if mode in DUAL:
                     expected.add(APP)
                 check_inventory(report, mode, expected)
@@ -266,7 +295,7 @@ def main():
                 for mode in (
                     "normal", "dual", *ERRORS, "all_deprecated",
                     "workspace_direct", "workspace_alias", "workspace_external_alias",
-                    "workspace_optin",
+                    "workspace_optin", *(name for name in POLICIES if name not in ERRORS),
                 ):
                     trial(command, server, mode)
             finally:

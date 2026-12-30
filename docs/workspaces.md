@@ -349,7 +349,9 @@ an unverified link.
 The [snapshot planner](../src/planner/internal.rs) reuses the discovery
 index for lookup filtering and keeps the same graph for lock aggregation.
 The CLI retains the original extraction count and unfiltered `extract`
-result. Public metadata permits apply to the remaining lookup inputs.
+result. Online plans run [policy preflight](security.md#explicit-public-plans)
+on the remaining rows before matching public metadata permits. If no
+rows need a lookup, use the offline plan. Empty permits are rejected.
 The file-aware library planner uses the same identity checks. APIs without
 source manifests cannot infer membership.
 

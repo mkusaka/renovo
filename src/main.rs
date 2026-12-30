@@ -965,13 +965,17 @@ fn run() -> Result<(), String> {
     let scoped = policy
         .workspace(deps, &input.files)
         .map_err(|_| "invalid workspace graph")?;
-    if let Some((repository, permits)) = approval {
+    let scoped = if let Some((repository, permits)) = approval {
+        let scoped = scoped.public_scope(input.time.as_ref(), input.sources.as_ref())?;
         #[cfg(unix)]
         let collect = isolation::public::collect_paired;
         #[cfg(not(unix))]
         let collect = isolation::public::collect;
         input.releases = collect(&repository, permits, scoped.dependencies())?;
-    }
+        scoped
+    } else {
+        scoped
+    };
     let (report, graph) =
         scoped.plan(&input.releases, input.time.as_ref(), input.sources.as_ref())?;
     let planner::PlanReport {

@@ -291,7 +291,15 @@ Run untrusted discovery separately with `extract`. The offline `plan`
 command remains the default for private or unreviewed snapshots.
 
 Every dependency remaining after the [npm workspace filter](workspaces.md#internal-npm-dependencies)
-must match one distinct approved manifest, manager and registry package.
+and policy preflight must match one distinct approved manifest, manager
+and registry package. Preflight uses the offline planner through the point
+of release selection. It honors manager and path filters, ignored local
+names, matching rules and schedules. If a later rule re-enables even one
+update kind, the lookup still requires a permit. An exact ignored name
+cannot be re-enabled this way. A candidate constraint or minimum group
+size can remove all updates after a permitted lookup. Missing required
+context or an unsupported current version fails before registry access.
+
 The raw `extract` output still includes internal declarations. For a
 default plan, omit permits for recognized internal dependencies. An npm
 alias uses the local key for internal matching and the registry target
@@ -519,8 +527,10 @@ share one registry name. The harness requires one read for an external
 sibling when a direct dependency or alias key is local, and two reads
 when only the alias target is local or internal updates are enabled.
 A stale permit, a permit for the wrong owner or alias key, or a missing
-opt-in permit must result in zero reads. Successful plans retain the full
-inventory and check only the affected files. The fixture does not test
+opt-in permit must result in zero reads. Policy cases count reads for
+ignored, disabled, scheduled and selectively re-enabled aliases. They also
+cover missing clock data, empty grants and a below-minimum group.
+Successful plans retain the full inventory and check only the affected files. The fixture does not test
 resolution or TLS identity of the public registry.
 
 ## Lazy per-job credentials

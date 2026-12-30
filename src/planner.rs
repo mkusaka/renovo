@@ -769,22 +769,38 @@ pub fn plan_prepared(
     } else {
         Vec::new()
     };
-    plan_eligible(prepared, deps, releases, time, sources, files, &skipped)
+    plan_eligible(
+        &prepared,
+        deps,
+        Resolution::Catalog(releases),
+        time,
+        sources,
+        files,
+        &skipped,
+    )
+}
+
+enum Resolution<'a> {
+    Catalog(&'a BTreeMap<String, Vec<String>>),
+    Preflight(&'a mut [bool]),
 }
 
 fn plan_eligible(
-    prepared: PreparedPlan,
+    prepared: &PreparedPlan,
     deps: &[Dependency],
-    releases: &BTreeMap<String, Vec<String>>,
+    resolution: Resolution<'_>,
     time: Option<&TimeContext>,
     sources: Option<&BTreeMap<String, Option<String>>>,
     files: Option<&BTreeMap<String, String>>,
     skipped: &[bool],
 ) -> Result<PlanReport, String> {
-    let PreparedPlan {
-        cfg,
-        docker_template,
-    } = prepared;
+    let cfg = &prepared.cfg;
+    let docker_template = prepared.docker_template;
+    let empty = BTreeMap::new();
+    let (releases, mut preflight) = match resolution {
+        Resolution::Catalog(releases) => (releases, None),
+        Resolution::Preflight(rows) => (&empty, Some(rows)),
+    };
     let mut sections = ranges::Sections::default();
     let mut current_ages = current_age::Index::default();
     // Only source-aware snapshots can distinguish the local declaration name
@@ -1124,6 +1140,18 @@ fn plan_eligible(
         } else {
             &dep.name
         };
+        // Public scope selection stops at the same point as an offline
+        // release read, after the effective rules and schedules are known.
+        if let Some(rows) = &mut preflight {
+            if current.is_none() {
+                return Err("unsupported current version for public lookup".into());
+            }
+            for (kind, policy) in KINDS.iter().zip(&policies) {
+                policy.named_key(dep, kind, dep_name, dep_type)?;
+            }
+            rows[i] = true;
+            continue;
+        }
         let versions = releases.get_key_value(&lookup);
         let (Some((current, precision)), Some((identity, versions))) = (&current, versions) else {
             let reason = if current.is_none() {
