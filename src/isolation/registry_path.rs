@@ -10,6 +10,7 @@ pub(super) const DOTNET: &str = "dotnetcli.blob.core.windows.net";
 pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
+pub(super) const GHCR: &str = "ghcr.io";
 pub(super) const GITHUB_NPM: &str = "npm.pkg.github.com";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
 
@@ -26,6 +27,29 @@ pub(super) fn matches(
         // For plain URLs, only Docker metadata can use these hosts.
         "hub.docker.com" | "quay.io" | "registry-1.docker.io" => {
             source == "docker" && path.starts_with("/v2/")
+        }
+        GHCR => {
+            source == "docker"
+                && path
+                    .strip_prefix("/v2/")
+                    .and_then(|p| p.strip_suffix("/tags/list"))
+                    .and_then(|repo| repo.split_once('/'))
+                    .is_some_and(|(owner, image)| {
+                        !image.is_empty()
+                            && owner
+                                .as_bytes()
+                                .first()
+                                .is_some_and(u8::is_ascii_alphanumeric)
+                            && owner
+                                .as_bytes()
+                                .last()
+                                .is_some_and(u8::is_ascii_alphanumeric)
+                            && owner.bytes().all(|b| {
+                                b.is_ascii_lowercase()
+                                    || b.is_ascii_digit()
+                                    || matches!(b, b'-' | b'_')
+                            })
+                    })
         }
         "services.gradle.org" => {
             source == "gradle-version" && package == "gradle" && path == "/versions/all"

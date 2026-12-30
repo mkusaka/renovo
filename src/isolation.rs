@@ -440,10 +440,13 @@ fn metadata_route<'a>(
         .split_once('/')
         .filter(|(registry, _)| *registry == "localhost" || registry.contains(['.', ':']));
     let Some((registry, repository)) = qualified else {
-        // These two Distribution origins also serve unqualified names.
+        // These Distribution origins also serve unqualified names.
         // The URL still names one exact wire repository. Keep this name
         // for the response check, including an approved library prefix.
-        if matches!(host, "quay.io" | "registry-1.docker.io") {
+        if matches!(
+            host,
+            "quay.io" | "registry-1.docker.io" | registry_path::GHCR
+        ) {
             let repo = path
                 .strip_suffix("/tags/list")
                 .ok_or(Denied::InvalidEndpoint)?;
@@ -1682,9 +1685,46 @@ mod gateway_tests {
     }
 
     #[test]
+    fn ghcr_binds_only_the_approved_repository_tag_list() {
+        let image = "ghcr.io/devcontainers/features/node";
+        let valid = "https://ghcr.io/v2/devcontainers/features/node/tags/list";
+        for name in [image, "devcontainers/features/node"] {
+            assert!(bearer_endpoint("docker", name, valid).is_ok());
+            assert!(bearer_endpoint("npm", name, valid).is_err());
+            for endpoint in [
+                "https://ghcr.io/token",
+                "https://ghcr.io/v2/",
+                "https://ghcr.io/v2/devcontainers/features/node/manifests/latest",
+                "https://ghcr.io/v2/org/features/node/tags/list",
+                "https://ghcr.io/v2/devcontainers/features%2Fnode/tags/list",
+                "https://ghcr.io/v2/devcontainers/features/node/tags/list?n=1",
+                "https://ghcr.io:5443/v2/devcontainers/features/node/tags/list",
+                "https://ghcr.io./v2/devcontainers/features/node/tags/list",
+                "https://GHCR.IO/v2/devcontainers/features/node/tags/list",
+                "https://ghcr.io:443/v2/devcontainers/features/node/tags/list",
+            ] {
+                assert!(bearer_endpoint("docker", name, endpoint).is_err());
+            }
+        }
+        for name in [
+            "node",
+            "other.invalid/devcontainers/features/node",
+            "ghcr.io/node",
+        ] {
+            assert!(bearer_endpoint("docker", name, valid).is_err());
+        }
+        for repo in ["node", "Upstream/node", "team//node", "team/../node"] {
+            let endpoint = format!("https://ghcr.io/v2/{repo}/tags/list");
+            assert!(bearer_endpoint("docker", repo, &endpoint).is_err());
+        }
+    }
+
+    #[test]
     fn unqualified_distribution_reads_require_the_wire_repository() {
         for (host, package, repository) in [
             ("quay.io", "team/base", "team/base"),
+            ("ghcr.io", "team/base", "team/base"),
+            ("ghcr.io", "ghcr.io/team/pkg/base", "team/pkg/base"),
             ("registry-1.docker.io", "team/base", "team/base"),
             ("registry-1.docker.io", "base", "library/base"),
             ("registry-1.docker.io", "base", "base"),

@@ -859,6 +859,12 @@ mod tests {
             ),
             ("quay.io", "/v2/demo/tags/list", "docker", "demo"),
             (
+                "ghcr.io",
+                "/v2/org/demo/tags/list",
+                "docker",
+                "ghcr.io/org/demo",
+            ),
+            (
                 "registry-1.docker.io",
                 "/v2/library/demo/tags/list",
                 "docker",

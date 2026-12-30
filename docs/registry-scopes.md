@@ -48,7 +48,7 @@ require a trusted operator to approve the exact URL and reader.
 | pypi | `pypi.org` | Normalized project release index |
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
-| docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io`, `ghcr.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
 | julia | `julialang-s3.julialang.org`, `julialang2.s3.amazonaws.com` | Stable runtime keys in the public release index |
 | pod | `trunk.cocoapods.org` | Public overview for one root pod |
 | orb | `circleci.com` | One public v3 package using an exact encoded name filter |
@@ -444,6 +444,22 @@ grant cannot read the repository tag endpoint. Other public GitLab
 feed types and aliases are unsupported. A self-managed instance requires
 its own independently reviewed mirror grants.
 
+## GitHub Container Registry
+
+On `ghcr.io` the Docker datasource can read only the approved repository's
+Distribution tag list. For example, `ghcr.io/devcontainers/features/node`
+and `devcontainers/features/node` both require
+`https://ghcr.io/v2/devcontainers/features/node/tags/list`. The wire
+repository in the response must be exactly `devcontainers/features/node`.
+A bare image without an owner cannot use this origin. Explicit ports,
+alternate hostname spellings, manifest reads, token endpoints and query
+parameters fail before credential resolution.
+
+The broker accepts an existing independently issued repository-scoped
+bearer for this operation. It never exchanges a user credential for a
+registry token or follows an authentication challenge. These offline
+checks do not establish that a particular credential works with GHCR.
+
 ## GitHub Packages npm metadata
 
 The [GitHub npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
@@ -689,11 +705,11 @@ the supervisor and any worker. The Trunk control projected two version
 names and omitted a synthetic owner with a version-like name.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-51 paths on 42 origins in both modes. Of 15,300 decisions, 471 must return
-the exact approved URL and 14,829 must return an invalid endpoint.
-The same 7,650 bearer inputs also exercise the job proxy and the gateway.
-Exactly 223 should reach a synthetic resolver that stops without issuing
-a credential. The remaining 7,427 must stop before resolution. No test
+52 paths on 43 origins in both modes. Of 15,600 decisions, 519 must return
+the exact approved URL and 15,081 must return an invalid endpoint.
+The same 7,800 bearer inputs also exercise the job proxy and the gateway.
+Exactly 247 should reach a synthetic resolver that stops without issuing
+a credential. The remaining 7,553 must stop before resolution. No test
 performs a transfer or claims network-level egress isolation.
 
 The Maven integration test checks the extracted coordinates for every
