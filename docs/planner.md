@@ -1158,7 +1158,11 @@ Text predicates accept a field and a quoted literal. For example,
 `{{#if (equals manager 'npm')}}node{{else}}other{{/if}}` chooses a manager
 label and `{{#unless (containsString depName '@team/')}}public{{/unless}}`
 checks the local dependency name. Use `packageName` to inspect the registry
-identity. Other supported fields are `datasource`, `packageFile`,
+identity. The expression `{{#if (equals depType 'devDependencies')}}dev{{else}}other{{/if}}`
+partitions npm declarations by section. A comparison in either a group name
+or slug requires the same manifest metadata as `{{depType}}`. Missing
+metadata fails planning instead of selecting a fallback branch.
+Other supported fields are `datasource`, `packageFile`,
 `packageFileDir`, `parentDir` and `currentValue`. Both operations are case
 sensitive. Equality also accepts the literal first. Literals allow up to
 128 ASCII letters, digits or characters from `-_@/:.`. A template can
@@ -1166,8 +1170,9 @@ contain four distinct text comparisons. Repeated tests reuse their result.
 For slugs, the parser checks all truth combinations before rendering and
 validates the selected output again with its actual values.
 
-The helper probe compares six name, slug and singleton visibility cases
-with pinned title and branch data across major, minor and patch releases.
+The helper probe compares ten name, slug and singleton visibility cases
+with pinned title and branch data across major, minor and patch releases
+and four npm declaration sections.
 
 The `lowercase` and `uppercase` helpers accept one field with an ASCII
 value. For example, `{{lowercase parentDir}} {{uppercase manager}}`

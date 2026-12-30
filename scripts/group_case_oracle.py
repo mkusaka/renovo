@@ -63,12 +63,12 @@ import { json } from 'node:stream/consumers';
 import { getConfig } from './lib/config/defaults.ts';
 import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 const cases = await json(process.stdin);
-const reports = cases.map(({config, kind, target}) => {
+const reports = cases.map(({config, kind, target, section}) => {
   const [newMajor, newMinor] = target.split('.').map(Number);
   const flag = 'is' + kind[0].toUpperCase() + kind.slice(1);
   const update = applyUpdateConfig({
     ...getConfig(), ...config, depName:'tool', packageName:'tool', manager:'npm',
-    datasource:'npm', packageFile:'package.json', currentValue:'1.0.0',
+    datasource:'npm', depType:section, packageFile:'package.json', currentValue:'1.0.0',
     newVersion:target, newValue:target, newMajor, newMinor, updateType:kind, [flag]:true,
   });
   return [update.groupName, update.groupSlug, update.branchName];
@@ -87,7 +87,14 @@ def compare_conditionals(root, binary):
                 groupSlug=("{{#if (equals manager 'npm')}}node-{{else}}other-{{/if}}"
                            "{{#unless (equals updateType 'major')}}safe-{{/unless}}{{updateType}}"),
             )
-            cases.append(dict(config=config, kind=kind, target=target))
+            cases.append(dict(config=config, kind=kind, target=target, section="dependencies"))
+    for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        config = dict(
+            separateMajorMinor=False, groupSingleUpdates=True,
+            groupName="{{#if (equals depType 'devDependencies')}}build{{else}}runtime{{/if}} tools",
+            groupSlug="{{#unless (containsString depType 'peer')}}direct{{else}}peer{{/unless}}",
+        )
+        cases.append(dict(config=config, kind="minor", target="1.1.0", section=section))
     probe = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", CONDITIONAL_PROBE],
         input=json.dumps(cases).encode(), capture_output=True, timeout=120, check=True, cwd=root,
@@ -96,8 +103,9 @@ def compare_conditionals(root, binary):
     for case, expected in zip(cases, load(probe.stdout)["reports"], strict=True):
         title, slug, branch = expected
         require(branch == "renovate/" + slug)
+        manifest = {case["section"]: {"tool": "1.0.0"}}
         snapshot = dict(config=json.dumps(case["config"]),
-                        files={"package.json": '{"dependencies":{"tool":"1.0.0"}}'},
+                        files={"package.json": json.dumps(manifest)},
                         releases={"npm:tool": [case["target"]]})
         proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
                               env={}, capture_output=True, timeout=15, check=True)

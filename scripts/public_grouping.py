@@ -63,6 +63,27 @@ def replay(binary, files):
             policy["packageRules"][0]["matchManagers"] = selectors
             snapshot["config"] = json.dumps(policy)
             require(run("plan") == split)
+        # Only npm needs section metadata. Leave unrelated managers on the
+        # original policy, including the independently split major group.
+        section = "{{#if (equals depType 'devDependencies')}}dev{{else}}other{{/if}}"
+        snapshot["config"] = json.dumps({"packageRules": [
+            {"matchManagers": list(CASES), "groupName": "review"},
+            {"matchManagers": ["npm"], "groupName": section},
+        ]})
+        partition = run("plan")
+        require(not partition["warnings"])
+        by_name = {g["name"]: g["jobs"] for g in partition["groups"]}
+        require(set(by_name) == {"dev", "other", "review", "review (major)"})
+        require(by_name["review (major)"] == jobs["review (major)"])
+        require(by_name["review"] == [j for j in jobs["review"] if j["manager"] != "npm"])
+        manifest = json.loads(files["package.json"])
+        sections = {"dev": sorted(manifest["devDependencies"]),
+                    "other": [manifest["packageManager"].split("@")[0]]}
+        for key, expected_names in sections.items():
+            batch = by_name[key]
+            require(len(batch) == 1 and batch[0]["manager"] == "npm")
+            require(sorted(u["dep"]["name"] for u in batch[0]["updates"]) == expected_names)
+
         policy["packageRules"][0]["matchManagers"] = list(CASES)
         policy["separateMajorMinor"] = False
         snapshot["config"] = json.dumps(policy)

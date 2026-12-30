@@ -106,6 +106,7 @@ enum Field {
     Manager,
     Datasource,
     Dependency,
+    Section,
     Package,
     File,
     Directory,
@@ -162,6 +163,7 @@ impl Comparison {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
             "depName" => Field::Dependency,
+            "depType" => Field::Section,
             "packageName" => Field::Package,
             "packageFile" => Field::File,
             "packageFileDir" => Field::Directory,
@@ -192,22 +194,33 @@ impl Comparison {
         self.field == Field::Dependency
     }
 
-    pub(super) fn matches(&self, dep: &Dependency, name: &str, directory: &str) -> bool {
+    pub(super) fn needs_type(&self) -> bool {
+        self.field == Field::Section
+    }
+
+    pub(super) fn matches(
+        &self,
+        dep: &Dependency,
+        name: &str,
+        directory: &str,
+        dep_type: Option<&str>,
+    ) -> Result<bool, String> {
         let value = match self.field {
             Field::Manager => manager(dep),
             Field::Datasource => dep.datasource.as_str(),
             Field::Dependency => name,
+            Field::Section => dep_type.ok_or("group template requires dependency type")?,
             Field::Package => &dep.name,
             Field::File => &dep.file,
             Field::Directory => directory,
             Field::Parent => directory.rsplit('/').next().unwrap_or_default(),
             Field::Current => &dep.current,
         };
-        match self.literal.as_deref() {
+        Ok(match self.literal.as_deref() {
             None => !value.is_empty(),
             Some(literal) if self.contains => value.contains(literal),
             Some(literal) => value == literal,
-        }
+        })
     }
 }
 

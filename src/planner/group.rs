@@ -403,6 +403,9 @@ impl GroupName {
     }
 
     pub fn uses_dep_type(&self) -> bool {
+        if self.tests.iter().any(conditions::Comparison::needs_type) {
+            return true;
+        }
         self.parts
             .iter()
             .any(|part| matches!(part, Part::Variable(Field::DepType, ..)))
@@ -439,7 +442,7 @@ impl GroupName {
         let mut scratch = String::new();
         let mut facts = 0;
         for (i, test) in self.tests.iter().enumerate() {
-            if test.matches(dep, dep_name, directory) {
+            if test.matches(dep, dep_name, directory, dep_type)? {
                 facts |= 1 << i;
             }
         }
@@ -785,6 +788,36 @@ mod tests {
         let repeat = "{{#if (equals manager 'npm')}}x{{/if}}".repeat(7);
         let group: super::GroupName = serde_json::from_value(serde_json::json!(repeat)).unwrap();
         assert_eq!(group.tests.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn section_tests_require_manifest_metadata_even_in_a_slug() -> Result<(), String> {
+        let body = r#"{"dependencies":{"lib":"1.0.0"},"devDependencies":{"cli":"1.0.0"}}"#;
+        let deps = providers::extract("package.json", body)?;
+        let config = r#"{
+            groupName:"tools",
+            groupSlug:"{{#if (equals depType 'dependencies')}}runtime{{else}}dev{{/if}}"
+        }"#;
+        let releases = BTreeMap::from([
+            ("npm:cli".into(), vec!["1.1.0".into()]),
+            ("npm:lib".into(), vec!["1.1.0".into()]),
+        ]);
+        assert!(plan(config, &deps, &releases).is_err());
+        let files = BTreeMap::from([("package.json".into(), body.into())]);
+        let (groups, warnings) = crate::planner::plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        let mut names: Vec<_> = groups.iter().map(|g| g.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["tools [dev]", "tools [runtime]"]);
         Ok(())
     }
 
