@@ -219,15 +219,16 @@ fn revision_precedes_marker_in_planning_and_edits() -> Result<(), String> {
         "1.2.3.5pre2-ubi",
         "1.2.3.6alpha1-ubi",
         "1.2.3.7rc1-alpine",
+        "1.2.4.1alpha1-ubi",
     ]
     .map(String::from);
     for _ in 0..2 {
         let releases = BTreeMap::from([("docker:org/image".into(), tags.to_vec())]);
         for (config, expected) in [
-            (CONFIG, "1.2.3.5pre2-ubi"),
+            (CONFIG, "1.2.3.6alpha1-ubi"),
             (
                 "{versioning:'docker',ignoreUnstable:false}",
-                "1.2.3.6alpha1-ubi",
+                "1.2.4.1alpha1-ubi",
             ),
         ] {
             let groups = planner::plan(config, &deps, &releases)?;
@@ -318,6 +319,18 @@ fn current_tag_patterns_distinguish_observed_and_normalized_values() -> Result<(
         );
         let groups = planner::plan(&config, &deps, &releases)?;
         assert_eq!(groups.is_empty(), disabled);
+    }
+    Ok(())
+}
+
+#[test]
+fn missing_catalog_entry_does_not_turn_stable_tag_into_prerelease() -> Result<(), String> {
+    let deps = providers::extract("Dockerfile", "FROM org/image:1.2.3.5\n")?;
+    let mut tags = vec![String::from("1.2.3.6alpha1")];
+    for _ in 0..2 {
+        let releases = BTreeMap::from([("docker:org/image".into(), tags.clone())]);
+        assert!(planner::plan(CONFIG, &deps, &releases)?.is_empty());
+        tags.push("1.2.3.5".into());
     }
     Ok(())
 }

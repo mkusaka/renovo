@@ -27,9 +27,9 @@ import { readFileSync } from 'node:fs';
 import docker from './lib/modules/versioning/docker/index.ts';
 import { filterVersions } from './lib/workers/repository/process/lookup/filter.ts';
 const cases = JSON.parse(readFileSync(0, 'utf8'));
-const winners = cases.map(([current, tags, allowedVersions]) => {
+const winners = cases.map(([current, tags, allowedVersions, ignoreUnstable = false]) => {
   const rows = tags.filter(tag => docker.isCompatible(tag, current)).map(version => ({ version }));
-  const config = {versioning: 'docker', ignoreUnstable: false, allowedVersions};
+  const config = {versioning: 'docker', ignoreUnstable, allowedVersions};
   return filterVersions(config, current, '', rows, docker).map(r => r.version)
     .sort((a,b) => docker.sortVersions(a,b)).at(-1) ?? null;
 });
@@ -59,6 +59,16 @@ CURRENT_FILTERS = (
     ("v1.02-slim", "/^1[.]2[.]0$/", "1.3-slim", False),
     ("1.2.3.4", "/[.]4$/", "1.2.3.5", True),
     ("1.2rc_1", "!/RC_1$/i", "1.2rc_2", False),
+)
+
+# Current, page, pinned filter winner, Renovo winner. The last page
+# deliberately omits the current stable tag to exercise partial snapshots.
+STABILITY = (
+    ("1.2.3.5pre1", ("1.2.3.5pre1", "1.2.3.6alpha1"), "1.2.3.6alpha1", "1.2.3.6alpha1"),
+    ("1.2.3.5pre1", ("1.2.3.5pre1", "1.2.4.1alpha1"), None, None),
+    ("1.2.3.5", ("1.2.3.5", "1.2.3.6alpha1"), None, None),
+    ("1.2.3.5", ("1.2.3.5", "1.2.3.6alpha1", "1.2.3.6"), "1.2.3.6", "1.2.3.6"),
+    ("1.2.3.5", ("1.2.3.6alpha1",), "1.2.3.6alpha1", None),
 )
 
 
@@ -204,8 +214,9 @@ for name, base, tag, supported in (
 def check(binary, case, work, **options):
     path = "Dockerfile"
     image = "cimg/base"
+    options.setdefault("ignoreUnstable", False)
     snapshot = dict(config=json.dumps(dict(versioning=case.strategy, separateMajorMinor=False,
-                                           ignoreUnstable=False, **options)),
+                                           **options)),
                     files={path: f"FROM {image}:{case.current}\n"},
                     releases={f"docker:{image}": case.releases})
 
@@ -254,8 +265,13 @@ def replay(root, binary):
     require(filtered == [row[-1] for row in FILTERS])
     matches = probe(root, [row[:2] for row in CURRENT_FILTERS], CURRENT_PROBE)
     require(matches == [row[-1] for row in CURRENT_FILTERS])
+    stability = probe(root, [(c, tags, None, True) for c, tags, _, _ in STABILITY], FILTER_PROBE)
+    require(stability == [row[2] for row in STABILITY])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        for current, tags, upstream, winner in STABILITY:
+            case = Case("stability", current, tags, upstream, winner, "docker")
+            check(binary, case, work, ignoreUnstable=True)
         for current, pattern, tag, disabled in CURRENT_FILTERS:
             winner = None if disabled else tag
             case = Case("current", current, (tag,), winner, winner, "docker")
@@ -295,7 +311,8 @@ def replay(root, binary):
                 calendar_inputs_with_numeric_parity=len(strict),
                 ordered_registry_pages=3 * sum("-tie" in c.name for c in CASES),
                 quay_reference_pages=len(quay), filtered_cases=len(FILTERS),
-                current_predicates=len(CURRENT_FILTERS))
+                current_predicates=len(CURRENT_FILTERS), stability_cases=len(STABILITY),
+                stability_holds=sum(upstream != winner for _, _, upstream, winner in STABILITY))
 
 
 def main():

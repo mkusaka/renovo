@@ -1201,7 +1201,6 @@ pub fn plan_prepared(
                 || (policy.ignore_unstable
                     && !next.pre.is_empty()
                     && (current.pre.is_empty()
-                        || candidate_revision != revision
                         || (next.major, next.minor, next.patch)
                             != (current.major, current.minor, current.patch)))
             {

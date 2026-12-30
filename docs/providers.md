@@ -780,10 +780,13 @@ Updates keep the exact registry tag. Numerically equal spellings of the
 current pin do not trigger an update. Among equally ranked new candidates
 the last eligible tag wins, matching the stable sort in the pinned probe.
 All numeric components precede the marker in ordering. With
-`ignoreUnstable: false`, `1.2.3.6alpha1` follows `1.2.3.5`. By default a
-prerelease can only advance to another prerelease on the same numeric
-line, including the fourth component. Changes to that component alone use
-patch policy. A four-component pin with SemVer constraints is rejected.
+`ignoreUnstable: false`, `1.2.3.6alpha1` follows `1.2.3.5`. By default an
+unstable tag may advance to another unstable tag sharing its major, minor
+and patch numbers. The fourth component affects ordering and uses patch
+policy. Five extra release-filter cases check this behavior. On the one
+page missing the installed stable tag, the pinned filter allows a newer
+unstable revision. Renovo still holds that upgrade because the manifest
+identifies a stable pin. Four-component SemVer range constraints are rejected.
 Only the planner enforces calendar and prefix selection rules. The generic
 editor receives the complete approved replacement and checks advancement,
 precision and flavor. It cannot infer a versioning policy from an update.
