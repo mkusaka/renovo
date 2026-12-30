@@ -356,9 +356,14 @@ source manifests cannot infer membership.
 The [Yarn replay](../scripts/yarn_oracle.py) checks four declaration
 identities with pinned Renovate's `detectMonorepos`, including aliases
 in both directions, a mismatched internal version and an independent
-owner. Five Renovo policies exercise default, explicit and manager scope
-precedence. This is a planning filter only. It grants no publication or
-workspace execution capability.
+owner. With the pinned checkout, five policies feed those declarations
+through Renovate's `fetchUpdates`. The probe sets `ignoreDeps` for every
+local key and disables updates so that an eligible lookup stops at
+`ignored` while an internal dependency stops earlier at `internal-package`.
+The 20 decisions cover defaults, explicit values and npm override precedence.
+Each Renovo policy uses offline releases and checks the selected updates,
+affected files and exact manifest patch bytes independently. This comparison
+grants no publication or workspace execution capability.
 
 ### Yarn Classic workspace diagnostics
 

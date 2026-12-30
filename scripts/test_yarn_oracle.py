@@ -3,7 +3,8 @@
 from copy import deepcopy
 import unittest
 
-from yarn_oracle import CAPTURE, CASES, compare, fixture, load, receipts
+from yarn_oracle import (CAPTURE, CASES, INTERNAL_FLAGS, check_decisions, compare,
+                         fixture, internal_patch, load, receipts)
 
 
 class YarnComparison(unittest.TestCase):
@@ -14,6 +15,32 @@ class YarnComparison(unittest.TestCase):
             (dict(deepcopy(row["group"]), name="weekly", display_names=row["displayNames"][:]), fixture(pairs, selected))
             for selected, row in zip(CASES, self.reference["results"], strict=True)
         ]
+
+    def test_internal_flags_and_skip_order_are_independent(self):
+        skipped = [[*row[:3], "internal-package" if row[3] else "ignored"] for row in INTERNAL_FLAGS]
+        ignored = [[*row[:3], "ignored"] for row in INTERNAL_FLAGS]
+        decisions = [skipped, skipped, ignored, skipped, ignored]
+        check_decisions(INTERNAL_FLAGS, decisions)
+        bad = deepcopy(skipped)
+        bad[0][1], bad[0][2] = bad[0][2], bad[0][1]
+        for wrong in (decisions[:-1], [bad, *decisions[1:]], [*decisions[:3], ignored, ignored]):
+            with self.assertRaises(ValueError):
+                check_decisions(INTERNAL_FLAGS, wrong)
+        flags = deepcopy(INTERNAL_FLAGS)
+        flags[0][-1] = 1
+        with self.assertRaises(ValueError):
+            check_decisions(flags, decisions)
+
+    def test_internal_patch_keeps_alias_key_and_unrelated_owner(self):
+        partial = internal_patch(False)
+        full = internal_patch(True)
+        self.assertEqual(set(partial), {"web/package.json", "other/package.json"})
+        self.assertEqual(set(full) - set(partial), {"web/pkg/app/package.json"})
+        self.assertEqual(partial["other/package.json"], full["other/package.json"])
+        for patch, version in [(partial, "1.0.0"), (full, "1.1.0")]:
+            self.assertEqual(load(patch["web/package.json"])["dependencies"],
+                             {"local": "npm:remote@" + version, "outside": "npm:local@1.1.0"})
+        self.assertEqual(partial, internal_patch(False))
 
     def test_singleton_label_drift_fails(self):
         wrong = deepcopy(self.runs)
