@@ -59,6 +59,72 @@ def rehearse_retirement(run, binary, snapshot, head):
         require(row["approval_required"] is False)
 
 
+def linked_publication(binary, request, object_format):
+    """Branch only in a separate disposable repo containing the four reviewed fixtures."""
+    paths = ["api/package.json", "package-lock.json", "package.json", "web/package.json"]
+    files = request["files"]
+    require(sorted(files) == paths and object_format in ("sha1", "sha256"))
+    with tempfile.TemporaryDirectory() as scratch:
+        repo = Path(scratch)
+        env = {"PATH": "/usr/bin:/bin", "HOME": scratch, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+        def run(*args, data=None, error=None):
+            result = subprocess.run(args, cwd=repo, env=env, capture_output=True, timeout=30,
+                                    input=json.dumps(data).encode() if data is not None else b"")
+            if error:
+                require(result.returncode == 1 and not result.stdout
+                        and result.stderr == f"renovo: {error}\n".encode())
+            else:
+                require(result.returncode == 0)
+            return result.stdout
+
+        def git(*args):
+            return run("git", *args).decode().strip()
+
+        git("init", "-q", "-b", "main", "--object-format=" + object_format)
+        for name in paths:
+            (repo / name).parent.mkdir(exist_ok=True)
+            (repo / name).write_text(files[name])
+        git("add", "--", *paths)
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Linked workspace")
+        base = git("rev-parse", "HEAD")
+        index = (repo / ".git/index").read_bytes()
+        command = (binary, "branch-workspace", "weekly", base)
+        reviewed = dict(request, revision=base)
+        refs = git("show-ref")
+        for drop in range(2):
+            run(*command, data=dict(reviewed, trusted=[reviewed["trusted"][drop]]),
+                error="invalid workspace transaction")
+        # Whitespace is irrelevant to JSON validation but part of the
+        # immutable Git blob. A valid in-memory transaction must still hold.
+        stale = dict(reviewed, files={**files, "api/package.json": files["api/package.json"] + "\n"})
+        require(json.loads(run(binary, "verify-workspace", "weekly", base, data=stale)) ==
+                dict(verified=True, members=2, updates=2))
+        run(*command, data=stale, error="workspace publication failed")
+        require(git("show-ref") == refs)
+        first = json.loads(run(*command, data=reviewed))
+        commit = first["commit"]
+        tree = git("rev-parse", commit + "^{tree}")
+        branch = f"renovo/{base}/{tree}"
+        require(first == dict(branch=branch, commit=commit, created=True))
+        require(json.loads(run(*command, data=reviewed)) == dict(first, created=False))
+        require(git("show-ref").splitlines() == [f"{base} refs/heads/main", f"{commit} refs/heads/{branch}"])
+        require(git("rev-list", "--parents", "-n", "1", commit).split() == [commit, base])
+        require(git("ls-tree", "-r", "--name-only", commit).splitlines() == paths)
+        expected = {**files, **request["candidates"]}
+        for path in ("api/package.json", "web/package.json"):
+            require(files[path].count("1.1.0") == 1)
+            expected[path] = files[path].replace("1.1.0", "1.1.1")
+        for path in paths:
+            require(run("git", "show", commit + ":" + path) == expected[path].encode())
+            require((repo / path).read_text() == files[path])
+        staged = json.loads(run(binary, "stage-check", base, tree, commit))
+        require(staged["files"] == 3 and staged["tree"] == tree)
+        require(git("rev-parse", "HEAD") == base and (repo / ".git/index").read_bytes() == index)
+
+
 def rehearse(binary, archive=None, object_format="sha1"):
     binary = str(Path(binary).resolve(strict=True))
     require(verify_protocol(binary) == 15)
@@ -134,6 +200,7 @@ def rehearse(binary, archive=None, object_format="sha1"):
             require(not run(*verify, data=linked, ok=False))
             sibling = npm_workspace_oracle.linked_workspace(receipt, payload["archives"], revision, sibling=True)
             require(json.loads(run(*verify, data=sibling)) == dict(verified=True, members=2, updates=2))
+            linked_publication(binary, sibling, object_format)
             candidate = json.loads(sibling["candidates"]["package-lock.json"])
             candidate["packages"]["api"]["dependencies"]["web"] = "0.1.1"
             sibling["candidates"]["package-lock.json"] = json.dumps(candidate)

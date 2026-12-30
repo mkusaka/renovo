@@ -255,6 +255,14 @@ replay also added `web` at `0.1.0` to `api`'s production dependencies.
 Both npm-generated locks kept their links and changed only the two
 declarations relative to the original fixtures. The rehearsal accepts
 the unchanged sibling edge and rejects a candidate that advances it.
+For this second variant the archive-backed rehearsal also creates
+separate disposable SHA-1 and SHA-256 repositories. A missing receipt
+for either consumer or a whitespace-only difference between the
+submitted member manifest and the base blob must leave all refs intact.
+A complete review must produce one commit containing only the two
+member edits and one lock edit. The rehearsal checks its parent, every
+blob, the unchanged checkout and index, the stage report and retry.
+It never pushes the candidate.
 
 The validator reconstructs the manifest edits at the reviewed revision.
 For each changed leaf, every user including root and development users must
