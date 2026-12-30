@@ -118,7 +118,7 @@ pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
     ensure_independent(&group, &files)?;
     let mut stats = DispatchStats::default();
     let samples = std::sync::Mutex::new(Vec::new());
-    run_measured(&runtime, &group, &files, &mut stats, |work, signal| {
+    let measure = |work: &Work<'_>, signal: &Cancellation| {
         let (artifact, sample) = crate::sandbox::generate_artifact_memory(
             &work.policy.image,
             &work.job,
@@ -130,7 +130,16 @@ pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
         .map_err(|_| FAILED)?;
         samples.lock().map_err(|_| FAILED)?.push(sample);
         Ok(artifact)
-    })?;
+    };
+    collect_admitted(
+        &runtime,
+        &group,
+        &files,
+        &mut stats,
+        |_| Ok(()),
+        measure,
+        drop,
+    )?;
     let mut workers = samples.into_inner().map_err(|_| FAILED)?;
     if workers.len() != stats.queued_jobs || stats.accepted_jobs != stats.queued_jobs {
         return Err(FAILED);
@@ -357,6 +366,28 @@ fn run_admitted(
     authorize: impl FnOnce(&Cancellation) -> Result<(), &'static str>,
     execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
 ) -> Result<Files, &'static str> {
+    collect_admitted(
+        req,
+        group,
+        originals,
+        stats,
+        authorize,
+        execute,
+        std::convert::identity,
+    )
+}
+
+// Apply the output policy on the coordinator only after path and budget
+// checks. Diagnostics retain just the keys needed for duplicate detection.
+fn collect_admitted<T>(
+    req: &Runtime,
+    group: &Group,
+    originals: &Files,
+    stats: &mut DispatchStats,
+    authorize: impl FnOnce(&Cancellation) -> Result<(), &'static str>,
+    execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+    mut retain: impl FnMut(String) -> T,
+) -> Result<BTreeMap<String, T>, &'static str> {
     let (mut queue, queued_mib) = admission_queue(req, group, originals)?;
     let signal = Cancellation::with_output_limit(BATCH_OUTPUT_BYTES);
     // Run the optional group-level metadata check after structural and
@@ -369,7 +400,7 @@ fn run_admitted(
         pending_mib: queued_mib,
         ..DispatchStats::default()
     };
-    let mut files = Files::new();
+    let mut files = BTreeMap::new();
     // Also check completed files, even for injected executors that do
     // not stream through the production sandbox supervisor.
     let mut remaining = BATCH_OUTPUT_BYTES;
@@ -433,7 +464,7 @@ fn run_admitted(
                 return Err(FAILED);
             }
             remaining -= artifact.content.len();
-            files.insert(lock, artifact.content);
+            files.insert(lock, retain(artifact.content));
             stats.accepted_jobs += 1;
         }
         Ok(files)
@@ -600,6 +631,40 @@ mod tests {
             .unwrap();
             assert_eq!(result.len(), 3);
         }
+    }
+
+    #[test]
+    fn measurement_releases_each_accepted_payload_before_next_serial_job() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let (runtime, group, files) = weighted();
+        let mut stats = DispatchStats::default();
+        let released = AtomicUsize::new(0);
+        let started = AtomicUsize::new(0);
+        let keys = collect_admitted(
+            &runtime,
+            &group,
+            &files,
+            &mut stats,
+            |_| Ok(()),
+            |work, _| {
+                let index = started.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(released.load(Ordering::SeqCst), index);
+                Ok(Artifact {
+                    path: work.lock.clone(),
+                    content: "payload".repeat(8192),
+                })
+            },
+            |bytes| {
+                assert_eq!(bytes.len(), 7 * 8192);
+                drop(bytes);
+                released.fetch_add(1, Ordering::SeqCst);
+            },
+        )
+        .unwrap();
+        assert_eq!(released.into_inner(), 3);
+        assert_eq!(stats.accepted_jobs, 3);
+        assert_eq!(keys.len(), 3);
     }
 
     #[test]

@@ -452,9 +452,12 @@ diagnostic. It exercised the actual resolver commands on synthetic inputs.
 
 On a rootless cgroup v2 host, supply the regular artifact request on
 private stdin to `renovo artifact-memory`. The command performs a separate
-batch with the normal package manager recipes. It validates and discards
-the artifacts. The ordinary `artifacts` and `artifact-stats` commands do
-not require peak measurement support.
+batch with the normal package manager recipes. The supervisor discards
+each accepted payload after checking its path and byte budget. It retains
+the path for duplicate detection and keeps the bytes charged to the
+cumulative limit. Completed workers waiting in the result channel can
+still hold payloads. The ordinary `artifacts` and `artifact-stats` commands
+do not require peak measurement support.
 
 The opt-in recipe checks for a unified controller mount and reads
 `memory.max` and `memory.peak` from the private cgroup namespace after
