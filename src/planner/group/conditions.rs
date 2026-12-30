@@ -117,7 +117,7 @@ enum Field {
 pub(super) struct Comparison {
     field: Field,
     contains: bool,
-    literal: Box<str>,
+    literal: Option<Box<str>>,
 }
 
 pub(super) fn manager(dep: &Dependency) -> &str {
@@ -131,6 +131,19 @@ pub(super) fn manager(dep: &Dependency) -> &str {
 
 impl Comparison {
     fn parse(expression: &str) -> Option<Self> {
+        // Both directory fields use the empty string at repository root.
+        if matches!(expression, "parentDir" | "packageFileDir") {
+            let field = if expression == "parentDir" {
+                Field::Parent
+            } else {
+                Field::Directory
+            };
+            return Some(Self {
+                field,
+                contains: false,
+                literal: None,
+            });
+        }
         let body = expression.strip_prefix('(')?.strip_suffix(')')?;
         let mut words = body.split_ascii_whitespace();
         let contains = match words.next()? {
@@ -171,7 +184,7 @@ impl Comparison {
         Some(Self {
             field,
             contains,
-            literal: literal.into(),
+            literal: Some(literal.into()),
         })
     }
 
@@ -190,10 +203,10 @@ impl Comparison {
             Field::Parent => directory.rsplit('/').next().unwrap_or_default(),
             Field::Current => &dep.current,
         };
-        if self.contains {
-            value.contains(self.literal.as_ref())
-        } else {
-            value == self.literal.as_ref()
+        match self.literal.as_deref() {
+            None => !value.is_empty(),
+            Some(literal) if self.contains => value.contains(literal),
+            Some(literal) => value == literal,
         }
     }
 }

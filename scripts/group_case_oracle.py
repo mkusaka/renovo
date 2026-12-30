@@ -109,6 +109,23 @@ def compare_conditionals(root, binary):
     return len(cases)
 
 
+def compare_directory_fallbacks(root, binary):
+    config = dict(groupSingleUpdates=True, groupName=(
+        "{{#if parentDir}}{{parentDir}}{{else}}root{{/if}}"
+        "{{#unless packageFileDir}} workspace{{else}} {{packageFileDir}}{{/unless}}"))
+    layouts = {"package.json": "root workspace",
+               "app/front-admin/package.json": "front-admin app/front-admin"}
+    for path, title in layouts.items():
+        snapshot = json.dumps(dict(
+            config=json.dumps(config), files={path: '{"dependencies":{"tool":"1.0.0"}}'},
+            releases={"npm:tool": ["1.1.0"]},
+        )).encode()
+        reference = capture(root, snapshot)
+        require(not reference["warnings"] and [g["name"] for g in reference["groups"]] == [title])
+        require(compare(snapshot, reference, binary) == 0)
+    return len(layouts)
+
+
 def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
@@ -187,7 +204,8 @@ def run(root, binary):
     require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
     return dict(revision=REVISION, groups=len(observed), updates=len(names),
                 bucket_cases=compare_buckets(root, binary),
-                conditional_cases=compare_conditionals(root, binary), differences=0)
+                conditional_cases=compare_conditionals(root, binary),
+                directory_cases=compare_directory_fallbacks(root, binary), differences=0)
 
 
 if __name__ == "__main__":

@@ -789,6 +789,25 @@ mod tests {
     }
 
     #[test]
+    fn directory_truth_uses_empty_root_and_last_nested_component() -> Result<(), String> {
+        let source = concat!(
+            "{{#if parentDir}}{{parentDir}}{{else}}root{{/if}}",
+            "{{#unless packageFileDir}} workspace{{else}} {{packageFileDir}}{{/unless}}"
+        );
+        let value = serde_json::json!(source);
+        let group: super::GroupName = serde_json::from_value(value).unwrap();
+        for (path, title) in [
+            ("package.json", "root workspace"),
+            ("web/package.json", "web web"),
+            ("apps/ui/package.json", "ui apps/ui"),
+        ] {
+            let deps = providers::extract(path, r#"{"dependencies":{"a":"1.0.0"}}"#)?;
+            assert_eq!(group.render(&deps[0], "minor")?, title);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn text_conditions_enforce_limits_including_inactive_slugs() {
         let distinct: String = (0..5)
             .map(|i| format!("{{{{#if (equals manager '{i}')}}}}x{{{{/if}}}}"))

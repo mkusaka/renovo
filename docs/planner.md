@@ -1138,6 +1138,12 @@ Equality takes `updateType` and a single- or double-quoted value in either
 order. Values are `major`, `minor`, `patch`, `digest` and `pinDigest`.
 Renovo plans one update type at a time. Different flags therefore cannot
 both be true on one update. Parenthesized predicates cannot be nested.
+Directory fields can also be tested directly. The template
+`{{#if parentDir}}{{parentDir}}{{else}}root{{/if}}` gives `root` for
+`package.json` and `ui` for `apps/ui/package.json`. Use `packageFileDir`
+for the full relative directory. Both fields are false at the repository
+root. The branch comparison exercises both layouts.
+
 Text predicates accept a field and a quoted literal. For example,
 `{{#if (equals manager 'npm')}}node{{else}}other{{/if}}` chooses a manager
 label and `{{#unless (containsString depName '@team/')}}public{{/unless}}`
