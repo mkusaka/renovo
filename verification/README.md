@@ -626,3 +626,20 @@ equal costs so a wrong identity cannot hide behind the accounting checks.
 Two mutation controls invoke the predicate twice on survivors or rotate
 the retained queue by one position. This bounded runtime test covers 2,048
 histories on the real queue. It does not model arbitrary concurrency.
+
+### Concurrent refund histories
+
+The standalone retry replay includes a concrete two-thread refund test.
+It drives 2,048 deterministic enqueue rounds for each of five capacities
+from 1 through the unsigned 64-bit limit. Cancellation, the queue of
+accepted costs and the identities of live permits are tracked separately
+from the scheduler. Up to two permits per round move to independent
+worker threads before the dispatcher tries the oldest queued request.
+
+A refusal is legal only if the request was too large before the refunds.
+An admission must be affordable after all submitted refunds, even when
+they race the dispatch. After both acknowledgements, available capacity
+must equal the exact balance. The test drains every remaining entry in
+order and checks the final capacity. The input generator has a fixed seed
+but the thread order is uncontrolled. This is a bounded runtime check,
+not a proof of fairness or all possible interleavings.
