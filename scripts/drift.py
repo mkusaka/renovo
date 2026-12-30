@@ -20,15 +20,29 @@ def summarize(before, after):
     return counts
 
 
+def file_delta(before, after):
+    """Count changed TypeScript blobs without publishing unreviewed paths."""
+    counts = Counter()
+    for path in before.keys() | after.keys():
+        if before.get(path) == after.get(path) or not path.startswith("lib/") or not path.endswith(".ts"):
+            continue
+        bucket = "tests" if path.endswith((".spec.ts", ".test.ts")) or "/__tests__/" in path else "other"
+        status = "added" if path not in before else "removed" if path not in after else "modified"
+        counts[bucket, status] += 1
+    return counts
+
+
 def report():
     with urlopen(f"https://api.github.com/repos/{REPO}/commits/main", timeout=30) as response:
         head = json.load(response)["sha"]
     if not re.fullmatch("[0-9a-f]{40}", head):
         raise ValueError("invalid revision")
-    before = inventory(tree(REVISION))
+    original = tree(REVISION)
+    before = inventory(original)
     if render(before) != REPORT.read_text(encoding="utf-8"):
         raise ValueError("reviewed inventory mismatch")
-    after = before if head == REVISION else inventory(tree(head))
+    current = original if head == REVISION else tree(head)
+    after = inventory(current)
     counts = summarize(before, after)
     print("## Upstream module changes\n")
     print(f"Compared the reviewed pin with [Renovate {head[:12]}](https://github.com/{REPO}/compare/{REVISION}...{head}).\n")
@@ -37,7 +51,13 @@ def report():
     for kind in ("manager", "datasource", "versioning", "platform", "lib"):
         row = [str(counts[kind, change]) for change in ("added", "removed", "modified")]
         print("| " + " | ".join([kind] + row) + " |")
-    if counts:
+    files = file_delta(original, current)
+    print("\n| TypeScript paths in lib | Added | Removed | Modified |")
+    print("| --- | ---: | ---: | ---: |")
+    for bucket, title in [("tests", "Test names"), ("other", "Other names")]:
+        row = [str(files[bucket, change]) for change in ("added", "removed", "modified")]
+        print("| " + " | ".join([title] + row) + " |")
+    if counts or files:
         print(f"\nReview the delta with `python3 scripts/upstream.py --compare {head}`.")
     print("\nTree changes include tests and documentation. No pin has been updated.")
 

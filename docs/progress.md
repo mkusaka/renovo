@@ -1023,3 +1023,23 @@ provisioned artifact cases. The single grouped npm worker generated
 96,465 lock bytes for 1,024 direct edits with a measured peak of
 45,064,192 bytes under a 268,435,456-byte cgroup limit. This controlled
 offline case does not estimate general npm graph memory or fleet RSS.
+
+### Upstream review on 2026-12-30
+
+The [19 commits after the reviewed pin](https://github.com/renovatebot/renovate/compare/f9ee0f07010bbb1d12c10a3119d24c4d916ff114...d20d23f28f297b4ff3308e6bb60e7effc05e2a58)
+changed no module names. The two untruncated Git trees yielded the same
+283 inventory keys including the four shared roots. The earlier inventory
+reproduced the checked-in report. Across the two lib trees, two test
+TypeScript paths were added and two changed. Two other TypeScript files
+were added and ten changed. Directory and file counts overlap.
+
+| Changed area | Review result |
+| --- | --- |
+| NuGet | Lock path discovery changed, including inherited project settings. Review manifest publication when a companion lock could be stale. |
+| Helm, Python version, Terraform provider | Upstream changed public cache classification. Keep Renovo grants scoped to the approved origin and package. A cache hint cannot authorize a network call. |
+| Bitbucket, Bitbucket Server, Gerrit, GitLab | The four PR cache changes add type annotations and formatting. No new live write behavior is implied. |
+| Shared configuration | The default upstream worker image changed. Renovo continues to require separately reviewed image digests. |
+
+The reviewed reference stays at f9ee0f07. The new inventory checks reject
+duplicate paths, invalid object IDs and ambiguous module names. Counts of
+changed TypeScript files are diagnostic and do not establish runtime parity.

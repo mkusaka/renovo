@@ -75,6 +75,21 @@ class InventoryTests(unittest.TestCase):
             ), self.assertRaisesRegex(ValueError, "incomplete"):
                 upstream.tree(upstream.REVISION)
 
+    def test_reject_duplicate_tree_paths_and_invalid_ids_before_comparison(self):
+        item = dict(path="lib/modules", sha="a" * 40)
+        for rows in [[item, item], [item, dict(item, sha="b" * 40)], [dict(item, sha="0" * 40)],
+                     [dict(item, sha="short")], [None], [], {}]:
+            reply = io.BytesIO(json.dumps(dict(tree=rows, truncated=False)).encode())
+            with patch.object(upstream, "urlopen", return_value=reply), self.assertRaises(ValueError):
+                upstream.tree(upstream.REVISION)
+
+    def test_names_must_be_safe_and_unique_after_projection(self):
+        for name in ["manager/custom.regex", "manager/injected\nheading", "manager/a`b"]:
+            entries = fixture()
+            add_module(entries, name)
+            with self.assertRaises(ValueError):
+                upstream.inventory(entries)
+
     def test_missing_module_family(self):
         entries = fixture()
         del entries["lib/modules/platform/example/index.ts"]

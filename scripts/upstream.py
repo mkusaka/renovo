@@ -24,9 +24,21 @@ def tree(revision, source=None):
         url = f"https://api.github.com/repos/{REPO}/git/trees/{revision}?recursive=1"
         with urlopen(url, timeout=45) as response:
             data = json.load(response)
-    if data.get("truncated") is not False:
+    if not isinstance(data, dict) or data.get("truncated") is not False:
         raise ValueError("incomplete Git tree")
-    return {entry["path"]: entry["sha"] for entry in data["tree"]}
+    rows = data.get("tree")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("empty Git tree")
+    entries = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid Git tree entry")
+        path, sha = row.get("path"), row.get("sha")
+        if (not isinstance(path, str) or not path or path in entries
+                or not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{40}", sha) or not sha.strip("0")):
+            raise ValueError("ambiguous Git tree entry")
+        entries[path] = sha
+    return entries
 
 
 def inventory(entries):
@@ -43,7 +55,10 @@ def inventory(entries):
                 if kind == "platform" and name == "utils":
                     continue
                 if "/" not in name or (kind == "manager" and name.startswith("custom/") and name.count("/") == 1):
-                    result[f"{kind}/{name.replace('/', '.')}"] = entries[path.removesuffix("/index.ts")]
+                    key = kind + "/" + name.replace("/", ".")
+                    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", key.split("/", 1)[1]) or key in result:
+                        raise ValueError("unsafe or ambiguous module name")
+                    result[key] = entries[path.removesuffix("/index.ts")]
         if not any(key.startswith(kind + "/") for key in result):
             raise ValueError(f"no {kind} modules detected; check the upstream layout")
     for path in ("lib/config", "lib/workers", "lib/util", "lib/modules"):

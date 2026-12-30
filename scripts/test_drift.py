@@ -20,3 +20,14 @@ class Drift(unittest.TestCase):
                 drift.report()
             read.assert_not_called()
             self.assertEqual(output.getvalue(), "")
+
+    def test_counts_paths_separately_from_nested_tree_changes(self):
+        old = {"lib/modules": "1", "lib/modules/private/index.ts": "1",
+               "lib/__tests__/helper.ts": "1", "README.md": "1"}
+        new = {"lib/modules": "2", "lib/modules/private/index.ts": "2",
+               "lib/hidden.spec.ts": "2", "lib/options.ts": "2", "outside.ts": "1"}
+        counts = drift.file_delta(old, new)
+        self.assertEqual(counts, {("tests", "removed"): 1, ("tests", "added"): 1,
+                                  ("other", "added"): 1, ("other", "modified"): 1})
+        self.assertNotIn("private", repr(counts))
+        self.assertFalse(drift.file_delta(old, old))
