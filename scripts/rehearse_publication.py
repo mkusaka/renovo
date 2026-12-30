@@ -178,7 +178,7 @@ def exercise(object_format):
     exchange("status", empty, status)
     draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
     exchange("draft", [*empty, ("/pulls", draft, None)], None)
-    pr = dict(number=7, user=dict(id=4, login="fixture[bot]", type="Bot"), state="open", draft=True,
+    pr = dict(id=101, number=7, user=dict(id=4, login="fixture[bot]", type="Bot"), state="open", draft=True,
               base=dict(ref="main", sha=base, repo=identity),
               head=dict(ref=head, sha=remote, repo=identity))
     found = [meta, *seen(pr), head_get, base_get, *seen(pr)]
@@ -209,13 +209,16 @@ def exercise(object_format):
     # Contradictory terminal metadata, a different author or a changing list
     # must never cause a fresh write or establish recovery.
     for mode in ("draft", "status"):
-        for wrong in (dict(pr, user=dict(id=5)), dict(pr, closed_at="present"),
+        for wrong in (dict(pr, id=0), dict(pr, user=dict(id=5)), dict(pr, closed_at="present"),
                       dict(pr, merged_at="present"), dict(pr, merged=True)):
             exchange(mode, [meta, (listing, None, [wrong])], stale=True)
         # Deleted actors and display-only profiles cannot prove identity.
         for user in (None, {"login": "fixture[bot]", "type": "Bot"}):
             exchange(mode, [meta, (listing, None, [dict(pr, user=user)])])
+        missing_id = {key: value for key, value in pr.items() if key != "id"}
+        exchange(mode, [meta, (listing, None, [missing_id])])
         exchange(mode, [*empty[:-2], *seen(pr)], stale=True)
+        exchange(mode, [*found[:-2], *seen(dict(pr, id=102))], stale=True)
         exchange(mode, [*found[:-2], *seen(dict(pr, number=8))], stale=True)
         exchange(mode, [*found[:-1], (terminal[0], None, [pr])], stale=True)
     require(not posts)
@@ -258,7 +261,10 @@ def exercise(object_format):
     exchange("draft", [*empty, ("/pulls", draft, impostor)], stale=True)
     exchange("draft", [*empty, ("/pulls", draft, pr), head_get, base_get,
                        (listing, None, [impostor])], stale=True)
-    require(posts == Counter({"/pulls": 4}))
+    # A replacement object with the same local number must also hold.
+    exchange("draft", [*empty, ("/pulls", draft, pr), head_get, base_get,
+                       *seen(dict(pr, id=102))], stale=True)
+    require(posts == Counter({"/pulls": 5}))
     require(clients.isdisjoint(transports))
     require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
     require(not git("status", "--porcelain"))

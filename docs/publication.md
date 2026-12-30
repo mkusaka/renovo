@@ -14,9 +14,12 @@ An operator can call `renovo github-draft` for a commit already staged by an ind
 The publisher verifies commit ancestry and tree and lists pull requests
 in all states for the staged head across all bases. A retargeted PR
 blocks a retry even when the new base has the same commit. Each query
-must return at most one PR and an empty second page. The same PR number,
-author, draft state and ref identities must be observed before and after
-checking the two branch tips. Closed or merged evidence, an unexpected
+must return at most one PR and an empty second page. The same positive
+GitHub pull request ID, repository-local number, author, draft state and
+ref identities must be observed before and after checking the two branch
+tips. The writer also matches the ID in a creation response to the fresh
+list. The ID is internal to one invocation. The CLI still reports the
+repository-local number and cannot bind an ID across separate retries. Closed or merged evidence, an unexpected
 author or an ambiguous list stops the request.
 
 An exact existing open draft returns its number without a write. Creation
@@ -239,7 +242,9 @@ or merged evidence, pagination drift and movement after draft submission.
 A missing author or a bot profile without a numeric ID blocks recovery.
 The harness substitutes another ID with the same login in both the creation
 response and the independent list that follows it. Each substitution
-must stop the writer after a single POST. A simulated lost postcondition
+must stop the writer after a single POST. A changed pull request ID with
+the same number also stops both recovery reads and creation confirmation.
+A simulated lost postcondition
 also checks that the writer cannot report success or send a second POST
 when the new PR is missing. These checks cover client behavior against
 scripted responses. Live GitHub permissions, rate limits and write races require

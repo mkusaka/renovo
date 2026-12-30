@@ -199,6 +199,7 @@ struct Tip {
 
 #[derive(Deserialize, serde::Serialize)]
 struct Pull {
+    id: u64,
     number: u64,
     user: Owner,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -309,7 +310,16 @@ fn check_refs(
     Ok(())
 }
 
-fn checked_pull(a: &Approval<'_>, head: &str, pr: &Value) -> Result<(u64, bool)> {
+// A repository-local number alone does not identify a GitHub pull request.
+// Bind the global ID across both observations without expanding the CLI report.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ObservedPull {
+    id: u64,
+    number: u64,
+    draft: bool,
+}
+
+fn checked_pull(a: &Approval<'_>, head: &str, pr: &Value) -> Result<ObservedPull> {
     if pr["state"] != "open"
         || pr["user"]["id"].as_u64() != Some(a.bot_id)
         || !pr["closed_at"].is_null()
@@ -325,8 +335,11 @@ fn checked_pull(a: &Approval<'_>, head: &str, pr: &Value) -> Result<(u64, bool)>
     {
         return Err(STALE);
     }
-    let number = pr["number"].as_u64().filter(|n| *n > 0).ok_or(FAILED)?;
-    Ok((number, pr["draft"].as_bool().ok_or(STALE)?))
+    Ok(ObservedPull {
+        id: pr["id"].as_u64().filter(|n| *n > 0).ok_or(STALE)?,
+        number: pr["number"].as_u64().filter(|n| *n > 0).ok_or(FAILED)?,
+        draft: pr["draft"].as_bool().ok_or(STALE)?,
+    })
 }
 
 fn find_pull(
@@ -334,7 +347,7 @@ fn find_pull(
     head: &str,
     query: &str,
     api: &mut impl FnMut(&str, Option<Value>) -> Result<Value>,
-) -> Result<Option<(u64, bool)>> {
+) -> Result<Option<ObservedPull>> {
     let list = api(query, None)?;
     let found = match list.as_array().ok_or(FAILED)?.as_slice() {
         [] => None,
@@ -371,7 +384,7 @@ fn execute(
     // would hide it on a lost-response retry.
     let query = format!("/pulls?state=all&head={owner}:{head}&per_page=2");
     let first = find_pull(a, &head, &query, &mut api)?;
-    if mode == Mode::Draft && matches!(first, Some((_, false))) {
+    if mode == Mode::Draft && first.is_some_and(|pr| !pr.draft) {
         return Err(STALE);
     }
     check_refs(a, &head, &mut api)?;
@@ -379,24 +392,24 @@ fn execute(
         return Err(STALE);
     }
     if mode == Mode::Inspect {
-        let found = first.map(|(number, draft)| json!({"number":number,"draft":draft}));
+        let found = first.map(|pr| json!({"number":pr.number,"draft":pr.draft}));
         return Ok(json!({"pull_request":found,"head":a.commit,"base":a.revision}));
     }
-    if let Some((number, _)) = first {
-        return Ok(json!({"number":number,"created":false}));
+    if let Some(pr) = first {
+        return Ok(json!({"number":pr.number,"created":false}));
     }
     let body = json!({"title":"Update dependency manifests","head":head,"base":a.base,"draft":true,
         "maintainer_can_modify":false});
     let created = api("/pulls", Some(body))?;
-    let (number, draft) = checked_pull(a, &head, &created)?;
-    if !draft {
+    let observed = checked_pull(a, &head, &created)?;
+    if !observed.draft {
         return Err(STALE);
     }
     check_refs(a, &head, &mut api)?;
-    if find_pull(a, &head, &query, &mut api)? != Some((number, true)) {
+    if find_pull(a, &head, &query, &mut api)? != Some(observed) {
         return Err(STALE);
     }
-    Ok(json!({"number":number,"created":true}))
+    Ok(json!({"number":observed.number,"created":true}))
 }
 
 /// Accept exactly one trusted approval over a private pipe. Never read repository JSON here.
@@ -540,7 +553,7 @@ mod tests {
         });
         let tip = json!({"ref":"main","sha":"abc","repo":repo});
         let pr = json!({
-            "number":1,"user":{"id":4},"state":"open","draft":true,"head":tip,"base":tip
+            "id":101,"number":1,"user":{"id":4},"state":"open","draft":true,"head":tip,"base":tip
         });
         let mut input = pr.clone();
         input["body"] = json!("x".repeat(65536));
@@ -552,8 +565,16 @@ mod tests {
             response("/pulls?state=all", list.as_bytes()),
             Ok(json!([pr]))
         );
-        let duplicate = wire.replacen(r#""id":7"#, r#""id":9,"id":7"#, 1);
-        assert_eq!(response("/pulls", duplicate.as_bytes()), Err(FAILED));
+        for invalid in [
+            wire.replacen(r#""id":7"#, r#""id":9,"id":7"#, 1),
+            wire.replacen(r#""id":101"#, r#""id":101,"id":101"#, 1),
+            wire.replacen(r#""id":101,"#, "", 1),
+            wire.replacen(r#""id":101"#, r#""id":null"#, 1),
+        ] {
+            assert_eq!(response("/pulls", invalid.as_bytes()), Err(FAILED));
+            let page = format!("[{invalid}]");
+            assert_eq!(response("/pulls?state=all", page.as_bytes()), Err(FAILED));
+        }
     }
 
     #[test]
@@ -619,7 +640,7 @@ mod tests {
             bearer: "synthetic",
         };
         let head = format!("renovo/{revision}/{tree}");
-        let pr = json!({"number":7,"user":{"id":4},"draft":true,"state":"open",
+        let pr = json!({"id":101,"number":7,"user":{"id":4},"draft":true,"state":"open",
             "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}},
             "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}}});
         for scenario in [
@@ -630,6 +651,9 @@ mod tests {
             "closed_at",
             "merged_at",
             "changed_number",
+            "changed_id",
+            "zero_id",
+            "changed_id_after_write",
             "missing_after_write",
             "terminal",
             "closed",
@@ -670,6 +694,9 @@ mod tests {
                     match scenario {
                         "existing" | "moved_existing" => {}
                         "new" if writes > 0 => {}
+                        "changed_id_after_write" if writes > 0 => saved["id"] = json!(102),
+                        "changed_id" => saved["id"] = json!(reads),
+                        "zero_id" => saved["id"] = json!(0),
                         "author" => saved["user"]["id"] = json!(9),
                         "closed_at" => saved["closed_at"] = json!("present"),
                         "merged_at" => saved["merged_at"] = json!("present"),
@@ -720,7 +747,11 @@ mod tests {
                 writes,
                 usize::from(matches!(
                     scenario,
-                    "new" | "stale_after_write" | "moved_after_write" | "missing_after_write"
+                    "new"
+                        | "stale_after_write"
+                        | "moved_after_write"
+                        | "missing_after_write"
+                        | "changed_id_after_write"
                 ))
             );
             if matches!(scenario, "new" | "existing") {
@@ -729,7 +760,15 @@ mod tests {
                 assert_eq!(result, Err(STALE));
             }
         }
-        for scenario in ["missing", "existing", "moved", "ambiguous", "closed"] {
+        for scenario in [
+            "missing",
+            "existing",
+            "moved",
+            "ambiguous",
+            "closed",
+            "changed_id",
+        ] {
+            let mut reads = 0;
             let result = execute(Mode::Inspect, &a, |path, body| {
                 assert!(body.is_none());
                 if path.starts_with("/git/commits/") {
@@ -741,7 +780,13 @@ mod tests {
                     return Ok(json!([]));
                 }
                 if path.starts_with("/pulls?") {
+                    reads += 1;
                     return Ok(match scenario {
+                        "changed_id" => {
+                            let mut row = pr.clone();
+                            row["id"] = json!(reads);
+                            json!([row])
+                        }
                         "missing" => json!([]),
                         "ambiguous" => json!([pr, pr]),
                         "closed" => json!([{"state":"closed"}]),
