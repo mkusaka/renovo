@@ -29,15 +29,25 @@ pub fn numeric_pin(raw: &str) -> Option<(Version, usize)> {
 pub(super) enum Versioning {
     #[default]
     Semver,
+    Npm,
     Loose,
     Docker,
     #[serde(rename = "docker-calendar")]
     DockerCalendar,
 }
 
+// npm's semver reader rejects core components beyond JS safe integers.
+// Keep this mode limited to canonical, stable, three-component pins.
+fn npm_pin(raw: &str) -> Option<Version> {
+    let (version, precision) = numeric_pin(raw)?;
+    (precision == 3 && version.major.max(version.minor).max(version.patch) < 1_u64 << 53)
+        .then_some(version)
+}
+
 impl Versioning {
     pub fn current(self, raw: &str) -> Option<(Version, usize)> {
         match self {
+            Self::Npm => npm_pin(raw).map(|v| (v, 3)),
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
             Self::Loose | Self::Docker => numeric_pin(raw),
             Self::DockerCalendar => docker_month(raw).map(|version| (version, 2)),
@@ -47,6 +57,7 @@ impl Versioning {
     pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
         match self {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
+            Self::Npm => npm_pin(raw),
             Self::DockerCalendar => docker_month(raw),
             Self::Loose | Self::Docker => {
                 let raw = if prefix == "v" {
@@ -273,4 +284,36 @@ pub(crate) fn image_rank<'a>(version: &'a Version, revision: &'a str) -> impl Or
         Revision(revision),
         DockerMarker(version.pre.as_str()),
     )
+}
+
+#[cfg(test)]
+mod npm_tests {
+    use super::Versioning;
+
+    #[test]
+    fn npm_requires_safe_decimal_triples() {
+        let npm = Versioning::Npm;
+        for valid in [
+            "0.0.0",
+            "9007199254740991.2.3",
+            "1.9007199254740991.3",
+            "1.2.9007199254740991",
+        ] {
+            let (current, width) = npm.current(valid).unwrap();
+            assert_eq!(npm.candidate(valid, "^", width), Some(current));
+        }
+        for invalid in [
+            "1.2",
+            "v1.2.3",
+            "01.02.03",
+            "1.2.3-alpha",
+            "1.2.3+build",
+            "9007199254740992.2.3",
+            "1.9007199254740992.3",
+            "1.2.9007199254740992",
+        ] {
+            assert!(npm.current(invalid).is_none());
+            assert!(npm.candidate(invalid, "", 3).is_none());
+        }
+    }
 }

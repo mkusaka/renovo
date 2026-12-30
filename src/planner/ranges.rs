@@ -85,7 +85,9 @@ impl Projection {
     ) -> Result<Self, String> {
         if matches!(strategy, RangeStrategy::Auto) {
             match npm_section {
-                Some("peerDependencies") if matches!(mode, Versioning::Semver) => {
+                Some("peerDependencies")
+                    if matches!(mode, Versioning::Semver | Versioning::Npm) =>
+                {
                     if prefix.is_empty() && numeric_pin(raw).is_some_and(|(_, n)| n == 3) {
                         return Ok(Self::Exact);
                     }
@@ -139,7 +141,7 @@ impl Projection {
             _ => return Err("unsupported requirement for rangeStrategy".into()),
         };
         let short = cargo && prefix.is_empty() && matches!(strategy, RangeStrategy::Replace);
-        if !matches!(mode, Versioning::Semver)
+        if !matches!(mode, Versioning::Semver | Versioning::Npm)
             || !matches!(prefix, "" | "=" | "~" | "^")
             || numeric_pin(raw).is_none_or(|(_, n)| n != 3 && !short)
         {
@@ -202,6 +204,7 @@ pub(super) fn npm_bump_base(
     files: Option<&BTreeMap<String, String>>,
     versions: &[String],
     floor: &Version,
+    mode: Versioning,
 ) -> CatalogBase {
     use CatalogBase::{Declared, Empty, Published, Unsatisfied};
     let Some(files) = files else { return Declared };
@@ -228,7 +231,7 @@ pub(super) fn npm_bump_base(
     let lower = line.lower_bound(floor);
     let mut minimum = None;
     for release in versions {
-        let Ok(candidate) = Version::parse(release) else {
+        let Some((candidate, _)) = mode.current(release) else {
             continue;
         };
         if candidate == *floor {

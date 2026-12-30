@@ -1361,6 +1361,17 @@ removes the schedule constraint.
 
 ## Numeric release lines
 
+For npm and Bun manifests using the npm datasource, explicit
+`versioning: "npm"` selects automatic range handling by default. Scope
+it with `matchManagers` in mixed projects. Explicit range strategies
+retain precedence. The supported release inventory consists of canonical
+stable three-component versions with each decimal component at most
+9,007,199,254,740,991. Tags, build suffixes, prereleases and noncanonical
+numbers do not participate. Use the full file-aware planner to resolve
+peer roles. A compatible release may require no manifest edit. The npm
+range oracle compares explicit mode with the same 13 reviewed default
+cases, excluding lock-only changes from manifest expectations.
+
 The default `versioning` is `semver`. Select the narrower numeric subset of
 `loose` explicitly for managers whose extracted pins use one or two decimal
 components. For example:

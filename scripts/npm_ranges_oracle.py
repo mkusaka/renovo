@@ -145,7 +145,11 @@ def manifest_updates(results, mode):
 
 
 def planned(rows, mode, binary):
-    if mode == "migrated":
+    if mode == "explicit-npm":
+        request = load(snapshot(rows, "default"))
+        request["config"] = json.dumps({"versioning": "npm"})
+        payload = json.dumps(request).encode()
+    elif mode == "migrated":
         migration = subprocess.run([binary, "migrate", "--npm-auto"], input=b"{}", env={},
                                    capture_output=True, timeout=30, check=True)
         require(not migration.stderr and load(migration.stdout) == {"npm": {"rangeStrategy": "auto"}})
@@ -185,7 +189,7 @@ def replay(data, report, binary, modes):
     for mode in modes:
         rows = all_rows
         selected = {r["name"]: report["results"][r["name"]] for r in rows}
-        reference_mode = "default" if mode == "migrated" else mode
+        reference_mode = "default" if mode in ("migrated", "explicit-npm") else mode
         expected = manifest_updates(selected, reference_mode)
         # A sibling lock selects catalog mode for the whole manifest.
         # Do not apply it to examples for which upstream had no locked input.
@@ -213,7 +217,7 @@ def main():
     source.add_argument("--capture", type=Path, help="Prepared pinned Renovate root")
     source.add_argument("--reference", type=Path, default=REFERENCE)
     parser.add_argument("--binary", default="target/debug/renovo")
-    parser.add_argument("--mode", choices=(*MODES, "migrated"), action="append",
+    parser.add_argument("--mode", choices=(*MODES, "migrated", "explicit-npm"), action="append",
                         help="Modes to replay (default comparison covers auto, replace and migrated defaults)")
     args = parser.parse_args()
     try:
@@ -224,7 +228,7 @@ def main():
             print(json.dumps(report, indent=2))
             return 0
         return replay(data, load(args.reference.read_bytes()), args.binary,
-                      args.mode or ("auto", "replace", "migrated"))
+                      args.mode or ("auto", "replace", "migrated", "explicit-npm"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
         print("Invalid npm range capture or comparison failed.", file=sys.stderr)
         return 2

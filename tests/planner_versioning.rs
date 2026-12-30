@@ -189,3 +189,37 @@ fn default_docker_keeps_flavor_and_prefix_even_when_unstable_updates_enabled() -
     }
     Ok(())
 }
+
+#[test]
+fn explicit_npm_versioning_preserves_compatible_floors_and_widens_peers() -> Result<(), String> {
+    use renovo::planner::plan_with_files;
+    let body = r#"{"dependencies":{"app":"^1.2.3"},"peerDependencies":{"host":"^1.2.3"}}"#;
+    let deps = renovo::providers::extract("package.json", body)?;
+    let files = BTreeMap::from([("package.json".to_owned(), body.to_owned())]);
+    let releases = BTreeMap::from([
+        ("npm:app".into(), vec!["1.2.3".into(), "1.8.0".into()]),
+        ("npm:host".into(), vec!["1.2.3".into(), "2.0.0".into()]),
+    ]);
+    for config in [
+        "{versioning:'npm'}",
+        "{packageRules:[{matchManagers:['npm'],versioning:'npm'}]}",
+    ] {
+        let (groups, warnings) = plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        let changes: Vec<_> = groups.iter().flat_map(|g| &g.updates).collect();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].dep.name, "host");
+        assert_eq!(changes[0].next, "^1.2.3 || ^2.0.0");
+    }
+    let (foreign, other) = input("v1.0.0", &["v1.1.0"]);
+    assert!(plan("{versioning:'npm'}", &foreign, &other).is_err());
+    Ok(())
+}

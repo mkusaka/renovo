@@ -960,6 +960,10 @@ fn plan_eligible(
             .rev()
             .find_map(|r| r.versioning)
             .unwrap_or(default_mode);
+        let npm = matches!(mode, Versioning::Npm);
+        if npm && (dep.datasource != "npm" || !matches!(dep.manager.as_str(), "npm" | "bun")) {
+            return Err("npm versioning requires an npm or Bun manifest".into());
+        }
         let calendar = matches!(mode, Versioning::DockerCalendar);
         if calendar && dep.datasource != "docker" {
             return Err("docker-calendar requires a Docker datasource".into());
@@ -1107,6 +1111,7 @@ fn plan_eligible(
         // The effective strategy is therefore identical across all kinds.
         let projection = policies[0]
             .range_strategy
+            .or_else(|| npm.then_some(RangeStrategy::Auto))
             .or_else(|| ruby_range.then_some(RangeStrategy::Replace))
             .map(|strategy| {
                 let section = if matches!(strategy, RangeStrategy::Auto) {
@@ -1182,7 +1187,7 @@ fn plan_eligible(
             && matches!(projection, Some(Projection::Exact))
         {
             use ranges::CatalogBase;
-            catalog_base = ranges::npm_bump_base(dep, files, versions, current);
+            catalog_base = ranges::npm_bump_base(dep, files, versions, current, mode);
             match &catalog_base {
                 CatalogBase::Published(version) => version,
                 CatalogBase::Declared => current,
@@ -1229,6 +1234,9 @@ fn plan_eligible(
             let candidate = if let Some(tool) = action_tool {
                 tool.candidate(raw, current, *precision)
             } else if tool_pin {
+                if npm && mode.candidate(raw, prefix, *precision).is_none() {
+                    continue;
+                }
                 package_manager::candidate(&dep.name, raw)
             } else if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
