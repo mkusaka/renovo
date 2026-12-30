@@ -128,7 +128,7 @@ impl<'a> Graph<'a> {
         // separator, so demo-extra@1 sorts before demo@1. There is only
         // one version per name, hence the version cannot break a tie.
         let mut record_order: Vec<_> = leaves.keys().copied().collect();
-        record_order.sort_unstable_by(|a, b| a.bytes().chain([b'@']).cmp(b.bytes().chain([b'@'])));
+        record_order.sort_unstable_by(|a, b| a.bytes().chain(*b"@").cmp(b.bytes().chain(*b"@")));
         for &name in &record_order {
             let leaf = leaves.get_mut(name).ok_or(BAD)?;
             let digest = digests.next().ok_or(BAD)?;
