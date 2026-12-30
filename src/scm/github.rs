@@ -38,10 +38,8 @@ struct Repository {
     id: u64,
     full_name: String,
     owner: User,
-    #[serde(default)]
-    archived: bool,
-    #[serde(default)]
-    disabled: bool,
+    archived: Option<bool>,
+    disabled: Option<bool>,
 }
 #[derive(Deserialize, PartialEq, Eq)]
 struct Tip {
@@ -59,6 +57,8 @@ struct Pull {
     base: Tip,
     closed_at: Option<String>,
     merged_at: Option<String>,
+    #[serde(default)]
+    merged: bool,
 }
 
 #[derive(Deserialize)]
@@ -106,10 +106,16 @@ impl Snapshot {
         }
         for path in ["/base/repo", "/head/repo"] {
             let repo = row.pointer(path).ok_or(FAILED)?;
-            if super::id(repo, "/id")? == self.repository_metadata.id
-                && (super::id(repo, "/owner/id")? != self.owner_id
-                    || super::label(repo, "/full_name")? != self.repository)
-            {
+            if super::id(repo, "/id")? == self.repository_metadata.id {
+                if super::id(repo, "/owner/id")? != self.owner_id
+                    || super::label(repo, "/full_name")? != self.repository
+                    || repo["archived"] != false
+                    || repo["disabled"] != false
+                    || (path == "/head/repo" && row["head"]["ref"] == self.branch.name)
+                {
+                    return Err(FAILED);
+                }
+            } else if super::label(repo, "/full_name")?.eq_ignore_ascii_case(&self.repository) {
                 return Err(FAILED);
             }
         }
@@ -119,8 +125,8 @@ impl Snapshot {
 
 impl Repository {
     fn matches(&self, id: u64, owner: u64, name: &str) -> bool {
-        !self.archived
-            && !self.disabled
+        self.archived == Some(false)
+            && self.disabled == Some(false)
             && self.id == id
             && self.owner.id == owner
             && self.full_name == name
@@ -223,6 +229,7 @@ fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<
                 || row.state != "open"
                 || row.closed_at.is_some()
                 || row.merged_at.is_some()
+                || row.merged
                 || row.number == 0
                 || row.user.id == 0
                 || row.head.branch.trim().is_empty()
@@ -230,7 +237,8 @@ fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<
                 || !canonical_id(&row.head.sha, a.base_sha.len())
                 || row.head.repo.id == 0
                 || row.head.repo.owner.id == 0
-                || (row.head.repo.id == a.repository_id && !matches(&row.head.repo, a))
+                || (row.head.repo.id == a.repository_id
+                    && (!matches(&row.head.repo, a) || row.head.branch == a.base))
                 || (row.head.repo.id != a.repository_id
                     && row.head.repo.full_name.eq_ignore_ascii_case(a.repository))
                 || !numbers.insert(row.number)
@@ -347,7 +355,9 @@ mod tests {
       "desired":[group],"bearer":"fixture"})
     }
     fn repo() -> Value {
-        json!({"id":7,"owner":{"id":3},"full_name":"example/project"})
+        json!({
+            "id":7,"owner":{"id":3},"full_name":"example/project","archived":false,"disabled":false
+        })
     }
     fn row() -> Value {
         json!({"number":2,"state":"open","user":{"id":4},"title":"ignored","body":"private",
@@ -538,6 +548,45 @@ mod tests {
             }),
             Err(STALE)
         );
+    }
+
+    #[test]
+    fn same_repository_evidence_requires_explicit_availability() {
+        for flag in ["archived", "disabled"] {
+            for index in [1, 10] {
+                let result = scan(|call, _, page| {
+                    if call == index {
+                        page.as_object_mut().unwrap().remove(flag);
+                    }
+                });
+                assert_eq!(result, Err(STALE));
+            }
+            for side in ["base", "head"] {
+                let result = scan(|_, path, page| {
+                    if path.ends_with("page=1") {
+                        page[0][side]["repo"][flag] = Value::Null;
+                    }
+                });
+                assert_eq!(result, Err(STALE));
+                let mut offline = replay();
+                offline["pages"][0][0][side]["repo"][flag] = Value::Null;
+                assert!(crate::scm::decisions(offline.to_string().as_bytes()).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn merged_flag_and_same_branch_contradictions_stop_before_source_reads() {
+        for (path, value) in [("/merged", json!(true)), ("/head/ref", json!("main"))] {
+            let result = scan(|_, route, page| {
+                assert!(!route.starts_with("/branches/renovo"));
+                if route.ends_with("page=1") {
+                    page[0]["merged"] = json!(false);
+                    *page[0].pointer_mut(path).unwrap() = value.clone();
+                }
+            });
+            assert_eq!(result, Err(STALE));
+        }
     }
 
     #[test]

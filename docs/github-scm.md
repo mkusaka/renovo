@@ -34,12 +34,17 @@ for any later staging or publication operation.
 
 1. Confirm the [repository](https://docs.github.com/en/rest/repos/repos)
    ID, exact full name and owner ID and read the approved target tip.
+   The repository GET and each PR ref in the approved repository must
+   explicitly report both `archived` and `disabled` as false. Missing
+   or null flags leave availability unverified.
 2. List [open pull requests](https://docs.github.com/en/rest/pulls/pulls)
    filtered by base, sorted by ascending creation time. Continue through
    an empty page. Reject repeated numbers, repeated source branches in
    the same head repository, a nonempty page after a short page, stale
    base metadata or a different target repository. A fork cannot claim
    the approved full repository name under a different numeric ID.
+   An open PR cannot report a completed merge or use the same project
+   and branch as both source and target.
 3. Verify the [branch tip](https://docs.github.com/en/rest/branches/branches)
    of each matching ledger entry in the same repository, for the bot only.
    Only trusted branch names under `renovo/` can cause a source tip read.
@@ -86,7 +91,8 @@ Use the ordinary offline GitHub envelope plus both of the following fields.
 
 A stale branch tip holds the entire batch even when the PR list is empty.
 Every row must carry the observed `base.sha`. Repository IDs, canonical
-names, owner IDs and the target branch must agree. Mismatched identities,
+names, owner IDs and the target branch must agree. The same explicit
+availability checks apply to strict offline evidence. Mismatched identities,
 malformed SHAs or only one of the two fields cause an error. Supplying
 neither retains the basic offline reader without target verification.
 Explicit null values cannot select this fallback.

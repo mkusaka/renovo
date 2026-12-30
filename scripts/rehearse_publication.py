@@ -34,6 +34,12 @@ def transport():
     """Validate one scripted HTTP exchange and exit. Retain no header or body log."""
     require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE"})
     state = json.loads(STATE.read_bytes())
+    # Record an unexpected invocation before checking its arguments. A local
+    # preflight error and a failed synthetic transport share a CLI diagnostic.
+    if not state["pending"]:
+        state["calls"].append([os.getppid(), os.getpid()])
+        STATE.write_text(json.dumps(state))
+        raise ValueError("unexpected publication transport")
     path, body, reply = state["pending"].pop(0)
     require(sys.argv[1:] == [*OPTIONS, f"https://api.github.com/repos/{REPO}{path}"])
     lines = sys.stdin.read().splitlines()
@@ -97,8 +103,9 @@ def exercise(object_format):
     identity = dict(full_name=REPO, id=7, owner=dict(id=3), archived=False, disabled=False)
     observed = ("", None, identity)
 
-    def exchange(role, steps, expected=None, *, stale=False, mismatch=None):
-        guarded = [observed]
+    def exchange(role, steps, expected=None, *, stale=False, mismatch=None, bot_id=4):
+        preflight = role != "stage" and not bot_id
+        guarded = [] if preflight else [observed]
         for entry in steps:
             if entry[1] is not None:
                 guarded.append(observed)
@@ -114,8 +121,8 @@ def exercise(object_format):
         steps = guarded
         approval = dict(repository=REPO, repository_id=7, owner_id=3, base="main", revision=base, tree=tree,
                         commit=commit if role == "stage" else remote, bearer="synthetic-" + role)
-        if role != "stage":
-            approval["bot_id"] = 4
+        if role != "stage" and bot_id is not None:
+            approval["bot_id"] = bot_id
         STATE.write_text(json.dumps(dict(role=role, pending=steps, posts=[], calls=[])))
         with subprocess.Popen(["/renovo", "github-" + role], cwd=repo, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -182,6 +189,11 @@ def exercise(object_format):
     require(posts == Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"]))
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
     posts.clear()
+
+    # Missing and zero actor IDs must be rejected before the first GET.
+    for mode in ("draft", "status"):
+        exchange(mode, [], bot_id=None)
+        exchange(mode, [], bot_id=0)
 
     # A changed target can still point to the approved base commit.
     changed_target = dict(pr, base=dict(pr["base"], ref="other"))

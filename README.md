@@ -87,4 +87,4 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `branch-gitlink BASE_SHA` updates a reviewed submodule pointer in a local Git tree. It never initializes or fetches the submodule.
 - `verify-homebrew GROUP BASE_SHA` checks an approved URL, checksum and local archive. `branch-homebrew GROUP BASE_SHA` stages them together on a local branch.
 - `lifecycle` proposes actions from a trusted snapshot. `dashboard` proposes an escaped Markdown body for the same input. Neither command writes an issue or merges a PR.
-- `stage-check BASE TREE COMMIT` inspects approved local Git objects. Separate supervisor invocations of `github-stage`, `github-status` and `github-draft` handle staging, recovery and draft creation. See [publication](docs/publication.md).
+- `stage-check BASE TREE COMMIT` inspects approved local Git objects. Separate supervisor invocations of `github-stage`, `github-status` and `github-draft` handle staging, recovery and draft creation. The latter two require the approved PR author’s numeric `bot_id` on private stdin. See [publication](docs/publication.md).

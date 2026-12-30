@@ -10,6 +10,7 @@ Quick start
 
 Commands use different input formats. Keep snapshots, patches and grants private.
 Use trusted executables for provider checks. See README.md for operator guides.
+Both github-status and github-draft require the approved bot_id on private stdin.
 
 Planning, provider and SCM data
   check-provider [--recover] EXECUTABLE
