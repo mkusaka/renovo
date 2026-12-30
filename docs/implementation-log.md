@@ -191,3 +191,27 @@ starts a fresh measurement process and replays from a seekable file. See
 Peak RSS improved in both local comparisons. The extra parser latency on
 large inputs is why small snapshots retain the original slice parser.
 The two preview runners enforce limits against the same output digest.
+
+## Separate selection order from inventory order
+
+Docker tags can compare equal despite spelling differences. Sorting tags
+for an inventory destroys the order needed to reproduce the upstream
+tie break. Keep the inventory sorted and preserve the source order on
+the planning path. Exercise both paths against the same inputs.
+
+## Verify lock targets at the worker boundary
+
+A parseable lockfile may retain an old dependency. For private jobs even
+a semantically compatible version may be outside the exact grant. Check
+the edited manifest and selected lock entries before accepting output.
+For independent literal npm pins, reuse the publisher's batch reconstruction
+to avoid repeated parsing. Preserve ordered fallback for dependent edits.
+The isolated worker result remains subject to publisher validation.
+
+## Recheck the release run after reading job results
+
+A partial GitHub retry retains the run ID. Earlier successful jobs may
+remain valid while the failed job uses a later attempt. Read the selected
+run attempts twice and reject changes across the observation window.
+A change after the last read remains possible. Deployment still requires
+the operator's independently reviewed archive and production inputs.

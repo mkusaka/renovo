@@ -970,3 +970,22 @@ for one worker, not the aggregate peak. The manifest, registry and lock
 fuzz campaigns completed 527,332, 1,290,041 and 387,265 runs respectively.
 The offline release checker accepted the required job identities and
 revision from GitHub. No production deployment or signing was performed.
+
+### Promotion checks and dependency scope
+
+At 5a0a298f the [CI run](https://github.com/mkusaka/renovo/actions/runs/52696756157)
+passed 902 ordinary nextest cases with 27 skipped, 293 Python tests and
+41 targeted mutations. The [reference jobs](https://github.com/mkusaka/renovo/actions/runs/52696756168)
+reported 90.46% line coverage, 15 Kani harnesses and 2,283,543 fuzz runs.
+There were 11 known Docker differences. The [two architecture previews](https://github.com/mkusaka/renovo/actions/runs/52696756188)
+passed on push. Signing and verification of signed archives remain open.
+
+The next validation batch covers Docker candidate order and external
+image references, conditional grouping templates, a pip reference peer,
+and job-specific npm, Bundler and Cargo lock checks. A private job must
+resolve its authorized version even when another version satisfies the
+manifest range. The GitHub write path requires repository and owner IDs.
+Release checks now compare the latest workflow attempts before and after
+reading job results. Promotion receipts bind the archive, policy, shadow
+input and performance limits. A synthetic receipt or a branch test alone
+cannot establish a production promotion.
