@@ -82,21 +82,10 @@ impl Release {
     }
 }
 
+mod encoded;
+
 fn check_encoded_size(value: &impl Serialize, limit: usize) -> Result<(), String> {
-    struct Budget(usize);
-    impl std::io::Write for Budget {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0 = self
-                .0
-                .checked_sub(bytes.len())
-                .ok_or_else(|| std::io::Error::other("request exceeds budget"))?;
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    serde_json::to_writer(Budget(limit), value).map_err(|_| "invalid release batch".into())
+    serde_json::to_writer(encoded::Budget(limit), value).map_err(|_| "invalid release batch".into())
 }
 
 #[test]

@@ -72,9 +72,26 @@ def input_production():
     return "use super::SandboxError;\n" + limit + body
 
 
+ENCODED_MUTATIONS = {
+    "reject_exact_size": (".checked_sub(bytes.len())", ".checked_sub(bytes.len()).filter(|n| *n > 0)"),
+    "wrap_excess": (".checked_sub(bytes.len())", ".checked_sub(bytes.len()).or(Some(0))"),
+    "undercharge_chunk": (".checked_sub(bytes.len())", ".checked_sub(bytes.len().saturating_sub(1))"),
+    "overcharge_chunk": (".checked_sub(bytes.len())", ".checked_sub(bytes.len() + 1)"),
+    "short_write": ("Ok(bytes.len())", "Ok(bytes.len().saturating_sub(1))"),
+    "forget_debit": ("self.0 = self", "let _ = self"),
+    "reset_on_flush": ("Ok(())", "self.0 = usize::MAX; Ok(())"),
+    "consume_on_rejection": (".ok_or_else(||", ".or_else(|| { self.0 = 0; None }).ok_or_else(||"),
+}
+
+
+def encoded_production():
+    return (ROOT / "src/lockfile/batch/encoded.rs").read_text(encoding="utf-8")
+
+
 def run():
     campaign(variants(production(), MUTATIONS), SANDBOX / "supervisor/unix/output_replay.rs")
     campaign(variants(input_production(), INPUT_MUTATIONS), ROOT / "verification/worker_frame.rs")
+    campaign(variants(encoded_production(), ENCODED_MUTATIONS), ROOT / "verification/encoded_frame.rs")
 
 
 def campaign(cases, replay):
