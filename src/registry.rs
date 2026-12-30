@@ -45,7 +45,7 @@ enum Mode {
     Inventory,
     Planning,
     PublicNpm,
-    GithubNpm,
+    CompleteNpm,
     Anaconda,
     HexPm,
     Clojars,
@@ -173,8 +173,8 @@ pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, Stri
 }
 
 /// Require a complete packument without filtering inventory releases.
-pub(crate) fn github_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
-    parse("npm", Some(package), body, Mode::GithubNpm)
+pub(crate) fn complete_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("npm", Some(package), body, Mode::CompleteNpm)
 }
 
 /// Only the exact SDK channel in the approved URL selects this decoder.
@@ -218,7 +218,7 @@ fn parse(
     if expected.is_some_and(|name| name.trim().is_empty() || name.chars().any(char::is_control)) {
         return Err("invalid package identity".into());
     }
-    let complete_npm = matches!(mode, Mode::PublicNpm | Mode::GithubNpm);
+    let complete_npm = matches!(mode, Mode::PublicNpm | Mode::CompleteNpm);
     if body.len() > 16 * 1024 * 1024 {
         return Err("registry response exceeds 16 MiB".into());
     }

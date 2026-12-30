@@ -461,6 +461,19 @@ bearer for this operation. It never exchanges a user credential for a
 registry token or follows an authentication challenge. These offline
 checks do not establish that a particular credential works with GHCR.
 
+## Credentialed npm metadata
+
+For an authenticated GET on `registry.npmjs.org`, the proxy verifies
+the [packument](https://github.com/npm/registry/blob/main/docs/responses/package-metadata.md)
+before releasing any versions. The document name and each version's name
+must match the approved package. Every version object must identify its
+own version key. One missing or inconsistent identity rejects the entire
+response, even if other rows are valid. Inventory retains deprecated
+versions. The credentialed interface deliberately excludes incomplete
+legacy documents. Anonymous inventory and custom mirror reads keep their
+existing sparse-record behavior. Public planning retains its independent
+deprecation filter and full-document requirement.
+
 ## GitHub Packages npm metadata
 
 The [GitHub npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)

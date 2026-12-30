@@ -95,7 +95,8 @@ def tool(command):
         require(args[-2:] == ["--url", endpoint] and args.count("--url") == 1)
         require(args[args.index("--header") + 1] == "@-" and args.count("--header") == 1)
         require(sys.stdin.buffer.read(128) == f"Authorization: Bearer synthetic-{manager}\n".encode())
-        page = ({"name": name, "versions": {version: {}}} if manager == "npm"
+        page = ({"name": name, "versions": {version: {"name": name, "version": version}}}
+                if manager == "npm"
                 else [{"number": version}])
         sys.stdout.buffer.write(encode(page) + b"200")
         with (ROOT / "registry-calls").open("ab") as calls:

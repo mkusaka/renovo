@@ -11,6 +11,7 @@ pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
 pub(super) const GHCR: &str = "ghcr.io";
+pub(super) const NPM: &str = "registry.npmjs.org";
 pub(super) const GITHUB_NPM: &str = "npm.pkg.github.com";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
 
@@ -158,7 +159,7 @@ pub(super) fn matches(
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 && path.strip_prefix("/api/packages/") == Some(package)
         }
-        "registry.npmjs.org" => source == "npm" && npm(package, path),
+        NPM => source == "npm" && npm(package, path),
         GITHUB_NPM => {
             source == "npm"
                 && package.starts_with('@')
@@ -519,7 +520,6 @@ fn npm(package: &str, path: &str) -> bool {
 mod tests {
     use super::*;
 
-    const NPM: &str = "registry.npmjs.org";
     const GEMS: &str = "rubygems.org";
 
     #[test]

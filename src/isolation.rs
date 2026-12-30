@@ -140,6 +140,7 @@ const GO_DOWNLOADS: &str = "https://go.dev/dl/?mode=json";
 enum MetadataRoute<'a> {
     Generic,
     GithubNpm,
+    NpmRegistry,
     Distribution(&'a str),
     Hub,
     Quay,
@@ -166,6 +167,7 @@ impl MetadataRoute<'_> {
     fn require_bearer_support(&self) -> Result<(), Denied> {
         match self {
             Self::Generic
+            | Self::NpmRegistry
             | Self::GithubNpm
             | Self::Distribution(_)
             | Self::Hub
@@ -381,6 +383,9 @@ fn metadata_route<'a>(
         registry_path::JULIA_DOWNLOADS | registry_path::JULIAUP_DOWNLOADS
     ) {
         return Ok(MetadataRoute::JuliaVersions);
+    }
+    if host == registry_path::NPM {
+        return Ok(MetadataRoute::NpmRegistry);
     }
     if host == registry_path::GITHUB_NPM {
         return Ok(MetadataRoute::GithubNpm);
@@ -1002,7 +1007,14 @@ fn parse_metadata(
         route.require_bearer_support()?;
     }
     let names = match route {
-        MetadataRoute::GithubNpm => crate::registry::github_npm(package, body),
+        // Keep anonymous registry inspection compatible with sparse legacy
+        // inventory. Credentialed reads require a complete package identity.
+        MetadataRoute::NpmRegistry if token.is_empty() => {
+            crate::registry::planning_releases_for(datasource, package, body)
+        }
+        MetadataRoute::GithubNpm | MetadataRoute::NpmRegistry => {
+            crate::registry::complete_npm(package, body)
+        }
         MetadataRoute::ClojarsArtifact => crate::registry::clojars(package, body),
         MetadataRoute::HexPackage => crate::registry::hexpm(package, body),
         MetadataRoute::Anaconda(full_name) => crate::registry::anaconda(full_name, body),
@@ -1422,6 +1434,38 @@ mod gateway_tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn credentialed_npm_requires_the_exact_packument_and_every_version_identity() {
+        let registry = query_free_https("https://registry.npmjs.org/@org%2fdemo").unwrap();
+        let mirror = query_free_https("https://mirror.invalid/demo").unwrap();
+        let read = |url, body: &str, token| {
+            parse_metadata(
+                url,
+                "npm",
+                "@org/demo",
+                format!("{body}200").as_bytes(),
+                token,
+            )
+        };
+        let sparse = r#"{"name":"@org/demo","versions":{"1.0.0":{}}}"#;
+        assert_eq!(read(&registry, sparse, "").unwrap(), ["1.0.0"]);
+        assert_eq!(read(&mirror, sparse, "fixture").unwrap(), ["1.0.0"]);
+        let complete = r#"{"name":"@org/demo","versions":{"1.0.0":{"name":"@org/demo","version":"1.0.0","deprecated":"old"}}}"#;
+        assert_eq!(read(&registry, complete, "fixture").unwrap(), ["1.0.0"]);
+        for bad in [
+            sparse,
+            r#"{"versions":{"1.0.0":{"name":"@org/demo","version":"1.0.0"}}}"#,
+            r#"{"name":"@org/demo","versions":{"1.0.0":{"name":"@org/demo"}}}"#,
+            r#"{"name":"@org/demo","versions":{"1.0.0":{"name":"@org/demo","version":"1.0.1"}}}"#,
+            r#"{"name":"@org/demo","versions":{"1.0.0":{"name":"@org/demo","version":"1.0.0"},"2.0.0":{"name":"@org/other","version":"2.0.0"}}}"#,
+        ] {
+            assert_eq!(
+                read(&registry, bad, "fixture"),
+                Err(Denied::InvalidResponse)
+            );
+        }
     }
 
     #[test]
