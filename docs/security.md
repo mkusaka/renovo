@@ -400,10 +400,13 @@ by itself establishes no administrator identity.
    mode 0400 or 0600, with one hard link and a size of 1–262144 bytes.
    The loader reads from offset zero, checks metadata on the descriptor and
    authenticates the exact bytes including whitespace. It requires procfs.
-2. Obtain the repository identity and full lower-case Git object ID from
+2. Obtain the repository identity and full nonzero lower-case Git object ID from
    the trusted snapshot and build the complete job list with
    `isolation::jobs`. Call `source.preflight(repository, revision, &jobs)`.
    Each source permits a single attempt. No lookup runs during preflight.
+   An all-zero 40- or 64-digit Git sentinel cannot identify a revision,
+   even when the grant and control agree. The same check applies during
+   dispatch and offline scope inspection.
 3. Consume each approved route through `Approved::issue` with a broker-only
    resolver. Opaque handles must identify independently authorized secrets.
    Bind the gateway to the corresponding job's private channel. Discard
@@ -525,6 +528,10 @@ pins the directory by descriptor and never enumerates the entries. Each
 handle names one regular file owned by the service account with mode 0400
 or 0600, one hard link and 1–4096 bytes of raw bearer text without a
 trailing newline. Use immutable files and atomic replacement for rotation.
+The broker compares the file identity, access mode, owner, link count,
+size and change and modification timestamps on the open descriptor
+and directory entry. A change observed while reading denies that request.
+Rotation after the last check cannot revoke an already admitted token.
 Do not provision secrets in the checkout or image. The service account
 and its filesystem must be trusted. Each route needs a distinct handle.
 The administrator remains responsible for assigning the correct token

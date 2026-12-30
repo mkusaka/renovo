@@ -207,6 +207,7 @@ impl Source {
         if policy.repository != repository
             || policy.revision != revision
             || !matches!(revision.len(), 40 | 64)
+            || revision.bytes().all(|b| b == b'0')
             || !revision
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
@@ -332,6 +333,34 @@ mod tests {
         );
         drop(plans);
         assert!(src.preflight(REPO, REV, &jobs).is_err());
+    }
+
+    #[test]
+    fn null_object_ids_never_authorize_a_pinned_job() {
+        let batch = b"reviewed";
+        let digest = json!(format!("{:x}", Sha256::digest(batch)));
+        for width in [40, 64] {
+            for digit in ["0", "a"] {
+                let revision = digit.repeat(width);
+                for (schema, purpose) in [
+                    (1, Purpose::Metadata),
+                    (2, Purpose::Dispatch(batch)),
+                    (3, Purpose::CheckScopes(batch)),
+                ] {
+                    let mut data = policy();
+                    data["revision"] = json!(revision);
+                    data["schema"] = json!(schema);
+                    if schema != 1 {
+                        data["batch_sha256"] = digest.clone();
+                    }
+                    let mut src = source(&data);
+                    let jobs = jobs();
+                    let result = src.preflight_bound(REPO, &revision, &jobs, purpose);
+                    assert_eq!(result.is_ok(), digit != "0");
+                    assert!(src.clock.is_none());
+                }
+            }
+        }
     }
 
     #[test]

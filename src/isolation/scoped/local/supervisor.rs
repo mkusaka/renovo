@@ -37,6 +37,22 @@ pub struct PrivateFiles {
     scoped: bool,
 }
 
+// Ignore access time, which can advance because of our own read.
+// Compare the opened file and the current directory entry to the same
+// pre-read identity so a rotation during a read fails this admission.
+fn unchanged(before: &fs::Metadata, after: &fs::Metadata) -> bool {
+    before.dev() == after.dev()
+        && before.ino() == after.ino()
+        && before.uid() == after.uid()
+        && before.mode() == after.mode()
+        && before.nlink() == after.nlink()
+        && before.len() == after.len()
+        && before.mtime() == after.mtime()
+        && before.mtime_nsec() == after.mtime_nsec()
+        && before.ctime() == after.ctime()
+        && before.ctime_nsec() == after.ctime_nsec()
+}
+
 impl PrivateFiles {
     pub fn open(path: &Path) -> Result<Self, Denied> {
         let owner = fs::metadata("/proc/self").map_err(|_| BAD)?.uid();
@@ -80,16 +96,15 @@ impl PrivateFiles {
         let size = length(&before, self.owner)?;
         let mut bytes = Zeroizing::new([0u8; MAX]);
         let raw = bytes.get_mut(..size).ok_or(BAD)?;
-        let file = File::open(path).map_err(|_| BAD)?;
+        let file = File::open(&path).map_err(|_| BAD)?;
         let info = file.metadata().map_err(|_| BAD)?;
-        if before.dev() != info.dev()
-            || before.ino() != info.ino()
-            || length(&info, self.owner)? != size
-        {
+        if !unchanged(&before, &info) {
             return Err(BAD);
         }
         file.read_exact_at(raw, 0).map_err(|_| BAD)?;
-        if length(&file.metadata().map_err(|_| BAD)?, self.owner)? != size {
+        let after = file.metadata().map_err(|_| BAD)?;
+        let entry = fs::symlink_metadata(&path).map_err(|_| BAD)?;
+        if !unchanged(&before, &after) || !unchanged(&before, &entry) {
             return Err(BAD);
         }
         if Instant::now() >= expires {
@@ -411,6 +426,27 @@ impl Source {
 mod tests {
     use super::*;
     use crate::isolation::gateway_tests::job;
+
+    #[test]
+    fn same_size_changes_and_atomic_rotation_invalidate_a_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("secret");
+        let replacement = dir.path().join("replacement");
+        fs::write(&path, b"first").unwrap();
+        let file = File::open(&path).unwrap();
+        let before = file.metadata().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        assert!(unchanged(&before, &file.metadata().unwrap()));
+
+        fs::write(&path, b"other").unwrap();
+        file.set_modified(std::time::UNIX_EPOCH).unwrap();
+        let changed = file.metadata().unwrap();
+        assert!(!unchanged(&before, &changed));
+        fs::write(&replacement, b"third").unwrap();
+        fs::rename(&replacement, &path).unwrap();
+        assert!(!unchanged(&changed, &fs::metadata(&path).unwrap()));
+        assert!(!unchanged(&changed, &file.metadata().unwrap()));
+    }
 
     fn require_targets(group: &Group, results: &[JobMetadata]) -> Result<(), Denied> {
         let mut targets = Targets::new(group)?;
