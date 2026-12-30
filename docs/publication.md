@@ -18,8 +18,15 @@ must return at most one PR and an empty second page. The same positive
 GitHub pull request ID, repository-local number, author, draft state and
 ref identities must be observed before and after checking the two branch
 tips. The writer also matches the ID in a creation response to the fresh
-list. The ID is internal to one invocation. The CLI still reports the
-repository-local number and cannot bind an ID across separate retries.
+list. The CLI reports the repository-local number. When the supervisor
+has already recorded a trusted GitHub PR ID and number, bind both across
+retries by sending `"expected_pull":{"id":101,"number":7}` with
+`github-status` or `github-draft`. Use the positive numeric REST ID,
+not a GraphQL node ID. A missing PR or either changed identifier now
+stops the operation. A bound retry cannot create a replacement PR.
+Omit the field for an initial creation or an unbound lookup after a
+lost response. Explicit null, partial records and use during staging
+are rejected.
 
 The author and branch owners have distinct roles. The PR's `user.id`
 must match `bot_id`. Both `head.user.id` and `base.user.id` must match

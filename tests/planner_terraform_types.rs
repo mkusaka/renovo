@@ -117,6 +117,8 @@ fn unsupported_qualified_addresses_never_fall_back_to_public_providers() -> Resu
         "registry.terraform.io:443/hashicorp/aws",
         "registry.terraform.io/HashiCorp/aws",
         "registry.terraform.io/terraform-providers/aws",
+        "terraform-providers/aws",
+        "Terraform-Providers/aws",
         "registry.terraform.io/hashicorp/aws/extra",
         "registry.terraform.io/hashicorp//aws",
         "registry.terraform.io/aws",
@@ -310,5 +312,60 @@ fn dynamic_and_ambiguous_terraform_versions_are_not_pins() -> Result<(), String>
     assert!(providers::extract("main.tofu", body)?.is_empty());
     assert!(providers::extract(".tflint.hcl", body)?.is_empty());
     assert!(providers::extract("main.tf", &format!("{body}\n{body}")).is_err());
+    Ok(())
+}
+
+#[test]
+fn only_provider_edits_require_an_unlocked_terraform_tree() -> Result<(), String> {
+    let body = BODY.replacen(
+        "terraform {",
+        "terraform {\n  required_version = \"1.8.1\"",
+        1,
+    );
+    for file in ["service/app/main.tf", "service/app/main.tofu"] {
+        let deps = providers::extract(file, &body)?;
+        assert_eq!(deps.len(), if file.ends_with(".tf") { 4 } else { 3 });
+        for dep in deps {
+            let group = Group {
+                name: "weekly".into(),
+                updates: vec![renovo::Update {
+                    next: match dep.current.as_str() {
+                        "1.0.0" => "1.0.1",
+                        "1.8.1" => "1.10.0",
+                        "2.0.0" => "2.0.1",
+                        "3.0.0" => "3.1.0",
+                        _ => return Err("unexpected release".into()),
+                    }
+                    .into(),
+                    dep: dep.clone(),
+                }],
+            };
+            for (lock, related) in [
+                (".terraform.lock.hcl", true),
+                ("service/.terraform.lock.hcl", true),
+                ("service/app/.TERRAFORM.LOCK.HCL", true),
+                ("service/ap/.terraform.lock.hcl", false),
+                ("services/.terraform.lock.hcl", false),
+                ("service/app/module/.terraform.lock.hcl", false),
+                ("service/app/terraform.lock.hcl", false),
+            ] {
+                let files = BTreeMap::from([
+                    (file.to_owned(), body.clone()),
+                    (lock.to_owned(), String::new()),
+                ]);
+                let held = related && dep.datasource == "terraform-provider";
+                assert_eq!(
+                    publish::reconstruct(&group, &files).is_err(),
+                    held,
+                    "{file} {lock}"
+                );
+                assert_eq!(
+                    publish::check_plan(&group, &files, &Default::default()).is_err(),
+                    held,
+                    "{file} {lock}"
+                );
+            }
+        }
+    }
     Ok(())
 }
