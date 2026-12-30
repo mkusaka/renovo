@@ -18,6 +18,7 @@ independent review of their complete URLs and response formats.
 | bazel | `bcr.bazel.build` | Module metadata |
 | node-version | `nodejs.org` | Node.js release index |
 | jsr | `jsr.io` | Scoped package metadata |
+| typst | `packages.typst.org` | Public preview index with package selection |
 | elm-package | `package.elm-lang.org` | Author and project release timestamps |
 | hackage | `hackage.haskell.org` | One package's release statuses |
 | hex | `hex.pm` | Public package JSON |
@@ -40,7 +41,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 26 of 48 datasources
+This list describes origin-specific checks for 27 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
@@ -73,6 +74,28 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Typst preview index
+
+Only a public grant for a Typst preview import can select
+`https://packages.typst.org/preview/index.json`. Bearer grants fail
+before credential resolution. There is no automatic lookup or archive
+download. A package mirror still requires its own reviewed grant and a
+prefiltered page for one package.
+
+The [pinned Renovate reader](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/typst/index.ts)
+uses the namespace and package together. Renovo's extractor recognizes
+only `@preview` imports and uses the bare name. For example, an import of
+`@preview/widget:1.0.0` selects `typst:widget`. The broker decodes one
+index row at a time from the bounded response and retains only unique
+versions of `widget`. Missing package identity, a conflicting namespace
+on a selected row, an invalid selected version, duplicate JSON fields,
+an absent package or trailing data invalidate the operation. Direct
+offline decoders continue to reject mixed-package pages.
+
+The 16 MiB response limit applies to the whole index before filtering.
+If it grows beyond that limit, the lookup must fail. Offline tests do
+not establish the current size or availability of the live index.
 
 ## Elm and Hackage release maps
 
@@ -248,13 +271,13 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(typst_preview_index_keeps)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-35 paths on 26 origins in both modes. Of 10,500 decisions, 424 must return
-the exact approved URL and 10,076 must return an invalid endpoint. The
+36 paths on 27 origins in both modes. Of 10,800 decisions, 425 must return
+the exact approved URL and 10,375 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
@@ -262,7 +285,8 @@ checks all 22 registered manager and datasource pairs with extracted
 repository names. Both grant modes must reject swapped list endpoints
 and pull-request paths. The runtime and package tests check
 30 extracted manager and datasource pairs covering Node.js, JSR, Dart,
-Python, Ruby, Rust, Gradle, Bazel, Hex, Clojars, Elm and Hackage.
+Python, Ruby, Rust, Gradle, Bazel, Hex, Clojars, Elm and Hackage. A
+separate Typst case checks the extracted preview key and public mode.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480

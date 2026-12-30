@@ -48,6 +48,14 @@ pub(super) fn matches(
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
         }
+        super::typst::HOST => {
+            source == "typst"
+                && path == "/preview/index.json"
+                && !package.is_empty()
+                && package
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        }
         "package.elm-lang.org" => {
             source == "elm-package"
                 && package.split_once('/').is_some_and(|(author, project)| {

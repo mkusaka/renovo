@@ -224,6 +224,33 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn typst_preview_index_keeps_the_extracted_key_and_public_mode() {
+    let dep = dependencies()
+        .into_iter()
+        .find(|d| d.datasource == "typst")
+        .unwrap();
+    assert_eq!(dep.name, "widget");
+    let mut input = request(&dep);
+    input["grant"]["endpoint"] = json!("https://packages.typst.org/preview/index.json");
+    input["grant"]["mode"] = json!("public");
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for key in ["preview/widget", "@preview/widget", "Widget", "widget.json"] {
+        let mut invalid = input.clone();
+        invalid["job"]["package"] = json!(key);
+        invalid["grant"]["scope"]["package"] = json!(key);
+        assert_eq!(
+            lookup::check_route(invalid.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+}
+
+#[test]
 fn raw_runtime_tags_are_normalized_using_their_own_catalog() {
     for (source, package, tag, expected) in [
         ("python-version", "python", "v3.12.1", "3.12.1"),

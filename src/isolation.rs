@@ -10,6 +10,7 @@ pub mod paired;
 pub mod public;
 mod registry_path;
 pub mod scoped;
+mod typst;
 
 use crate::{Group, Update};
 use serde::Serialize;
@@ -98,7 +99,8 @@ fn scope_path(value: &str) -> bool {
 
 fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     let endpoint = canonical_https(approved_endpoint)?;
-    if endpoint.query().is_some() {
+    // A shared public preview catalog never accepts a bearer credential.
+    if endpoint.query().is_some() || endpoint.host_str() == Some(typst::HOST) {
         return Err(Denied::InvalidEndpoint);
     }
     Ok(endpoint)
@@ -119,11 +121,12 @@ fn canonical_https(approved_endpoint: &str) -> Result<Url, Denied> {
     Ok(endpoint)
 }
 
-enum DockerRoute<'a> {
+enum MetadataRoute<'a> {
     Generic,
     Distribution(&'a str),
     Hub,
     Quay,
+    TypstPreview,
 }
 
 fn repository_part(part: &str) -> bool {
@@ -187,11 +190,11 @@ fn metadata_route<'a>(
     datasource: &str,
     package: &'a str,
     endpoint: &Url,
-) -> Result<DockerRoute<'a>, Denied> {
+) -> Result<MetadataRoute<'a>, Denied> {
     use url::Position;
     if endpoint.query().is_some() {
         return if datasource == "docker" && quay_tags(package, endpoint) {
-            Ok(DockerRoute::Quay)
+            Ok(MetadataRoute::Quay)
         } else {
             Err(Denied::InvalidEndpoint)
         };
@@ -200,15 +203,18 @@ fn metadata_route<'a>(
     if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
     }
+    if host == typst::HOST {
+        return Ok(MetadataRoute::TypstPreview);
+    }
     if datasource != "docker" {
-        return Ok(DockerRoute::Generic);
+        return Ok(MetadataRoute::Generic);
     }
     let Some(path) = endpoint.path().strip_prefix("/v2/") else {
-        return Ok(DockerRoute::Generic);
+        return Ok(MetadataRoute::Generic);
     };
     if host == "hub.docker.com" {
         return if hub_tags(package, path) {
-            Ok(DockerRoute::Hub)
+            Ok(MetadataRoute::Hub)
         } else {
             Err(Denied::InvalidEndpoint)
         };
@@ -235,7 +241,7 @@ fn metadata_route<'a>(
                 return Err(Denied::InvalidEndpoint);
             }
         }
-        return Ok(DockerRoute::Generic);
+        return Ok(MetadataRoute::Generic);
     };
     if registry != &endpoint[Position::BeforeHost..Position::AfterPort]
         || path.strip_suffix("/tags/list") != Some(repository)
@@ -243,7 +249,7 @@ fn metadata_route<'a>(
     {
         return Err(Denied::InvalidEndpoint);
     }
-    Ok(DockerRoute::Distribution(repository))
+    Ok(MetadataRoute::Distribution(repository))
 }
 
 fn valid_bearer(token: &str) -> bool {
@@ -778,11 +784,12 @@ fn parse_metadata(
         return Err(Denied::InvalidResponse);
     }
     let names = match metadata_route(datasource, package, endpoint)? {
-        DockerRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
-        DockerRoute::Hub => crate::registry::docker_hub_tags(body),
-        DockerRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
-        DockerRoute::Quay => return Err(Denied::InvalidEndpoint),
-        DockerRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),
+        MetadataRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
+        MetadataRoute::Hub => crate::registry::docker_hub_tags(body),
+        MetadataRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
+        MetadataRoute::TypstPreview if token.is_empty() => return typst::releases(package, body),
+        MetadataRoute::Quay | MetadataRoute::TypstPreview => return Err(Denied::InvalidEndpoint),
+        MetadataRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),
     }
     .map_err(|_| Denied::InvalidResponse)?;
     if !token.is_empty() && names.iter().any(|name| name.contains(token)) {

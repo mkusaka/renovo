@@ -561,6 +561,7 @@ mod tests {
     fn every_metadata_pair_respects_known_registry_ownership() {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
+            ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             (
                 "package.elm-lang.org",
                 "/packages/elm/demo/releases.json",
@@ -743,7 +744,9 @@ mod tests {
                         mode,
                     };
                     let approved = approved_route(&grant.scope, &grant);
-                    if datasource == source {
+                    if datasource == source
+                        && (source != "typst" || matches!(grant.mode, Mode::Public))
+                    {
                         assert_eq!(approved.as_ref(), Ok(&url));
                     } else {
                         assert_eq!(approved, Err(Denied::InvalidEndpoint));
@@ -991,6 +994,41 @@ mod tests {
                 BTreeMap::from([("npm:demo".into(), vec!["1.0.0".into()])])
             );
         }
+    }
+
+    #[test]
+    fn typst_public_index_filters_the_approved_key_and_never_accepts_bearer() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"typst",
+            "datasource":"typst","package":"demo"});
+        let endpoint = "https://packages.typst.org/preview/index.json";
+        let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}});
+        let result = execute(input.to_string().as_bytes(), |transport, url, token| {
+            assert!(token.is_none());
+            let body =
+                br#"[{"name":"other","version":"9.0.0"},{"name":"demo","version":"1.0.0"}]200"#;
+            assert_eq!(
+                transport.response(url, body, Some("fixture")),
+                Err(Denied::InvalidEndpoint)
+            );
+            transport.response(url, body, token)
+        })
+        .unwrap();
+        assert_eq!(result["typst:demo"], ["1.0.0"]);
+        for wrong in [
+            "https://packages.typst.org/preview/demo-1.0.0.tar.gz",
+            "https://packages.typst.org/private/index.json",
+            "https://packages.typst.org/preview/index.json?page=1",
+            "https://packages.typst.org:8443/preview/index.json",
+            "https://packages.typst.org./preview/index.json",
+        ] {
+            input["grant"]["endpoint"] = wrong.into();
+            denied(input.clone());
+        }
+        input["grant"]["endpoint"] = endpoint.into();
+        input["grant"]["mode"] = "bearer".into();
+        input["bearer"] = "fixture".into();
+        denied(input);
     }
 
     #[test]
