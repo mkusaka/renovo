@@ -588,6 +588,7 @@ build. Keep this scratch image local to the test.
 RENOVO_PAIRED_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo)
 export RENOVO_PAIRED_IMAGE
 cargo test --locked --test paired_oci -- --ignored
+python3 -IB scripts/paired_split.py
 ```
 
 The production sandbox runs a fixed PID 1 probe as an unprivileged user
@@ -605,6 +606,24 @@ This checks the three processes **inside one container**. It does not
 separate them into different OS users or test TLS. The adapter replaces
 curl inside this image and never opens a network connection. The separate
 TLS replay above exercises the genuine transport.
+
+The second probe runs npm and Bundler in sequence. Each job starts two
+concurrent containers from the same local image with networking disabled,
+a private temporary filesystem and 256 MiB per container (512 MiB per
+pair, excluding the host and runtime). The relay checks distinct network,
+PID and mount namespace inodes before forwarding the fixed request from
+`read-channel` to `lookup-channel`. Only the broker creates the synthetic
+bearer and checks its use in the transport. The reader requires the exact
+release array and checks that neither the broker marker nor its request
+record is visible. A failed launch or namespace check stops the run.
+There is no host-network fallback. Run `python3 -IB scripts/test_paired_split.py`
+for offline relay failure and cleanup tests with stand-in processes.
+
+The split test uses the real CLI on both sides and a fixture transport.
+It does not prove destination-restricted HTTPS egress for a deployed
+broker. The TLS replay uses shared loopback. Combining an isolated worker
+with a separately supervised broker, a live destination policy and a
+production secret store still requires deployment evidence.
 
 For a grouped update, pass the complete result of `isolation::jobs` to
 `scoped::preflight_jobs` with the approved bindings in any order. The

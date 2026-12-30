@@ -80,15 +80,179 @@ fn roles_ready() -> bool {
     seen.iter().all(|x| *x)
 }
 
+// Each side has one anonymous socket to the trusted local CLI. The host
+// relays only the fixed request and a checked release array over stdio.
+mod split {
+    use super::{CLI, HIT, REQUEST};
+    use std::{
+        fs,
+        io::{Read, Write},
+        net::Shutdown,
+        os::{
+            fd::OwnedFd,
+            unix::{fs::MetadataExt, net::UnixStream},
+        },
+        path::Path,
+        process::{Command, Stdio},
+    };
+
+    const NONCE: &str = "/tmp/broker-fixture";
+    const GET: &[u8] = b"RENOVO/1 RELEASES\n";
+    const NPM: &[u8] = br#"["1.2.3"]"#;
+    const GEMS: &[u8] = br#"["3.4.5"]"#;
+
+    fn bounded(input: impl Read) -> Vec<u8> {
+        let mut message = Vec::new();
+        input.take(65).read_to_end(&mut message).unwrap();
+        assert!(message.len() <= 64);
+        message
+    }
+
+    fn emit(bytes: &[u8]) {
+        let mut out = std::io::stdout().lock();
+        out.write_all(bytes).unwrap();
+        out.flush().unwrap();
+    }
+
+    pub(super) fn ready() {
+        assert!(!Path::new(NONCE).try_exists().unwrap());
+        for ns in ["net", "pid", "mnt"] {
+            emit(
+                &fs::metadata(format!("/proc/self/ns/{ns}"))
+                    .unwrap()
+                    .ino()
+                    .to_be_bytes(),
+            );
+        }
+    }
+
+    pub(super) fn reader() {
+        let (mut relay, channel) = UnixStream::pair().unwrap();
+        let mut child = Command::new(CLI)
+            .arg("read-channel")
+            .env_clear()
+            .stdin(Stdio::from(OwnedFd::from(channel)))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let request = bounded(&relay);
+        assert!(request == GET);
+        emit(&request);
+        let body = bounded(std::io::stdin());
+        assert!(body == NPM || body == GEMS);
+        relay.write_all(&body).unwrap();
+        relay.shutdown(Shutdown::Write).unwrap();
+        let result = bounded(child.stdout.take().unwrap());
+        assert!(child.wait().unwrap().success() && result == body);
+        for file in [NONCE, HIT] {
+            assert!(!Path::new(file).try_exists().unwrap());
+        }
+        emit(&result);
+    }
+
+    fn grant_for(manager: &str, nonce: &str) -> (String, &'static [u8]) {
+        let (source, expected) = match manager {
+            "npm" => ("npm", NPM),
+            "bundler" => ("rubygems", GEMS),
+            _ => panic!("unknown broker role"),
+        };
+        let grant = REQUEST
+            .replace("synthetic-oci", nonce)
+            .replace("127.0.0.1/demo", &format!("127.0.0.1/split/{manager}"))
+            .replace(r#""manager":"npm""#, &format!(r#""manager":"{manager}""#))
+            .replace(
+                r#""datasource":"npm""#,
+                &format!(r#""datasource":"{source}""#),
+            );
+        (grant, expected)
+    }
+
+    #[test]
+    fn grant_matches_job_and_transport() {
+        for (manager, source, expected) in [("npm", "npm", NPM), ("bundler", "rubygems", GEMS)] {
+            let (grant, reply) = grant_for(manager, "synthetic-test");
+            assert_eq!(reply, expected);
+            assert_eq!(
+                grant.matches(&format!(r#""manager":"{manager}""#)).count(),
+                2
+            );
+            assert_eq!(
+                grant
+                    .matches(&format!(r#""datasource":"{source}""#))
+                    .count(),
+                2
+            );
+            assert!(grant.contains(&format!("https://127.0.0.1/split/{manager}\"")));
+            assert_eq!(grant.matches("synthetic-test").count(), 1);
+            assert!(!grant.contains("synthetic-oci"));
+        }
+    }
+
+    pub(super) fn broker(manager: &str) {
+        let request = bounded(std::io::stdin());
+        assert!(request == GET);
+        // The synthetic proof value exists only inside this disposable
+        // broker. The transport verifies it on stdin, never in arguments.
+        let mut random = [0; 16];
+        fs::File::open("/dev/urandom")
+            .unwrap()
+            .read_exact(&mut random)
+            .unwrap();
+        let nonce = format!("synthetic-{:032x}", u128::from_ne_bytes(random));
+        fs::File::create_new(NONCE)
+            .unwrap()
+            .write_all(nonce.as_bytes())
+            .unwrap();
+        let (grant, expected) = grant_for(manager, &nonce);
+        let (mut relay, channel) = UnixStream::pair().unwrap();
+        let (mut owner, control) = UnixStream::pair().unwrap();
+        let mut child = Command::new(CLI)
+            .arg("lookup-channel")
+            .env_clear()
+            .stdin(Stdio::from(OwnedFd::from(control)))
+            .stdout(Stdio::from(OwnedFd::from(channel)))
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        owner.write_all(&[0]).unwrap();
+        owner
+            .write_all(&u32::try_from(grant.len()).unwrap().to_be_bytes())
+            .unwrap();
+        owner.write_all(grant.as_bytes()).unwrap();
+        relay.write_all(&request).unwrap();
+        relay.shutdown(Shutdown::Write).unwrap();
+        let body = bounded(&relay);
+        assert!(child.wait().unwrap().success() && body == expected);
+        assert!(Path::new(HIT).is_file());
+        emit(&body);
+    }
+
+    pub(super) fn transport(endpoint: &str, bytes: &[u8]) {
+        let nonce = fs::read_to_string(NONCE).unwrap();
+        assert!(bytes == format!("Authorization: Bearer {nonce}\n").as_bytes());
+        let body = match endpoint {
+            "https://127.0.0.1/split/npm" => r#"{"name":"demo","versions":{"1.2.3":{}}}"#,
+            "https://127.0.0.1/split/bundler" => r#"[{"number":"3.4.5"}]"#,
+            _ => panic!("unexpected endpoint"),
+        };
+        print!("{body}200");
+    }
+}
+
 fn adapter() {
     let _hit = fs::File::create_new(HIT).unwrap();
     assert!(env::vars_os().next().is_none());
     let args = env::args().skip(1).collect::<Vec<_>>();
-    assert!(args.last().is_some_and(|s| s == "https://127.0.0.1/demo"));
+    let endpoint = args.last().unwrap();
     assert!(args.windows(2).any(|pair| pair == ["--header", "@-"]));
     assert!(!args.iter().any(|arg| arg.contains("synthetic")));
     let mut bytes = Vec::new();
     std::io::stdin().take(256).read_to_end(&mut bytes).unwrap();
+    if endpoint.starts_with("https://127.0.0.1/split/") {
+        return split::transport(endpoint, &bytes);
+    }
+    assert!(endpoint == "https://127.0.0.1/demo");
     assert!(bytes == b"Authorization: Bearer synthetic-oci\n");
     let deadline = Instant::now() + Duration::from_secs(5);
     while !roles_ready() {
@@ -125,6 +289,14 @@ fn main() {
     }
     assert_eq!(std::process::id(), 1);
     assert!(!Path::new(HIT).try_exists().unwrap());
+    if let Some(role) = env::args().nth(1) {
+        split::ready();
+        return match role.as_str() {
+            "split-reader" => split::reader(),
+            "split-broker" => split::broker(&env::args().nth(2).unwrap()),
+            _ => panic!("unknown role"),
+        };
+    }
     let denied = pair(&REQUEST.replacen("\"web\"", "\"api\"", 1));
     assert!(!denied.status.success() && denied.stdout.is_empty());
     assert!(denied.stderr == b"renovo: paired metadata lookup failed\n");

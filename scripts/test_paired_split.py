@@ -1,0 +1,122 @@
+"""Offline protocol and cleanup controls. No Podman or network calls."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+RUN = runpy.run_path(str(Path(__file__).with_name("paired_split.py")))
+IMAGE = "sha256:" + "a" * 64
+REJECTED = RUN["Rejected"]
+
+# Stand-ins for the outer stdio protocol only. The hosted job runs the
+# actual CLI over separate Unix sockets inside the offline containers.
+ACTOR = r"""
+import struct, sys
+role, manager, case = sys.argv[1:]
+out = sys.stdout.buffer
+namespaces = [1, 2, 3] if role == "reader" else [4, 5, 6]
+if role == "broker" and case in ("net", "pid", "mount"):
+    i = ["net", "pid", "mount"].index(case)
+    namespaces[i] = i + 1
+out.write(struct.pack(">QQQ", *namespaces))
+request = b"RENOVO/1 RELEASES\n"
+response = b'["1.2.3"]' if manager == "npm" else b'["3.4.5"]'
+if role == "reader":
+    out.write(request if case != "invalid" else b"X" * len(request))
+out.flush()
+data = sys.stdin.buffer.read()
+if role == "broker":
+    if data != request:
+        sys.exit(2)
+    if case == "short":
+        sys.exit(0)
+    if case == "wrong":
+        response = b'["9.9.9"]'
+elif data != response:
+    sys.exit(3)
+out.write(response)
+if role == "broker" and case == "extra":
+    out.write(b"synthetic-marker")
+if case == role:
+    sys.exit(4)
+"""
+
+
+@contextmanager
+def actor(role, manager, case):
+    with subprocess.Popen([sys.executable, "-IB", "-c", ACTOR, role, manager, case],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                          stderr=subprocess.DEVNULL, env={}) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux split reader")
+class SplitChannels(unittest.TestCase):
+    def replay(self, case, manager="npm"):
+        with actor("reader", manager, case) as reader, actor("broker", manager, case) as broker:
+            RUN["exchange"](reader, broker, manager, time.monotonic() + 10)
+
+    def test_both_protocol_profiles(self):
+        for manager in ("npm", "bundler"):
+            self.replay("ok", manager)
+
+    def test_separation_and_exact_response_required(self):
+        for case in ("net", "pid", "mount", "invalid", "short", "wrong", "extra",
+                     "reader", "broker"):
+            with self.subTest(case=case), self.assertRaises(REJECTED) as refusal:
+                self.replay(case)
+            self.assertNotIn("synthetic-marker", str(refusal.exception))
+
+    def test_no_shared_or_remote_profile(self):
+        command = RUN["command"]
+        for role in ("split-reader", "split-broker"):
+            args = command(IMAGE, "probe", role, "npm")
+            for required in ("--network=none", "--pid=private", "--pull=never", "--read-only",
+                             "--cap-drop=all", "--security-opt=no-new-privileges",
+                             "--http-proxy=false", "--log-driver=none", "--timeout=60",
+                             "--memory=256m", "--entrypoint=/probe"):
+                self.assertEqual(args.count(required), 1)
+            self.assertNotIn("--privileged", args)
+            self.assertEqual("npm" in args, role == "split-broker")
+        for image in ("", "latest", "example.invalid/other", IMAGE + "\n"):
+            with self.assertRaises(REJECTED):
+                command(image, "probe", "split-reader", "npm")
+
+    def test_failed_launch_does_not_retry_with_host_network(self):
+        with patch.object(subprocess, "Popen", side_effect=OSError) as launch, \
+                patch.dict(os.environ, {"NPM_TOKEN": "synthetic-marker"}):
+            with self.assertRaises(OSError), RUN["container"](IMAGE, "split-reader", "npm"):
+                self.fail("unexpected launch")
+            self.assertEqual(launch.call_count, 1)
+            self.assertNotIn("NPM_TOKEN", launch.call_args.kwargs["env"])
+
+    def test_deadline_and_bounded_cleanup(self):
+        with self.assertRaises(REJECTED):
+            RUN["remaining"](time.monotonic() - 1)
+        with patch.object(subprocess, "Popen") as launch, patch.object(subprocess, "run") as remove:
+            child = launch.return_value.__enter__.return_value
+            child.poll.return_value = None
+            child.returncode = -9
+            with RUN["container"](IMAGE, "split-reader", "npm"):
+                pass
+            child.kill.assert_called_once()
+            child.wait.assert_called_once_with(timeout=5)
+            args = launch.call_args.args[0]
+            name = args[args.index("--name") + 1]
+            self.assertRegex(name, r"^renovo-split-[a-f0-9]{32}$")
+            self.assertEqual(remove.call_args.args[0],
+                             [RUN["PODMAN"], "rm", "--force", "--ignore", name])
+            self.assertEqual(remove.call_args.kwargs["timeout"], 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
