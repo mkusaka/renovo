@@ -24,6 +24,19 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "api.nuget.org" => {
+            // The flat-container versions response carries no package ID.
+            // Compare the lowercase wire spelling without changing the grant.
+            source == "nuget"
+                && component(package)
+                && path
+                    .strip_prefix("/v3-flatcontainer/")
+                    .and_then(|suffix| suffix.strip_suffix("/index.json"))
+                    .is_some_and(|id| {
+                        id.bytes()
+                            .eq(package.bytes().map(|b| b.to_ascii_lowercase()))
+                    })
+        }
         "pypi.org" => {
             source == "pypi"
                 && path
@@ -112,6 +125,43 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn nuget_version_index_binds_lowercase_id_without_folding_punctuation() {
+        const HOST: &str = "api.nuget.org";
+        const ID: &str = "Newtonsoft.Json";
+        const PATH: &str = "/v3-flatcontainer/newtonsoft.json/index.json";
+        assert!(matches("nuget", ID, HOST, None, PATH));
+        assert!(matches("nuget", "newtonsoft.json", HOST, None, PATH));
+        assert!(matches(
+            "nuget",
+            "Tool_Cli-2",
+            HOST,
+            None,
+            "/v3-flatcontainer/tool_cli-2/index.json"
+        ));
+        assert!(!matches("nuget", "newtonsoft-json", HOST, None, PATH));
+        assert!(!matches("nuget", ID, "api.nuget.org.", None, PATH));
+        assert!(!matches("nuget", ID, HOST, Some(8443), PATH));
+        for path in [
+            "/v3/index.json",
+            "/v3-flatcontainer/other/index.json",
+            "/v3-flatcontainer/Newtonsoft.Json/index.json",
+            "/v3-flatcontainer/newtonsoft%2ejson/index.json",
+            "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg",
+            "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.nuspec",
+            "/v3-flatcontainer/newtonsoft.json/index.json/",
+        ] {
+            assert!(!matches("nuget", ID, HOST, None, path));
+        }
+        assert!(matches(
+            "nuget",
+            ID,
+            "nuget.example.invalid",
+            Some(8443),
+            "/feed"
+        ));
     }
 
     #[test]

@@ -277,6 +277,33 @@ The [boundary tests](../tests/provider_boundaries.rs) distinguish three cases.
 
 The last two cases sit outside the built-in matrix. The tests check the closed lookup policy even when a caller supplies a matching public grant. Custom text matching is still possible on files explicitly selected by a custom configuration. It cannot carry out artifact operations.
 
+### NuGet version indexes
+
+The proxy binds `api.nuget.org` to the `nuget` datasource for Cake,
+.NET tools, NuGet projects and Paket. The
+[flat-container version index](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource#enumerate-package-versions)
+contains version strings without a package identity. For an approved
+`Newtonsoft.Json` read, only the exact path
+`/v3-flatcontainer/newtonsoft.json/index.json` is eligible on this host.
+The check compares the lowercase ASCII spelling without folding periods,
+underscores or hyphens. It preserves the package key in the plan.
+
+The operator supplies the exact URL. Renovo does not fetch a service
+index or discover new endpoints during admission. A changed public
+base path would require review. A different feed host keeps its own
+explicit route. A version-index approval cannot authorize downloading
+a package or its manifest from `api.nuget.org`.
+
+The offline `every_metadata_pair_respects_known_registry_ownership` test
+checks nine known origins against all 150 manager and datasource pairs
+in both public and bearer modes. Its 2,700 decisions include 200 matching
+routes that must preserve the original URL and 2,500 substitutions that
+must report an invalid endpoint. The nine origins cover the public npm,
+RubyGems, crates.io, PyPI, NuGet and Docker paths in the matcher. They
+cover six of the 48 datasources in the lookup table. Other origins,
+including private mirrors, still rely on separately reviewing the exact
+grant. The test does not check server behavior or contact the registries.
+
 ### NuGet lock ownership
 
 The comparison between Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`

@@ -566,6 +566,11 @@ mod tests {
             ("crates.io", "/api/v1/crates/demo", "crate"),
             ("pypi.org", "/pypi/demo/json", "pypi"),
             (
+                "api.nuget.org",
+                "/v3-flatcontainer/demo/index.json",
+                "nuget",
+            ),
+            (
                 "hub.docker.com",
                 "/v2/repositories/library/demo/tags",
                 "docker",
@@ -577,12 +582,29 @@ mod tests {
                 "docker",
             ),
         ] {
-            let url = Url::parse(&format!("https://{host}{path}")).unwrap();
-            for &(_, candidate) in PAIRS {
-                assert_eq!(
-                    super::super::metadata_route(candidate, "demo", &url).is_ok(),
-                    candidate == source
-                );
+            let endpoint = format!("https://{host}{path}");
+            let url = Url::parse(&endpoint).unwrap();
+            for &(manager, datasource) in PAIRS {
+                for mode in [Mode::Public, Mode::Bearer] {
+                    let grant = Grant {
+                        scope: Scope {
+                            repository: "owner/repo",
+                            workspace: ".",
+                            manager,
+                            datasource,
+                            package: "demo",
+                        },
+                        endpoint: &endpoint,
+                        ttl_seconds: 10,
+                        mode,
+                    };
+                    let approved = approved_route(&grant.scope, &grant);
+                    if datasource == source {
+                        assert_eq!(approved.as_ref(), Ok(&url));
+                    } else {
+                        assert_eq!(approved, Err(Denied::InvalidEndpoint));
+                    }
+                }
             }
         }
     }
@@ -626,6 +648,12 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "nuget",
+                "nuget",
+                "Demo.Json",
+                "https://api.nuget.org/v3-flatcontainer/demo.json/index.json",
             ),
             (
                 "pep621",
