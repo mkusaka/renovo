@@ -13,6 +13,12 @@ const FILES: [&str; 5] = [
 ];
 
 pub fn check(bytes: &[u8]) {
+    if let [flags, rest @ ..] = bytes
+        && flags & 31 == 12
+        && rest.len() >= 2
+    {
+        check_numeric_tags(rest);
+    }
     let Ok(text) = std::str::from_utf8(bytes) else {
         return;
     };
@@ -152,4 +158,30 @@ fn check_scope(flags: u8, bytes: &[u8]) {
     let (groups, warnings) = result.unwrap();
     assert!(groups.is_empty());
     assert_eq!(!warnings.is_empty(), allowed);
+}
+
+// Each byte denotes one number. Lexicographic byte ordering is independent
+// of the decimal representation and the planner's revision comparator.
+fn check_numeric_tags(input: &[u8]) {
+    use std::fmt::Write;
+    fn tag(parts: &[u8], width: usize) -> String {
+        let mut value = String::from("1.2.3");
+        for part in parts {
+            write!(value, ".{part:0width$}").unwrap();
+        }
+        value.push_str("-prod");
+        value
+    }
+    let count = (input.len() / 2).min(29);
+    let (before, rest) = input.split_at(count);
+    let after = &rest[..count];
+    let old = tag(before, 3);
+    let next = tag(after, 1);
+    let text = format!("FROM org/image:{old} AS base\r\nFROM org/image:{old}\r\n");
+    let mut deps = extract("Dockerfile", &text).unwrap();
+    assert_eq!(deps.len(), 1);
+    let dep = deps.pop().unwrap();
+    assert_eq!(dep.current, old);
+    let expected = (after > before).then(|| text.replace(&old, &next));
+    assert_eq!(edit(&text, &Update { dep, next }).ok(), expected);
 }

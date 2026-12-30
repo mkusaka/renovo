@@ -37,3 +37,19 @@ fn directory_policy_covers_root_and_manager_resets() {
         }
     }
 }
+
+#[test]
+fn numeric_tag_order_is_independent_of_decimal_width() {
+    for count in 1..=29 {
+        let mut input = vec![9; 1 + count * 2];
+        input[0] = 12;
+        manifest_input::check(&input);
+        for index in 0..count {
+            for candidate in [0, 8, 10, 255] {
+                input[1 + count + index] = candidate;
+                manifest_input::check(&input);
+            }
+            input[1 + count + index] = 9;
+        }
+    }
+}
