@@ -190,3 +190,32 @@ fn cli_returns_only_the_inspection_and_bound_refs() -> std::io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn github_object_format_is_uniform_across_the_ledger_and_all_observations() {
+    let input = fixture()
+        .to_string()
+        .replace(&"a".repeat(40), &"a".repeat(64))
+        .replace(&"b".repeat(40), &"b".repeat(64));
+    let v: Value = serde_json::from_str(&input).unwrap();
+    assert_eq!(state(&v), Status::ChecksPassed);
+    for field in ["head", "base_sha"] {
+        for invalid in ["a".repeat(40), "A".repeat(64), "0".repeat(64)] {
+            let mut changed = v.clone();
+            changed["expected"][field] = json!(invalid);
+            assert!(inspect(changed.to_string().as_bytes()).is_err());
+        }
+    }
+    for path in [
+        "/approval/scope/head",
+        "/observed/scope/head",
+        "/observed/before/head/sha",
+        "/observed/after/head/sha",
+        "/observed/runs/check_runs/0/head_sha",
+        "/observed/review_pages/0/0/commit_id",
+    ] {
+        let mut changed = v.clone();
+        *changed.pointer_mut(path).unwrap() = json!("a".repeat(40));
+        assert_ne!(state(&changed), Status::ChecksPassed, "{path}");
+    }
+}

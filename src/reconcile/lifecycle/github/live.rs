@@ -216,23 +216,34 @@ mod tests {
         (a, snapshot)
     }
 
-    fn replay(mut change: impl FnMut(usize, &mut Value)) -> Result<Report> {
+    fn replay(change: impl FnMut(usize, &mut Value)) -> Result<Report> {
+        replay_width(40, change)
+    }
+
+    fn replay_width(width: usize, mut change: impl FnMut(usize, &mut Value)) -> Result<Report> {
         let (a, snapshot) = fixture();
-        let data = a.to_string();
+        let expand = |value: Value| {
+            value
+                .to_string()
+                .replace(&"a".repeat(40), &"a".repeat(width))
+                .replace(&"b".repeat(40), &"b".repeat(width))
+        };
+        let data = expand(a);
+        let snapshot: Value = serde_json::from_str(&expand(snapshot)).unwrap();
         let mut i = 0;
         let path = format!(
             "/commits/{}/check-runs?filter=latest&per_page=100&page=",
-            "a".repeat(40)
+            "a".repeat(width)
         );
         let result = scan(serde_json::from_str(&data).unwrap(), |p| {
             i += 1;
             let mut row = match (i, p) {
                 (1 | 10, "") => snapshot["before"]["head"]["repo"].clone(),
                 (2 | 11, "/branches/main") => {
-                    json!({"name":"main","commit":{"sha":"b".repeat(40)}})
+                    json!({"name":"main","commit":{"sha":"b".repeat(width)}})
                 }
                 (3 | 12, "/branches/renovo%2Ftest") => {
-                    json!({"name":"renovo/test","commit":{"sha":"a".repeat(40)}})
+                    json!({"name":"renovo/test","commit":{"sha":"a".repeat(width)}})
                 }
                 (4, "/pulls/2") => snapshot["before"].clone(),
                 (5, "/pulls/2/reviews?per_page=100&page=1") => snapshot["review_pages"][0].clone(),
@@ -249,6 +260,18 @@ mod tests {
             assert_eq!(i, 12);
         }
         result
+    }
+
+    #[test]
+    fn full_width_head_drives_live_check_and_review_selection() {
+        let report = replay_width(64, |_, _| {}).unwrap();
+        assert_eq!(report.status, Status::ChecksPassed);
+        let result = replay_width(64, |step, row| {
+            if step == 12 {
+                row["commit"]["sha"] = json!("a".repeat(40));
+            }
+        });
+        assert_eq!(result.unwrap_err(), STALE);
     }
 
     #[test]

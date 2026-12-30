@@ -123,9 +123,7 @@ fn component(value: &str) -> bool {
 
 impl Scope {
     fn valid(&self) -> bool {
-        let sha = |s: &str| {
-            s.len() == 40 && super::revision(s) && !s.bytes().any(|b| b.is_ascii_uppercase())
-        };
+        let sha = |s: &str| super::revision(s) && !s.bytes().any(|b| b.is_ascii_uppercase());
         let field = |s: &str| {
             !s.is_empty() && s.len() <= 4096 && s.trim() == s && !s.chars().any(char::is_control)
         };
@@ -134,6 +132,7 @@ impl Scope {
             && self.number != 0
             && sha(&self.head)
             && sha(&self.base_sha)
+            && self.head.len() == self.base_sha.len()
             && self.head != self.base_sha
             && component(&self.base)
             && self.branch.starts_with("renovo/")

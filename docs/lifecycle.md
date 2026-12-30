@@ -111,6 +111,9 @@ A trusted supervisor supplies the following inputs independently of the PR.
 
 * `expected` comes from the publisher ledger. It identifies the repository,
   PR, target ref and SHA, Renovo branch and SHA, and complete update group.
+  Use nonzero lowercase hexadecimal commit IDs. The base and head must
+  both be 40 digits or both be 64 digits, including in live collection.
+  Never truncate a check or review ID to compare it with the approved head.
   Order within the group is irrelevant. Both `approval.scope` and
   `observed.scope` must match every identity and update. Use an authenticated
   approval event and bind its actor ID to the authorized list. Do not copy a
