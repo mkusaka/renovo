@@ -985,6 +985,14 @@ in the disposable workspace. It never contacts Docker Hub. These cases
 are separate from the loopback TLS counts and do not test Hub availability,
 DNS, certificate trust or live authentication.
 
+Six offline artifact probes run before any credential or approval file
+exists. A synthetic npm worker preserves a prior locator after changing
+the root requirement. The HTTPS mirror must pass and the local tarball
+must fail. The Bundler control accepts a registry spec and rejects
+substitution with a path, Git or plugin source. Each case requires one
+runtime preflight and one complete worker response. An early denial or
+partial output fails the rehearsal. These probes use no replay claims.
+
 Bubblewrap must support `--unshare-net` and the host must permit network
 namespace creation and loopback setup. A denied setup ends the rehearsal
 without retrying on the host network. Both curl and Podman are synthetic adapters and

@@ -299,9 +299,11 @@ without user information, query or fragment. This allows HTTPS mirrors
 and excludes Git, local file and workspace substitutions. Unrelated
 workspace links do not change the decision. The offline npm integration
 test supplies a stale optional dependency, checks that its omission is
-rejected, then retries with a matching installation. The direct check
-does not establish integrity,
-source identity, v2 legacy map consistency or transitive correctness.
+rejected, then retries with a matching installation. A second fixture
+supplies a prior local tarball locator with an already matching install
+version. The worker result must fail artifact admission. The direct check
+does not establish integrity, source identity, v2 legacy map consistency
+or transitive correctness.
 
 For a nonempty Bundler update, the reader requires source sections with
 at least one resolved spec, followed by populated `PLATFORMS` and

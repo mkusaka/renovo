@@ -61,6 +61,11 @@ def tool(command):
     if (ROOT / 'inspecting').exists():
         (ROOT / 'unexpected-tool').touch()
         raise ValueError('unexpected inspection tool')
+    worker = ROOT / "worker-case"
+    if worker.exists():
+        with (ROOT / "worker-calls").open("ab") as calls:
+            calls.write(b"i" if sys.argv[1:2] == ["info"] else b"r")
+        require(command == "podman")
     hub = ROOT / "hub-case"
     if hub.exists():
         # Record even malformed attempts. A denial after invoking curl
@@ -97,18 +102,76 @@ def tool(command):
         require(args[0] == "run" and args[-2] == "-c")
         require({"--network=none", "--pull=never", "--http-proxy=false", "--read-only",
                  "--user=65534:65534", "--cap-drop=all", "--memory=128m"} <= set(args))
-        require(all((ROOT / ("lookup-" + key)).exists() for key in IMAGES))
+        if not worker.exists():
+            require(all((ROOT / ("lookup-" + key)).exists() for key in IMAGES))
         name, = [k for k, v in IMAGES.items() if args[-3] == v]
         manifest = MANIFEST.replace("1.0.0", "1.1.0") if name == "npm" else GEMFILE.replace("12.0.0", "13.2.1")
         data = manifest.encode("utf-8")
-        require(sys.stdin.buffer.read() == f"{len(data)}:0\n".encode("ascii") + data)
+        sample = json.loads(worker.read_bytes()) if worker.exists() else None
+        prior = sample["prior"].encode() if sample else b""
+        frame = f"{len(data)}:{len(prior)}\n".encode("ascii")
+        require(sys.stdin.buffer.read() == frame + data + prior)
         require(("npm install --offline" if name == "npm" else "bundle lock --local") in args[-1])
+        if sample:
+            require(name == sample["manager"])
+            print(sample["reply"], end="", flush=True)
+            with (ROOT / "worker-calls").open("ab") as calls:
+                calls.write(b"+")
+            return
         (ROOT / ("run-" + name)).write_text(str(os.getpid()))
         print(LOCKS["package-lock.json" if name == "npm" else "Gemfile.lock"], end="")
 
 
 def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
+
+
+def worker_sources(body):
+    """Replay resolver output before provisioning any approval or secret."""
+    fixture = ROOT / "worker-case"
+    calls = ROOT / "worker-calls"
+
+    def verify(manager, lock, reply, *, accepted, prior=""):
+        batch = json.loads(body)
+        updates = [u for u in batch["group"]["updates"] if u["dep"]["manager"] == manager]
+        update, = updates
+        path = update["dep"]["file"]
+        batch["group"]["updates"] = updates
+        batch["managers"] = {manager: batch["managers"][manager]}
+        batch["files"] = {path: batch["files"][path]}
+        if prior:
+            batch["files"][lock] = prior
+        fixture.write_bytes(encode(dict(manager=manager, prior=prior, reply=reply)))
+        calls.write_bytes(b"")
+        result = subprocess.run(["/renovo", "artifacts"], input=encode(batch), env={},
+                                capture_output=True, timeout=15)
+        # Require one preflight and a complete worker response. Early
+        # admission failures cannot establish output rejection.
+        require(calls.read_bytes() == b"ir+")
+        if accepted:
+            require(result.returncode == 0 and not result.stderr)
+            expect_record(result.stdout, {lock: reply})
+        else:
+            require(result.returncode == 1 and not result.stdout)
+            require(result.stderr == b"renovo: artifact batch failed\n")
+
+    try:
+        for locator, accepted in (("https://mirror.invalid/npm/demo/-/demo-1.1.0.tgz", True),
+                                  ("file:../demo.tgz", False)):
+            # npm 11.21.3 offline kept the existing install locator after
+            # editing only the manifest and root requirement.
+            data = json.loads(LOCKS["package-lock.json"])
+            data["packages"]["node_modules/demo"]["resolved"] = locator
+            reply = encode(data).decode()
+            data["packages"][""]["dependencies"]["demo"] = "1.0.0"
+            verify("npm", "package-lock.json", reply, prior=encode(data).decode(), accepted=accepted)
+        lock = LOCKS["Gemfile.lock"]
+        verify("bundler", "Gemfile.lock", lock, accepted=True)
+        for source in ("PATH", "GIT", "PLUGIN SOURCE"):
+            verify("bundler", "Gemfile.lock", lock.replace("GEM", source, 1), accepted=False)
+    finally:
+        fixture.unlink(missing_ok=True)
+        calls.unlink(missing_ok=True)
 
 
 def hub_aliases():
@@ -279,12 +342,7 @@ def reject_invalid_edits(control, policy, body):
     return denied
 
 
-def exercise(*, switch=False):
-    os.umask(0o077)
-    revision = "d"*40
-    repo = "example/fixture"
-    for name in ("grants", "secrets", "state"):
-        (ROOT / name).mkdir()
+def workload():
     routes, updates, managers = [], [], {}
     for manager, datasource, package, current, target, path in (
         ("npm", "npm", "demo", "1.0.0", "1.1.0", "package.json"),
@@ -299,6 +357,16 @@ def exercise(*, switch=False):
     body = encode(dict(schema=1, workers=2, capacity_mib=256, managers=managers,
                        group=dict(name="test", updates=updates),
                        files={"package.json": MANIFEST, "Gemfile": GEMFILE}))
+    return routes, body
+
+
+def exercise(*, switch=False):
+    os.umask(0o077)
+    revision = "d"*40
+    repo = "example/fixture"
+    for name in ("grants", "secrets", "state"):
+        (ROOT / name).mkdir()
+    routes, body = workload()
     now = int(time.time())
     policy = encode(dict(schema=2, batch_sha256=sha256(body).hexdigest(), issued_at=now, expires_at=now+60,
                          repository=repo, revision=revision, routes=routes))
@@ -385,6 +453,7 @@ if __name__ == "__main__":
             require(sys.argv[1:] in (["--child"], ["--child", "--switch"]))
             os.umask(0o077)
             hub_aliases()
+            worker_sources(workload()[1])
             exercise(switch="--switch" in sys.argv)
         else:
             parser = argparse.ArgumentParser(description=__doc__)

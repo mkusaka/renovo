@@ -53,6 +53,28 @@ fn npm_lockfile_uses_an_offline_private_workspace() {
     let result: serde_json::Value = serde_json::from_str(&artifact.content).unwrap();
     assert_eq!(result["packages"][""]["dependencies"]["demo"], "1.1.0");
     assert_eq!(result["packages"]["node_modules/demo"]["version"], "1.1.0");
+
+    // With an already matching install version, offline npm can retain
+    // a local tarball locator even after updating the root requirement.
+    let local = previous.replace(
+        r#""version":"1.1.0""#,
+        r#""version":"1.1.0","resolved":"file:../demo.tgz""#,
+    );
+    assert_ne!(previous, local);
+    let rejected = generate_artifact(
+        &image,
+        &job,
+        manifest,
+        Some(&local),
+        Limits {
+            memory_mib: 512,
+            timeout_secs: 60,
+        },
+    );
+    assert!(matches!(
+        rejected,
+        Err(renovo::sandbox::SandboxError::InvalidArtifact)
+    ));
 }
 
 #[test]

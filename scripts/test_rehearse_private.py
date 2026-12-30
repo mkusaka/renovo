@@ -75,6 +75,53 @@ class ScopeRecovery(unittest.TestCase):
             self.assertFalse((self.root / "hub-case").exists())
             self.assertFalse((self.root / "hub-calls").exists())
 
+    def test_worker_source_checks_require_completed_resolver_output(self):
+        _, body = rehearsal.workload()
+        fixture = self.root / "worker-case"
+        calls = self.root / "worker-calls"
+
+        def exercise(failure=None):
+            observed = []
+
+            def invoke(args, **options):
+                self.assertEqual(args, ["/renovo", "artifacts"])
+                self.assertEqual(options["env"], {})
+                case = json.loads(fixture.read_bytes())
+                batch = json.loads(options["input"])
+                self.assertEqual(list(batch["managers"]), [case["manager"]])
+                reply = case["reply"]
+                if case["manager"] == "npm":
+                    lock = "package-lock.json"
+                    prior = json.loads(batch["files"][lock])
+                    self.assertEqual(case["prior"], batch["files"][lock])
+                    self.assertEqual(prior["packages"][""]["dependencies"]["demo"], "1.0.0")
+                    prior["packages"][""]["dependencies"]["demo"] = "1.1.0"
+                    self.assertEqual(prior, json.loads(reply))
+                    source = prior["packages"]["node_modules/demo"]["resolved"].split(":")[0]
+                else:
+                    lock = "Gemfile.lock"
+                    self.assertEqual(list(batch["files"]), ["Gemfile"])
+                    self.assertEqual(case["prior"], "")
+                    source = reply.splitlines()[0]
+                observed.append(source)
+                valid = source in ("https", "GEM")
+                calls.write_bytes(b"ir+" if valid or failure != "early" else b"ir")
+                if valid or failure == "accepted":
+                    return subprocess.CompletedProcess(args, 0, rehearsal.encode({lock: reply}), b"")
+                return subprocess.CompletedProcess(args, 1, b"leak" if failure == "partial" else b"",
+                                                   b"renovo: artifact batch failed\n")
+
+            with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+                rehearsal.worker_sources(body)
+            return observed
+
+        self.assertEqual(exercise(), ["https", "file", "GEM", "PATH", "GIT", "PLUGIN SOURCE"])
+        for failure in ("early", "accepted", "partial"):
+            with self.subTest(failure=failure), self.assertRaises(ValueError):
+                exercise(failure)
+            self.assertFalse(fixture.exists())
+            self.assertFalse(calls.exists())
+
     def test_child_evidence_requires_unique_fields_and_exact_json_types(self):
         expected = dict(schema=1, stats=dict(success=True))
         rehearsal.expect_record(b'{"stats":{"success":true},"schema":1}', expected)
