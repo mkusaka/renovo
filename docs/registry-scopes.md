@@ -11,6 +11,8 @@ independent review of their complete URLs and response formats.
 
 | Datasource | Origin | Metadata contract |
 | --- | --- | --- |
+| github-tags | `api.github.com` | One repository's tag list |
+| github-releases | `api.github.com` | One repository's release list |
 | npm | `registry.npmjs.org` | Exact packument, including supported scoped spellings |
 | rubygems | `rubygems.org`, `api.rubygems.org` | Gem versions JSON |
 | crate | `crates.io` | Crate metadata or version list |
@@ -23,10 +25,30 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 11 of 48 datasources
+This list describes origin-specific checks for 13 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
+
+## GitHub repository metadata
+
+On `api.github.com`, a grant for `owner/tool` can select only
+[`/repos/owner/tool/tags`](https://docs.github.com/en/rest/repos/repos#list-repository-tags)
+with `github-tags` or
+[`/repos/owner/tool/releases`](https://docs.github.com/en/rest/releases/releases#list-releases)
+with `github-releases`. The registry response may contain only a list of
+names. The broker compares the owner and repository case-insensitively
+before transport while preserving the exact approved URL. A repository
+suffix such as `.git`, a nested action directory or another API operation
+does not identify a valid list endpoint. An action in a subdirectory
+must use the repository key supplied by the extractor.
+
+The proxy neither follows redirects nor requests another page. These
+checks do not establish list completeness. A metadata approval does not
+authorize reading pull requests, files, commits, workflow runs, release
+assets or the latest release endpoint. SCM requests and publication use
+separate approvals. The offline setup-action runtime catalogs still
+cannot enable `github-actions` plus `github-releases` live lookup.
 
 ## Go module version lists
 
@@ -88,15 +110,18 @@ Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
 cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-15 paths on 14 origins in both modes. Of 4,500 decisions, 246 must return
-the exact approved URL and 4,254 must return an invalid endpoint. The
+17 paths on 15 origins in both modes. Of 5,100 decisions, 290 must return
+the exact approved URL and 4,810 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on both hosts and in both modes. It compares
-artifact-level admission with version-level denial.
+artifact-level admission with version-level denial. The GitHub test
+checks all 22 registered manager and datasource pairs with extracted
+repository names. Both grant modes must reject swapped list endpoints
+and pull-request paths.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480

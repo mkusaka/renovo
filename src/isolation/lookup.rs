@@ -582,6 +582,18 @@ mod tests {
                 "demo",
             ),
             (
+                "api.github.com",
+                "/repos/org/tool/tags",
+                "github-tags",
+                "org/tool",
+            ),
+            (
+                "api.github.com",
+                "/repos/org/tool/releases",
+                "github-releases",
+                "org/tool",
+            ),
+            (
                 "repo.maven.apache.org",
                 "/maven2/org/example/demo/maven-metadata.xml",
                 "maven",
@@ -697,6 +709,18 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "github-actions",
+                "github-tags",
+                "org/demo",
+                "https://api.github.com/repos/org/demo/tags",
+            ),
+            (
+                "terraform-version",
+                "github-releases",
+                "org/demo",
+                "https://api.github.com/repos/org/demo/releases",
             ),
             (
                 "gradle",

@@ -25,6 +25,7 @@ pub(super) fn matches(
                     == Some(package)
         }
         "repo.maven.apache.org" | "repo1.maven.org" => source == "maven" && maven(package, path),
+        "api.github.com" => github(source, package, path),
         "registry.terraform.io" => terraform(source, package, path),
         "proxy.golang.org" => source == "go" && go_list(package, path),
         "repo.packagist.org" => source == "packagist" && packagist(package, path),
@@ -71,6 +72,28 @@ fn component(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// Metadata grants do not inherit SCM or publication authority.
+fn github(source: &str, package: &str, path: &str) -> bool {
+    let suffix = match source {
+        "github-tags" => "/tags",
+        "github-releases" => "/releases",
+        _ => return false,
+    };
+    let Some((owner, repo)) = package.split_once('/') else {
+        return false;
+    };
+    component(owner)
+        && component(repo)
+        && !repo
+            .as_bytes()
+            .last_chunk::<4>()
+            .is_some_and(|tail| tail.eq_ignore_ascii_case(b".git"))
+        && path
+            .strip_prefix("/repos/")
+            .and_then(|p| p.strip_suffix(suffix))
+            .is_some_and(|name| name.eq_ignore_ascii_case(package))
 }
 
 // Group dots delimit directories. Dots in the artifact ID are literal.
@@ -237,6 +260,71 @@ mod tests {
             "/@scope/demo//",
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
+        }
+    }
+
+    #[test]
+    fn github_lists_require_the_package_repository_and_operation() {
+        const HOST: &str = "api.github.com";
+        for (source, list, other) in [
+            ("github-tags", "tags", "releases"),
+            ("github-releases", "releases", "tags"),
+        ] {
+            let name = "Example-Org/Tool.v2";
+            let path = format!("/repos/example-org/tool.v2/{list}");
+            assert!(matches(source, name, HOST, None, &path));
+            assert!(!matches(source, name, HOST, Some(8443), &path));
+            assert!(!matches(source, name, "api.github.com.", None, &path));
+            for wrong in [
+                "other/Tool.v2",
+                "Example-Org/tool",
+                "Example-Org/tool.v2/subdir",
+            ] {
+                assert!(!matches(source, wrong, HOST, None, &path));
+            }
+            for action in [
+                other,
+                "releases/latest",
+                "releases/42/assets",
+                "git/refs/tags",
+                "tags/",
+                "contents",
+                "issues",
+                "pulls",
+                "actions/runs",
+                "commits",
+            ] {
+                assert!(!matches(
+                    source,
+                    name,
+                    HOST,
+                    None,
+                    &format!("/repos/{name}/{action}")
+                ));
+            }
+            for package in [
+                "org",
+                "org/tool/sub",
+                "org/tool.GIT",
+                "org/..",
+                "org/%2F",
+                "/repo",
+            ] {
+                assert!(!matches(
+                    source,
+                    package,
+                    HOST,
+                    None,
+                    &format!("/repos/{package}/{list}")
+                ));
+            }
+            assert!(matches(
+                source,
+                name,
+                "git.example.invalid",
+                None,
+                "/enterprise/feed"
+            ));
         }
     }
 

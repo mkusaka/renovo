@@ -125,6 +125,40 @@ fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
 }
 
 #[test]
+fn github_list_grants_preserve_extracted_repositories_and_operation() {
+    let mut seen = BTreeSet::new();
+    for dep in dependencies() {
+        let (list, other) = match dep.datasource.as_str() {
+            "github-tags" => ("tags", "releases"),
+            "github-releases" => ("releases", "tags"),
+            _ => continue,
+        };
+        let mut input = request(&dep);
+        for mode in ["public", "bearer"] {
+            input["grant"]["mode"] = json!(mode);
+            let root = format!("https://api.github.com/repos/{}", dep.name);
+            input["grant"]["endpoint"] = json!(format!("{root}/{list}"));
+            assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+            for suffix in [other, "pulls"] {
+                input["grant"]["endpoint"] = json!(format!("{root}/{suffix}"));
+                assert_eq!(
+                    lookup::check_route(input.to_string().as_bytes()),
+                    Err(Denied::InvalidEndpoint)
+                );
+            }
+        }
+        seen.insert((dep.manager, dep.datasource));
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| matches!(*source, "github-tags" | "github-releases"))
+        .map(|(manager, source)| (manager.to_string(), source.to_string()))
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(seen, expected);
+}
+
+#[test]
 fn maven_coordinates_from_all_managers_select_only_artifact_metadata() {
     let mut managers = BTreeSet::new();
     for dep in dependencies()
