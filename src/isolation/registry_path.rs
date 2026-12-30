@@ -15,6 +15,23 @@ pub(super) fn matches(
         "hub.docker.com" | "quay.io" | "registry-1.docker.io" => {
             source == "docker" && path.starts_with("/v2/")
         }
+        "services.gradle.org" => {
+            source == "gradle-version" && package == "gradle" && path == "/versions/all"
+        }
+        "bcr.bazel.build" => {
+            source == "bazel"
+                && package
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_lowercase)
+                && package
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+                && path
+                    .strip_prefix("/modules/")
+                    .and_then(|p| p.strip_suffix("/metadata.json"))
+                    == Some(package)
+        }
         "nodejs.org" => {
             source == "node-version"
                 && package == "node"
@@ -180,6 +197,11 @@ fn gitlab_project(package: &str, encoded: &str) -> bool {
 // Metadata grants do not inherit SCM or publication authority.
 fn github(source: &str, package: &str, path: &str) -> bool {
     let suffix = match source {
+        // Runtime keys are not repository names. Bind their documented
+        // tag formats to one fixed repository each, never a caller's choice.
+        "python-version" => return package == "python" && path == "/repos/python/cpython/tags",
+        "ruby-version" => return package == "ruby" && path == "/repos/ruby/ruby/tags",
+        "rust" => return package == "rust" && path == "/repos/rust-lang/rust/tags",
         "github-tags" => "/tags",
         "github-releases" => "/releases",
         _ => return false,
@@ -367,6 +389,59 @@ mod tests {
             "/@scope/demo//",
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
+        }
+    }
+
+    #[test]
+    fn runtime_tag_indexes_are_fixed_even_for_repository_shaped_package_keys() {
+        const HOST: &str = "api.github.com";
+        let fixtures = [
+            ("python-version", "python", "python/cpython"),
+            ("ruby-version", "ruby", "ruby/ruby"),
+            ("rust", "rust", "rust-lang/rust"),
+        ];
+        for (source, key, repo) in fixtures {
+            for (_, _, candidate) in fixtures {
+                let path = format!("/repos/{candidate}/tags");
+                assert_eq!(matches(source, key, HOST, None, &path), candidate == repo);
+                assert!(!matches(source, candidate, HOST, None, &path));
+                assert!(!matches(
+                    source,
+                    key,
+                    HOST,
+                    None,
+                    &path.replace("/tags", "/releases")
+                ));
+            }
+            assert!(!matches(source, key, HOST, None, "/repos/other/fork/tags"));
+            assert!(matches(source, key, "mirror.invalid", None, "/feed"));
+        }
+    }
+
+    #[test]
+    fn gradle_and_bazel_grants_exclude_distributions_and_module_sources() {
+        for (key, path, allowed) in [
+            ("gradle", "/versions/all", true),
+            ("gradle", "/versions/current", false),
+            ("other", "/versions/all", false),
+            ("gradle", "/distributions/gradle-1.2.3-bin.zip", false),
+        ] {
+            assert_eq!(
+                matches("gradle-version", key, "services.gradle.org", None, path),
+                allowed
+            );
+        }
+        for (name, path, allowed) in [
+            ("rules_go", "/modules/rules_go/metadata.json", true),
+            ("rules_go", "/modules/other/metadata.json", false),
+            ("rules_go", "/modules/rules_go/1.0.0/source.json", false),
+            ("rules_go", "/modules/rules_go/1.0.0/MODULE.bazel", false),
+            ("rules_go/1.0", "/modules/rules_go/1.0/metadata.json", false),
+        ] {
+            assert_eq!(
+                matches("bazel", name, "bcr.bazel.build", None, path),
+                allowed
+            );
         }
     }
 

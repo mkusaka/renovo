@@ -11,6 +11,11 @@ independent review of their complete URLs and response formats.
 
 | Datasource | Origin | Metadata contract |
 | --- | --- | --- |
+| python-version | `api.github.com` | CPython tags |
+| ruby-version | `api.github.com` | Ruby tags |
+| rust | `api.github.com` | Rust tags |
+| gradle-version | `services.gradle.org` | All versions index |
+| bazel | `bcr.bazel.build` | Module metadata |
 | node-version | `nodejs.org` | Node.js release index |
 | jsr | `jsr.io` | Scoped package metadata |
 | dart | `pub.dev` | Dart package version listing |
@@ -30,10 +35,39 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 17 of 48 datasources
+This list describes origin-specific checks for 22 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
+
+## Runtime and build tool indexes
+
+The first repository-specific GitHub guard recognized only repository
+keys. That excluded the official tag feeds for three runtime readers
+whose fixture keys name the language. These readers now accept only
+the following fixed combinations on `api.github.com`. The example tags
+are synthetic decoder controls.
+
+| Catalog | Path | Raw tag | Planned version |
+| --- | --- | --- | --- |
+| `python-version:python` | `/repos/python/cpython/tags` | `v3.12.1` | `3.12.1` |
+| `ruby-version:ruby` | `/repos/ruby/ruby/tags` | `v3_3_1` | `3.3.1` |
+| `rust:rust` | `/repos/rust-lang/rust/tags` | `1.83.0` | `1.83.0` |
+
+Each reader expects a JSON array of tag objects with a string `name`.
+It keeps stable three-part semantic versions after its own normalization.
+A runtime key cannot select another runtime, a fork or a releases page.
+The separate `github-tags` contract still requires a repository key.
+These checks do not discover older pages or prove release completeness.
+
+The Gradle wrapper reader uses `gradle-version:gradle`. Only
+`/versions/all` is eligible on `services.gradle.org`. An extracted
+distribution URL does not authorize archive retrieval. On the
+[Bazel Central Registry](https://bazel.build/external/registry),
+`bazel:rules_go` binds `/modules/rules_go/metadata.json`. The proxy
+checks the module component before resolution. The decoder excludes
+versions listed as yanked. Source descriptors and module files are
+outside this metadata operation.
 
 ## Node.js, JSR and Dart
 
@@ -162,19 +196,20 @@ Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
 cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-24 paths on 19 origins in both modes. Of 7,200 decisions, 358 must return
-the exact approved URL and 6,842 must return an invalid endpoint. The
+29 paths on 21 origins in both modes. Of 8,700 decisions, 388 must return
+the exact approved URL and 8,312 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on both hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
 checks all 22 registered manager and datasource pairs with extracted
 repository names. Both grant modes must reject swapped list endpoints
-and pull-request paths. Eight extracted manager and datasource pairs
-exercise the Node.js, JSR and Dart contracts.
+and pull-request paths. The runtime and package tests check
+23 extracted manager and datasource pairs covering Node.js, JSR, Dart,
+Python, Ruby, Rust, Gradle and Bazel.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480

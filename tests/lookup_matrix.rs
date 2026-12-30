@@ -129,6 +129,26 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
     let mut seen = BTreeSet::new();
     for dep in dependencies() {
         let (endpoint, wrong) = match dep.datasource.as_str() {
+            "python-version" => (
+                "https://api.github.com/repos/python/cpython/tags".to_owned(),
+                "https://api.github.com/repos/ruby/ruby/tags",
+            ),
+            "ruby-version" => (
+                "https://api.github.com/repos/ruby/ruby/tags".to_owned(),
+                "https://api.github.com/repos/rust-lang/rust/tags",
+            ),
+            "rust" => (
+                "https://api.github.com/repos/rust-lang/rust/tags".to_owned(),
+                "https://api.github.com/repos/python/cpython/tags",
+            ),
+            "gradle-version" => (
+                "https://services.gradle.org/versions/all".to_owned(),
+                "https://services.gradle.org/distributions/gradle-1.2.3-bin.zip",
+            ),
+            "bazel" => (
+                format!("https://bcr.bazel.build/modules/{}/metadata.json", dep.name),
+                "https://bcr.bazel.build/modules/widget/1.2.3/source.json",
+            ),
             "node-version" => {
                 assert_eq!(dep.name, "node");
                 (
@@ -161,11 +181,40 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
     }
     let expected: BTreeSet<_> = lookup::PAIRS
         .iter()
-        .filter(|(_, source)| matches!(*source, "node-version" | "jsr" | "dart"))
+        .filter(|(_, source)| {
+            matches!(
+                *source,
+                "node-version"
+                    | "jsr"
+                    | "dart"
+                    | "python-version"
+                    | "ruby-version"
+                    | "rust"
+                    | "gradle-version"
+                    | "bazel"
+            )
+        })
         .map(|(manager, source)| (manager.to_string(), source.to_string()))
         .collect();
     assert!(!expected.is_empty());
     assert_eq!(seen, expected);
+}
+
+#[test]
+fn raw_runtime_tags_are_normalized_using_their_own_catalog() {
+    for (source, package, tag, expected) in [
+        ("python-version", "python", "v3.12.1", "3.12.1"),
+        ("ruby-version", "ruby", "v3_3_1", "3.3.1"),
+        ("rust", "rust", "1.83.0", "1.83.0"),
+    ] {
+        let page = json!([
+            {"name":tag,"commit":{"sha":"a".repeat(40)}},
+            {"name":"nightly"},{"name":"v1.0.0-rc.1"}
+        ]);
+        let raw = serde_json::to_vec(&page).unwrap();
+        let versions = renovo::registry::planning_releases_for(source, package, &raw).unwrap();
+        assert_eq!(versions, [expected]);
+    }
 }
 
 #[test]

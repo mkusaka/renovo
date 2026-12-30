@@ -561,6 +561,36 @@ mod tests {
     fn every_metadata_pair_respects_known_registry_ownership() {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
+            (
+                "api.github.com",
+                "/repos/python/cpython/tags",
+                "python-version",
+                "python",
+            ),
+            (
+                "api.github.com",
+                "/repos/ruby/ruby/tags",
+                "ruby-version",
+                "ruby",
+            ),
+            (
+                "api.github.com",
+                "/repos/rust-lang/rust/tags",
+                "rust",
+                "rust",
+            ),
+            (
+                "services.gradle.org",
+                "/versions/all",
+                "gradle-version",
+                "gradle",
+            ),
+            (
+                "bcr.bazel.build",
+                "/modules/demo/metadata.json",
+                "bazel",
+                "demo",
+            ),
             ("jsr.io", "/@org/demo/meta.json", "jsr", "@org/demo"),
             ("pub.dev", "/api/packages/demo", "dart", "demo"),
             ("nodejs.org", "/dist/index.json", "node-version", "node"),
