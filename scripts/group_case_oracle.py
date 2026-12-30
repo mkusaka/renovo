@@ -113,7 +113,13 @@ def run(root, binary):
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
     names.extend(["flag-probe", "if-probe", "unless-probe", "nested-probe", "else-probe"])
     names.extend(["@org/kit", "base-helper"])
+    names.extend(["@first/widget", "@second/widget", "lib-lib-item", "old-old", "exact"])
     rules = [
+        dict(matchDepNames=["@first/widget", "@second/widget"],
+             groupName="scope {{replace '^@[^/]+/' '' packageName}}"),
+        dict(matchDepNames=["lib-lib-item"], groupName="start {{replace '^lib-' '' depName}}"),
+        dict(matchDepNames=["old-old"], groupName="end {{replace '-old$' '-new' depName}}"),
+        dict(matchDepNames=["exact"], groupName="whole {{replace '^exact$' 'all' depName}}"),
         dict(matchDepNames=["@org/kit"], groupName="uri {{encodeURIComponent packageName}}"),
         dict(matchDepNames=["base-helper"], groupName="base {{{encodeBase64 packageFileDir}}}"),
         dict(matchDepNames=["if-probe"],
@@ -154,16 +160,20 @@ def run(root, binary):
                          ("api ui kit", ["api-ui-kit"]),
                          ("base YXBwL2Zyb250LWFkbWlu", ["base-helper"]),
                          ("conditional NPM", ["if-probe", "unless-probe"]),
+                         ("end old-new", ["old-old"]),
                          ("flags major= minor=true patch=", ["flag-probe"]),
                          ("folder app", ["first"]),
                          ("major 1", ["govern"]),
                          ("missing:end", ["small"]),
                          ("nested minor", ["else-probe", "nested-probe"]),
                          ("parent admin", ["second"]),
+                         ("scope widget", ["@first/widget", "@second/widget"]),
                          ("service helper", ["@org/helper"]),
+                         ("start lib-item", ["lib-lib-item"]),
                          ("tools", ["api-tools", "db-tools"]),
                          ("uri %40org%2Fkit", ["@org/kit"]),
-                         ("web", ["core-core-web", "core-web"])])
+                         ("web", ["core-core-web", "core-web"]),
+                         ("whole all", ["exact"])])
     require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
     return dict(revision=REVISION, groups=len(observed), updates=len(names),
                 bucket_cases=compare_buckets(root, binary),

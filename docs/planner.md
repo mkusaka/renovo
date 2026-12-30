@@ -1169,10 +1169,15 @@ borrows one segment and never builds a list of the other segments.
 `{{replace 'core-' '' depName}}` removes every literal `core-` from a
 dependency name. The search string must be nonempty. Both quoted strings
 allow ASCII letters, digits, spaces, `/`, `_`, `-`, `@` and `:` up to
-128 bytes each. The replacement also accepts periods. Patterns, escapes
-and substitution tokens such as `$1` are unsupported. Input and rendered
+128 bytes each. The replacement also accepts periods. A leading `^` or
+trailing `$` on the search string limits the match to a prefix or suffix.
+Together they select an exact match. The fixed expression
+`{{replace '^@[^/]+/' '' packageName}}` removes a nonempty leading npm
+scope. For example, `@first/widget` and `@second/widget` can then share a
+group named `widget`. Other patterns, escapes and substitution tokens such
+as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 16 group titles and their 21 updates against pinned Renovate.
+checks 20 group titles and their 26 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration

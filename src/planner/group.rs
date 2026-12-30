@@ -103,13 +103,22 @@ impl Lookup {
     }
 }
 
+enum Location {
+    Anywhere,
+    Start,
+    End,
+    Whole,
+    Scope,
+}
+
 struct Replacement {
+    location: Location,
     find: Box<str>,
     with: Box<str>,
 }
 
 // Renovate's replace uses a global regular expression and JS replacement
-// syntax. Only accept literals for which both languages agree exactly.
+// syntax. Recognize only forms with a direct bounded string equivalent.
 fn argument(text: &str) -> Option<(&str, &str)> {
     let quote = text.chars().next()?;
     if !matches!(quote, '\'' | '"') {
@@ -127,14 +136,30 @@ impl Replacement {
         let (find, rest) = argument(args.trim_ascii_start())?;
         let (with, field) = argument(rest)?;
         let plain = |b: u8| b.is_ascii_alphanumeric() || b" /_-@:".contains(&b);
-        if find.is_empty()
-            || !find.bytes().all(plain)
-            || !with.bytes().all(|b| plain(b) || b == b'.')
-        {
+        let (location, find) = if find == "^@[^/]+/" {
+            (Location::Scope, "")
+        } else {
+            let start = find.starts_with('^');
+            let end = find.ends_with('$');
+            let find = find.strip_prefix('^').unwrap_or(find);
+            let find = find.strip_suffix('$').unwrap_or(find);
+            if find.is_empty() || !find.bytes().all(plain) {
+                return None;
+            }
+            let location = match (start, end) {
+                (false, false) => Location::Anywhere,
+                (true, false) => Location::Start,
+                (false, true) => Location::End,
+                (true, true) => Location::Whole,
+            };
+            (location, find)
+        };
+        if !with.bytes().all(|b| plain(b) || b == b'.') {
             return None;
         }
         Some((
             Operation::Replace(Box::new(Self {
+                location,
                 find: find.into(),
                 with: with.into(),
             })),
@@ -146,6 +171,32 @@ impl Replacement {
         if input.len() > 4096 {
             return Err("group name exceeds limit".into());
         }
+        let needle = self.find.as_ref();
+        let anchored = match self.location {
+            Location::Anywhere => return self.global(input, output),
+            Location::Start => input.strip_prefix(needle).map(|tail| ("", tail)),
+            Location::End => input.strip_suffix(needle).map(|head| (head, "")),
+            Location::Whole => (input == needle).then_some(("", "")),
+            Location::Scope => input
+                .strip_prefix('@')
+                .and_then(|name| name.split_once('/'))
+                .filter(|(scope, _)| !scope.is_empty())
+                .map(|(_, tail)| ("", tail)),
+        };
+        let (head, with, tail) = match anchored {
+            Some((head, tail)) => (head, self.with.as_ref(), tail),
+            None => (input, "", ""),
+        };
+        if output.len() + head.len() + with.len() + tail.len() > 4096 {
+            return Err("group name exceeds limit".into());
+        }
+        output.push_str(head);
+        output.push_str(with);
+        output.push_str(tail);
+        Ok(())
+    }
+
+    fn global(&self, input: &str, output: &mut String) -> Result<(), String> {
         for (index, item) in input.split(self.find.as_ref()).enumerate() {
             let separator = if index == 0 { "" } else { self.with.as_ref() };
             if output.len() + separator.len() + item.len() > 4096 {
@@ -659,6 +710,34 @@ mod tests {
             template.render_named(&deps[0], "minor", "local/name", None)?,
             "%40org%2Fkit bG9jYWwvbmFtZQ== local-name"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn anchored_replacement_is_single_and_preserves_unmatched_text() -> Result<(), String> {
+        for (pattern, input, expected) in [
+            ("^lib-", "lib-lib-tool", "xlib-tool"),
+            ("^lib-", "a-lib-tool", "a-lib-tool"),
+            ("-end$", "a-end-end", "a-endx"),
+            ("-end$", "a-end-more", "a-end-more"),
+            ("^exact$", "exact", "x"),
+            ("^exact$", "exactly", "exactly"),
+            ("^@[^/]+/", "@org/tool/sub", "xtool/sub"),
+            ("^@[^/]+/", "@/tool", "@/tool"),
+            ("^@[^/]+/", "other@org/tool", "other@org/tool"),
+        ] {
+            let args = format!("'{pattern}' 'x' depName");
+            let Some((super::Operation::Replace(op), _)) = super::Replacement::parse(&args) else {
+                panic!("unexpected rejection of {pattern}");
+            };
+            let mut rendered = String::new();
+            op.append(input, &mut rendered)?;
+            assert_eq!(rendered, expected);
+        }
+        for pattern in ["^", "$", "^$", "a^b", "a$b", "^^a", "a$$", "^@.*/"] {
+            let args = format!("'{pattern}' 'x' depName");
+            assert!(super::Replacement::parse(&args).is_none());
+        }
         Ok(())
     }
 
