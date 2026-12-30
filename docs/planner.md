@@ -388,9 +388,10 @@ The literal keeps its exact case. `$length(packageFile) = 16` counts
 Unicode code points. `$count($split(packageFile,'/')) = 2` selects files
 one directory below the root. A missing delimiter leaves one component.
 Both counts require a decimal integer between 0 and 65535 without leading
-zeros. These four comparisons accept equality only, with the same field
-and literal restrictions as indexed split. They cannot be nested in other
-expressions or applied to a platform classification.
+zeros. Counts accept equality only. Case conversions also accept literal
+inequality and a single outer `$not`. All four use the field and literal
+restrictions of indexed split. They cannot consume other functions or
+apply to a platform classification.
 
 Source classification supports a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,
