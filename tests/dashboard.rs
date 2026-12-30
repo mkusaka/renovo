@@ -867,6 +867,40 @@ fn github_edit_joins_two_observations_before_consuming_the_revision() {
     assert_eq!(approved.len(), 1);
     assert_eq!(approved[0].group.name, "frontend");
     assert_eq!(consume(&event, &read), Err(Error::Conflict));
+    let reopened = Store::open(&root.path().canonicalize().unwrap(), 10, 7).unwrap();
+    let repo = hook["repository"].to_string();
+    let recover = |scope: &TrustedIssue<'_>, installation, repository: &str, body: &str| {
+        binding.recover_edit(
+            &reopened,
+            &dashboard,
+            scope,
+            installation,
+            repository.as_bytes(),
+            body.as_bytes(),
+        )
+    };
+    assert_eq!(recover(&trusted, 18, &repo, &read), Err(Error::Rejected));
+    for bad in [
+        r#"{"id":10}"#,
+        r#"{"id":10,"archived":true}"#,
+        r#"{"id":11,"archived":false}"#,
+        r#"{"id":10,"archived":true,"archived":false}"#,
+    ] {
+        assert_eq!(recover(&trusted, 17, bad, &read), Err(Error::Rejected));
+    }
+    assert_eq!(
+        recover(&trusted, 17, &repo, &read.replace("open", "closed")),
+        Err(Error::Rejected)
+    );
+    assert_eq!(
+        recover(&trusted, 17, &repo, &read.replace("[x]", "[ ]")),
+        Err(Error::Conflict)
+    );
+    assert_eq!(
+        recover(&issue(&base, &BTreeSet::from([41])), 17, &repo, &read),
+        Err(Error::Rejected)
+    );
+    assert_eq!(recover(&trusted, 17, &repo, &read).unwrap(), approved);
     assert_eq!(
         store.recover(&dashboard, &trusted, &after).unwrap(),
         approved

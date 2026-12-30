@@ -2000,3 +2000,37 @@ covers changes through `35ca82cf` only.
 - P16 and P17. Shadow contention is exercised against reviewed inputs.
   The production corpus, independent authorization and signed promotion
   remain outside these local checks. No release has been authorized.
+
+### Reference fixes and checkpoint filters after 373e687
+
+- P1, P9 and P12. The [reference run](https://github.com/mkusaka/renovo/actions/runs/52789165499/job/163397602881)
+  exposed a Terraform list passed to an object decoder. The driver now
+  envelopes the results. All 13 isolated HCL cases matched. The Dockerfile
+  replay of 22 cases admits one precise upstream template failure for a
+  self-defaulting ARG. Native patch and empty replan checks still apply.
+  Neither result clears the broader Docker compatibility gate.
+- P3 and P4. The paired relay now checks each role against the launcher
+  namespaces as well as its peer. Nine focused Python tests passed. The
+  TLS lane keeps its synthetic trust material inside the rehearsal.
+  Container preflight and a hosted run remain separate checks.
+- P6 and P10. The Mise probe exercised six pinned frames and 12 companion
+  lock cases. A Git tree replay included locks missing in the working
+  tree. RubyGems and Unity routing need integrated validation.
+- P7 and P9. npm 11.21.3 regenerated the three-member caret chain before
+  and after an update with and without dev installation. The fixture
+  requires the declared floor to equal the local version. Cycles and
+  general range resolution remain outside this profile.
+- P11 and P14. Z3 4.13.3 returned seven unsatisfiable counterexample
+  queries and four satisfiable controls for the [approval model](../verification/README.md#approval-retirement).
+  A focused Ohm test reopened the Linux store across all 64 pairs of
+  demand and evidence masks for three groups. Its Clippy check passed.
+- P13. The manifest input target covers decoded key collisions and wire
+  bounds. A focused replay checked 1,792 flag and length combinations.
+  Six tests and the focused Clippy check passed.
+- P15–P17. The [ARM run](https://github.com/mkusaka/renovo/actions/runs/52788311365/job/163394693304)
+  passed 1,395 Nextest cases but failed two Python benchmark tests.
+  After switching their mocks to the streaming entry point, the focused
+  suite passed. The [coverage job](https://github.com/mkusaka/renovo/actions/runs/52792204668/job/163408080811)
+  and [SCM observation](https://github.com/mkusaka/renovo/actions/runs/52792204650/job/163408081822)
+  passed at 373e687. They predate the new profiles. Production evidence,
+  signed artifacts and release authorization are still outstanding.

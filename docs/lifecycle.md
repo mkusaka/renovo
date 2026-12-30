@@ -752,6 +752,14 @@ The adapter has no network access, webhook secret or write authority.
 
 ### Reading an approval checkpoint
 
+After a controller restart, use `Binding::recover_edit` with a fresh
+repository response and issue response from the configured App installation.
+Pass the current installation ID from the authenticated client and refresh
+the actor policy and trusted revision pair independently. Recovery rechecks
+the repository ID and archive state, issue identity, author, open state,
+body and pending revision. It reads an existing grant and cannot consume a
+new edit. A controller lacking fresh observations must defer recovery.
+
 The Linux store requires a named JSON record and rejects duplicate revision
 IDs and duplicate editable fingerprints during decoding. Escaped JSON
 spellings refer to the same decoded ID. This applies on every read, including

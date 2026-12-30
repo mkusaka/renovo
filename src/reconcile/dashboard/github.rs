@@ -25,6 +25,31 @@ fn parse(raw: &[u8]) -> Result<Value, Error> {
 }
 
 impl Binding {
+    /// Revalidate the installation, fresh repository and issue reads before
+    /// reconstructing a pending approval. The supervisor obtains the installation
+    /// ID from its current App authorization and refreshes actor permissions.
+    pub fn recover_edit(
+        &self,
+        store: &Store,
+        dashboard: &Dashboard,
+        issue: &TrustedIssue<'_>,
+        current_installation: u64,
+        fresh_repository: &[u8],
+        fresh_issue: &[u8],
+    ) -> Result<Vec<Approval>, Error> {
+        let repo = parse(fresh_repository)?;
+        if self.installation_id == 0
+            || self.installation_id != current_installation
+            || self.issue_id == 0
+            || repo["id"].as_u64() != Some(issue.repository_id)
+            || repo["archived"] != false
+        {
+            return Err(Error::Rejected);
+        }
+        let row = parse(fresh_issue)?;
+        store.recover(dashboard, issue, self.body(&row, issue)?)
+    }
+
     fn body<'a>(&self, row: &'a Value, issue: &TrustedIssue<'_>) -> Result<&'a str, Error> {
         if row["id"].as_u64() != Some(self.issue_id)
             || row["number"].as_u64() != Some(issue.issue_number)
