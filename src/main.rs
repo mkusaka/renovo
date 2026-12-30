@@ -958,28 +958,24 @@ fn run() -> Result<(), String> {
     if command == Some("extract") {
         return output(&deps);
     }
+    let dependencies = deps.len();
+    let scoped = policy
+        .workspace(deps, &input.files)
+        .map_err(|_| "invalid workspace graph")?;
     if let Some((repository, permits)) = approval {
         #[cfg(unix)]
         let collect = isolation::public::collect_paired;
         #[cfg(not(unix))]
         let collect = isolation::public::collect;
-        input.releases = collect(&repository, permits, &deps)?;
+        input.releases = collect(&repository, permits, scoped.dependencies())?;
     }
+    let (report, graph) =
+        scoped.plan(&input.releases, input.time.as_ref(), input.sources.as_ref())?;
     let planner::PlanReport {
         groups,
         mut warnings,
         display_names,
-    } = planner::plan_prepared(
-        policy,
-        &deps,
-        &input.releases,
-        input.time.as_ref(),
-        input.sources.as_ref(),
-        Some(&input.files),
-    )
-    .map_err(|_| "invalid or unsupported config")?;
-    let graph = renovo::workspace::discover_for_plan(&input.files, &groups)
-        .map_err(|_| "invalid workspace graph")?;
+    } = report;
     warnings.extend(graph.warnings);
     warnings.sort_unstable();
     warnings.dedup();
@@ -1059,8 +1055,6 @@ fn run() -> Result<(), String> {
         };
         return output(&renovo::git::create_branch(&patch, &input.files)?);
     }
-    let dependencies = deps.len();
-    drop(deps);
     drop(input.releases);
     drop(input.sources);
     let mut plans = Vec::with_capacity(groups.len());

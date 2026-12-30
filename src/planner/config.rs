@@ -180,7 +180,7 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
                     .as_array()
                     .is_some_and(|v| v.iter().all(Value::is_string))
         }
-        "groupSingleUpdates" => value.is_boolean(),
+        "groupSingleUpdates" | "updateInternalDeps" => value.is_boolean(),
         "rangeStrategy" => matches!(value.as_str(), Some("auto" | "replace" | "bump")),
         "matchCurrentAge" | "matchCurrentVersion" | "matchCurrentValue" | "versioning" => {
             value.is_string()
@@ -232,6 +232,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             }
             name if manager_key(name) => {
                 let npm_like = matches!(name, "npm" | "bun");
+                let npm = name == "npm";
                 let Value::Object(options) = value else {
                     return Err("invalid manager options".into());
                 };
@@ -245,7 +246,10 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                         "rangeStrategy" if !npm_like => {
                             return Err("unsupported manager range strategy".into());
                         }
-                        "includePaths" | "ignorePaths" | "rangeStrategy" => {
+                        "updateInternalDeps" if !npm => {
+                            return Err("unsupported manager option".into());
+                        }
+                        "includePaths" | "ignorePaths" | "rangeStrategy" | "updateInternalDeps" => {
                             validate_replacement(&field, &entry)?;
                             previous.insert(field, entry);
                         }

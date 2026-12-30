@@ -167,7 +167,10 @@ fn owners(graph: &Graph) -> BTreeMap<(&str, &'static str), usize> {
 /// Compute a deterministic input list per proposed group and shared lock.
 /// Neither the listing nor the presence of a base lock enables regeneration.
 pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, String> {
-    let mut graph = discover(files)?;
+    attach(discover(files)?, files, groups)
+}
+
+pub(crate) fn attach(mut graph: Graph, files: &Files, groups: &[Group]) -> Result<Graph, String> {
     if graph.workspaces.is_empty() || groups.is_empty() {
         return Ok(graph);
     }

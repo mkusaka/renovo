@@ -328,6 +328,38 @@ additional workspace package to exercise grouping and isolation. These
 synthetic planner checks do not establish native workspace regeneration
 or equivalent package-manager behavior.
 
+### Internal npm dependencies
+
+For snapshot-based plans, Renovo defaults `updateInternalDeps` to
+`false` for npm dependencies in observed npm or Yarn package.json
+workspaces. An explicitly named child identifies internal declarations in
+its root and fellow members. Matching uses the local key of an npm alias,
+even when its registry target differs. A sibling workspace with the same
+registry target keeps its own lookup. A folder-derived identity, unmatched
+member declaration, virtual pnpm root or Bun owner does not establish an
+internal dependency in this profile. Ambiguous ownership fails discovery.
+
+Set `{"updateInternalDeps":true}` to include internal declarations, or
+set the boolean inside `npm` to override the repository value. Package
+rules and other managers cannot set this option. Name matching does not
+depend on a satisfying version, so a Classic registry fallback can remain
+internal for Renovate planning while the lock projection below reports
+an unverified link.
+
+The [snapshot planner](../src/planner/internal.rs) reuses the discovery
+index for lookup filtering and keeps the same graph for lock aggregation.
+The CLI retains the original extraction count and unfiltered `extract`
+result. Public metadata permits apply to the remaining lookup inputs.
+The file-aware library planner uses the same identity checks. APIs without
+source manifests cannot infer membership.
+
+The [Yarn replay](../scripts/yarn_oracle.py) checks four declaration
+identities with pinned Renovate's `detectMonorepos`, including aliases
+in both directions, a mismatched internal version and an independent
+owner. Five Renovo policies exercise default, explicit and manager scope
+precedence. This is a planning filter only. It grants no publication or
+workspace execution capability.
+
 ### Yarn Classic workspace diagnostics
 
 For affected Yarn owners the [read-only projection](../src/lockfile/yarn/workspace.rs)

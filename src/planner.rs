@@ -9,6 +9,8 @@ mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
 pub mod inspect;
+mod internal;
+pub use internal::WorkspacePlan;
 mod jsonata;
 pub mod maintenance;
 mod matching;
@@ -40,6 +42,7 @@ struct Config {
     #[serde(skip)]
     projected_groups: bool,
     group_single_updates: Option<bool>,
+    update_internal_deps: bool,
     #[serde(rename = "description")]
     _description: Vec<String>,
     #[serde(rename = "$schema")]
@@ -82,6 +85,7 @@ struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ManagerOptions {
+    update_internal_deps: Option<bool>,
     ignore_deps: Vec<String>,
     range_strategy: Option<RangeStrategy>,
     ignore_paths: Option<PathFilter<true>>,
@@ -751,6 +755,31 @@ pub fn plan_prepared(
     sources: Option<&BTreeMap<String, Option<String>>>,
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<PlanReport, String> {
+    let skipped = if let Some(files) = files
+        && prepared.filter_internal()
+        && deps.iter().any(internal::npm)
+        && files
+            .keys()
+            .filter(|p| p.rsplit('/').next() == Some("package.json"))
+            .nth(1)
+            .is_some()
+    {
+        internal::discover(files, deps)?.1
+    } else {
+        Vec::new()
+    };
+    plan_eligible(prepared, deps, releases, time, sources, files, &skipped)
+}
+
+fn plan_eligible(
+    prepared: PreparedPlan,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+    time: Option<&TimeContext>,
+    sources: Option<&BTreeMap<String, Option<String>>>,
+    files: Option<&BTreeMap<String, String>>,
+    skipped: &[bool],
+) -> Result<PlanReport, String> {
     let PreparedPlan {
         cfg,
         docker_template,
@@ -815,7 +844,10 @@ pub fn plan_prepared(
     let mut maxima = BTreeMap::new();
     let mut blocked = BTreeSet::new();
     let mut warnings = BTreeSet::new();
-    for dep in deps {
+    for (i, dep) in deps.iter().enumerate() {
+        if skipped.get(i) == Some(&true) {
+            continue;
+        }
         if cfg
             .enabled_managers
             .as_ref()

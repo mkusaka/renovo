@@ -647,7 +647,7 @@ impl<'a> Matcher<'a> {
 
 // Only selected members need an identity. Keep ordinary unescaped names
 // borrowed and avoid retaining package metadata for independent manifests.
-fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, String> {
+fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<(Cow<'a, str>, bool), String> {
     #[derive(Deserialize)]
     struct Identity<'a> {
         #[serde(default, borrow)]
@@ -657,7 +657,7 @@ fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, Strin
     let Identity { name } =
         serde_json::from_str(source).map_err(|_| "invalid npm workspace identity")?;
     if !name.is_empty() {
-        return Ok(name);
+        return Ok((name, true));
     }
     // @npmcli/name-from-folder keeps an immediate scope directory.
     let mut parts = dir.rsplit('/');
@@ -665,15 +665,26 @@ fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, Strin
     if let Some(scope) = parts.next()
         && scope.starts_with('@')
     {
-        return Ok(Cow::Owned(format!("{scope}/{leaf}")));
+        return Ok((Cow::Owned(format!("{scope}/{leaf}")), false));
     }
-    Ok(Cow::Borrowed(leaf))
+    Ok((Cow::Borrowed(leaf), false))
 }
 
 /// Resolve JavaScript and Cargo workspace membership over snapshot paths only.
 /// A partial capture can prove observed membership but cannot establish that all
 /// members are present. Claims by more than one root are always rejected.
 pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
+    discover_indexed(files, |_, _| {})
+}
+
+pub(crate) use locks::attach;
+
+// Move each workspace's validation index directly to the planner. A folder
+// fallback can detect duplicate members but never establishes an internal name.
+pub(crate) fn discover_indexed<'a>(
+    files: &'a BTreeMap<String, String>,
+    mut collect: impl FnMut(usize, BTreeMap<Cow<'a, str>, bool>),
+) -> Result<Graph, String> {
     let mut warnings = BTreeSet::new();
     let mut declarations = BTreeMap::new();
     let mut references = BTreeMap::new();
@@ -730,7 +741,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         };
         let mut matcher = Matcher::new(spec, npm)?;
         let mut members = Vec::new();
-        let mut names = BTreeSet::new();
+        let mut names = BTreeMap::new();
         for &(candidate, basename) in &manifests {
             if npm != (basename == "package.json") {
                 continue;
@@ -753,14 +764,19 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
                 {
                     return Err("ambiguous workspace membership".into());
                 }
-                if npm && !names.insert(npm_identity(&files[candidate], dir)?) {
-                    return Err("duplicate npm workspace identity".into());
+                if npm {
+                    let (name, explicit) = npm_identity(&files[candidate], dir)?;
+                    if names.insert(name, explicit).is_some() {
+                        return Err("duplicate npm workspace identity".into());
+                    }
                 }
                 members.push(candidate.to_owned());
             }
         }
         if matcher.missing() {
             warnings.insert(format!("{file}: unmatched workspace member pattern"));
+        } else if matches!(manager, "npm" | "yarn") && !names.is_empty() {
+            collect(graph.workspaces.len(), names);
         }
         if !npm {
             if cargo::missing_manifest(
