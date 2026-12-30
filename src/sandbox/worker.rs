@@ -111,16 +111,44 @@ test "$root$scratch$unified" = 111
 # contents. Check ancestors before leaves so links cannot redirect a test.
 test ! -L workspace
 test ! -e workspace
-for dir in .bundle .docker .gem .cargo cargo .config .config/git .config/containers; do
+for dir in .bundle .docker .gem .local .local/share .local/share/gem \
+    .cargo cargo .config .config/git .config/containers; do
     test ! -L "$dir"
 done
 for file in .npmrc .netrc .git-credentials .bundle/config .docker/config.json \
-    .gem/credentials .cargo/credentials .cargo/credentials.toml \
+    .gem/credentials .local/share/gem/credentials .cargo/credentials .cargo/credentials.toml \
     cargo/credentials cargo/credentials.toml .config/git/credentials \
     .config/containers/auth.json; do
     test ! -L "$file"
     test ! -e "$file"
 done
+# The Cargo recipe retains the image's CARGO_HOME. Resolve absolute
+# directory names one component at a time, without following links or
+# opening any credentials. Relative names start inside the new workspace.
+case "/${CARGO_HOME-}/" in */../*) exit 1 ;; esac
+case "${CARGO_HOME-}" in
+    /*)
+        remaining=$CARGO_HOME
+        prefix=
+        while test -n "$remaining"; do
+            part=${remaining%%/*}
+            case "$remaining" in
+                */*) remaining=${remaining#*/} ;;
+                *) remaining= ;;
+            esac
+            case "$part" in ''|.) continue ;; esac
+            prefix=$prefix/$part
+            test ! -L "$prefix"
+            if test -e "$prefix"; then
+                test -d "$prefix"
+                test -x "$prefix"
+            fi
+        done
+        for leaf in credentials credentials.toml; do
+            test ! -L "$prefix/$leaf"
+            test ! -e "$prefix/$leaf"
+        done ;;
+esac
 # The combined memory and swap request equals the memory reservation.
 # A kernel without swap accounting may omit memory.swap.max entirely.
 if test -e /sys/fs/cgroup/memory.swap.max; then
@@ -510,8 +538,12 @@ if test "{key}" = UNRELATED; then
     if RENOVATE_HOST_RULES= /bin/sh -c "$1"; then exit 1; fi
     # The previous invocation must not affect a fresh process.
     /bin/sh -c "$1"
-    # Reuse the positive control container for an empty credential file.
+    # Reuse the positive control container for empty credential files.
     set -C
+    mkdir alternate-cache
+    CARGO_HOME=/tmp/alternate-cache /bin/sh -c "$1"
+    : > alternate-cache/credentials.toml
+    if CARGO_HOME=/tmp/alternate-cache /bin/sh -c "$1"; then exit 1; fi
     : > .netrc
     if /bin/sh -c "$1"; then exit 1; fi
     printf entered
@@ -566,6 +598,7 @@ elif /bin/sh -c "$1"; then printf entered; else printf refused; fi
             ".bundle/config",
             ".docker/config.json",
             ".gem/credentials",
+            ".local/share/gem/credentials",
             ".cargo/credentials",
             ".cargo/credentials.toml",
             "cargo/credentials",
@@ -594,6 +627,53 @@ elif /bin/sh -c "$1"; then printf entered; else printf refused; fi
         fs::rename(root.path().join(".bundle"), root.path().join("cache")).unwrap();
         symlink("cache", root.path().join(".bundle")).unwrap();
         run(false);
+    }
+
+    #[test]
+    fn explicit_cargo_home_checks_ancestors_and_both_credential_names() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        install(root.path());
+        let home = root.path().join("cache with spaces");
+        let command = format!("{}\nprintf entered", localize(CHECK));
+        let run = |path: &std::path::Path, allowed| {
+            let result = Command::new("/bin/sh")
+                .env_clear()
+                .env("HOME", "/tmp")
+                .env("CARGO_HOME", path)
+                .current_dir(root.path())
+                .args(["-c", &command])
+                .output()
+                .unwrap();
+            assert_eq!(result.status.success(), allowed);
+            assert!(result.stderr.is_empty());
+            if allowed {
+                assert_eq!(result.stdout, b"entered");
+            } else {
+                assert!(result.stdout.is_empty());
+            }
+        };
+        run(&home, true);
+        fs::create_dir_all(home.join("registry")).unwrap();
+        run(&home, true);
+        run(std::path::Path::new("ordinary cache"), true);
+        run(std::path::Path::new("../cache"), false);
+        run(&home.join("registry/.."), false);
+        let alias = root.path().join("alias");
+        symlink(&home, &alias).unwrap();
+        run(&alias, false);
+        run(&alias.join("registry"), false);
+        for leaf in ["credentials", "credentials.toml"] {
+            let entry = home.join(leaf);
+            fs::write(&entry, []).unwrap();
+            run(&home, false);
+            fs::remove_file(&entry).unwrap();
+            symlink("absent", &entry).unwrap();
+            run(&home, false);
+            fs::remove_file(entry).unwrap();
+        }
+        run(&home, true);
     }
 
     #[test]

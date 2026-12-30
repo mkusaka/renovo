@@ -197,7 +197,7 @@ verified home and working directory, `/tmp`. The deployment probe runs
 the same checks before its scratch write.
 
 - `.npmrc`, `.netrc`, `.git-credentials` and `.config/git/credentials`
-- `.bundle/config` and `.gem/credentials`
+- `.bundle/config`, `.gem/credentials` and `.local/share/gem/credentials`
 - `.docker/config.json` and `.config/containers/auth.json`
 - `credentials` and `credentials.toml` under `.cargo` or `cargo`
 
@@ -206,10 +206,13 @@ dangling symlink, fails preflight. The checks reject symlinked parent
 directories before inspecting leaves and never open configuration files.
 Keep offline caches separate from these names. Cache directories such as
 `.npm/_cacache`, `.bundle/cache` and `cargo/registry` remain usable. The
-guard does not inspect arbitrary image directories or alternate tool homes.
-The preflight also requires the `workspace` entry to be absent. The
-artifact bridge then creates the directory exclusively before consuming
-a frame.
+Cargo recipe preserves the image's `CARGO_HOME`. For an absolute path
+the guard checks each ancestor for links and both credential filenames
+under the selected home. Relative paths resolve inside the new workspace.
+Parent traversal is rejected for both forms. Other custom tool locations
+still require image review. The preflight also requires the `workspace`
+entry to be absent. The artifact bridge creates the directory exclusively
+before consuming a frame.
 
 Both checks require the three standard descriptors and reject any other
 open descriptor before the first workspace operation. An inherited socket
