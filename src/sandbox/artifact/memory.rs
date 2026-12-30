@@ -73,7 +73,7 @@ pub fn generate_artifact_memory(
     let measurement = split(&mut bytes, limits)?;
     let artifact = Artifact {
         path: task.path,
-        content: read_result(job, bytes)?,
+        content: read_result(job, manifest, bytes)?,
     };
     Ok((artifact, measurement))
 }

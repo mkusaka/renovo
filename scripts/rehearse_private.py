@@ -13,7 +13,7 @@ ROOT = Path("/tmp")
 MANIFEST = '{"dependencies":{"demo":"1.0.0"}}'
 GEMFILE = "source 'https://rubygems.org'\ngem 'rake', '12.0.0'\n"
 IMAGES = {"npm": "sha256:" + "a"*64, "bundler": "sha256:" + "b"*64}
-LOCKS = {"package-lock.json": '{"lockfileVersion":3,"packages":{"":{"dependencies":{"demo":"1.1.0"}}}}',
+LOCKS = {"package-lock.json": '{"lockfileVersion":3,"packages":{"":{"dependencies":{"demo":"1.1.0"}},"node_modules/demo":{"version":"1.1.0"}}}',
          "Gemfile.lock": "GEM\n  specs:\n    rake (13.2.1)\nPLATFORMS\n  ruby\nDEPENDENCIES\n  rake (= 13.2.1)\n"}
 
 

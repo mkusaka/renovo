@@ -55,6 +55,39 @@ fn npm_lockfile_uses_an_offline_private_workspace() {
     assert_eq!(result["packages"]["node_modules/demo"]["version"], "1.1.0");
 }
 
+#[test]
+#[ignore = "requires rootless Podman and RENOVO_NPM_IMAGE"]
+fn npm_cannot_silently_drop_an_updated_optional_dependency() {
+    use renovo::sandbox::SandboxError;
+
+    let image = std::env::var("RENOVO_NPM_IMAGE").unwrap();
+    let (job, manifest, previous) = npm_fixture();
+    let optional = |s: &str| s.replace("dependencies", "optionalDependencies");
+    let limits = Limits {
+        memory_mib: 512,
+        timeout_secs: 60,
+    };
+    let generate = |lock: &str| {
+        generate_artifact(
+            &image,
+            &job,
+            &optional(manifest),
+            Some(&optional(lock)),
+            limits,
+        )
+    };
+    // npm can exit successfully with just the new root declaration if
+    // the optional package is not available in its offline cache.
+    let stale = previous.replace("1.1.0", "1.0.0");
+    let rejected = generate(&stale);
+    assert!(matches!(rejected, Err(SandboxError::InvalidArtifact)));
+    let good = generate(previous).unwrap();
+    let result: serde_json::Value = serde_json::from_str(&good.content).unwrap();
+    let packages = &result["packages"];
+    assert_eq!(packages[""]["optionalDependencies"]["demo"], "1.1.0");
+    assert_eq!(packages["node_modules/demo"]["version"], "1.1.0");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires rootless Podman and RENOVO_NPM_IMAGE"]

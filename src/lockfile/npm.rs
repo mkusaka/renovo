@@ -17,7 +17,7 @@ fn stable(value: &str) -> Option<Version> {
 
 // npm's exact and partial bare ranges differ from Cargo's implicit caret.
 // Convert only an explicit grammar. Check even unmatched alternatives.
-fn range(spec: &str, version: Option<&Version>) -> Option<bool> {
+pub(crate) fn range(spec: &str, version: Option<&Version>) -> Option<bool> {
     if spec.is_empty() || spec.len() > 512 {
         return None;
     }

@@ -188,6 +188,16 @@ and CPU controllers enforce their configured limits.
 
 The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has manager-specific admission checks. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
 
+The npm v2/v3 reader rejects duplicate JSON keys. Each requested package
+must occur in the expected root dependency section and have a direct
+`node_modules` entry satisfying the edited requirement. An alias keeps
+the local installation name and must identify the requested registry
+package. Links and missing installations are refused even for optional
+dependencies. The offline npm integration test supplies a stale optional
+dependency, checks that its omission is rejected, then retries with a
+matching installation. The direct check does not establish integrity,
+source identity, v2 legacy map consistency or transitive correctness.
+
 For a nonempty Bundler update, the reader requires source sections with
 at least one resolved spec, followed by populated `PLATFORMS` and
 `DEPENDENCIES` sections. It accepts optional `CHECKSUMS`, `RUBY VERSION`
