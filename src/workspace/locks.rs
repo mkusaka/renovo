@@ -34,6 +34,22 @@ const NPM_LOCKS: &[&str] = &[
 
 const PNPM_MARKERS: [&str; 2] = ["pnpm-workspace.yaml", "pnpm-workspace.yml"];
 
+// A single Yarn or Bun lock identifies a workspace artifact without
+// changing how each manifest's provider or execution manager is selected.
+// With competing formats retain the conservative npm conflict report.
+pub(super) fn node_lock(files: &Files, root: &str) -> (&'static str, &'static str) {
+    let mut observed = NPM_LOCKS
+        .iter()
+        .copied()
+        .filter(|name| files.contains_key(&at(root, name)));
+    match (observed.next(), observed.next()) {
+        (Some("yarn.lock"), None) => ("yarn", "yarn.lock"),
+        (Some("bun.lock"), None) => ("bun", "bun.lock"),
+        (Some("bun.lockb"), None) => ("bun", "bun.lockb"),
+        _ => ("npm", "package-lock.json"),
+    }
+}
+
 fn pnpm_roots(files: &Files) -> BTreeSet<&str> {
     files
         .keys()

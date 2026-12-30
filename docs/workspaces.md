@@ -1,7 +1,7 @@
 # Workspace diagnostics
 
-`renovo plan` reports a `workspaces` array when a snapshot declares an npm,
-pnpm or Cargo workspace. The graph uses only the supplied manifest strings. It does
+`renovo plan` reports a `workspaces` array when a snapshot declares a supported
+JavaScript or Cargo workspace. The graph uses only the supplied manifest strings. It does
 not read directories, resolve symlinks, run a package manager, or fetch
 metadata. A checkout adapter must supply validated regular files.
 
@@ -195,6 +195,20 @@ refuse known shared manifests and snapshots with unresolved membership.
 Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
+
+### Bun and Yarn workspace locks
+
+For a `package.json` workspace with only a root `yarn.lock`, `bun.lock` or
+`bun.lockb`, diagnostics identify the Yarn or Bun owner and that lock path.
+Competing root formats retain the npm conflict report. This labels the
+shared artifact only. Each manifest still gets its own job and selects its
+provider independently. A root Bun lock does not switch every child job
+to Bun or grant it Bun credentials. Binary locks are markers only.
+
+The Yarn and Bun reference checks extend their leaf snapshots with an
+additional workspace package to exercise grouping and isolation. These
+synthetic planner checks do not establish native workspace regeneration
+or equivalent package-manager behavior.
 
 ### pnpm membership and lock guards
 

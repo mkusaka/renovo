@@ -878,3 +878,39 @@ fn unsupported_pnpm_yaml_remains_a_lock_guard() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn sole_bun_or_yarn_lock_owns_package_manifest_changes() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let manifest = r#"{"workspaces":["packages/*"]}"#;
+    let app = "web/packages/app/package.json";
+    for (manager, path) in [
+        ("yarn", "web/yarn.lock"),
+        ("bun", "web/bun.lock"),
+        ("bun", "web/bun.lockb"),
+    ] {
+        let mut files = BTreeMap::from([
+            ("web/package.json".into(), manifest.into()),
+            (app.into(), "{}".into()),
+            (path.into(), String::new()),
+        ]);
+        let groups = [changes("member", &[app]), changes("lock", &[path])];
+        let plan = discover_for_plan(&files, &groups)?;
+        let owner = &plan.workspaces[0];
+        assert_eq!(owner.manager, manager);
+        assert_eq!(owner.lockfile, path);
+        let lock = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(lock.blockers, [Blocker::SharedResolutionDisabled]);
+        assert_eq!(lock.affected_groups["lock"], [path]);
+        assert_eq!(lock.affected_groups["member"], [app]);
+        assert!(ensure_independent(&files, [app].into_iter()).is_err());
+        files.insert("web/package-lock.json".into(), "{}".into());
+        let mixed = discover_for_plan(&files, &groups)?;
+        let owner = &mixed.workspaces[0];
+        assert_eq!(owner.manager, "npm");
+        let lock = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(lock.conflicts, [path]);
+        assert!(lock.blockers.contains(&Blocker::ConflictingLocks));
+    }
+    Ok(())
+}

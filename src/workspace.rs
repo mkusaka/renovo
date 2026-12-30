@@ -500,7 +500,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         let (manager, lock) = if spec.pnpm {
             ("pnpm", "pnpm-lock.yaml")
         } else if npm {
-            ("npm", "package-lock.json")
+            locks::node_lock(files, root)
         } else {
             ("cargo", "Cargo.lock")
         };

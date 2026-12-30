@@ -135,6 +135,30 @@ def capture(root, original, branches):
     return ref
 
 
+def workspace_probe(run, binary, snapshot, manager):
+    # Extend the captured leaf input for diagnostic planning only. The leaf
+    # lock does not authorize a workspace transaction or claim graph parity.
+    files = snapshot["files"].copy()
+    manifest = load(files["package.json"])
+    manifest["workspaces"] = ["modules/*"]
+    files["package.json"] = json.dumps(manifest)
+    child = "modules/child/package.json"
+    files[child] = json.dumps(dict(name="child", dependencies=manifest["dependencies"],
+                                   devDependencies=manifest["devDependencies"]))
+    report = load(run(binary, "plan", data=dict(snapshot, files=files)))
+    require(not report["warnings"])
+    owner, = report["workspaces"]
+    require(owner["manager"] == manager and owner["lockfile"] == manager + ".lock")
+    require(owner["members"] == [child])
+    lock = owner["shared_lock"]
+    require(lock["affected_groups"] == {"weekly": [child, "package.json"]})
+    require(not lock["conflicts"] and lock["blockers"] == ["shared_resolution_disabled"])
+    group, = report["groups"]
+    jobs = [(job["manager"], job["workspace"]) for job in group["jobs"]]
+    root_manager = "bun" if manager == "bun" else "npm"
+    require(jobs == [(root_manager, "."), ("npm", "modules/child")])
+
+
 def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):
     require(manager in ("yarn", "bun"))
     with TemporaryDirectory() as scratch:
@@ -156,6 +180,7 @@ def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):
         base = run("git", "rev-parse", "HEAD").decode().strip()
         releases = {"npm:" + name: ["1.1.0" if i in selected else "1.0.0"] for i, name in enumerate(NAMES)}
         snapshot = {"files": original, "config": '{"groupName":"weekly"}', "releases": releases}
+        workspace_probe(run, binary, snapshot, manager)
         plan = load(run(binary, "plan", data=snapshot))
         require(plan["dependencies"] == 2 and plan["warnings"] == [])
         group, = plan["groups"]
