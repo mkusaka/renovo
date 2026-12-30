@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| puppet-forge | `forgeapi.puppet.com` | Public module document with a fixed field projection |
 | flutter-version | `storage.googleapis.com` | Linux release catalog under the public Flutter bucket |
 | dotnet-version | `dotnetcli.blob.core.windows.net` | Public SDK release document for one approved channel |
 | golang-version | `go.dev` | Anonymous current download list for package `go` |
@@ -46,10 +47,10 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 32 of 48 datasources
+This list describes origin-specific checks for 33 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
-Distribution paths. The Quay and Go download queries remain public-only.
+Distribution paths. Quay, Puppet Forge and Go download queries remain public-only.
 
 ## Runtime and build tool indexes
 
@@ -79,6 +80,22 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Puppet Forge module releases
+
+A `Puppetfile` pin such as `org-widget` uses the [upstream module
+request](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/puppet-forge/index.ts)
+at `/v3/modules/org-widget?exclude_fields=current_release`. The public
+grant must match that exact owner, module and query. The two parts
+of the slug permit ASCII letters, digits and underscores. Other
+projections, bearer credentials and artifact URLs are excluded.
+
+The broker checks the owner slug, name and module slug, then binds every
+release slug to that module and its semantic version. A mismatched row
+invalidates the whole response, including rows marked deleted. After
+checking the bindings it drops deleted releases. Mirrors and the offline
+reader continue to use `results` pages. A module response containing
+both `releases` and `results` fails validation.
 
 ## Flutter release catalog
 
@@ -391,9 +408,13 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+An isolated replay of the [pinned Flutter Linux index](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/flutter-version/__fixtures__/index.json)
+returned all ten stable versions. No preview rows entered the result.
+A separate synthetic page with a changed storage bucket was rejected.
 
 Four [pinned SDK channel documents](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/dotnet-version/__fixtures__)
 returned 4, 6, 7 and 2 distinct SDK versions for channels 3.1, 5.0, 6.0
@@ -432,8 +453,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-41 paths on 32 origins in both modes. Of 12,300 decisions, 442 must return
-the exact approved URL and 11,858 must return an invalid endpoint. The
+42 paths on 33 origins in both modes. Of 12,600 decisions, 443 must return
+the exact approved URL and 12,157 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

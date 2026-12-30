@@ -229,6 +229,43 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn puppetfile_module_grant_requires_exact_owner_and_projection() {
+    let dep = dependencies()
+        .into_iter()
+        .find(|d| d.datasource == "puppet-forge")
+        .unwrap();
+    assert_eq!(dep.name, "org-widget");
+    let mut input = request(&dep);
+    let path = "v3/modules/org-widget?exclude_fields=current_release";
+    let base = "https://forgeapi.puppet.com";
+    input["grant"]["mode"] = json!("public");
+    input["grant"]["endpoint"] = json!(format!("{base}/{path}"));
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for invalid in [
+        "v3/modules/other-widget?exclude_fields=current_release",
+        "v3/modules/org%2Dwidget?exclude_fields=current_release",
+        "v3/modules/org-widget",
+        "v3/modules/org-widget?exclude_fields=owner",
+        "v3/modules/org-widget?exclude_fields=current_release&page=2",
+        "v3/releases/org-widget-1.2.3?exclude_fields=current_release",
+    ] {
+        input["grant"]["endpoint"] = json!(format!("{base}/{invalid}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    input["grant"]["endpoint"] = json!(format!("{base}/{path}"));
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+    input["grant"]["endpoint"] = json!("https://mirror.example/modules/org-widget");
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+}
+
+#[test]
 fn fvm_selects_only_the_public_linux_release_catalog() {
     let dep = dependencies()
         .into_iter()

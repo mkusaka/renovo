@@ -564,6 +564,12 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "forgeapi.puppet.com",
+                "/v3/modules/org-widget?exclude_fields=current_release",
+                "puppet-forge",
+                "org-widget",
+            ),
+            (
                 "storage.googleapis.com",
                 "/flutter_infra_release/releases/releases_linux.json",
                 "flutter-version",
@@ -772,6 +778,7 @@ mod tests {
                                 | "golang-version"
                                 | "dotnet-version"
                                 | "flutter-version"
+                                | "puppet-forge"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1074,6 +1081,46 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn puppet_module_rejects_mixed_slugs_before_filtering_deleted_versions() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"puppet",
+            "datasource":"puppet-forge","package":"org-widget"});
+        let endpoint =
+            "https://forgeapi.puppet.com/v3/modules/org-widget?exclude_fields=current_release";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let page = json!({"slug":"org-widget","name":"widget","owner":{"slug":"org"},
+            "releases":[{"slug":"org-widget-2.0.0","version":"2.0.0","deleted_at":null},
+                {"slug":"org-widget-2.0.1","version":"2.0.1","deleted_at":"2024-01-01"}]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(read(&page).unwrap()["puppet-forge:org-widget"], ["2.0.0"]);
+        for (pointer, wrong) in [
+            ("/owner/slug", "other"),
+            ("/slug", "other-widget"),
+            ("/name", "other"),
+            ("/releases/0/version", "2.1.0"),
+            ("/releases/1/slug", "other-widget-2.0.1"),
+        ] {
+            let mut mixed = page.clone();
+            *mixed.pointer_mut(pointer).unwrap() = json!(wrong);
+            assert_eq!(read(&mixed), Err(Denied::InvalidResponse));
+        }
+        let mut mixed = page;
+        mixed["results"] = json!([{"version":"3.0.0"}]);
+        assert_eq!(read(&mixed), Err(Denied::InvalidResponse));
     }
 
     #[test]

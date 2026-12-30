@@ -42,6 +42,7 @@ enum Mode {
     Clojars,
     DotnetSdk,
     FlutterLinux,
+    PuppetModule,
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -170,6 +171,11 @@ pub(crate) fn dotnet_sdk(channel: &str, body: &[u8]) -> Result<Vec<String>, Stri
 /// Only the reviewed Linux catalog can select the public Flutter mode.
 pub(crate) fn flutter_linux(body: &[u8]) -> Result<Vec<String>, String> {
     parse("flutter-version", None, body, Mode::FlutterLinux)
+}
+
+/// Puppet Forge's module response is distinct from mirror result pages.
+pub(crate) fn puppet_module(slug: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("puppet-forge", Some(slug), body, Mode::PuppetModule)
 }
 
 /// Select the Clojars artifact API only after verifying its origin and path.
@@ -336,6 +342,7 @@ fn parse(
             Mode::Anaconda => identity::anaconda(name, &data)?,
             Mode::HexPm => identity::hexpm(name, &data)?,
             Mode::Clojars => identity::clojars(name, &data)?,
+            Mode::PuppetModule => identity::puppet_module(name, &data)?,
             Mode::DotnetSdk => identity::dotnet_sdk(name, &data)?,
             _ => identity::json(datasource, name, &data)?,
         }
@@ -396,7 +403,9 @@ fn parse(
             }
         }
         "puppet-forge" | "repology" => {
-            let rows = if datasource == "puppet-forge" {
+            let rows = if mode == Mode::PuppetModule {
+                list("releases")?
+            } else if datasource == "puppet-forge" {
                 list("results")?
             } else {
                 data.as_array().ok_or("expected Repology package list")?

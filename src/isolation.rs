@@ -139,6 +139,7 @@ enum MetadataRoute<'a> {
     Quay,
     GoDownloads,
     FlutterReleases,
+    PuppetModule,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -202,6 +203,24 @@ fn quay_tags(package: &str, endpoint: &Url) -> bool {
         ])
 }
 
+// Puppetfile names are owner-module. Keep the two components distinct
+// and exclude the redundant current_release object as the upstream reader does.
+fn puppet_module(package: &str, endpoint: &Url) -> bool {
+    let valid = |value: &str| {
+        !value.is_empty()
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    endpoint.host_str() == Some("forgeapi.puppet.com")
+        && endpoint.port().is_none()
+        && endpoint.query() == Some("exclude_fields=current_release")
+        && endpoint.path().strip_prefix("/v3/modules/") == Some(package)
+        && package
+            .split_once('-')
+            .is_some_and(|(owner, name)| valid(owner) && valid(name))
+}
+
 // Reserve known package registry hosts before selecting a response
 // parser. Only exact Distribution routes may shorten an image identity.
 fn metadata_route<'a>(
@@ -232,6 +251,13 @@ fn metadata_route<'a>(
                 Err(Denied::InvalidEndpoint)
             };
         }
+    }
+    if origin == "forgeapi.puppet.com" {
+        return if datasource == "puppet-forge" && puppet_module(package, endpoint) {
+            Ok(MetadataRoute::PuppetModule)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
     }
     if origin == "go.dev" {
         return if datasource == "golang-version"
@@ -868,7 +894,11 @@ fn parse_metadata(
         }
         MetadataRoute::GoDownloads if token.is_empty() => go_downloads::releases(body),
         MetadataRoute::FlutterReleases if token.is_empty() => crate::registry::flutter_linux(body),
+        MetadataRoute::PuppetModule if token.is_empty() => {
+            crate::registry::puppet_module(package, body)
+        }
         MetadataRoute::GoDownloads
+        | MetadataRoute::PuppetModule
         | MetadataRoute::FlutterReleases
         | MetadataRoute::DotnetSdk(_)
         | MetadataRoute::Quay

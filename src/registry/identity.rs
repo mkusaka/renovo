@@ -30,6 +30,38 @@ fn same_python_name(left: &str, right: &str) -> bool {
     parts.next().is_none()
 }
 
+// Module pages expose the owner, module and a slug for every release.
+// An unrelated row invalidates the whole page, even if later filtered.
+pub(super) fn puppet_module(slug: &str, data: &Value) -> Result<(), String> {
+    let (owner, name) = slug.split_once('-').ok_or(MISMATCH)?;
+    if data.get("slug").and_then(Value::as_str) != Some(slug)
+        || data.get("name").and_then(Value::as_str) != Some(name)
+        || data.pointer("/owner/slug").and_then(Value::as_str) != Some(owner)
+        || data.get("results").is_some()
+    {
+        return Err(MISMATCH.into());
+    }
+    for row in data
+        .get("releases")
+        .and_then(Value::as_array)
+        .ok_or(MISMATCH)?
+    {
+        let version = row.get("version").and_then(Value::as_str).ok_or(MISMATCH)?;
+        let suffix = row
+            .get("slug")
+            .and_then(Value::as_str)
+            .and_then(|key| key.strip_prefix(slug))
+            .and_then(|tail| tail.strip_prefix('-'));
+        if suffix != Some(version)
+            || version.len() > 512
+            || semver::Version::parse(version).is_err()
+        {
+            return Err(MISMATCH.into());
+        }
+    }
+    Ok(())
+}
+
 // Never follow the channel's URLs. A runtime release may carry SDKs from
 // several feature bands, but they must stay in the approved major.minor.
 pub(super) fn dotnet_sdk(channel: &str, data: &Value) -> Result<(), String> {
