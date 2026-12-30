@@ -6,6 +6,11 @@ from benchmark import benchmark, wait_for_plan
 
 @unittest.skipUnless(sys.platform == "linux", "Linux accounting")
 class Accounting(unittest.TestCase):
+    def test_report_schema_requires_an_integer(self):
+        for data in (b'{"schema":true}', b'{"schema":1.0}', b'{"schema":"1"}', b'{}'):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "unexpected report"):
+                benchmark("/bin/cat", data, 1, command="-")
+
     def test_capture_drains_large_reports_and_preserves_accounting(self):
         data = b'{"schema":1}' + b" " * (256 << 10)
         regular = benchmark("/bin/cat", data, 1, command="-")

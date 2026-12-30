@@ -179,6 +179,13 @@ and CPU controllers enforce their configured limits.
 
 The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has basic shape checks only. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
 
+For a nonempty Bundler update, the reader requires source sections with
+at least one resolved spec, followed by populated `PLATFORMS` and
+`DEPENDENCIES` sections. It accepts optional `CHECKSUMS`, `RUBY VERSION`
+and `BUNDLED WITH` trailers in that order. This structural check does
+not verify the versions, dependency graph or checksum values. Publication
+requires independent evidence.
+
 For an additional integration test, preload a trusted Node.js image with npm, sh, mkdir and cat. Set `RENOVO_NPM_IMAGE` to its full sha256-prefixed local ID. The fixture uses an existing locked dependency so no downloads are necessary.
 
 ```sh
@@ -446,8 +453,9 @@ custom test image with no control marker fails this check.
 
 The Linux test `malformed_lock_after_resolver_success_is_reaped_before_retry`
 uses a synthetic Gemfile whose Ruby exit hook replaces the disposable
-lock with ten invalid bytes. The supervisor must account for exactly
-those bytes, reject the artifact and observe the recorded container as
+lock with both expected headers but no resolved specs or dependencies.
+The supervisor must charge exactly the returned bytes, reject the
+artifact and observe the recorded container as
 absent. A fresh job using the same image must find no prior scratch
 marker, generate a valid Rake lock and leave both ledger entries absent.
 This covers output rejection after a successful process exit.

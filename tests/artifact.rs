@@ -312,15 +312,16 @@ fn malformed_lock_after_resolver_success_is_reaped_before_retry() {
     // the exact byte count distinguishes semantic rejection from a failed
     // command or an output limit cancellation.
     let signal = Cancellation::with_output_limit(1024);
-    let probe = concat!(
-        "File.write('probe.marker', 'fixture')\n",
-        "at_exit { File.write('Gemfile.lock', 'incomplete') }"
+    let malformed = "PLATFORMS\n  ruby\nDEPENDENCIES\n";
+    let probe = format!(
+        "File.write('probe.marker', 'fixture')\n\
+         at_exit {{ File.write('Gemfile.lock', '{malformed}') }}"
     );
     assert!(matches!(
-        generate(probe, &signal),
+        generate(&probe, &signal),
         Err(SandboxError::InvalidArtifact)
     ));
-    let remaining = 1024 - "incomplete".len();
+    let remaining = 1024 - malformed.len();
     assert_eq!(signal.remaining_output_bytes(), Some(remaining));
     assert!(!signal.is_cancelled());
     await_absent(1);

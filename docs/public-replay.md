@@ -66,8 +66,17 @@ python3 -B scripts/public_replay.py \
   each with `package.json` and `package-lock.json`. See the
   [npm comparison](lockfile.md#pinned-renovate-npm-comparison).
 
-The driver copies both executables into temporary storage and checks their
-SHA-256 values before and after the run. The 26 stages include comparisons against the pinned Renovate build
+The driver hashes both executables before copying them to temporary storage.
+It compares the staged digests to those originals before any stage runs
+and checks the copies again at the end. To require specific reviewed
+builds, add both `--binary-sha256 "$CLI_SHA256"` and
+`--actions-helper-sha256 "$HELPER_SHA256"` to the command. Supply full
+lowercase SHA-256 values from an independent trusted record. Missing one
+approval or a mismatch stops the replay before dispatch. Omitting both
+options checks copy integrity only. Keep the staging environment private
+and use trusted executables throughout.
+
+The 26 stages include comparisons against the pinned Renovate build
 for best-practices settings, regex manager edits, Yarn, pnpm and npm dev pins, both npm
 catalogs, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git

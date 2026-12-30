@@ -126,7 +126,15 @@ fn uuid(value: &Value, braced: bool) -> Result<&str> {
 }
 
 fn cloud_sha(value: &str) -> bool {
-    value.len() == 40 && commit(value) && !value.bytes().any(|c| c.is_ascii_uppercase())
+    canonical_id(value, 40)
+}
+
+fn canonical_id(value: &str, width: usize) -> bool {
+    value.len() == width && commit(value) && !value.bytes().any(|b| b.is_ascii_uppercase())
+}
+
+fn valid_head(value: &str, width: Option<usize>) -> bool {
+    width.map_or_else(|| commit(value), |n| canonical_id(value, n))
 }
 
 fn matches_id(row: &Value, path: &str, expected: &Value) -> Result<bool> {
@@ -251,6 +259,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         id(&bot_id, "")?;
     }
     let approved = match base_sha.as_deref() {
+        Some(sha) if github_base.is_some() && canonical_id(sha, sha.len()) => sha,
         Some(sha) if exact_sha && cloud_sha(sha) => sha,
         None if !exact_sha => "",
         _ => return Err(BAD),
@@ -277,7 +286,8 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
     if base.trim().is_empty() || pages.is_empty() {
         return Err(BAD);
     }
-    let mut ledger = Ledger::new(records, exact_sha, gerrit, complete)?;
+    let width = exact_sha.then_some(approved.len());
+    let mut ledger = Ledger::new(records, width, gerrit, complete)?;
     for review::Row(row) in pages.into_iter().flatten() {
         let observation = if gerrit {
             review::gerrit(&row, &repository_id, &bot_id, &base, approved)?
@@ -380,7 +390,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             };
             let branch = branch(label(&row, branch_path)?, azure)?;
             let head = label(&row, head)?;
-            if !commit(head) || (exact_sha && !cloud_sha(head)) {
+            if !valid_head(head, width) {
                 return Err(BAD);
             }
             let owned = matches_id(&row, author, &bot_id)?
@@ -411,13 +421,17 @@ struct Ledger {
     gerrit: bool,
 }
 impl Ledger {
-    fn new(records: Vec<Record>, exact_sha: bool, gerrit: bool, complete: bool) -> Result<Self> {
+    fn new(
+        records: Vec<Record>,
+        width: Option<usize>,
+        gerrit: bool,
+        complete: bool,
+    ) -> Result<Self> {
         let mut ledger = BTreeMap::new();
         let mut branches = BTreeSet::new();
         for record in records {
             if record.number == 0
-                || !commit(&record.head)
-                || (exact_sha && !cloud_sha(&record.head))
+                || !valid_head(&record.head, width)
                 || !(if gerrit {
                     review::change_id(&record.branch)
                 } else {

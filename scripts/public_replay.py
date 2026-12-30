@@ -42,11 +42,14 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def execute(binary, helper, corpus, npm_corpus, reference):
+def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
     node = shutil.which("node")
     if (not node or not all(path.is_dir() for path in (corpus, npm_corpus, reference))
             or not all(path.is_file() and os.access(path, os.X_OK) for path in (binary, helper))):
         raise ValueError("missing replay input")
+    source = digest(binary), digest(helper)
+    if approved is not None and source != approved:
+        raise ValueError("unapproved replay executables")
     with tempfile.TemporaryDirectory() as home:
         work = Path(home)
         # Copy both executables once. A concurrent local rebuild cannot change later stages.
@@ -56,6 +59,8 @@ def execute(binary, helper, corpus, npm_corpus, reference):
             shutil.copyfile(src, dest)
             dest.chmod(0o500)
         fingerprints = (digest(cli), digest(action))
+        if fingerprints != source:
+            raise ValueError("replay input changed during staging")
         env = {"PATH": f"{Path(node).resolve().parent}:/usr/bin:/bin", "HOME": home, "TMPDIR": home,
                "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
         results = {}
@@ -85,10 +90,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("binary", "actions-helper", "corpus", "npm-corpus", "renovate-root"):
         parser.add_argument("--" + option, type=Path, required=True)
+    parser.add_argument("--binary-sha256", help="approved digest of the Renovo executable")
+    parser.add_argument("--actions-helper-sha256", help="approved digest of the Actions helper")
     args = parser.parse_args()
     try:
+        approved = args.binary_sha256, args.actions_helper_sha256
+        if approved == (None, None):
+            approved = None
+        elif None in approved:
+            raise ValueError("incomplete executable approval")
         report = execute(*(path.resolve(strict=True) for path in (
-            args.binary, args.actions_helper, args.corpus, args.npm_corpus, args.renovate_root)))
+            args.binary, args.actions_helper, args.corpus, args.npm_corpus, args.renovate_root)),
+            approved=approved)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         print("Replay inputs or executable verification failed", file=sys.stderr)
         return 2

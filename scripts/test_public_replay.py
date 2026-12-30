@@ -126,6 +126,37 @@ class PublicReplay(unittest.TestCase):
         self.assertIsNone(report)
         run.assert_not_called()
 
+    def test_both_executable_approvals_must_match_before_dispatch(self):
+        binary = ["--binary-sha256", hashlib.sha256(b"cli").hexdigest()]
+        helper = ["--actions-helper-sha256", hashlib.sha256(b"helper").hexdigest()]
+        original = self.args
+        for options in (binary, helper, [binary[0], "0" * 64, *helper],
+                        [*binary, helper[0], "private diagnostic"]):
+            self.args = original + options
+            status, report, run = self.invoke(None)
+            self.assertEqual(status, 2)
+            self.assertIsNone(report)
+            run.assert_not_called()
+        self.args = original + binary + helper
+        status, report, run = self.invoke(lambda argv, **kw: subprocess.CompletedProcess(argv, 0))
+        self.assertEqual(status, 0)
+        self.assertEqual(report["passed"], run.call_count)
+        self.assertEqual(report["helper_sha256"], helper[1])
+
+    def test_modified_copy_is_rejected_before_first_stage_even_without_pins(self):
+        copy = replay.shutil.copyfile
+
+        def changed(src, dest):
+            copy(src, dest)
+            if src == self.helper:
+                dest.write_bytes(b"unexpected")
+
+        with patch.object(replay.shutil, "copyfile", side_effect=changed):
+            status, report, run = self.invoke(None)
+        self.assertEqual(status, 2)
+        self.assertIsNone(report)
+        run.assert_not_called()
+
     def test_modified_scratch_executable_invalidates_report(self):
         def changed(argv, **options):
             if "--helper" in argv:

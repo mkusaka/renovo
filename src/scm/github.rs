@@ -1,6 +1,6 @@
 //! Read a bounded, independently approved GitHub.com snapshot for reconciliation.
 //! Every network call is a GET. Neither PR content nor a worker controls the host.
-use super::{Decision, Group, Ledger, Record, Result, cloud_sha, vendor::Observation};
+use super::{Decision, Group, Ledger, Record, Result, canonical_id, vendor::Observation};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -92,7 +92,7 @@ impl Snapshot {
                 .repository_metadata
                 .matches(repository_id, self.owner_id, &self.repository)
             || self.branch.name != base
-            || !cloud_sha(&self.branch.commit.sha)
+            || !canonical_id(&self.branch.commit.sha, sha.len())
         {
             return Err(FAILED);
         }
@@ -101,7 +101,7 @@ impl Snapshot {
 
     pub(super) fn pr_current(&self, row: &serde_json::Value, sha: &str) -> Result<bool> {
         let observed = super::label(row, "/base/sha")?;
-        if !cloud_sha(observed) {
+        if !canonical_id(observed, sha.len()) {
             return Err(FAILED);
         }
         for path in ["/base/repo", "/head/repo"] {
@@ -140,16 +140,12 @@ fn component(s: &str) -> bool {
 }
 // Bind every live observation to the approved repository object format.
 // Offline vendor fixtures and write approvals keep their own contracts.
-fn live_id(value: &str, width: usize) -> bool {
-    value.len() == width && super::commit(value) && !value.bytes().any(|b| b.is_ascii_uppercase())
-}
-
 fn validate(a: &Approval<'_>) -> Result<()> {
     let (owner, repo) = a.repository.split_once('/').ok_or(FAILED)?;
     if !component(owner)
         || !component(repo)
         || !component(a.base)
-        || !live_id(a.base_sha, a.base_sha.len())
+        || !canonical_id(a.base_sha, a.base_sha.len())
         || [a.repository_id, a.owner_id, a.bot_id].contains(&0)
         || !(1..=4096).contains(&a.bearer.len())
         || !a
@@ -161,7 +157,7 @@ fn validate(a: &Approval<'_>) -> Result<()> {
             !r.branch.starts_with("renovo/")
                 || r.branch.len() > 256
                 || !r.branch.split('/').all(component)
-                || !live_id(&r.head, a.base_sha.len())
+                || !canonical_id(&r.head, a.base_sha.len())
                 || r.number == 0
         })
     {
@@ -184,7 +180,7 @@ fn tip(name: &str, width: usize, get: &mut impl FnMut(&str) -> Result<Body>) -> 
     let branch: Branch =
         serde_json::from_slice(&get(&format!("/branches/{}", name.replace('/', "%2F")))?)
             .map_err(|_| FAILED)?;
-    if branch.name != name || !live_id(&branch.commit.sha, width) {
+    if branch.name != name || !canonical_id(&branch.commit.sha, width) {
         return Err(STALE);
     }
     Ok(branch.commit.sha)
@@ -219,7 +215,7 @@ fn list(
                 || row.user.id == 0
                 || row.head.branch.trim().is_empty()
                 || row.head.branch.chars().any(char::is_control)
-                || !live_id(&row.head.sha, a.base_sha.len())
+                || !canonical_id(&row.head.sha, a.base_sha.len())
                 || row.head.repo.id == 0
                 || row.head.repo.owner.id == 0
                 || (row.head.repo.id == a.repository_id && !matches(&row.head.repo, a))
@@ -240,7 +236,7 @@ fn inspect(
     // Reject duplicate approvals before issuing even a metadata read.
     let mut ledger = Ledger::new(
         std::mem::take(&mut a.records),
-        a.base_sha.len() == 40,
+        Some(a.base_sha.len()),
         false,
         a.complete,
     )?;
@@ -510,6 +506,30 @@ mod tests {
             "branch":{"name":"main","commit":{"sha":"b".repeat(40)}}});
         v["pages"] = json!([[row()]]);
         v
+    }
+
+    #[test]
+    fn replay_binds_all_github_ids_to_the_approved_width() {
+        let fields = [
+            ("/base_sha", "b"),
+            ("/github_base/branch/commit/sha", "b"),
+            ("/pages/0/0/base/sha", "b"),
+            ("/pages/0/0/head/sha", "a"),
+            ("/records/0/head", "a"),
+        ];
+        let mut v = replay();
+        for (path, digit) in fields {
+            *v.pointer_mut(path).unwrap() = json!(digit.repeat(64));
+        }
+        let result = crate::scm::decisions(v.to_string().as_bytes()).unwrap();
+        assert_eq!(result[0].action, Action::Unchanged);
+        for (path, digit) in fields {
+            for invalid in [digit.repeat(40), "A".repeat(64), "0".repeat(64)] {
+                let mut bad = v.clone();
+                *bad.pointer_mut(path).unwrap() = json!(invalid);
+                assert!(crate::scm::decisions(bad.to_string().as_bytes()).is_err());
+            }
+        }
     }
 
     #[test]

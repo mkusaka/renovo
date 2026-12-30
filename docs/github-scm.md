@@ -69,7 +69,9 @@ renovo scm < fixtures/github-replay.json
 The [fixture](../fixtures/github-replay.json) has one unchanged tracked PR.
 Use the ordinary offline GitHub envelope plus both of the following fields.
 
-- `base_sha` is a trusted, independently approved 40-digit lowercase commit.
+- `base_sha` is a trusted, independently approved commit with 40 or 64
+  lowercase hexadecimal digits. The branch, PR bases, PR heads and ledger
+  heads must all use the same width. Other platforms retain their own rules.
 - `github_base` contains the approved `repository` and numeric `owner_id`,
   a `repository_metadata` object from the repository GET, and a `branch`
   object from the target branch GET. The approved repository ID remains

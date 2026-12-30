@@ -89,7 +89,7 @@ def run_plan(binary, snapshot, command="plan", *, output_limit=None):
 def invoke(binary, snapshot, command="plan", *, output_limit=None):
     metrics, data = run_plan(binary, snapshot, command, output_limit=output_limit)
     report = json.loads(data)
-    if not isinstance(report, dict) or report.get("schema") != 1:
+    if not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1:
         raise ValueError("unexpected report")
     return metrics, hashlib.sha256(data).hexdigest()
 

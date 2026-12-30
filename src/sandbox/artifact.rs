@@ -4,6 +4,7 @@ use crate::{isolation::Job, providers};
 
 #[cfg(all(test, target_os = "linux"))]
 mod bridge;
+mod bundler;
 mod memory;
 pub use memory::{WorkerMemory, generate_artifact_memory};
 
@@ -157,10 +158,7 @@ fn read_result(manager: &str, bytes: Vec<u8>) -> Result<String, SandboxError> {
                 .get("package")
                 .is_some_and(toml_edit::Item::is_array_of_tables)
         }),
-        "bundler" => {
-            content.lines().any(|line| line == "DEPENDENCIES")
-                && content.lines().any(|line| line == "PLATFORMS")
-        }
+        "bundler" => bundler::recognizes(&content),
         _ => false,
     };
     if recognized {
@@ -314,7 +312,7 @@ mod tests {
         assert!(read_result("npm", npm.to_vec()).is_ok());
         assert!(read_result("bundler", npm.to_vec()).is_err());
         assert!(read_result("cargo", b"[[package]]\nname='test'\n".to_vec()).is_ok());
-        assert!(read_result("bundler", b"PLATFORMS\n  ruby\nDEPENDENCIES\n".to_vec()).is_ok());
+        assert!(read_result("bundler", b"PLATFORMS\n  ruby\nDEPENDENCIES\n".to_vec()).is_err());
         assert!(read_result("npm", Vec::new()).is_err());
         assert!(read_result("npm", vec![0; MAX_BYTES + 1]).is_err());
         assert!(recipe("unsupported").is_err());
