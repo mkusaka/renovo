@@ -35,7 +35,7 @@ fn target_key(key: &str) -> bool {
 }
 
 // SECTIONS visits normal, dev and build declarations in that order.
-// The first declaration in a pair owns the lock edge. Windows can
+// The first declaration owns the lock edge. Windows can
 // precede Unix in the document, so consult the complete target table.
 fn shares_plain_edge(
     parent: &Table,
@@ -46,9 +46,10 @@ fn shares_plain_edge(
     let declaration = |role: &str| parent.get(role).and_then(|deps| deps.get(dep));
     let owner = match (section, target) {
         ("dev-dependencies", None) => declaration("dependencies"),
-        // Exactly one earlier role may own the same edge.
+        // If both exist, the dev declaration already passed the same
+        // plain-inheritance check against the normal declaration.
         ("build-dependencies", None) => {
-            declaration("dependencies").xor(declaration("dev-dependencies"))
+            declaration("dependencies").or_else(|| declaration("dev-dependencies"))
         }
         ("dependencies", Some(("cfg(windows)", targets))) => targets
             .get("cfg(unix)")

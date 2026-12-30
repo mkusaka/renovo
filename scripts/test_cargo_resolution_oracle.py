@@ -64,26 +64,26 @@ class CargoResolution(unittest.TestCase):
         with self.assertRaises(ValueError):
             oracle.check_disabled(metadata)
 
-    def test_paired_roles_need_both_resolved_kinds(self):
+    def test_shared_roles_need_the_exact_resolved_kinds(self):
         for role, expected_kinds, other in [
             ("dev", ("dev", None), "build"), ("build", ("build", None), "dev"),
-            ("dev-build", ("build", "dev"), None),
+            ("dev-build", ("build", "dev"), None), ("all-roles", (None, "dev", "build"), "dev"),
         ]:
             kinds = [dict(kind=kind, target=None) for kind in expected_kinds]
             beta = dict(id="beta", name="beta", dependencies=[
                 dict(kind, name="widget", optional=False, features=["shared"]) for kind in kinds])
             node = dict(id="beta", deps=[dict(name="widget", dep_kinds=kinds)])
             metadata = dict(packages=[beta], resolve=dict(nodes=[node]))
-            oracle.check_role_pair(metadata, role)
-            for changed in (kinds[:1], kinds + kinds, [dict(kinds[0], kind=other), kinds[1]],
-                            [dict(kinds[0], target="cfg(unix)"), kinds[1]]):
+            oracle.check_shared_roles(metadata, role)
+            for changed in (kinds[:-1], kinds + kinds, [dict(kinds[0], kind=other), *kinds[1:]],
+                            [dict(kinds[0], target="cfg(unix)"), *kinds[1:]]):
                 node["deps"][0]["dep_kinds"] = changed
                 with self.assertRaises(ValueError):
-                    oracle.check_role_pair(metadata, role)
+                    oracle.check_shared_roles(metadata, role)
             node["deps"][0]["dep_kinds"] = kinds
             beta["dependencies"][0]["features"] = ["fast"]
             with self.assertRaises(ValueError):
-                oracle.check_role_pair(metadata, role)
+                oracle.check_shared_roles(metadata, role)
 
     def test_paired_target_kinds_are_bound_to_one_normal_edge(self):
         kinds = [dict(kind=None, target=target) for target in ("cfg(windows)", "cfg(unix)")]
