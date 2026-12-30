@@ -45,12 +45,28 @@ where
     reader.deserialize_map(Unique::<V>(PhantomData))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Policy {
     image: String,
     memory_mib: u32,
     timeout_secs: u32,
+}
+
+impl<'de> Deserialize<'de> for Policy {
+    fn deserialize<D: serde::Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Fields {
+            image: String,
+            memory_mib: u32,
+            timeout_secs: u32,
+        }
+        let fields: Fields = crate::unique_json::object(reader)?;
+        Ok(Self {
+            image: fields.image,
+            memory_mib: fields.memory_mib,
+            timeout_secs: fields.timeout_secs,
+        })
+    }
 }
 
 impl Policy {
@@ -70,19 +86,38 @@ struct Request {
     workers: usize,
     #[serde(deserialize_with = "unique_map")]
     managers: BTreeMap<String, Policy>,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     group: Group,
     #[serde(deserialize_with = "unique_map")]
     files: BTreeMap<String, String>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Runtime {
     schema: u8,
     capacity_mib: NonZeroU64,
     workers: usize,
-    #[serde(deserialize_with = "unique_map")]
     managers: BTreeMap<String, Policy>,
+}
+
+impl<'de> Deserialize<'de> for Runtime {
+    fn deserialize<D: serde::Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Fields {
+            schema: u8,
+            capacity_mib: NonZeroU64,
+            workers: usize,
+            #[serde(deserialize_with = "unique_map")]
+            managers: BTreeMap<String, Policy>,
+        }
+        let fields: Fields = crate::unique_json::object(reader)?;
+        Ok(Self {
+            schema: fields.schema,
+            capacity_mib: fields.capacity_mib,
+            workers: fields.workers,
+            managers: fields.managers,
+        })
+    }
 }
 
 fn validate_runtime(req: &Runtime) -> Result<(), &'static str> {
@@ -298,7 +333,7 @@ fn parse_request(input: &[u8]) -> Result<(Runtime, Group, Files), &'static str> 
     if input.len() > BATCH_INPUT_BYTES {
         return Err(INVALID);
     }
-    let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    let request: Request = crate::unique_json::from_object(input).map_err(|_| INVALID)?;
     let runtime = Runtime {
         schema: request.schema,
         capacity_mib: request.capacity_mib,

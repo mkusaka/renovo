@@ -97,7 +97,7 @@ fn check(
     owner: u32,
     mut probe: impl FnMut(&str, &str, Limits) -> Result<Vec<u8>, SandboxError>,
 ) -> Result<usize, SandboxError> {
-    let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    let request: Request = crate::unique_json::from_object(input).map_err(|_| INVALID)?;
     if request.schema != 1 || owner == 0 || owner != request.service_uid {
         return Err(INVALID);
     }
@@ -247,6 +247,24 @@ mod tests {
         );
         assert_eq!(result, Ok(2));
         assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn requires_named_approvals_before_the_first_probe() {
+        let mut req = request();
+        let runtime = &req["runtime"];
+        let outer = json!([1, 1001, runtime]);
+        let mut positional_runtime = req.clone();
+        positional_runtime["runtime"] = json!([1, 64, 2, runtime["managers"]]);
+        let npm = &mut req["runtime"]["managers"]["npm"];
+        *npm = json!([npm["image"], 64, 20]);
+        for malformed in [outer, positional_runtime, req] {
+            let bytes = serde_json::to_vec(&malformed).unwrap();
+            assert_eq!(
+                check(&bytes, 1001, |_, _, _| panic!("unexpected probe")),
+                Err(INVALID)
+            );
+        }
     }
 
     #[test]
