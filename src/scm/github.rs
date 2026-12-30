@@ -50,6 +50,7 @@ struct Tip {
 }
 #[derive(Deserialize, PartialEq, Eq)]
 struct Pull {
+    id: u64,
     number: u64,
     state: String,
     user: User,
@@ -206,6 +207,7 @@ fn read_page(
 fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<Vec<Pull>> {
     let mut result = Vec::<Pull>::new();
     let mut numbers = BTreeSet::new();
+    let mut ids = BTreeSet::new();
     let mut short = false;
     for page in 1..=MAX_ROWS / PAGE_SIZE + 1 {
         let rows = read_page(a, page, get)?;
@@ -231,6 +233,7 @@ fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<
                 || row.merged_at.is_some()
                 || row.merged
                 || row.number == 0
+                || row.id == 0
                 || row.user.id == 0
                 || row.head.branch.trim().is_empty()
                 || row.head.branch.chars().any(char::is_control)
@@ -242,6 +245,7 @@ fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<
                 || (row.head.repo.id != a.repository_id
                     && row.head.repo.full_name.eq_ignore_ascii_case(a.repository))
                 || !numbers.insert(row.number)
+                || !ids.insert(row.id)
             {
                 return Err(STALE);
             }
@@ -360,9 +364,12 @@ mod tests {
         })
     }
     fn row() -> Value {
-        json!({"number":2,"state":"open","user":{"id":4},"title":"ignored","body":"private",
-      "head":{"repo":repo(),"sha":"a".repeat(40),"ref":"renovo/test"},
-      "base":{"repo":repo(),"sha":"b".repeat(40),"ref":"main"}})
+        json!({
+            "id":102,"number":2,"state":"open","user":{"id":4},
+            "title":"ignored","body":"private",
+            "head":{"repo":repo(),"sha":"a".repeat(40),"ref":"renovo/test"},
+            "base":{"repo":repo(),"sha":"b".repeat(40),"ref":"main"}
+        })
     }
     fn scan(mut change: impl FnMut(usize, &str, &mut Value)) -> Result<Vec<Decision>> {
         let data = approval().to_string();
@@ -466,6 +473,7 @@ mod tests {
         for i in 1..=MAX_ROWS {
             let mut pull = row();
             pull["number"] = json!(i);
+            pull["id"] = json!(100 + i);
             pull["head"]["ref"] = json!(format!("topic-{i}"));
             open.push(pull);
         }
@@ -474,6 +482,9 @@ mod tests {
             assert_eq!(result[0].action, Action::Create);
         }
         let first = &open[..=PAGE_SIZE];
+        let mut reused = first.to_vec();
+        reused[PAGE_SIZE]["id"] = first[0]["id"].clone();
+        assert_eq!(empty_ledger(&reused, &reused), Err(STALE));
         let mut swapped = first.to_vec();
         swapped.swap(PAGE_SIZE - 1, PAGE_SIZE);
         assert_eq!(empty_ledger(first, &swapped), Err(STALE));
@@ -590,6 +601,23 @@ mod tests {
     }
 
     #[test]
+    fn a_number_cannot_replace_a_missing_or_invalid_global_id() {
+        for id in [None, Some(json!(0)), Some(Value::Null)] {
+            let result = scan(|_, path, page| {
+                assert!(!path.starts_with("/branches/renovo"));
+                if path.ends_with("page=1") {
+                    let pull = page[0].as_object_mut().unwrap();
+                    pull.remove("id");
+                    if let Some(value) = &id {
+                        pull.insert("id".into(), value.clone());
+                    }
+                }
+            });
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
     fn a_matching_list_cannot_hide_source_tip_drift() {
         for index in [5, 8] {
             let result = scan(|call, path, page| {
@@ -605,17 +633,19 @@ mod tests {
 
     #[test]
     fn second_list_checks_order_actor_and_terminal_page() {
-        for mutation in ["order", "author", "terminal", "display"] {
+        for mutation in ["order", "author", "identity", "terminal", "display"] {
             let result = scan(|call, path, page| {
                 if path.ends_with("page=1") {
                     let mut other = row();
                     other["number"] = json!(3);
+                    other["id"] = json!(103);
                     other["head"]["ref"] = json!("topic");
                     page.as_array_mut().unwrap().push(other);
                 }
                 match (call, mutation) {
                     (6, "order") => page.as_array_mut().unwrap().reverse(),
                     (6, "author") => page[0]["user"]["id"] = json!(9),
+                    (6, "identity") => page[0]["id"] = json!(999),
                     (6, "display") => page[0]["title"] = json!("edited"),
                     (7, "terminal") => *page = json!([row()]),
                     _ => {}
@@ -639,6 +669,7 @@ mod tests {
                         "duplicate" => {
                             let mut other = row();
                             other["number"] = json!(3);
+                            other["id"] = json!(103);
                             page.as_array_mut().unwrap().push(other);
                         }
                         "identity" => page[0]["head"]["repo"]["id"] = json!(9),
@@ -660,6 +691,7 @@ mod tests {
             if path.ends_with("page=1") {
                 let mut other = row();
                 other["number"] = json!(3);
+                other["id"] = json!(103);
                 let fork = json!({"id":9,"owner":{"id":5},"full_name":"fork/project"});
                 other["head"]["repo"] = fork;
                 page.as_array_mut().unwrap().push(other);
@@ -818,12 +850,14 @@ mod tests {
                         .map(|n| {
                             let mut p = row();
                             p["number"] = json!(n);
+                            p["id"] = json!(100 + n);
                             p["head"]["ref"] = json!(format!("renovo/test-{n}"));
                             p
                         })
                         .collect::<Vec<_>>(),
                     2 => {
                         let mut p = row();
+                        p["id"] = json!(101 + PAGE_SIZE);
                         if !duplicate {
                             p["number"] = json!(PAGE_SIZE + 1)
                         }

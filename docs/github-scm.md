@@ -39,7 +39,9 @@ for any later staging or publication operation.
    or null flags leave availability unverified.
 2. List [open pull requests](https://docs.github.com/en/rest/pulls/pulls)
    filtered by base, sorted by ascending creation time. Continue through
-   an empty page. Reject repeated numbers, repeated source branches in
+   an empty page. Each live row requires both a positive GitHub PR ID
+   and its positive repository-local number. Reject repeated IDs,
+   repeated numbers, repeated source branches in
    the same head repository, a nonempty page after a short page, stale
    base metadata or a different target repository. A fork cannot claim
    the approved full repository name under a different numeric ID.
@@ -52,7 +54,7 @@ for any later staging or publication operation.
    between a branch tip and an observed PR holds the batch.
 4. Repeat the complete list, comparing one page at a time against the
    original ordered rows through the empty terminal page. Reject changes
-   to the order, author, repository or ref data. Ignore titles, descriptions
+   to the order, PR ID, author, repository or ref data. Ignore titles, descriptions
    and other display metadata. Recheck the same approved source tips, then
    the target and repository. A source tip mismatch on either pass holds
    the batch even if both PR lists agree. If an approved
@@ -69,6 +71,24 @@ a 20-second request timeout and a 90-second limit for starting new reads.
 Exceeding a limit returns an error. Transport and parsing failures never
 produce a partial decision set. Tests in `src/scm/github.rs` use synthetic
 responses, including repeated pages, changed observations and forks.
+
+### REST response checks
+
+Use raw GitHub REST response fields. Normalized connector output can omit
+repository availability or replace nested ref objects with strings.
+The repository-local PR number remains the ledger key. The independent
+global ID detects substitutions during live pagination and refresh.
+
+A read-only sample of the first three open PRs in `renovatebot/renovate`
+(sorted by ascending creation time) returned numbers 34521, 35865 and
+36341. All had distinct positive global IDs, explicit availability flags
+on both repositories and null terminal timestamps. The `merged` Boolean
+was absent. One was local and two were from forks. A second list read
+matched the selected identities. The `mkusaka/renovo` main query was empty
+at `1c1096287739` and the target branch response used a 64-digit SHA. These observations
+check response shapes only. No PR contents, credentials or remote
+publication approvals are stored. The empty query cannot demonstrate
+ownership of a live PR.
 
 ## Offline replay
 
