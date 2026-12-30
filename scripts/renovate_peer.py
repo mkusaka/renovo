@@ -400,27 +400,38 @@ async function respond(){
   if(file==='requirements.txt'){
     // Only unambiguous literal PyPI pins. Never invoke a resolver, import a
     // requirements file or attempt to regenerate a hash.
-    const lines=request.contents.split(/\r?\n/).filter(line=>line && !line.startsWith('#'));
-    check(lines.length>0 && lines.every(line=>/^[a-z][a-z0-9-]*==\d+\.\d+\.\d+$/.test(line)));
+    check(request.contents.length<=(1<<20) && !/--(?:hash|require-hashes)/.test(request.contents));
+    const version=/^(?:0|[1-9]\d{0,17})(?:\.(?:0|[1-9]\d{0,17})){2}$/;
+    const pin=/^(([a-z][a-z0-9-]{0,127})(?:\[[a-z][a-z0-9_-]{0,31}(?:,[a-z][a-z0-9_-]{0,31}){0,7}\])?==)([0-9.]+)(?: ; (?:python_version >= "\d{1,2}\.\d{1,2}"|sys_platform == '[a-z]{1,24}'))?(?: #[^\r\n]*)?$/;
+    const rows=[];
+    for(const line of request.contents.matchAll(/^([^\r\n]+)\r?$/gm)){
+      if(line[1].startsWith('#'))continue;
+      const match=pin.exec(line[1]);
+      check(match && version.test(match[3]) && rows.length<4096);
+      rows.push({name:match[2],current:match[3],offset:line.index+match[1].length});
+    }
+    check(rows.length>0 && !/\r(?!\n)|[\u2028\u2029]/.test(request.contents));
     const {GlobalConfig}=await import('./lib/config/global.ts');
     GlobalConfig.set({localDir:process.env.RENOVO_SCRATCH});
     const {extractPackageFile}=await import('./lib/modules/manager/pip_requirements/extract.ts');
     const {deps}=extractPackageFile(request.contents);
-    check(deps.length===lines.length && new Set(deps.map(d=>d.packageName)).size===lines.length);
+    check(deps.length===rows.length && new Set(deps.map(d=>d.packageName)).size===rows.length);
     const dependencies=deps.map((d,i)=>{
       check(d.datasource==='pypi' && d.packageName===d.depName && !d.skipReason &&
-        d.currentValue==='=='+d.currentVersion && lines[i]===d.depName+d.currentValue);
+        d.currentValue==='=='+d.currentVersion && rows[i].name===d.depName && rows[i].current===d.currentVersion);
       return {file,name:d.packageName,current:d.currentVersion,datasource:'pypi',manager:'pip_requirements'};
     });
     if(op==='extract')return {op,dependencies};
     const {dep,next}=request.update;
     const depIndex=dependencies.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
-    check(depIndex>=0 && typeof next==='string' && /^\d+\.\d+\.\d+$/.test(next) && dep.current!==next);
+    check(depIndex>=0 && version.test(next) && dep.current!==next);
+    const {offset}=rows[depIndex];
+    const expected=request.contents.slice(0,offset)+next+request.contents.slice(offset+dep.current.length);
     const {doAutoReplace}=await import('./lib/workers/repository/update/branch/auto-replace.ts');
     const upgrade={...deps[depIndex],depIndex,manager:'pip_requirements',packageFile:file,
       newValue:'=='+next,newVersion:next};
     const contents=await doAutoReplace(upgrade,request.contents,false);
-    check(typeof contents==='string' && contents!==request.contents);
+    check(contents===expected);
     check(readFileSync(process.env.RENOVO_SCRATCH+'/requirements.txt','utf8')===contents);
     return {op,contents};
   }
@@ -749,24 +760,36 @@ def dockerfile_snapshot(*, updated=False, frontend=False):
     return dict(config=json.dumps(config), files={"Dockerfile": source}, releases=releases)
 
 
-def check_dockerfile(binary, peer, directory, *, frontend=False):
+def marker_snapshot(*, updated=False):
+    alpha, widget = ("1.2.4", "2.0.1") if updated else ("1.2.3", "2.0.0")
+    source = ("# python pins\r\n"
+              f'alpha[cli,tests]=={alpha} ; python_version >= "3.9" # keep 1.2.3\r\n'
+              f"widget=={widget} ; sys_platform == 'linux' # keep 2.0.0\r\n")
+    return dict(config='{"groupName":"python"}', files={"requirements.txt": source},
+                releases={"pypi:alpha": ["1.2.4"], "pypi:widget": ["2.0.1"]})
+
+
+def check_two_edits(binary, peer, directory, initial, expected, group, dependencies):
     reports = []
-    for updated in (False, True):
-        snapshot = dockerfile_snapshot(updated=updated, frontend=frontend)
+    for updated, snapshot in enumerate((initial, expected)):
         data = json.dumps(snapshot).encode()
         result = subprocess.run([binary, "check-provider", peer], input=data,
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)
         report = load(result.stdout)
-        require(report == dict(schema=1, manifests=1, dependencies=3 if frontend else 2,
+        require(report == dict(schema=1, manifests=1, dependencies=dependencies,
                                groups=0 if updated else 1, edits=0 if updated else 2, custom_dependencies=0))
         reports.append(report)
         if not updated:
-            patch = subprocess.run([binary, "patch", "images"], input=data, env={}, cwd=directory,
+            patch = subprocess.run([binary, "patch", group], input=data, env={}, cwd=directory,
                                    capture_output=True, timeout=30, check=True)
-            expected = dockerfile_snapshot(updated=True, frontend=frontend)["files"]
-            require(not patch.stderr and load(patch.stdout) == expected)
+            require(not patch.stderr and load(patch.stdout) == expected["files"])
     return reports
+
+
+def check_dockerfile(binary, peer, directory, *, frontend=False):
+    return check_two_edits(binary, peer, directory, dockerfile_snapshot(frontend=frontend),
+                           dockerfile_snapshot(updated=True, frontend=frontend), "images", 3 if frontend else 2)
 
 
 def check_mixed_manifests(binary, peer, directory):
@@ -968,7 +991,10 @@ def run(root, binary, mark=lambda _code: None):
         registry_pages = check_vectors(binary, peer, directory, registry_page_vectors())
         mark(77)
         docker_go = check_vectors(binary, peer, directory, docker_go_vectors())
-        return dict(report, docker_go_cases=docker_go, boundary_cases=boundaries,
+        mark(80)
+        markers = check_two_edits(binary, pip_peer, directory, marker_snapshot(),
+                                  marker_snapshot(updated=True), "python", 2)
+        return dict(report, pip_markers=markers, docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,
                     stale_edits_held=1, metadata_versions=2, cargo=cargo_report,

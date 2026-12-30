@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from renovate_peer import (ADMISSION, compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
-                           go_mixed_snapshot, launcher,
+                           go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
                            nuget_snapshot, registry_page_vectors)
 from wire import verify, verify_boundaries
@@ -484,7 +484,8 @@ class PipPeer(unittest.TestCase):
             module("modules/manager/pip_requirements/extract.ts", r"""
                 export function extractPackageFile(input) {
                   return {deps: input.trim().split('\n').filter(line=>!line.startsWith('#')).map(line=>{
-                    const [depName,currentVersion] = line.split('==');
+                    const [name,currentVersion] = line.split(';')[0].trim().split('==');
+                    const depName=name.split('[')[0];
                     return {depName, packageName:depName, datasource:'pypi',
                       currentVersion, currentValue:'=='+currentVersion};
                   })};
@@ -546,6 +547,21 @@ class PipPeer(unittest.TestCase):
                 "2.0.0", "2.0.1"))})
             self.assertEqual(exchange(**dict(change, contents="zulu==2.0.2\n")), {"Err": "rejected"})
             self.assertEqual(exchange(op="extract", file=filename, contents=text+text), {"Err": "rejected"})
+            source = marker_snapshot()["files"][filename]
+            deps = exchange(op="extract", file=filename, contents=source)["Ok"]["dependencies"]
+            self.assertEqual([d["name"] for d in deps], ["alpha", "widget"])
+            # The synthetic writer changes the first matching occurrence.
+            # A matching comment must never be accepted as the intended edit.
+            misleading = "# ==1.2.3\r\n" + source
+            self.assertEqual(exchange(op="edit", contents=misleading, update=dict(dep=deps[0], next="1.2.4")),
+                             {"Err": "rejected"})
+            for invalid in ("alpha== 1.2.3", "alpha==1.2.3 # --hash", "alpha==1.2.3 ; unknown"):
+                self.assertEqual(exchange(op="extract", file=filename, contents=invalid), {"Err": "rejected"})
+            for pin, target in zip(deps, ["1.2.4", "2.0.1"], strict=True):
+                result = exchange(op="edit", contents=source, update=dict(dep=pin, next=target))
+                source = result["Ok"]["contents"]
+            self.assertEqual(source, marker_snapshot(updated=True)["files"][filename])
+            self.assertEqual((scratch / filename).read_bytes(), source.encode())
             self.assertEqual(list(scratch.iterdir()), [scratch / filename])
             with self.assertRaises(ValueError):
                 launcher(work, peer, writable="Cargo.toml", pip_policy=True)

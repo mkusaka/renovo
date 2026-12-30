@@ -360,6 +360,15 @@ that the replacement engine wrote those same bytes in scratch.
 It rejects include directives, ranges, hashed requirements and
 duplicate names. No package installation is involved.
 
+An additional two-pin profile uses CRLF, extras, inline comments and
+literal markers for Python version and platform. The peer preserves
+markers as text and compares each writer result with the original file
+and the one expected version span. Comments repeating old versions must
+remain intact. The complete grouped patch is checked, then a second
+comparison must produce zero edits. Whitespace after the equality
+operator stays outside this profile because a pinned writer trial
+changed spacing there.
+
 A second pinned replay groups a comment update from a local regex manager
 with two native PyPI edits. Its dedicated launcher rejects a changed comment
 or disclosure of the custom target in an incoming edit. The offline patch
@@ -398,6 +407,7 @@ Code 76 adds four cases each for PyPI, crates, RubyGems and NuGet.
 Code 77 compares ten Docker pages and sixteen Go lists.
 Codes 78 and 79 check the sixteen boundary cases on the launcher and
 the native CLI respectively, immediately after the strict exchanges.
+Code 80 covers the pinned PyPI extras and markers comparison.
 
 ### Contract runner budgets
 
