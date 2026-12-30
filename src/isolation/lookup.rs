@@ -934,6 +934,80 @@ mod tests {
     }
 
     #[test]
+    fn ruby_and_unity_reject_endpoint_substitution_before_resolution() {
+        for (manager, datasource, name, valid) in [
+            (
+                "gemspec",
+                "rubygems",
+                "rake",
+                "https://api.rubygems.org/api/v1/versions/rake.json",
+            ),
+            (
+                "bundler",
+                "rubygems",
+                "rake",
+                "https://rubygems.org/api/v1/versions/rake.json",
+            ),
+            (
+                "unity3d",
+                "unity3d",
+                "com.unity.xr.openxr",
+                "https://packages.unity.com/com.unity.xr.openxr",
+            ),
+        ] {
+            // Keep the job and grant identities fixed while changing only
+            // the URL. Both bearer consumers must reject before resolution.
+            let original = Url::parse(valid).unwrap();
+            let host = original.host_str().unwrap();
+            for (index, endpoint) in [
+                valid.to_owned(),
+                valid.replace(name, "other.package"),
+                valid.replace(name, "other%2Fpackage"),
+                valid.replace(name, &format!("{name}%2fother")),
+                format!("{valid}/"),
+                format!("{valid}?limit=1"),
+                format!("{valid}#untrusted"),
+                valid.replace(host, &format!("{host}:444")),
+                valid.replace(host, &format!("{host}.")),
+                valid.replace("https:", "http:"),
+                valid.replace(name, &name.to_ascii_uppercase()),
+                valid.replace(name, "latest"),
+                valid.replace(name, &format!("{name}/latest")),
+                valid.replace(name, &format!("%{:02X}{}", name.as_bytes()[0], &name[1..])),
+            ]
+            .iter()
+            .enumerate()
+            {
+                for mode in [Mode::Public, Mode::Bearer] {
+                    let bearer = matches!(mode, Mode::Bearer);
+                    let grant = Grant {
+                        scope: Scope {
+                            repository: "owner/repo",
+                            workspace: ".",
+                            manager,
+                            datasource,
+                            package: name,
+                        },
+                        endpoint,
+                        ttl_seconds: 10,
+                        mode,
+                    };
+                    let expect = index == 0 && !(datasource == "unity3d" && bearer);
+                    let approved = approved_route(&grant.scope, &grant);
+                    if expect {
+                        assert_eq!(approved.as_ref().map(Url::as_str), Ok(valid));
+                    } else {
+                        assert_eq!(approved, Err(Denied::InvalidEndpoint), "case {index}");
+                    }
+                    if bearer {
+                        check_bearer_boundary(&grant, expect);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn recognized_docker_hosts_do_not_fall_back_to_custom_feeds() {
         let route = |package: &str, endpoint: &str| {
             let url = Url::parse(endpoint).unwrap();
