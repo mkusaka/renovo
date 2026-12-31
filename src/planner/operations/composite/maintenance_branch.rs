@@ -376,41 +376,6 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn maintenance_known_non_match_is_not_an_ordinary_package_match() {
-        let classify_value = |v: Value| classify(v.as_object().unwrap());
-        for key in ABSENT_FIELDS {
-            assert_eq!(
-                classify_value(json!({(key):["*"]})),
-                RuleClass::MissingIdentity
-            );
-        }
-        assert_eq!(
-            classify_value(json!({"matchManagers":["gradle","github-actions","custom.regex"]})),
-            RuleClass::OtherLiteralManager
-        );
-        for name in ["npm", "*", "!npm", "n?m", "/npm/", "NPM", ""] {
-            assert_eq!(
-                classify_value(json!({"matchManagers":[name]})),
-                RuleClass::Unresolved
-            );
-        }
-        assert_eq!(
-            classify_value(json!({"matchJsonata":["isLockfileUpdate = true"]})),
-            RuleClass::DistinctLockfileUpdate
-        );
-        assert_eq!(
-            classify_value(json!({"matchJsonata":["isLockFileMaintenance = true"]})),
-            RuleClass::Unresolved
-        );
-        assert!(partition(&[json!({"matchManagers":["npm"],"automerge":true})]).is_err());
-    }
-}
-
 pub(super) fn inspect_joint(
     profile: Profile,
     origin: Origin,
@@ -469,5 +434,40 @@ impl Report {
             complete: self.finite_maintenance_policy_complete,
             flattened,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maintenance_known_non_match_is_not_an_ordinary_package_match() {
+        let classify_value = |v: Value| classify(v.as_object().unwrap());
+        for key in ABSENT_FIELDS {
+            assert_eq!(
+                classify_value(json!({(key):["*"]})),
+                RuleClass::MissingIdentity
+            );
+        }
+        assert_eq!(
+            classify_value(json!({"matchManagers":["gradle","github-actions","custom.regex"]})),
+            RuleClass::OtherLiteralManager
+        );
+        for name in ["npm", "*", "!npm", "n?m", "/npm/", "NPM", ""] {
+            assert_eq!(
+                classify_value(json!({"matchManagers":[name]})),
+                RuleClass::Unresolved
+            );
+        }
+        assert_eq!(
+            classify_value(json!({"matchJsonata":["isLockfileUpdate = true"]})),
+            RuleClass::DistinctLockfileUpdate
+        );
+        assert_eq!(
+            classify_value(json!({"matchJsonata":["isLockFileMaintenance = true"]})),
+            RuleClass::Unresolved
+        );
+        assert!(partition(&[json!({"matchManagers":["npm"],"automerge":true})]).is_err());
     }
 }
