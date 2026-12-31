@@ -119,7 +119,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | renovate-config | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | ruby-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | ruby-version | None recorded | Unclassified |
 | runtime-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
-| rust-toolchain | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rust | None recorded | Unclassified |
+| rust-toolchain | [reviewed finite Rust channel preview](rust-toolchain-release-reference.md); host/runtime execution and automatic publication held | rust | None recorded | Unclassified |
 | sbt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | scalafmt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | setup-cfg | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
@@ -220,7 +220,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | rpm | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | ruby-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, ruby-version | None recorded |
 | rubygems | [single-page fixture](../tests/registry_matrix.rs) | bundler, gemspec | bundler |
-| rust-version | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
+| rust-version | [reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held | None recorded | None recorded |
 | sbt-package | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | sbt-plugin | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | swift-package-registry | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -282,7 +282,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | rez | Not classified as a separate mode | Unclassified separate comparator |
 | rpm | Not classified as a separate mode | Unclassified separate comparator |
 | ruby | Present | [canonical stable exact Bundler declaration](../scripts/ecosystem_literal_more_oracle.py) |
-| rust-release-channel | Not classified as a separate mode | Unclassified separate comparator |
+| rust-release-channel | Not classified as a separate mode | [Reviewed finite canonical stable/beta/nightly channel preview](rust-toolchain-release-reference.md); general automatic comparator/runtime not classified |
 | same-major | Present | [canonical stable npm major-only selection; other coercions held](../scripts/same_major_oracle.py) |
 | semver | Present | [SemVer selection controls](../scripts/semver_oracle.py) |
 | semver-coerced | Not classified as a separate mode | Unclassified separate comparator |

@@ -3114,3 +3114,17 @@ all artifact/authorization checks. See [benchmark](benchmark.md) for
 raw pinned output equivalence, sampling limits and build identities.
 Unregistered independent algebraic SMT model has dual local 10/9 results,
 but the older CI solver remains an open compatibility check.
+
+
+Independent Rust toolchain channel source/native scope: official isolated
+598/598 selected Nextest +13 documented skips, Clippy warnings denied,
+fixed source24/11/25/18, native20/25 exact manifest previews, four extraction
+holds, two host-specific holds, 27 negative plus five age/freshness/order
+controls, zero source/native comparison differences. Actual malformed
+short-nightly date fallback found and fixed before full rerun. Immutable
+binary SHA-256
+`860d717949eb2730068dfc829fef6f8b5b44dbcf2f741bef2cc371d2a0bbaab7`.
+The separate review binds exact supplied manifests.txt and channel bytes,
+not live official transport, runtime install, rustup execution, Cargo
+resolution or publication. Narrow capability ledger and mandatory pinned
+reference replay now reflect that boundary.

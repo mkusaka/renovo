@@ -117,6 +117,13 @@ fn run() -> Result<(), String> {
         let request = snapshot(io::stdin().lock(), error)?;
         return output(&renovo::registry::conan_review::inspect(request).map_err(|_| error)?);
     }
+    if command == Some("inspect-rust-toolchain-channel") && args.len() == 1 {
+        let error = "invalid reviewed Rust toolchain channel metadata";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &renovo::registry::rust_toolchain_review::inspect(request).map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-hackage-pvp") && args.len() == 1 {
         let error = "invalid reviewed Hackage PVP metadata";
         let request = snapshot(io::stdin().lock(), error)?;
