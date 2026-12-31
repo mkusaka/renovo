@@ -1,0 +1,135 @@
+{
+  "maintenance": {
+    "expected": {
+      "bun.lock": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"^1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.1.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz\", {}, \"sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n"
+    },
+    "request": {
+      "files": {
+        "bun.lock": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"^1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.0.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz\", {}, \"sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+        "bunfig.toml": "[install]\nregistry = \"http://127.0.0.1:18444/\"\n",
+        "package.json": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"^1.0.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n"
+      },
+      "group": {
+        "name": "maintenance",
+        "updates": [
+          {
+            "dep": {
+              "current": "^1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "renovo-bun-leaf"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "mode": "maintenance",
+      "registry": "http://127.0.0.1:18444/",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "trusted": [
+        {
+          "new": {
+            "integrity": "sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsU7DMBSFYT+K5bkNcVtl4A0YmOgLmHALhmBHtlOpqnj3JqFSpc4RC/+3HOv4Wndx79ov9y4P/W9WnzkGtbB61Ox2c47us7bN7Tz31jabrdK1+gNDLi6N69X/dDbBfYt51CZJiMe4fh3CuhN3MCttjpKyj2G6tZWt6qnrfCshzy+en/ZT8ya5Tb4v18mXUygfUnyrfZBUdJFc9PV7mR8FAAAAAAAAAAAAAAAAAFjEBaDvFt0AKAAA",
+            "version": "1.1.0"
+          },
+          "old": {
+            "integrity": "sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsU7DMBSFYT+K5bkNTltl4A0YmOgLmHALhmBHtlOpqnj3JqFSpc4RC/+3HOv4Wndx79ov9y4P/W9WnzkGtTA7ana7OUf3aevmdp77um42W6Wt+gNDLi6N69X/dDbBfYt51CZJiMe4fh3CuhN3MCttjpKyj2G6rStb2anrfCshzy+en/ZT8ya5Tb4v18mXUygfUnyrfZBUdJFc9PV7mR8FAAAAAAAAAAAAAAAAAFjEBb2dd/YAKAAA",
+            "version": "1.0.0"
+          },
+          "package": "renovo-bun-leaf"
+        },
+        {
+          "new": {
+            "integrity": "sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsW7CMBSFYT+K5ZkEB6Eg8QYMTPACbrhqDcWJbBMJId69CSAG1lZd+L/lSMfXvos71xzcp0y7e5b71Ab1x+ygns9vOXhNW9XPs3tfVfVsobRV/+CUsovDevWeLia4o5ilNlFC27fFxykUUbLzQXZmok0vMfk2jBOz0pZ27L59IyHdbq1X27HZSWqi7/JjcnMO+Uuyb/TwTMw6S8r68cXMVQEAAAAAAAAAAAAAAAAAfu0HTwAywAAoAAA=",
+            "version": "2.0.0"
+          },
+          "old": {
+            "integrity": "sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsW7CMBSFYT+K5ZkEB6Eg8QYMTPACbrhqDcWJbBMJId69CSAG1lZd+L/lSMfXvos71xzcp0y7e5b71Ab1x+ygns9vOXhNW9XPs3tfVfVsobRV/+CUsovDevWeLia4o5ilNlFC27fFxykUUbLzQXZmok0vMfk2jBOz0pZ27L59IyHdbq1X27HZSWqi7/JjcnMO+Uuyb/TwTMw6S8r68cXMVQEAAAAAAAAAAAAAAAAAfu0HTwAywAAoAAA=",
+            "version": "2.0.0"
+          },
+          "package": "renovo-bun-retained"
+        }
+      ]
+    }
+  },
+  "paired": {
+    "expected": {
+      "bun.lock": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"1.1.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.1.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz\", {}, \"sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+      "package.json": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"1.1.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n"
+    },
+    "request": {
+      "files": {
+        "bun.lock": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.0.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz\", {}, \"sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+        "bunfig.toml": "[install]\nregistry = \"http://127.0.0.1:18444/\"\n",
+        "package.json": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"1.0.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n"
+      },
+      "group": {
+        "name": "paired",
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "renovo-bun-leaf"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "mode": "paired",
+      "registry": "http://127.0.0.1:18444/",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "trusted": [
+        {
+          "new": {
+            "integrity": "sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsU7DMBSFYT+K5bkNcVtl4A0YmOgLmHALhmBHtlOpqnj3JqFSpc4RC/+3HOv4Wndx79ov9y4P/W9WnzkGtbB61Ox2c47us7bN7Tz31jabrdK1+gNDLi6N69X/dDbBfYt51CZJiMe4fh3CuhN3MCttjpKyj2G6tZWt6qnrfCshzy+en/ZT8ya5Tb4v18mXUygfUnyrfZBUdJFc9PV7mR8FAAAAAAAAAAAAAAAAAFjEBaDvFt0AKAAA",
+            "version": "1.1.0"
+          },
+          "old": {
+            "integrity": "sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsU7DMBSFYT+K5bkNTltl4A0YmOgLmHALhmBHtlOpqnj3JqFSpc4RC/+3HOv4Wndx79ov9y4P/W9WnzkGtTA7ana7OUf3aevmdp77um42W6Wt+gNDLi6N69X/dDbBfYt51CZJiMe4fh3CuhN3MCttjpKyj2G6rStb2anrfCshzy+en/ZT8ya5Tb4v18mXUygfUnyrfZBUdJFc9PV7mR8FAAAAAAAAAAAAAAAAAFjEBb2dd/YAKAAA",
+            "version": "1.0.0"
+          },
+          "package": "renovo-bun-leaf"
+        },
+        {
+          "new": {
+            "integrity": "sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsW7CMBSFYT+K5ZkEB6Eg8QYMTPACbrhqDcWJbBMJId69CSAG1lZd+L/lSMfXvos71xzcp0y7e5b71Ab1x+ygns9vOXhNW9XPs3tfVfVsobRV/+CUsovDevWeLia4o5ilNlFC27fFxykUUbLzQXZmok0vMfk2jBOz0pZ27L59IyHdbq1X27HZSWqi7/JjcnMO+Uuyb/TwTMw6S8r68cXMVQEAAAAAAAAAAAAAAAAAfu0HTwAywAAoAAA=",
+            "version": "2.0.0"
+          },
+          "old": {
+            "integrity": "sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==",
+            "resolved": "http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsW7CMBSFYT+K5ZkEB6Eg8QYMTPACbrhqDcWJbBMJId69CSAG1lZd+L/lSMfXvos71xzcp0y7e5b71Ab1x+ygns9vOXhNW9XPs3tfVfVsobRV/+CUsovDevWeLia4o5ilNlFC27fFxykUUbLzQXZmok0vMfk2jBOz0pZ27L59IyHdbq1X27HZSWqi7/JjcnMO+Uuyb/TwTMw6S8r68cXMVQEAAAAAAAAAAAAAAAAAfu0HTwAywAAoAAA=",
+            "version": "2.0.0"
+          },
+          "package": "renovo-bun-retained"
+        }
+      ]
+    }
+  }
+}

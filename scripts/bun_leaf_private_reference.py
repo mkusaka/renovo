@@ -72,6 +72,7 @@ def main():
     parser.add_argument("--python",type=Path,required=True)
     parser.add_argument("--binary",type=Path,required=True)
     parser.add_argument("--capture",type=Path)
+    parser.add_argument("--check-source",type=Path,help="check exact frozen raw source pairs; native result is a separate gate")
     args=parser.parse_args()
     archive,bun,python,binary=(getattr(args,key).resolve(strict=True) for key in ("archive","bun","python","binary"))
     verify_tool(archive,bun)
@@ -108,6 +109,12 @@ def main():
         report=json.loads(result.stdout)
         report.update(dict(private_network_mount_pid_preflight=True,source_archive_sha256=ARCHIVE_SHA256,
                            bun_sha256=BUN_SHA256,python_sha256=PYTHON_SHA,native_binary_sha256=digest(binary)))
+        if args.check_source:
+            expected=json.loads(args.check_source.read_bytes())
+            for key in ("paired","maintenance","source_archive_sha256","bun_sha256","python_sha256",
+                        "private_network_mount_pid_preflight","install_scripts","package_builds","installed_packages"):
+                assert report[key]==expected[key],key
+            assert sorted(report["requests"])==sorted(expected["requests"])
         raw=json.dumps(report,sort_keys=True,indent=2)+"\n"
         if args.capture:
             with args.capture.open("x",encoding="utf-8") as f:

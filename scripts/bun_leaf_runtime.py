@@ -196,6 +196,38 @@ def receipt(packages, version):
                 integrity=integrity(data),script_free_leaf=True,tgz_base64=base64.b64encode(data).decode())
 
 
+def review_requests(report):
+    """Derive complete mirror receipts from actual raw captured solver bytes."""
+    packages={(name,version):archive(name,version) for name,versions in VERSIONS.items() for version in versions}
+    def archive_row(name, version):
+        data=packages[name,version]
+        return dict(version=version,resolved=f"{REGISTRY}{name}/-/{name}-{version}.tgz",
+                    integrity=integrity(data),script_free_leaf=True,tgz_base64=base64.b64encode(data).decode())
+    result={}
+    for mode in ("paired","maintenance"):
+        pair=report[mode]
+        raw_manifest=pair["old_manifest"] if mode=="paired" else pair["manifest"]
+        target_manifest=pair["new_manifest"] if mode=="paired" else raw_manifest
+        current="1.0.0" if mode=="paired" else "^1.0.0"
+        receipts=[]
+        original,target=lock_document(pair["before"]),lock_document(pair["after"])
+        for name,versions in sorted(VERSIONS.items()):
+            old,new=archive_row(name,versions[0]),archive_row(name,versions[-1])
+            for graph,receipt in ((original,old),(target,new)):
+                require(graph["packages"][name]==[name+"@"+receipt["version"],receipt["resolved"],{},receipt["integrity"]])
+            receipts.append(dict(package=name,old=old,new=new))
+        request=dict(revision="a"*40,registry=REGISTRY,mode=mode,
+                     files={"package.json":raw_manifest,"bun.lock":pair["before"],
+                            "bunfig.toml":'[install]\nregistry = "'+REGISTRY+'"\n'},
+                     group=dict(name=mode,updates=[dict(dep=dict(name=NAME,file="package.json",manager="bun",
+                                datasource="npm",current=current),next="1.1.0")]),trusted=receipts)
+        expected={"bun.lock":pair["after"]}
+        if target_manifest!=raw_manifest:
+            expected["package.json"]=target_manifest
+        result[mode]=dict(request=request,expected=expected)
+    return result
+
+
 def native_probe(binary, pair, packages):
     req=dict(revision="a"*40,group=dict(name="paired",updates=[
         dict(dep=dict(name=NAME,file="package.json",manager="bun",datasource="npm",current="1.0.0"),next="1.1.0")]),
