@@ -1601,11 +1601,36 @@ fn bundler_metadata_only_exact_pair_and_range_maintenance() {
         .args(["--image", &image, "--binary", env!("CARGO_BIN_EXE_renovo")])
         .output()
         .expect("Bundler source reference runner unavailable");
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
+    if !run.status.success() {
+        let parsed = (run.stdout.len() <= 4096)
+            .then(|| serde_json::from_slice::<serde_json::Value>(&run.stdout).ok())
+            .flatten();
+        let clean = |value: &serde_json::Value, key: &str| {
+            value[key]
+                .as_str()
+                .filter(|text| {
+                    !text.is_empty()
+                        && text.len() <= 64
+                        && text.bytes().all(|byte| {
+                            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'
+                        })
+                })
+                .map(str::to_owned)
+        };
+        let failure = parsed.as_ref().and_then(|value| {
+            let stage = clean(value, "fixture_failure_stage")?;
+            let reason = clean(value, "fixture_failure_reason")?;
+            let status = value["fixture_failure_status"].as_u64().filter(|status| (1..=255).contains(status))?;
+            Some(serde_json::json!({"stage":stage,"reason":reason,"status":status}))
+        }).unwrap_or_else(|| serde_json::json!({
+            "stage":"wrapper_unclassified", "reason":"no_bounded_marker", "status":run.status.code()
+        }));
+        println!(
+            "Bundler ordinary evidence: {}",
+            serde_json::json!({"failure":failure})
+        );
+        panic!("Bundler ordinary fixture failed");
+    }
     assert!(run.stdout.len() < 512 * 1024);
     assert!(run.stderr.is_empty());
     let report = String::from_utf8(run.stdout).unwrap();

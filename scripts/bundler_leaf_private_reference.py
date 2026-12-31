@@ -18,6 +18,48 @@ import uuid
 PIN = "docker.io/library/ruby@sha256:1af92319c7301866eddd99a7d43750d64afa1f2b96d9a4cb45167d759e865a85"
 PODMAN = "/usr/bin/podman"
 MAX_OUTPUT = 512 * 1024
+CURRENT_STAGE = "wrapper_start"
+RUBY_STAGES = {"runtime_preflight", "metadata_archive_assembly", "metadata_archive_verify",
+               "bundler_version", "ruby_fixture"} | {
+    f"{mode}_{phase}" for mode in ("paired", "maintenance") for phase in
+    ("before_lock", "before_observe", "stale_lock", "after_lock", "after_observe", "repeat_lock")}
+RUBY_REASONS = {
+    "uid", "home", "caps", "nnp", "net", "root", "tmp", "env", "ruby_exception",
+    "archive_name", "archive_version", "bundler_version", "unexpected_gem_content", "unexpected_output_size",
+    "lock_section_missing", "lock_format", "installed_gems", "specs", "requirements",
+    "archive_checksums", "old_manifest", "stale_manifest", "unchanged_lock",
+    "target_manifest", "repeat_bytes", "repeat_manifest", "fixture_failure",
+    "bundle_option_unsupported", "local_cache_unavailable", "frozen_lock_behavior",
+    "checksum_reported", "fixture_write_unavailable", "metadata_archive_unavailable",
+    "offline_source_unavailable", "bundle_lock_failed",
+}
+
+
+class FixtureFailure(Exception):
+    def __init__(self, stage, reason, status=1):
+        self.report = {"fixture_failure_stage": stage, "fixture_failure_reason": reason,
+                       "fixture_failure_status": status if type(status) is int and 1 <= status <= 255 else 1}
+
+
+def stage(value):
+    global CURRENT_STAGE
+    CURRENT_STAGE = value
+
+
+def runtime_failure(stdout, status):
+    if len(stdout) <= 4096:
+        try:
+            row = json.loads(stdout)
+            if (type(row) is dict and set(row) ==
+                    {"fixture_failure_stage", "fixture_failure_reason", "fixture_failure_status"}
+                    and type(row["fixture_failure_stage"]) is str and row["fixture_failure_stage"] in RUBY_STAGES
+                    and type(row["fixture_failure_reason"]) is str and row["fixture_failure_reason"] in RUBY_REASONS
+                    and type(row["fixture_failure_status"]) is int
+                    and row["fixture_failure_status"] == status):
+                return FixtureFailure(row["fixture_failure_stage"], row["fixture_failure_reason"], status)
+        except (ValueError, TypeError):
+            pass
+    return FixtureFailure("isolated_runtime", "unclassified", status)
 
 
 def checked(condition, message):
@@ -92,11 +134,15 @@ def podman_env():
 
 
 def verify_image(image, env):
+    stage("rootless_identity")
     checked(os.getuid()!=0 and re.fullmatch(r"sha256:[a-f0-9]{64}",image),"expected rootless preloaded image ID")
+    stage("podman_info")
     status, out, _ = bounded([PODMAN,"info","--format","json"],env)
     checked(status==0,"podman preflight unavailable")
+    stage("rootless_cgroup_v2")
     host=json.loads(out)["host"]
     checked(host["security"]["rootless"] is True and host["cgroupVersion"]=="v2","rootless cgroup-v2 required")
+    stage("local_image_inspect")
     status,out,_=bounded([PODMAN,"image","inspect",image],env)
     checked(status==0,"pinned local Ruby image absent")
     row,=json.loads(out)
@@ -104,6 +150,7 @@ def verify_image(image, env):
     # A multiarch pull may store a platform digest plus the requested
     # manifest alias. Resolve the fixed digest as a second local inspect;
     # no pull or network operation is allowed here.
+    stage("fixed_digest_inspect")
     status,out,_=bounded([PODMAN,"image","inspect",PIN],env)
     checked(status==0,"pinned Ruby digest not available locally")
     fixed,=json.loads(out)
@@ -122,13 +169,19 @@ def run_isolated(image, source, env):
           "--entrypoint=/usr/bin/env",image,"-i","PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp",
           "SOURCE_DATE_EPOCH=1796083200","ruby","-e",source]
     try:
-        status,stdout,stderr=bounded(argv,env,100)
-        checked(status==0,"isolated fixture failed: "+stderr.decode(errors="replace")[:1500])
+        stage("isolated_runtime")
+        status,stdout,_=bounded(argv,env,100)
+        if status != 0:
+            raise runtime_failure(stdout,status)
+        stage("isolated_report_decode")
         return json.loads(stdout)
     finally:
         # Only the fixture's own random name, never unrelated containers.
+        previous = CURRENT_STAGE
+        stage("isolated_cleanup")
         status,_,_=bounded([PODMAN,"rm","--force","--ignore",name],env,10)
         checked(status==0,"isolated fixture cleanup failed")
+        stage(previous)
 
 
 def verify_report(report):
@@ -184,18 +237,22 @@ def main():
     args=parser.parse_args()
     env=podman_env()
     verify_image(args.image,env)
+    stage("fixture_source")
     source=Path(__file__).resolve().with_name("bundler_leaf_runtime.rb").read_text()
     checked(len(source)<32768,"fixture source too large")
     report=run_isolated(args.image,source,env)
+    stage("host_receipt_validation")
     archives=verify_report(report)
     report["fixed_image_reference"]=PIN
     report["fixed_image_id"]=args.image
     report["isolation_preflight"]=True
     if args.binary:
+        stage("native_comparison")
         binary=args.binary.resolve(strict=True)
         report["native"]=native_probe(binary,report,archives)
         with binary.open("rb") as file:
             report["native_sha256"]=hashlib.file_digest(file,"sha256").hexdigest()
+    stage("capture_output")
     serialized=json.dumps(report,sort_keys=True,indent=2)+"\n"
     if args.capture:
         with args.capture.open("x",encoding="utf-8") as output:
@@ -217,4 +274,11 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    try:
+        main()
+    except FixtureFailure as failure:
+        print(json.dumps(failure.report, sort_keys=True))
+        raise SystemExit(1) from None
+    except Exception:
+        print(json.dumps(FixtureFailure(CURRENT_STAGE, "wrapper_check_failed").report, sort_keys=True))
+        raise SystemExit(1) from None

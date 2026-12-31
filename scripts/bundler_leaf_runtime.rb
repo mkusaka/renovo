@@ -11,23 +11,49 @@ require "stringio"
 require "yaml"
 require "zlib"
 
-abort "uid" unless Process.uid == 65534 && Process.gid == 65534
-abort "home" unless ENV["HOME"] == "/tmp"
+$fixture_stage = "runtime_preflight"
+def fixture_failure(reason, status = 1)
+  safe = /\A[a-z0-9_]{1,64}\z/
+  stage = $fixture_stage.to_s
+  stage = "ruby_fixture" unless safe.match?(stage)
+  reason = reason.to_s.tr(" ", "_")
+  reason = "fixture_failure" unless safe.match?(reason)
+  status = 1 unless status.is_a?(Integer) && status.between?(1, 255)
+  puts JSON.generate({"fixture_failure_stage"=>stage,"fixture_failure_reason"=>reason,
+                      "fixture_failure_status"=>status})
+  exit status
+end
+
+def bundle_reason(stderr)
+  case stderr
+  when /Unknown switches|unknown option|invalid option/i then "bundle_option_unsupported"
+  when /could not find|could not locate|not found in locally installed|cached gem/i then "local_cache_unavailable"
+  when /frozen|deployment mode/i then "frozen_lock_behavior"
+  when /checksum/i then "checksum_reported"
+  when /permission denied|read-only file system/i then "fixture_write_unavailable"
+  when /failed to open|invalid gem|format error/i then "metadata_archive_unavailable"
+  when /network|offline|could not reach host/i then "offline_source_unavailable"
+  else "bundle_lock_failed"
+  end
+end
+
+fixture_failure("uid") unless Process.uid == 65534 && Process.gid == 65534
+fixture_failure("home") unless ENV["HOME"] == "/tmp"
 status = File.read("/proc/self/status")
-abort "caps" unless status.lines.any? { |line| line.match?(/^CapEff:\s+0+\s*$/) }
-abort "nnp" unless status.lines.any? { |line| line.match?(/^NoNewPrivs:\s+1\s*$/) }
+fixture_failure("caps") unless status.lines.any? { |line| line.match?(/^CapEff:\s+0+\s*$/) }
+fixture_failure("nnp") unless status.lines.any? { |line| line.match?(/^NoNewPrivs:\s+1\s*$/) }
 interfaces = File.readlines("/proc/net/dev").drop(2).map { |line| line.split(":", 2).first.strip }
-abort "net" unless interfaces == ["lo"] && File.readlines("/proc/net/route").size == 1
+fixture_failure("net") unless interfaces == ["lo"] && File.readlines("/proc/net/route").size == 1
 mounts = File.readlines("/proc/mounts").map { |line| line.split }
-abort "root" unless mounts.any? { |row| row[1] == "/" && row[3].split(",").include?("ro") }
-abort "tmp" unless mounts.any? { |row| row[1] == "/tmp" && row[2] == "tmpfs" && %w[rw nodev nosuid noexec].all? { |flag| row[3].split(",").include?(flag) } }
-abort "env" unless ENV.keys.sort == %w[HOME PATH SOURCE_DATE_EPOCH]
+fixture_failure("root") unless mounts.any? { |row| row[1] == "/" && row[3].split(",").include?("ro") }
+fixture_failure("tmp") unless mounts.any? { |row| row[1] == "/tmp" && row[2] == "tmpfs" && %w[rw nodev nosuid noexec].all? { |flag| row[3].split(",").include?(flag) } }
+fixture_failure("env") unless ENV.keys.sort == %w[HOME PATH SOURCE_DATE_EPOCH]
 NAME = "renovo-bundler-leaf"
 RETAINED = "renovo-bundler-retained"
 FIXED_DATE = Time.utc(2026, 12, 1)
 
 def require_equal(actual, expected, label)
-  abort label unless actual == expected
+  fixture_failure(label) unless actual == expected
 end
 
 def pack_tar(files)
@@ -71,8 +97,13 @@ def metadata_archive(name, version)
   pack_tar(files)
 end
 
-PACKAGES = [[NAME, "1.0.0"], [NAME, "1.1.0"], [RETAINED, "2.0.0"]].to_h do |name, version|
-  [[name, version], metadata_archive(name, version)]
+$fixture_stage = "metadata_archive_assembly"
+begin
+  PACKAGES = [[NAME, "1.0.0"], [NAME, "1.1.0"], [RETAINED, "2.0.0"]].to_h do |name, version|
+    [[name, version], metadata_archive(name, version)]
+  end
+rescue StandardError
+  fixture_failure("ruby_exception")
 end
 
 def cache(root, name, version)
@@ -80,12 +111,13 @@ def cache(root, name, version)
   FileUtils.mkdir_p(File.dirname(filename))
   raw = PACKAGES.fetch([name, version])
   File.binwrite(filename, raw)
+  $fixture_stage = "metadata_archive_verify"
   gem = Gem::Package.new(filename)
   gem.verify
   spec = gem.spec
   require_equal(spec.name, name, "archive name")
   require_equal(spec.version.to_s, version, "archive version")
-  abort "unexpected gem content" unless spec.files.empty? && spec.extensions.empty? &&
+  fixture_failure("unexpected gem content") unless spec.files.empty? && spec.extensions.empty? &&
     spec.dependencies.empty? && spec.executables.empty?
   raw
 end
@@ -108,23 +140,23 @@ def lock(root, tag, *args, frozen: false)
   }
   stdout, stderr, result = Open3.capture3(env, "bundle", "lock", "--local", "--add-checksums", *args,
                                          chdir: root, unsetenv_others: true, stdin_data: "")
-  abort "unexpected output size" if stdout.bytesize + stderr.bytesize > 65536
+  fixture_failure("unexpected output size") if stdout.bytesize + stderr.bytesize > 65536
   [result.exitstatus, stderr]
 end
 
-def success(result, label)
-  abort "#{label}: #{result[0]} #{result[1].byteslice(0, 1200)}" unless result[0] == 0
+def success(result, _label)
+  fixture_failure(bundle_reason(result[1]), result[0]) unless result[0] == 0
 end
 
 def section(lines, heading)
   start = lines.index(heading)
-  abort "missing section #{heading}" if start.nil?
+  fixture_failure("lock_section_missing") if start.nil?
   lines.drop(start + 1).take_while { |line| !line.empty? }
 end
 
 def observe(root, pin, selected)
   raw = File.binread(File.join(root, "Gemfile.lock"))
-  abort "lock format" unless raw.valid_encoding? && raw.end_with?("\n") && !raw.include?("\r")
+  fixture_failure("lock format") unless raw.valid_encoding? && raw.end_with?("\n") && !raw.include?("\r")
   lines = raw.lines(chomp: true)
   specs = section(lines, "GEM")
   require_equal(specs, ["  remote: https://rubygems.org/", "  specs:",
@@ -138,7 +170,7 @@ def observe(root, pin, selected)
     "  #{name} (#{version}) sha256=#{Digest::SHA256.hexdigest(raw_archive)}"
   end
   require_equal(checksums, expected_hashes, "archive checksums")
-  abort "installed gems" if File.exist?(File.join(root, "vendor", "bundle"))
+  fixture_failure("installed gems") if File.exist?(File.join(root, "vendor", "bundle"))
   raw
 end
 
@@ -154,7 +186,9 @@ def run_case(mode)
   File.write(path, before_manifest)
   cache(root, NAME, "1.0.0")
   cache(root, RETAINED, "2.0.0")
+  $fixture_stage = "#{mode}_before_lock"
   success(lock(root, "before"), "before lock")
+  $fixture_stage = "#{mode}_before_observe"
   before = observe(root, old_pin, "1.0.0")
   require_equal(File.read(path), before_manifest, "old manifest")
   cache(root, NAME, "1.1.0")
@@ -162,6 +196,7 @@ def run_case(mode)
   stale_status = nil
   stale_preserved = nil
   if mode == "paired"
+    $fixture_stage = "#{mode}_stale_lock"
     stale_status = lock(root, "stale", frozen: true).first
     stale_preserved = File.binread(lock_path) == before
     require_equal(File.read(path), after_manifest, "stale manifest")
@@ -169,10 +204,13 @@ def run_case(mode)
     # command's frozen contract. Restore test fixture bytes if it changed.
     File.binwrite(lock_path, before)
   end
+  $fixture_stage = "#{mode}_after_lock"
   success(lock(root, "after", "--update", NAME), "target lock")
+  $fixture_stage = "#{mode}_after_observe"
   after = observe(root, new_pin, "1.1.0")
-  abort "unchanged lock" if before == after
+  fixture_failure("unchanged lock") if before == after
   require_equal(File.read(path), after_manifest, "target manifest")
+  $fixture_stage = "#{mode}_repeat_lock"
   success(lock(root, "repeat", frozen: true), "repeat lock")
   require_equal(File.binread(lock_path), after, "repeat bytes")
   require_equal(File.read(path), after_manifest, "repeat manifest")
@@ -182,8 +220,10 @@ def run_case(mode)
   }
 end
 
+begin
+$fixture_stage = "bundler_version"
 version, _stderr, result = Open3.capture3("bundle", "--version")
-abort "Bundler version" unless result.success? && version.match?(/\ABundler version (?:2\.[6-9]|[3-4]\.\d+)\.\d+\s*\z/)
+fixture_failure("bundler_version") unless result.success? && version.match?(/\ABundler version (?:2\.[6-9]|[3-4]\.\d+)\.\d+\s*\z/)
 archives = PACKAGES.map do |(name, version), raw|
   {"name" => name, "version" => version, "sha256" => Digest::SHA256.hexdigest(raw),
    "archive_base64" => Base64.strict_encode64(raw)}
@@ -191,3 +231,6 @@ end
 puts JSON.generate({"ruby_version"=>RUBY_VERSION,"bundler_version"=>version.strip,
                     "paired"=>run_case("paired"),"maintenance"=>run_case("maintenance"),
                     "archives"=>archives,"network_requests"=>0,"installations"=>0,"package_builds"=>0})
+rescue StandardError
+  fixture_failure("ruby_exception")
+end
