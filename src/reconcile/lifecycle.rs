@@ -4,6 +4,7 @@ pub mod github;
 mod merge_intent;
 mod presets;
 mod repository_policy;
+mod source_rebase;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
 pub(crate) use merge_intent::reviewed_flags;
@@ -21,6 +22,7 @@ struct Policy {
     #[serde(deserialize_with = "presets::present")]
     dependency_dashboard_approval: Option<bool>,
     rebase_when_behind: bool,
+    source_auto_rebase: bool,
     automerge: bool,
     #[serde(deserialize_with = "presets::present")]
     pr_concurrent_limit: Option<usize>,
@@ -97,6 +99,8 @@ struct Check {
     auto_merge_pending: bool,
     #[serde(default)]
     rebase_pending: bool,
+    #[serde(default)]
+    source_auto_rebase: Option<source_rebase::Observation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +128,8 @@ pub struct Item {
     pub action: Intent,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge_intent: Option<MergeIntent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_auto_rebase: Option<source_rebase::Review>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,6 +242,45 @@ impl Policy {
         })
     }
 
+    fn existing_source_auto(
+        &self,
+        check: Option<&Check>,
+        head: Option<&str>,
+        base: &str,
+        merge_intent: Option<MergeIntent>,
+        automerge: bool,
+    ) -> (Intent, Option<source_rebase::Review>) {
+        let Some(c) = check else {
+            return (Intent::HoldChecks, None);
+        };
+        if c.base != base
+            || Some(c.head.as_str()) != head
+            || c.head.eq_ignore_ascii_case(base)
+            || c.draft
+        {
+            return (Intent::HoldChecks, None);
+        }
+        let Some(review) = c.source_auto_rebase.as_ref().and_then(|observed| {
+            observed.review(
+                merge_intent?.status,
+                c.behind,
+                c.rebase_pending || c.auto_merge_pending,
+            )
+        }) else {
+            return (Intent::HoldChecks, None);
+        };
+        let action = if review.pending() || review.modified() {
+            Intent::Unchanged
+        } else if review.needs_rebase() {
+            Intent::Rebase
+        } else {
+            // Source-auto branch reuse must never broaden the old independent
+            // merge eligibility: preserve all existing checked merge gates.
+            self.existing(Some(c), head, base, automerge)
+        };
+        (action, Some(review))
+    }
+
     fn existing(
         &self,
         check: Option<&Check>,
@@ -311,6 +356,23 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             return Err("inconsistent repository policy profiles".into());
         }
         profile.restrict(&input.base, &mut settings)?;
+    }
+    if policy.source_auto_rebase {
+        if policy.rebase_when_behind
+            || !input
+                .repository_lifecycle_policy
+                .as_ref()
+                .is_some_and(repository_policy::Profile::original_source_auto_rebase)
+            || input.group_merge_intents.is_none()
+        {
+            return Err("invalid ordinary original source-auto rebase scope".into());
+        }
+    } else if input
+        .checks
+        .iter()
+        .any(|check| check.source_auto_rebase.is_some())
+    {
+        return Err("source-auto rebase observation without trusted opt-in".into());
     }
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
@@ -408,6 +470,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             && group_merge_intents
                 .as_ref()
                 .is_none_or(|_| merge_intent.is_some_and(MergeIntent::permits));
+        let mut source_auto_rebase = None;
         let action = match decision.action {
             Action::HoldIncomplete => Intent::HoldIncomplete,
             Action::HoldManual => Intent::HoldManual,
@@ -420,6 +483,17 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 Intent::Create
             }
             Action::Update => Intent::Update,
+            Action::Unchanged if policy.source_auto_rebase => {
+                let (intent, review) = policy.existing_source_auto(
+                    decision.number.and_then(|n| reports.get(&n)).copied(),
+                    decision.expected_head.as_deref(),
+                    &input.base,
+                    merge_intent,
+                    automerge,
+                );
+                source_auto_rebase = review;
+                intent
+            }
             Action::Unchanged => policy.existing(
                 decision.number.and_then(|n| reports.get(&n)).copied(),
                 decision.expected_head.as_deref(),
@@ -456,6 +530,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             expected_head: decision.expected_head,
             action,
             merge_intent,
+            source_auto_rebase,
         });
     }
     if input.pr_creation_order.is_some() {

@@ -23,6 +23,17 @@ impl Profile {
         merge.matches_config(&self.config, &self.config_sha256)
     }
 
+    /// The two fixed original raw profiles and their previously reviewed
+    /// expanded rule catalogs have no rebaseWhen override. An adapter must
+    /// still supply the exact group source-auto observation separately.
+    pub(super) fn original_source_auto_rebase(&self) -> bool {
+        matches!(
+            self.config_sha256.as_str(),
+            "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a"
+                | "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144"
+        )
+    }
+
     pub(super) fn restrict(&self, base: &str, trusted: &mut Settings) -> Result<(), String> {
         if self.base != base
             || self.config.len() > 1_048_576
