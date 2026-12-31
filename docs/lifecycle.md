@@ -55,6 +55,15 @@ An empty example uses a synthetic base revision.
   including groups with an existing PR or pending approval. The lifecycle
   reconciler still applies its usual eligibility and approval checks. Decision
   and dashboard entries remain sorted by group name.
+  As an alternative to the legacy precomputed `created_last_hour`, a trusted
+  scoped snapshot producer may supply `"source_utc_hour_observation": {"now": 1704069000, "created_prs": [1704067200,1704067201]}`.
+  The same source UTC-hour rule as `inspect --pr-limits` counts creation
+  events strictly after the hour start and at or before now (one in this
+  example). Do not supply both non-null forms. The observation must already
+  reflect the relevant repository/source prefix; local candidate refs do
+  not represent PR creation events. Only this new input form adds the
+  `source_utc_hour_usage` report with now, hour start and exact count.
+  The existing precomputed count request and report remain unchanged.
 - For an unchanged PR, the optional `checks` array provides the PR `number`,
   `head`, `base`, and booleans `behind`, `required_checks_passed`, `mergeable`,
   `reviews_satisfied`, and `draft`. A behind branch can request a rebase and
