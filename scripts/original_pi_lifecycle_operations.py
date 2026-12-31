@@ -87,7 +87,7 @@ def observe(binary, repo, approved, exact, target_tree):
         item=report["decisions"][0]
         require(item["group"]==SOURCE_BRANCH and item["action"]==expected)
         if state["desired"]:
-            require(item["merge_intent"]==dict(status="disabled_by_trusted_policy",mode=None))
+            require(item["merge_intent"]==dict(status="disabled_by_trusted_policy",mode="renovo_managed_pr"))
         decisions[name]=expected
         return report
     # Actual whole artifact completeness is false; no intent to write.
