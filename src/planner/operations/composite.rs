@@ -11,6 +11,10 @@ pub mod maintenance_branch;
 pub mod metadata_stage;
 pub mod raw_pin;
 mod release_metadata;
+pub use release_metadata::package_manager::{
+    Report as PackageManagerStageReport, Request as PackageManagerStageRequest,
+    inspect as inspect_package_manager_stage,
+};
 pub mod replacement_stage;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{

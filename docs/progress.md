@@ -3080,3 +3080,19 @@ native holds. Python3.12/3.13 each20/20. The optional fixed Yarn reference
 replay requires all three trusted local archive/tool paths and kernel
 isolation, not a live network fallback. It is local reviewed artifact
 behavior, not general resolver/remote publication.
+
+
+Independent original Pi packageManager review is now source/native checked
+against the pinned source in 19 finite scenarios: 28 proposals, 19 distinct
+observations and 28 negative/freshness/identity controls have zero
+differences. Exact Ohm Nextest605/605 (13 skips), Clippy and pure standalone
+1/1; immutable binary SHA-256
+`dcd87ad9ce92a5e18cbe8fe883831ac98bc011c1fe4d6004355aea57c4621671`.
+The original pnpm 12.26.0 tool graph (17 packages/snapshots, 16 optional
+platforms) and separate application graph are bound to exact old bytes.
+The source update-lockfile strategy may emit an exact literal value while
+isLockfileUpdate is false. Review previews the manifest candidate only:
+there is no target runtime or tool/archive/graph verification, provider
+execution, artifact or remote approval. Dedicated source/native comparison
+is in the public reference lane; the separate full lifecycle acceptance
+remains open.

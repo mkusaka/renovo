@@ -262,6 +262,7 @@ if [[ -n ${3:-} ]]; then
   compare_stage scripts/pi_action_stage_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/original_metadata_stage_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/ordinary_release_metadata_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
+  compare_stage scripts/pi_package_manager_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replacements_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_abandonment_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
