@@ -70,3 +70,45 @@ strategy should remain explicit holds unless independently supported.
 A supplied snapshot does not authenticate GitLab, component contents,
 archive provenance, CI behavior or runtime. No generic write/apply, network,
 credential, worker, remote SCM or artifact authority is granted.
+
+## Independent native candidate (unbuilt)
+
+A separate `inspect-gitlab-component` draft implements only the literal
+single-root finite scope above, with canonical explicit HTTPS no-port
+authority, complete supplied tag records, pinned response/files/trusted
+identities, known stable exact/partial/latest and narrow prerelease
+controls, source current versus selected raw tag and edit value,
+independent exact source timestamp/age and no digest activation.
+The strict exact manifest projection allows one block component and
+bounded simple inputs; aliases, flow, comments, SHA, coercion, extra
+owners, unsupported tags, duplicated precedence and ambiguous exact
+current raw spellings hold. All proposals are read-only. Source-only
+format/static checks and prepared actual comparison are not native
+verification; official Nextest/Clippy and actual comparison still
+required.
+
+## Actual completed native gate (2026-12-31)
+
+This supersedes the preceding unverified status for the bounded slice.
+Exact source commit `da86fa4cb3da0221812eba60660d8ee11e2930b5fb4c9334a0bb5e22351ad33e`,
+module SHA-256
+`b51a4598d907bb95b344efc60eff9685dde9c78cca60203b2fa9427d2d15c58e`.
+Fresh independent official Rust1.101.0 locked/offline Nextest selected
+library and six integration binaries: **618/618, 13 documented skips**,
+8.871s tests and 1m37s compile. Targeted all-feature Clippy
+`-D warnings` passed (58.70s); fmt and exact dep-info source inclusion
+verified. Immutable executable SHA-256
+`2b3f7d190dfcec35b0a5b5bd47064c3402e1cb8523568b86d422207f1660b55a`.
+An initial invalid test selector performed no compilation; the correct
+existing `gitlab_include` target participated in the actual gate.
+
+Actual independent pinned source/native comparison exited0: 25 source
+profiles and 26 source proposals, **15 admitted native profiles and 22
+byte-exact in-memory proposals**, 10 deliberate source structure/value
+scope holds, 34 negative transport/identity/owner/label/metadata controls
+and three freshness/age controls. Alias, branch-name/coerced or digest
+reference, flow, foreign registry, malformed and duplicate components
+remain held rather than claiming generalized extraction or editing.
+The exact source row digest confirms the supplied catalog bytes only;
+it does not verify actual GitLab, the component runtime or publication.
+No live registry, SCM, CI or actual file mutation is performed.

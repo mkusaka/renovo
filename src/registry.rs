@@ -4,6 +4,7 @@ mod cocoapods;
 pub mod conan_review;
 pub mod eks_addon_review;
 mod galaxy;
+pub mod gitlab_component_review;
 pub mod go_directive_review;
 mod gradle;
 pub use gradle::review as gradle_review;

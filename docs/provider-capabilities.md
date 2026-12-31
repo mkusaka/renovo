@@ -63,7 +63,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gemspec | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | None recorded | Unclassified |
 | git-submodules | [One approved existing Gitlink](../tests/git.rs) | None recorded | None recorded | Unclassified |
 | github-actions | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker, github-runners, github-tags | None recorded | Unclassified |
-| gitlabci | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
+| gitlabci | [reviewed literal GitLab component partial-version preview](gitlab-component-source.md); execution, aliases and general CI shape held | docker | None recorded | Unclassified |
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
@@ -189,7 +189,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | github-tags | [single-page fixture](../tests/registry_matrix.rs) | apm, bazel, buildkite, elm, github-actions, jsonnet-bundler, mint, nix, pre-commit, renovate-config, swift, terragrunt, xcodegen | None recorded |
 | gitlab-packages | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | gitlab-releases | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| gitlab-tags | [single-page fixture](../tests/registry_matrix.rs) | gitlabci-include | None recorded |
+| gitlab-tags | [reviewed complete finite component tag response](gitlab-component-source.md); actual transport and CI authority held | gitlabci-include | None recorded |
 | glasskube-packages | [single-page fixture](../tests/registry_matrix.rs) | glasskube | None recorded |
 | go | [single-page fixture](../tests/registry_matrix.rs) | gomod, ocb | gomod |
 | golang-version | [reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held | asdf, go-version, gomod, mise, proto | gomod |
@@ -287,7 +287,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | semver | Present | [SemVer selection controls](../scripts/semver_oracle.py) |
 | semver-coerced | Not classified as a separate mode | Unclassified separate comparator |
 | semver-extended | Not classified as a separate mode | Unclassified separate comparator |
-| semver-partial | Not classified as a separate mode | Unclassified separate comparator |
+| semver-partial | Not classified as a separate mode | [Reviewed canonical exact/partial/latest GitLab component preview](gitlab-component-source.md); general automatic comparator/runtime not classified |
 | swift | Not classified as a separate mode | Unclassified separate comparator |
 | ubuntu | Not classified as a separate mode | Unclassified separate comparator |
 | unity3d | Not classified as a separate mode | [Reviewed stable editor pair preview](unity-editor.md); automatic full comparator not classified |
