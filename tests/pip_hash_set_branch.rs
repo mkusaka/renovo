@@ -11,6 +11,9 @@ use std::{
 const FILE: &str = "requirements.txt";
 const HOLD: &[u8] = b"renovo: hashed requirements artifact-set branch publication failed\n";
 const BAD: &[u8] = b"renovo: invalid or unsupported hashed requirements artifact set\n";
+const STAGE_HOLD: &[u8] =
+    b"renovo: hashed requirements artifact-set reviewed local stage check failed\n";
+const RESTORE_HOLD: &[u8] = b"renovo: hashed requirements artifact-set restoration failed\n";
 
 fn fixture(path: &str) -> (Value, Value) {
     let sample: Value = serde_json::from_str(include_str!("support/pip_hash_set.json")).unwrap();
@@ -160,6 +163,14 @@ fn exact_hash_set_local_branch_closed_roster_sha1_sha256_and_dirty_state() {
         let again = ok(cli(root, &branch, Some(&req)));
         assert_eq!(again["created"], false);
         assert_eq!(again["commit"], commit);
+        let review_local = ["stage-check-pip-hash-set", "weekly", &base, &tree, commit];
+        let recover = ["restore-pip-hash-set", "weekly", &base, &tree, commit];
+        let observed = json!({"files":1,"tree":tree,"commit":commit,"revision":base,
+                            "reviewed_only":true,"remote_stage":false});
+        let refs = git(root, &["show-ref"]);
+        assert_eq!(ok(cli(root, &review_local, Some(&req))), observed);
+        assert_eq!(git(root, &["show-ref"]), refs);
+        held(root, &recover, Some(&req), RESTORE_HOLD);
         held(
             root,
             &["stage-check", &base, &tree, commit],
@@ -168,6 +179,7 @@ fn exact_hash_set_local_branch_closed_roster_sha1_sha256_and_dirty_state() {
         );
         let withdrawn = ok(cli(root, &["withdraw-local", &base, &tree, commit], None));
         assert_eq!(withdrawn, json!({"restored":false,"commit":commit}));
+        held(root, &review_local, Some(&req), STAGE_HOLD);
         held(
             root,
             &["restore-local", &base, &tree, commit],
@@ -188,6 +200,22 @@ fn exact_hash_set_local_branch_closed_roster_sha1_sha256_and_dirty_state() {
             ),
             commit
         );
+        assert_eq!(
+            ok(cli(root, &recover, Some(&req))),
+            json!({"restored":true,"commit":commit})
+        );
+        assert_eq!(ok(cli(root, &review_local, Some(&req))), observed);
+        held(root, &recover, Some(&req), RESTORE_HOLD);
+        held(
+            root,
+            &["stage-check", &base, &tree, commit],
+            None,
+            b"renovo: remote state differs from approval\n",
+        );
+        let repeat = ok(cli(root, &branch, Some(&req)));
+        assert_eq!(repeat["created"], false);
+        assert_eq!(repeat["commit"], commit);
+
         assert_eq!(git(root, &["status", "--porcelain"]), status);
         assert_eq!(git(root, &["write-tree"]), index);
         assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
@@ -292,6 +320,197 @@ fn hash_set_branch_rechecks_complete_receipt_current_head_and_original_blob() {
     git(root, &["add", "README.md"]);
     git(root, &["commit", "-qm", "later"]);
     held(root, &branch, Some(&req), HOLD);
+}
+
+#[test]
+fn typed_hash_set_stage_recovery_bind_exact_repo_roster_receipt_and_candidate() {
+    let path = "service/requirements-prod.txt";
+    let (mut req, expected) = fixture(path);
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let base = init(root, "sha256", &mut req);
+    let patch = expected[path].as_str().unwrap();
+    for kind in [
+        "extra",
+        "missing",
+        "stale",
+        "mode",
+        "wrong-path",
+        "wrong-parent",
+    ] {
+        git(root, &["reset", "--hard", &base]);
+        if !matches!(kind, "missing" | "wrong-path") {
+            if kind == "stale" {
+                write(root, path, &format!("{patch}\n"));
+            } else {
+                write(root, path, patch);
+            }
+        }
+        if kind == "extra" {
+            write(root, "README.md", "other unreviewed change\n");
+        }
+        if kind == "wrong-path" {
+            write(root, "service/requirements-other.txt", patch);
+        }
+        git(root, &["add", "."]);
+        if kind == "mode" {
+            git(root, &["update-index", "--chmod=+x", path]);
+        }
+        let tree = git(root, &["write-tree"]);
+        let commit = if kind == "wrong-parent" {
+            git(root, &["commit-tree", &tree, "-m", "different parent"])
+        } else {
+            git(
+                root,
+                &["commit-tree", &tree, "-p", &base, "-m", "candidate fixture"],
+            )
+        };
+        let live = format!("refs/heads/renovo/{base}/{tree}");
+        let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+        git(root, &["update-ref", &live, &commit]);
+        held(
+            root,
+            &["stage-check-pip-hash-set", "weekly", &base, &tree, &commit],
+            Some(&req),
+            STAGE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &live, &commit]);
+        git(root, &["update-ref", &recovery, &commit]);
+        held(
+            root,
+            &["restore-pip-hash-set", "weekly", &base, &tree, &commit],
+            Some(&req),
+            RESTORE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &recovery, &commit]);
+    }
+    git(root, &["reset", "--hard", &base]);
+    let first = ok(cli(
+        root,
+        &["branch-pip-hash-set", "weekly", &base],
+        Some(&req),
+    ));
+    let commit = first["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    let stage = ["stage-check-pip-hash-set", "weekly", &base, &tree, commit];
+    let restore = ["restore-pip-hash-set", "weekly", &base, &tree, commit];
+    assert_eq!(ok(cli(root, &stage, Some(&req)))["files"], 1);
+    let mut stale = req.clone();
+    let old = format!(
+        "# other independent source\n{}",
+        req["files"][path].as_str().unwrap()
+    );
+    let new = format!("# other independent source\n{patch}");
+    stale["files"][path] = old.clone().into();
+    stale["source_sha256"] = format!("{:x}", Sha256::digest(old.as_bytes())).into();
+    stale["replacement_sha256"] = format!("{:x}", Sha256::digest(new.as_bytes())).into();
+    ok(cli(
+        root,
+        &["verify-pip-hash-set", "weekly", &base],
+        Some(&stale),
+    ));
+    held(root, &stage, Some(&stale), STAGE_HOLD);
+    for (pointer, bad) in [
+        ("/trusted/0/new/0/data_base64", json!("UEsDBA==")),
+        ("/trusted/0/old/0/yanked", json!(true)),
+        ("/replacement_sha256", json!("0".repeat(64))),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut invalid = req.clone();
+        *invalid.pointer_mut(pointer).unwrap() = bad;
+        held(root, &stage, Some(&invalid), BAD);
+        held(root, &restore, Some(&invalid), BAD);
+    }
+    let mut legacy: Value = serde_json::from_str(include_str!("support/pip_hashes.json")).unwrap();
+    legacy["request"]["revision"] = base.clone().into();
+    held(root, &stage, Some(&legacy["request"]), BAD);
+    held(root, &restore, Some(&legacy["request"]), BAD);
+    held(
+        root,
+        &["stage-check-pip-hashes", "weekly", &base, &tree, commit],
+        Some(&req),
+        b"renovo: invalid hashed requirements review\n",
+    );
+    held(
+        root,
+        &["restore-pip-hashes", "weekly", &base, &tree, commit],
+        Some(&req),
+        b"renovo: invalid hashed requirements review\n",
+    );
+    for (wrong_tree, wrong_commit) in [("HEAD", commit), (tree.as_str(), base.as_str())] {
+        held(
+            root,
+            &[
+                "stage-check-pip-hash-set",
+                "weekly",
+                &base,
+                wrong_tree,
+                wrong_commit,
+            ],
+            Some(&req),
+            STAGE_HOLD,
+        );
+    }
+    let live = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    let alias = "refs/heads/fixture-pip-hash-set";
+    git(root, &["update-ref", alias, commit]);
+    git(root, &["update-ref", "-d", &live, commit]);
+    git(root, &["symbolic-ref", &live, alias]);
+    held(root, &stage, Some(&req), STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &live]);
+    git(root, &["update-ref", &live, commit]);
+    git(
+        root,
+        &["symbolic-ref", &recovery, "refs/heads/absent-hash-set"],
+    );
+    held(root, &stage, Some(&req), STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &recovery]);
+    ok(cli(root, &["withdraw-local", &base, &tree, commit], None));
+    held(root, &restore, Some(&stale), RESTORE_HOLD);
+    write(root, "other/constraints.txt", "hidden constraint fixture\n");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "new head"]);
+    held(root, &stage, Some(&req), STAGE_HOLD);
+    held(root, &restore, Some(&req), RESTORE_HOLD);
+    let newer = git(root, &["rev-parse", "HEAD"]);
+    req["revision"] = newer.clone().into();
+    ok(cli(
+        root,
+        &["verify-pip-hash-set", "weekly", &newer],
+        Some(&req),
+    ));
+    write(root, path, patch);
+    git(root, &["add", "--", path]);
+    let tree = git(root, &["write-tree"]);
+    let commit = git(
+        root,
+        &[
+            "commit-tree",
+            &tree,
+            "-p",
+            &newer,
+            "-m",
+            "omitted tracked input",
+        ],
+    );
+    let live = format!("refs/heads/renovo/{newer}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{newer}/{tree}");
+    git(root, &["update-ref", &live, &commit]);
+    held(
+        root,
+        &["stage-check-pip-hash-set", "weekly", &newer, &tree, &commit],
+        Some(&req),
+        STAGE_HOLD,
+    );
+    git(root, &["update-ref", "-d", &live, &commit]);
+    git(root, &["update-ref", &recovery, &commit]);
+    held(
+        root,
+        &["restore-pip-hash-set", "weekly", &newer, &tree, &commit],
+        Some(&req),
+        RESTORE_HOLD,
+    );
 }
 
 #[cfg(unix)]

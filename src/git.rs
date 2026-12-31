@@ -113,11 +113,10 @@ pub(crate) fn create_workspace_branch(
 /// the local branch; the ordinary generic and remote staging paths still
 /// reject the shared marker.
 pub(crate) fn create_pnpm_workspace_branch(
-    patch: &VerifiedPatch,
-    files: &BTreeMap<String, String>,
+    proposal: &crate::publish::PnpmWorkspaceProposal,
 ) -> Result<Published, String> {
-    pnpm_workspace::check(patch.revision(), files)?;
-    create_checked_branch(patch, files)
+    pnpm_workspace::check(proposal.patch().revision(), proposal.originals())?;
+    create_checked_branch(proposal.patch(), proposal.originals())
 }
 
 /// Separate local-only branch for an authenticated single-project NuGet
@@ -255,6 +254,24 @@ pub(crate) fn check_terraform_mirror_stage(
         commit,
         reviewed_stage::Pair::TerraformMirror(proposal),
     )
+}
+
+pub(crate) fn check_pnpm_workspace_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::publish::PnpmWorkspaceProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check_pnpm_workspace_stage(base, tree, commit, proposal)
+}
+
+pub(crate) fn check_pip_hash_set_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::pip::hash_set::HashSetProposal,
+) -> Result<(), String> {
+    reviewed_stage::check_pip_hash_set_stage(base, tree, commit, proposal)
 }
 
 fn create_checked_branch(
@@ -1057,7 +1074,9 @@ enum CandidateMove<'a> {
     ReviewedNugetGraphRestore(&'a crate::lockfile::nuget::graph::GraphProposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
     ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
+    ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
+    ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
 }
 
 pub(crate) fn restore_nuget_leaf(
@@ -1127,6 +1146,34 @@ pub(crate) fn restore_terraform_mirror(
         tree,
         commit,
         CandidateMove::ReviewedTerraformMirrorRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_pnpm_workspace(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::publish::PnpmWorkspaceProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedPnpmWorkspaceRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_pip_hash_set(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::pip::hash_set::HashSetProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedPipHashSetRestore(proposal),
     )
 }
 
@@ -1226,9 +1273,20 @@ fn move_candidate_checked(
             pip_hashes::check_legacy(base, proposal)?;
             reviewed_stage::check_pip_candidate(&index, base, commit, proposal)?;
         }
+        CandidateMove::ReviewedPipHashSetRestore(proposal) => {
+            pip_hash_set::check(base, proposal)?;
+            reviewed_stage::check_pip_hash_set_candidate(&index, base, commit, proposal)?;
+        }
         CandidateMove::ReviewedTerraformMirrorRestore(proposal) => {
             terraform_mirror::check(base, proposal)?;
             reviewed_stage::check_terraform_mirror_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedPnpmWorkspaceRestore(proposal) => {
+            if proposal.patch().revision() != base {
+                return Err("pnpm workspace snapshot mismatch".into());
+            }
+            pnpm_workspace::check(base, proposal.originals())?;
+            reviewed_stage::check_pnpm_workspace_candidate(&index, base, commit, proposal)?;
         }
     }
     let transaction = format!(

@@ -245,3 +245,30 @@ repository completeness or lifetime of an authorization/lease.
 [Exact gzip console](../verification/evidence/reviewed-stage-primitives-kani.log.gz)
 retains original verifier bytes; decompressed SHA-256
 `13a20ac016ce8525ec228df1e07228215bfe57080c6eef2c326c0a210d60a54f`.
+
+### Separate shared pnpm multi-file receipt observation
+
+The [shared pnpm local observation/recovery](pnpm.md#explicit-reviewed-local-shared-workspace-inspectionrecovery)
+uses a distinct sealed whole-workspace receipt rather than a pair or
+single-file proposal. It requires the same complete original literal
+workspace marker, all unchanged member manifests and root lock,
+closed immutable layout, exact selected cohort changes and root lock
+content. The whole changed-path set and blobs must agree with the
+independently reconstructed candidate. Generic remote stage and
+generic restore remain held. The separate [verified typed shared
+workspace record](pnpm.md#verified-typed-shared-workspace-local-inspectionrecovery)
+includes five actual fixed SDK-derived live observations, five
+withdrawn denials, five restored observations and five exact
+committed candidate frozen lockfile-only confirmations. The
+previous local branch evidence alone does not establish typed recovery.
+
+### Separate new Pip hash-set single-file mode
+
+The [hash-set-specific local observation and recovery](pip-hash-set-local-branch.md#explicit-reviewed-local-inspectionrecovery)
+reuses the exact one-file diff, immutable candidate/base/sole-parent
+and direct-ref checks with a **different sealed schema-1 receipt** and
+the new complete bounded closed committed requirements roster.
+Generic and legacy authority remain separate. Separate native and
+fixed actual offline Pip/source evidence is recorded in
+[the hash-set typed verification record](pip-hash-set-local-branch.md#verified-typed-local-hash-set-inspectionrecovery);
+the legacy single-file evidence alone does not establish acceptance.

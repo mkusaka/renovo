@@ -3,10 +3,11 @@
 use crate::lockfile::{
     go_sums::leaf::GoLeafProposal,
     nuget::{LeafProposal, graph::GraphProposal},
-    pip::LegacyProposal,
+    pip::{LegacyProposal, hash_set::HashSetProposal},
     terraform::MirrorProposal,
 };
 mod condition;
+use crate::publish::PnpmWorkspaceProposal;
 use condition::{exact_paths, expected_paths, valid_identity};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -42,6 +43,27 @@ impl Pair<'_> {
             }
             Pair::TerraformMirror(proposal) => {
                 super::terraform_mirror::check(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+        }
+    }
+}
+
+/// Single-file hashed requirements modes carry distinct sealed receipts.
+enum Single<'a> {
+    PipLegacy(&'a LegacyProposal),
+    PipHashSet(&'a HashSetProposal),
+}
+
+impl Single<'_> {
+    fn checked_inputs(&self, base: &str) -> Result<(&Files, &Files), String> {
+        match self {
+            Self::PipLegacy(proposal) => {
+                super::pip_hashes::check_legacy(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Self::PipHashSet(proposal) => {
+                super::pip_hash_set::check(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
         }
@@ -121,45 +143,74 @@ pub(super) fn check_graph_candidate(
     (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
-/// The legacy hashed requirements receipt changes exactly one file.
-/// The caller independently binds the exact original committed blob.
-pub(super) fn check_pip_candidate(
+/// A typed hashed requirements receipt changes exactly one file. Its
+/// caller independently binds the corresponding original committed blob
+/// (and the closed roster for the newer hash-set mode).
+fn checked_single_bytes(
     index: &Path,
     base: &str,
     commit: &str,
-    proposal: &LegacyProposal,
+    originals: &Files,
+    changes: &Files,
 ) -> Result<(), String> {
-    let (path, candidate) = proposal.changes().first_key_value().ok_or(BAD)?;
-    if proposal.originals().len() != 1
-        || proposal.changes().len() != 1
-        || proposal
-            .originals()
-            .get(path)
-            .is_none_or(|source| source == candidate)
+    let (path, candidate) = changes.first_key_value().ok_or(BAD)?;
+    if originals.len() != 1
+        || changes.len() != 1
+        || originals.get(path).is_none_or(|source| source == candidate)
         || !exact_paths(
             &super::staged_diff(index, base, commit)?,
             &BTreeSet::from([path.as_str()]),
         )
         || &super::read_blobs(index, commit, std::slice::from_ref(path), 8 * 1024 * 1024)?
-            != proposal.changes()
+            != changes
     {
         return Err(BAD.into());
     }
     Ok(())
 }
 
-/// Read-only legacy one-file receipt observation. This does not evaluate
-/// the package graph, broad repository config, or grant remote authority.
-pub(super) fn check_pip_stage(
+pub(super) fn check_pip_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &LegacyProposal,
+) -> Result<(), String> {
+    checked_single_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )
+}
+
+pub(super) fn check_pip_hash_set_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &HashSetProposal,
+) -> Result<(), String> {
+    checked_single_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )
+}
+
+/// Observe only a live exactly reviewed single-file candidate, without
+/// evaluating a package graph or granting remote authority.
+fn check_single_stage(
     base: &str,
     tree: &str,
     commit: &str,
-    proposal: &LegacyProposal,
+    single: Single<'_>,
 ) -> Result<(), String> {
     if !valid_identity(base, tree, commit) {
         return Err(BAD.into());
     }
-    super::pip_hashes::check_legacy(base, proposal)?;
+    let (originals, changes) = single.checked_inputs(base)?;
     let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
     let index = dir.path().join("index");
     let branch = format!("refs/heads/renovo/{base}/{tree}");
@@ -175,8 +226,26 @@ pub(super) fn check_pip_stage(
     {
         return Err(BAD.into());
     }
-    check_pip_candidate(&index, base, commit, proposal)?;
+    checked_single_bytes(&index, base, commit, originals, changes)?;
     exact_live(&index, base, commit, &branch, &recovery)
+}
+
+pub(super) fn check_pip_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &LegacyProposal,
+) -> Result<(), String> {
+    check_single_stage(base, tree, commit, Single::PipLegacy(proposal))
+}
+
+pub(super) fn check_pip_hash_set_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &HashSetProposal,
+) -> Result<(), String> {
+    check_single_stage(base, tree, commit, Single::PipHashSet(proposal))
 }
 
 /// Explicit provider mirror recovery reuses the exact changed pair
@@ -195,6 +264,76 @@ pub(super) fn check_terraform_mirror_candidate(
         proposal.changes(),
     )?;
     (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+/// The shared pnpm proposal contains exactly all selected member
+/// manifests plus the root lock. Unchanged original marker/member
+/// blobs were bound to the immutable base by the caller; the complete
+/// raw diff may not alter any of those unselected paths.
+pub(super) fn check_pnpm_workspace_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &PnpmWorkspaceProposal,
+) -> Result<usize, String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if !(2..=66).contains(&changes.len())
+        || !changes.contains_key("pnpm-lock.yaml")
+        || changes.keys().any(|path| {
+            !matches!(path.as_str(), "pnpm-lock.yaml" | "package.json")
+                && !path.ends_with("/package.json")
+        })
+    {
+        return Err(BAD.into());
+    }
+    let mut expected = BTreeSet::new();
+    for (path, candidate) in changes {
+        if originals.get(path).is_none_or(|source| source == candidate) {
+            return Err(BAD.into());
+        }
+        expected.insert(path.as_str());
+    }
+    if !exact_paths(&super::staged_diff(index, base, commit)?, &expected) {
+        return Err(BAD.into());
+    }
+    let paths = changes.keys().cloned().collect::<Vec<_>>();
+    if &super::read_blobs(index, commit, &paths, 8 * 1024 * 1024)? != changes {
+        return Err(BAD.into());
+    }
+    Ok(expected.len())
+}
+
+/// Independently rebind the complete original literal pnpm workspace
+/// and live exact approved candidate without changing refs or staging.
+pub(super) fn check_pnpm_workspace_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &PnpmWorkspaceProposal,
+) -> Result<usize, String> {
+    if !valid_identity(base, tree, commit) || proposal.patch().revision() != base {
+        return Err(BAD.into());
+    }
+    super::pnpm_workspace::check(base, proposal.originals())?;
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let branch = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    exact_live(&index, base, commit, &branch, &recovery)?;
+    if super::git(
+        &index,
+        &["show", "--no-patch", "--format=%T %P", commit],
+        b"",
+    )?
+    .trim_ascii()
+        != format!("{tree} {base}").as_bytes()
+    {
+        return Err(BAD.into());
+    }
+    let changed = check_pnpm_workspace_candidate(&index, base, commit, proposal)?;
+    exact_live(&index, base, commit, &branch, &recovery)?;
+    Ok(changed)
 }
 
 /// Compare an exact live immutable pair against a sealed receipt. The

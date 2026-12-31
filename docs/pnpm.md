@@ -387,6 +387,106 @@ returned the same commit on replay, kept the checkout and HEAD unchanged,
 and retained the ordinary staging hold. The reference driver now runs
 these checks as part of the same opt-in pnpm comparison.
 
+### Explicit reviewed local shared-workspace inspection/recovery
+
+`stage-check-pnpm-workspace GROUP BASE_SHA TREE COMMIT` accepts the
+same complete strict shared-workspace receipt as
+`verify-pnpm-workspace` and `branch-pnpm-workspace`. A distinct sealed
+whole-workspace authority binds every unchanged member manifest,
+literal marker, exact original root lock and complete selected
+cohort/archive receipts again through the original verifier and the
+same closed committed layout. Neither a generic verified patch nor
+a single importer receipt substitutes for this mode.
+
+The live direct content-addressed candidate must have no recovery ref;
+its tree and sole parent must equal the supplied tree and base. The
+complete raw diff may contain **only** the selected changed manifests
+and root `pnpm-lock.yaml`, with one to 65 manifests and unchanged
+regular-file modes. All expected changed paths must be distinct and
+each candidate blob must equal the independently reconstructed output;
+unchanged original manifests and marker cannot change. HEAD and ref
+identity are rechecked after reading. A successful read-only response
+includes the exact modified-file count, `reviewed_only: true` and
+`remote_stage: false`. It is not a lease or a remote approval.
+
+`restore-pnpm-workspace GROUP BASE_SHA TREE COMMIT` reruns the same
+complete sealed workspace verification and immutable roster checks.
+It requires the exact withdrawn direct recovery ref, absent live
+candidate, exact sole parent/tree, full changed-path set and content.
+The existing local atomic ref transaction verifies HEAD, creates
+the same live ref and deletes that exact recovery ref. A live branch
+cannot be restored again. Ordinary candidate retries cannot restore a
+withdrawn branch. Generic stage and generic restore remain held,
+including after explicit typed recovery; no actual remote staging, pnpm
+resolver worker, registry lookup, or external publication is authorized.
+
+The prior exact native revision `3f290cb9` (immutable debug SHA-256
+`e1900ef4a1c74af7a0d43e1b3a69aea6db665542bf2b9b52b76862859ddbb7a3`)
+was independently observed in two disposable literal/virtual SHA-1 and
+SHA-256 repositories: both exact shared local branches had two
+modified files and all other originally reviewed blobs unchanged;
+both generic stages held, both withdrawals succeeded, both generic
+restore calls held (`unsupported project layout`), and subsequent
+withdrawn stage held. There was no external request. This is the
+previous behavior, not typed stage/recovery evidence.
+
+Opt-in comparison of the new typed lifecycle:
+```sh
+python3 -B scripts/pnpm_oracle.py --binary target/release/renovo \
+  --pnpm /trusted/pnpm --workspace-review
+```
+
+The fixed pnpm 11.29.1 synthetic fixture also constructs three shared
+literal, mixed and virtual cases with four changed files (three
+manifests and the root lock), and two divergent-version cases with
+two changed files. Each newly observed exact local candidate's live,
+withdrawn and restored identities are checked, unchanged original
+files retained, generic stage/restore remain held, and an independent
+offline frozen lockfile-only run consumes the actual committed candidate
+blobs in a new directory. The existing local loopback metadata and
+inert fixture archives are used; no actual external registry or user
+project is touched by this comparison. Native regressions additionally
+check partial/extra/incorrect/mode-changed candidate trees, wrong
+sole parent, symbolic refs, distinct independently valid but wrong
+original marker, malformed or incomplete cohort receipts, changed
+HEAD and an omitted committed workspace control. Their separately
+verified native and actual fixed pnpm evidence follows.
+
+#### Verified typed shared-workspace local inspection/recovery
+
+At exact combined source
+`647a53b04425b9d92cf332520ddb21e884583b73a13175f0949942778a358711`
+(immutable debug executable SHA-256
+`cba931705d3f34fd302c9ccdb9b5da85a852eb4bf811133e2c7f98fff7382701`),
+official Rust 1.101.0 private package-clean Nextest passed 142/142
+focused tests across fifteen binaries (552 skipped/filtered); focused
+all-feature Clippy with warnings denied, formatting and diff checks
+passed. The newly selected native tests verified all four literal/
+virtual SHA-1/SHA-256 typed local lifecycles, a complete three-file
+multi-importer candidate and rejection of partial/extraneous or
+incorrect candidate trees and omitted original control inputs.
+Python 3.12/3.13 static fixture suites each passed 22/22.
+
+Actual fixed pnpm 11.29.1 with Node 24.22.3 and
+`pnpm_oracle.py --workspace-review` retained the independently
+generated direct two-pair exact/frozen locks, eight membership,
+ten importer and six peer cases, five range controls, optional
+snapshot and development pin checks. All three shared, mixed and
+virtual four-file local candidates and both divergent two-file
+local candidates matched the complete SDK-derived prospective
+file maps and preserved their unchanged original members/marker.
+Five live typed observations succeeded, five withdrawn typed
+observations held, five exact original receipt-bound local
+restorations succeeded, five restored typed observations and five
+same-commit retries passed. Generic stage and generic restore held
+for all five candidates, generic stage after recovery held for all
+five, and the five newly added committed candidate offline
+frozen lockfile-only checks independently passed. The branch
+verification used only inert fixture packages on a disposable
+loopback metadata server and warmed offline store, with scripts
+and pnpmfile disabled. No actual external registry, user project,
+remote ref or production publication was used.
+
 ### Distinct installed version evidence
 
 At code revision `66e1105`, official stable Rust 1.101.0 and mold

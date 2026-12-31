@@ -588,33 +588,31 @@ fn pnpm_request(
     Ok(request)
 }
 
-/// A reviewed marker is the literal member roster. Like verify-pnpm this
-/// produces a proposal only. It cannot create or stage a branch.
-pub fn pnpm_workspace(
-    input: &[u8],
-    name: &str,
-    base: &str,
-) -> Result<serde_json::Value, &'static str> {
-    pnpm_workspace_transaction(input, name, base, false)
+/// A distinct sealed shared-pnpm proposal with all original member,
+/// marker and lock bytes. The private whole-workspace verifier must
+/// construct this authority; a generic VerifiedPatch cannot substitute.
+pub(crate) struct PnpmWorkspaceProposal {
+    patch: VerifiedPatch,
+    originals: Files,
 }
 
-/// Create a local branch only after verifying the complete proposal and
-/// authenticating the original files and absence of competing tracked
-/// inputs at the same base. This does not grant remote staging rights.
-pub fn branch_pnpm_workspace(
-    input: &[u8],
-    name: &str,
-    base: &str,
-) -> Result<serde_json::Value, &'static str> {
-    pnpm_workspace_transaction(input, name, base, true)
+impl PnpmWorkspaceProposal {
+    pub(crate) fn patch(&self) -> &VerifiedPatch {
+        &self.patch
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        self.patch.files()
+    }
 }
 
-fn pnpm_workspace_transaction(
+fn checked_pnpm_workspace(
     input: &[u8],
     name: &str,
     base: &str,
-    write_branch: bool,
-) -> Result<serde_json::Value, &'static str> {
+) -> Result<PnpmWorkspaceProposal, &'static str> {
     const INVALID: &str = "invalid pnpm workspace transaction";
     let request = pnpm_request(input, name, base).map_err(|_| INVALID)?;
     let files = crate::lockfile::pnpm::workspace::propose(
@@ -624,16 +622,73 @@ fn pnpm_workspace_transaction(
         &request.archives,
     )
     .map_err(|_| INVALID)?;
-    if !write_branch {
-        return serde_json::to_value(files).map_err(|_| INVALID);
-    }
-    let patch = VerifiedPatch {
-        revision: request.revision,
-        files,
-    };
-    let published = crate::git::create_pnpm_workspace_branch(&patch, &request.files)
+    Ok(PnpmWorkspaceProposal {
+        patch: VerifiedPatch {
+            revision: request.revision,
+            files,
+        },
+        originals: request.files,
+    })
+}
+
+/// A reviewed marker is the literal member roster. Like verify-pnpm this
+/// produces a proposal only. It cannot create or stage a branch.
+pub fn pnpm_workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<serde_json::Value, &'static str> {
+    serde_json::to_value(checked_pnpm_workspace(input, name, base)?.changes())
+        .map_err(|_| "invalid pnpm workspace transaction")
+}
+
+/// Create a local branch only after verifying the complete proposal and
+/// authenticating all original files and absence of competing tracked
+/// inputs at the same base. This does not grant remote staging rights.
+pub fn branch_pnpm_workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<serde_json::Value, &'static str> {
+    let proposal = checked_pnpm_workspace(input, name, base)?;
+    let published = crate::git::create_pnpm_workspace_branch(&proposal)
         .map_err(|_| "pnpm workspace publication failed")?;
-    serde_json::to_value(published).map_err(|_| INVALID)
+    serde_json::to_value(published).map_err(|_| "invalid pnpm workspace transaction")
+}
+
+/// Read-only inspection of an exact live shared-pnpm candidate. The
+/// complete original roster and independently reviewed cohort/lock
+/// proposal are rechecked; this does not authorize ordinary remote stage.
+pub fn stage_check_pnpm_workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "pnpm workspace reviewed local stage check failed";
+    let proposal = checked_pnpm_workspace(input, name, base)?;
+    let files =
+        crate::git::check_pnpm_workspace_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(
+        serde_json::json!({"files":files,"tree":tree,"commit":commit,"revision":base,
+                         "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Recover only the exact withdrawn shared-pnpm candidate after the
+/// complete same receipt and immutable original workspace are rechecked.
+pub fn restore_pnpm_workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "pnpm workspace restoration failed";
+    let proposal = checked_pnpm_workspace(input, name, base)?;
+    crate::git::restore_pnpm_workspace(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
 
 /// The supervisor provides the reviewed plan and evidence. No candidate

@@ -388,7 +388,7 @@ def generate_workspace_lock(run, root, registry, label, files, *, frozen=False):
     return dict(files, **{"pnpm-lock.yaml": (directory / "pnpm-lock.yaml").read_bytes().decode()})
 
 
-def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=False):
+def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=False, reviewed_workspace=False):
     """Use the warmed store only. The reference and proposal use distinct directories."""
     def generate(label, files, *, frozen=False):
         prefix = "virtual-" if virtual else "mixed-" if mixed else ""
@@ -455,10 +455,21 @@ def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=Fa
     verify(dict(data, archives=positional), False)
     extended = [dict(updates[0], dep=dict(updates[0]["dep"], unexpected=True)), *updates[1:]]
     verify(dict(data, group=dict(name="trial", updates=extended)), False)
-    return dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=4)
+    metrics=dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=4)
+    if reviewed_workspace:
+        tag="virtual-" if virtual else "mixed-" if mixed else ""
+        candidate=local_workspace_branch(binary,root,tag+"shared-reviewed-branch",before,patch,data,
+                                         "sha256" if virtual or mixed else "sha1",reviewed_local=True)
+        require(generate("shared-reviewed-frozen",candidate,frozen=True)==after)
+        metrics.update(reviewed_local_branches=1,reviewed_stage_checks=1,
+                       withdrawn_reviewed_stage_holds=1,reviewed_local_restores=1,
+                       restored_reviewed_stage_checks=1,restored_generic_stage_holds=1,
+                       generic_stage_holds=1,generic_restore_holds=1,
+                       restored_commit_retries=1,committed_candidate_frozen=1)
+    return metrics
 
 
-def local_workspace_branch(binary, root, label, before, patch, request, object_format):
+def local_workspace_branch(binary, root, label, before, patch, request, object_format, *, reviewed_local=False):
     """Bind an independently generated proposal to one disposable Git tree."""
     repository = root / label
     repository.mkdir()
@@ -500,17 +511,45 @@ def local_workspace_branch(binary, root, label, before, patch, request, object_f
     require(git("rev-parse", "refs/heads/" + result["branch"]).decode().strip() == commit)
     require(set(git("diff", "--name-only", "-z", base, commit).split(b"\0")[:-1])
             == {path.encode() for path in patch})
+    candidate={}
     for path, source in (before | patch).items():
-        require(git("show", commit + ":" + path) == source.encode())
+        observed=git("show", commit + ":" + path)
+        require(observed == source.encode())
+        candidate[path]=observed.decode()
     repeated = branch()
     require(repeated == dict(result, created=False))
     stage = subprocess.run([binary, "stage-check", base, tree, commit], cwd=repository,
                            env=env, capture_output=True, timeout=30)
     require(stage.returncode == 1 and not stage.stdout)
+    if reviewed_local:
+        def native(args, body=None, hold=None):
+            result=subprocess.run([binary,*args],cwd=repository,env=env,capture_output=True,
+                                  input=json.dumps(body).encode() if body is not None else b"", timeout=30)
+            if hold:
+                require(result.returncode==1 and not result.stdout and result.stderr==hold)
+                return None
+            require(not result.returncode and not result.stderr)
+            return json.loads(result.stdout)
+        reviewed=["stage-check-pnpm-workspace","trial",base,tree,commit]
+        restore=["restore-pnpm-workspace","trial",base,tree,commit]
+        observation=dict(files=len(patch),tree=tree,commit=commit,revision=base,reviewed_only=True,remote_stage=False)
+        refs=git("show-ref")
+        require(native(reviewed,payload)==observation and git("show-ref")==refs)
+        native(restore,payload,hold=b"renovo: pnpm workspace restoration failed\n")
+        require(native(["withdraw-local",base,tree,commit])==dict(restored=False,commit=commit))
+        native(["restore-local",base,tree,commit],hold=b"renovo: unsupported project layout\n")
+        native(reviewed,payload,hold=b"renovo: pnpm workspace reviewed local stage check failed\n")
+        native(["branch-pnpm-workspace","trial",base],payload,hold=b"renovo: pnpm workspace publication failed\n")
+        require(native(restore,payload)==dict(restored=True,commit=commit))
+        require(native(reviewed,payload)==observation)
+        native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+        require(branch()==dict(result,created=False))
+        native(restore,payload,hold=b"renovo: pnpm workspace restoration failed\n")
     require(git("rev-parse", "HEAD").decode().strip() == base and not git("status", "--porcelain"))
+    return candidate
 
 
-def divergent_shared_update(run, binary, root, registry, blobs):
+def divergent_shared_update(run, binary, root, registry, blobs, *, reviewed_workspace=False):
     """The same package may retain another version or merge into an existing target."""
     api = "apps/api/package.json"
     web = "apps/web/package.json"
@@ -565,13 +604,23 @@ def divergent_shared_update(run, binary, root, registry, blobs):
         require(not native_plan(before | patch)["groups"])
         require(generate_workspace_lock(run, root, registry, prefix + "-frozen",
                                         before | patch, frozen=True) == after)
-        local_workspace_branch(binary, root, prefix + "-branch", before, patch, data,
-                               "sha1" if alternate == ALT else "sha256")
-    return dict(cases=2, frozen_offline=2, unchanged_importers=2,
-                local_branches=2, remote_stage_holds=2)
+        candidate=local_workspace_branch(binary, root, prefix + "-branch", before, patch, data,
+                                          "sha1" if alternate == ALT else "sha256",
+                                          reviewed_local=reviewed_workspace)
+        if reviewed_workspace:
+            require(generate_workspace_lock(run,root,registry,prefix+"-reviewed-frozen",
+                                            candidate,frozen=True)==after)
+    metrics=dict(cases=2, frozen_offline=2, unchanged_importers=2,
+                 local_branches=2, remote_stage_holds=2)
+    if reviewed_workspace:
+        metrics.update(reviewed_stage_checks=2,withdrawn_reviewed_stage_holds=2,
+                       reviewed_local_restores=2,restored_reviewed_stage_checks=2,
+                       restored_generic_stage_holds=2,generic_restore_holds=2,
+                       restored_commit_retries=2,committed_candidate_frozen=2)
+    return metrics
 
 
-def replay(binary, pnpm, root):
+def replay(binary, pnpm, root, *, reviewed_workspace=False):
     home = root / "home"
     home.mkdir()
     env = dict(PATH=os.environ["PATH"], HOME=str(home), CI="true", PNPM_DISABLE_SELF_UPDATE_CHECK="true")
@@ -663,21 +712,22 @@ def replay(binary, pnpm, root):
                 peer_cases=peer_importers(run, binary, root, registry, locks[OLD]),
                 bound=wildcard_peers(run, binary, root, registry, blobs, locks),
                 optional=optional_leaves(run, binary, root, registry, blobs, optional),
-                shared=shared_update(run, binary, root, registry, blobs),
-                mixed=shared_update(run, binary, root, registry, blobs, mixed=True),
-                virtual=shared_update(run, binary, root, registry, blobs, virtual=True),
-                divergent=divergent_shared_update(run, binary, root, registry, blobs))
+                shared=shared_update(run,binary,root,registry,blobs,reviewed_workspace=reviewed_workspace),
+                mixed=shared_update(run,binary,root,registry,blobs,mixed=True,reviewed_workspace=reviewed_workspace),
+                virtual=shared_update(run,binary,root,registry,blobs,virtual=True,reviewed_workspace=reviewed_workspace),
+                divergent=divergent_shared_update(run,binary,root,registry,blobs,reviewed_workspace=reviewed_workspace))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--pnpm", type=Path, default=shutil.which("pnpm"))
+    parser.add_argument("--workspace-review",action="store_true",help="also compare typed local shared-workspace stage/recovery and committed frozen locks")
     args = parser.parse_args()
     try:
         require(args.pnpm)
         with tempfile.TemporaryDirectory() as d:
-            print(json.dumps(replay(args.binary.resolve(strict=True), args.pnpm.resolve(strict=True), Path(d))))
+            print(json.dumps(replay(args.binary.resolve(strict=True), args.pnpm.resolve(strict=True), Path(d), reviewed_workspace=args.workspace_review)))
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         sys.exit("pnpm replay failed")
 

@@ -61,6 +61,7 @@ jobs:
       - name: Compare reviewed Pip and uv artifacts with fixed offline tools
         env:
           RENOVO_PIP_HASH_SET_BRANCH: 1
+          RENOVO_PIP_HASH_SET_REVIEWED: 1
         run: bash scripts/python_artifact_reference.sh --binary target/release/renovo
       - name: Compare reviewed Cargo owner locks with the official offline toolchain
         run: |

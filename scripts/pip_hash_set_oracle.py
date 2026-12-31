@@ -168,7 +168,7 @@ def native(binary, sample, ref):
     return dict(native_declarations=4, native_exact=1, native_stale_hold=1, native_empty_replan=1)
 
 
-def local_branch(binary, sample):
+def local_branch(binary, sample, *, reviewed_stage=False, reviewed_restore=False):
     # The exact new blob in the first accepted candidate feeds the
     # independent offline Pip reference below. No package code is run.
     exact_candidate = None
@@ -224,19 +224,45 @@ def local_branch(binary, sample):
                 exact_candidate=observed
             repeated=native(branch,req)
             require(repeated["created"] is False and repeated["commit"]==commit)
+            reviewed=["stage-check-pip-hash-set","weekly",base,tree,commit]
+            recover=["restore-pip-hash-set","weekly",base,tree,commit]
+            observation=dict(files=1,tree=tree,commit=commit,revision=base,reviewed_only=True,remote_stage=False)
+            if reviewed_stage:
+                refs=git("show-ref")
+                require(native(reviewed,req)==observation and git("show-ref")==refs)
+            if reviewed_restore:
+                native(recover,req,hold=b"renovo: hashed requirements artifact-set restoration failed\n")
             native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
             require(native(["withdraw-local",base,tree,commit])==dict(restored=False,commit=commit))
+            if reviewed_stage:
+                native(reviewed,req,hold=b"renovo: hashed requirements artifact-set reviewed local stage check failed\n")
             native(["restore-local",base,tree,commit],hold=b"renovo: hashed requirements require paired verification\n")
             native(["restore-pip-hashes","weekly",base,tree,commit],req,
                    hold=b"renovo: invalid hashed requirements review\n")
             native(branch,req,hold=b"renovo: hashed requirements artifact-set branch publication failed\n")
             require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}")==commit)
+            if reviewed_restore:
+                require(native(recover,req)==dict(restored=True,commit=commit))
+                if reviewed_stage:
+                    require(native(reviewed,req)==observation)
+                native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+                repeated=native(branch,req)
+                require(repeated["created"] is False and repeated["commit"]==commit)
+                native(recover,req,hold=b"renovo: hashed requirements artifact-set restoration failed\n")
             require(git("status","--porcelain")==status and git("write-tree")==index
                     and git("rev-parse","HEAD")==base)
     require(exact_candidate is not None)
-    return (dict(local_hash_set_branches=2,local_hash_set_exact=2,local_hash_set_retries=2,
+    metrics=dict(local_hash_set_branches=2,local_hash_set_exact=2,local_hash_set_retries=2,
                  generic_stage_holds=2,generic_restore_holds=2,legacy_restore_holds=2,
-                 withdrawn_republish_holds=2,withdrawals=2), exact_candidate)
+                 withdrawn_republish_holds=2,withdrawals=2)
+    if reviewed_stage:
+        metrics.update(reviewed_hash_set_stage_checks=2,withdrawn_reviewed_hash_set_stage_holds=2)
+    if reviewed_restore:
+        metrics.update(reviewed_hash_set_restores=2,restored_generic_hash_set_stage_holds=2,
+                       restored_hash_set_commit_retries=2,live_hash_set_restore_holds=4)
+        if reviewed_stage:
+            metrics.update(restored_reviewed_hash_set_stage_checks=2)
+    return metrics, exact_candidate
 
 
 def python_executable(path):
@@ -307,7 +333,11 @@ def main():
     parser.add_argument('--root', type=Path, help='prepared pinned Renovate source checkout')
     parser.add_argument('--pip-python', type=Path, help='trusted Python executable with pip 26.3')
     parser.add_argument("--branch",action="store_true",help="compare explicit closed-roster local hash-set branches")
+    parser.add_argument("--stage-check",action="store_true",help="also compare exact reviewed local hash-set inspection (requires --branch)")
+    parser.add_argument("--restore",action="store_true",help="also compare exact reviewed local hash-set recovery (requires --branch)")
     args = parser.parse_args()
+    if (args.stage_check or args.restore) and not args.branch:
+        parser.error("--stage-check or --restore requires --branch")
     if args.branch and args.binary is None:
         parser.error("--branch requires --binary")
     try:
@@ -320,7 +350,8 @@ def main():
         if args.binary:
             report.update(native(args.binary.resolve(strict=True), sample, ref))
         if args.branch:
-            branch_metrics, candidate = local_branch(args.binary.resolve(strict=True), sample)
+            branch_metrics, candidate = local_branch(args.binary.resolve(strict=True), sample,
+                                                     reviewed_stage=args.stage_check,reviewed_restore=args.restore)
             report.update(branch_metrics)
             sample = dict(sample, expected={FILE:candidate})
         if args.pip_python:

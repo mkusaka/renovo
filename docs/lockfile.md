@@ -1222,7 +1222,12 @@ separate **read-only** verification scope, and
 `branch-pip-hash-set GROUP BASE_SHA` separately creates only an
 [explicit reviewed local candidate](pip-hash-set-local-branch.md) after
 closed committed-roster verification. The new local branch does not
-grant generic stage, restore, or external publication authority. The original `inspect-pip-hashes`, `verify-pip-hashes` and
+grant generic stage, restore, or external publication authority.
+`stage-check-pip-hash-set GROUP BASE_SHA TREE COMMIT` and
+`restore-pip-hash-set GROUP BASE_SHA TREE COMMIT` separately recheck
+that same complete schema-1 receipt, closed actual committed roster
+and exact live or withdrawn local candidate. They do not confer legacy
+receipt or remote authority. The original `inspect-pip-hashes`, `verify-pip-hashes` and
 `branch-pip-hashes` retain the stricter canonical spelling and one/two
 artifact family contract described above.
 

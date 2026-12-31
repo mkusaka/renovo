@@ -670,8 +670,12 @@ fn run() -> Result<(), String> {
                 | "stage-check-go-leaf-sums"
                 | "stage-check-pip-hashes"
                 | "restore-pip-hashes"
+                | "stage-check-pip-hash-set"
+                | "restore-pip-hash-set"
                 | "stage-check-terraform-provider-lock"
                 | "restore-terraform-provider-lock"
+                | "stage-check-pnpm-workspace"
+                | "restore-pnpm-workspace"
         )
     ) && args.len() == 5
     {
@@ -712,11 +716,23 @@ fn run() -> Result<(), String> {
             Some("restore-pip-hashes") => {
                 renovo::lockfile::pip::restore(&bytes, name, base, tree, commit)
             }
+            Some("stage-check-pip-hash-set") => {
+                renovo::lockfile::pip::hash_set::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("restore-pip-hash-set") => {
+                renovo::lockfile::pip::hash_set::restore(&bytes, name, base, tree, commit)
+            }
             Some("stage-check-terraform-provider-lock") => {
                 renovo::lockfile::terraform::stage_check(&bytes, name, base, tree, commit)
             }
             Some("restore-terraform-provider-lock") => {
                 renovo::lockfile::terraform::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-pnpm-workspace") => {
+                renovo::publish::stage_check_pnpm_workspace(&bytes, name, base, tree, commit)
+            }
+            Some("restore-pnpm-workspace") => {
+                renovo::publish::restore_pnpm_workspace(&bytes, name, base, tree, commit)
             }
             _ => return Err("invalid command".into()),
         }?);

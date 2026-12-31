@@ -41,5 +41,12 @@ case "${RENOVO_PIP_HASH_SET_BRANCH:-0}" in
     1) pip_args+=(--branch) ;;
     *) echo 'Invalid Pip hash-set branch replay option' >&2; exit 1 ;;
 esac
+case "${RENOVO_PIP_HASH_SET_REVIEWED:-0}" in
+    0) ;;
+    1)
+        [[ ${RENOVO_PIP_HASH_SET_BRANCH:-0} == 1 ]] || { echo 'Pip reviewed replay requires branch replay' >&2; exit 1; }
+        pip_args+=(--stage-check --restore) ;;
+    *) echo 'Invalid Pip hash-set reviewed replay option' >&2; exit 1 ;;
+esac
 python3 -B scripts/pip_hash_set_oracle.py --pip-python "$python" "$@" "${pip_args[@]}"
 python3 -B scripts/uv_lock_boundary_oracle.py --uv "$work/venv/bin/uv" --python "$python" "$@"

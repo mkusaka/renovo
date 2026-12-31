@@ -45,21 +45,50 @@ runs Pip or Python package code, retrieves an artifact or opens a
 remote. Generic stage and recovery hold hashed requirements, and
 legacy typed recovery does not accept the new receipt. Local withdrawal
 remains available; withdrawn candidates cannot be recreated by a
-retry. A separate independently reviewed hash-set recovery and actual
-remote staging authority are not added by this mode. The strict
+retry. Actual remote staging authority remains separate. The strict
 legacy verify/branch/local review/recovery contract remains separate.
+
+## Explicit reviewed local inspection/recovery
+
+`stage-check-pip-hash-set GROUP BASE_SHA TREE COMMIT` accepts the same
+complete schema-1 hash-set receipt on private stdin. It reruns the
+distinct sealed hash-set verifier and full immutable closed input
+roster, verifies current base HEAD, exact original source and the
+live direct candidate ref with no recovery ref. The exact tree and
+sole parent must agree, the complete raw diff must consist of that
+single regular-file modification with unchanged mode, and the immutable
+candidate source must equal the exact independently reconstructed
+replacement. HEAD and candidate/ref identity are checked again after
+reading. The result is read-only, includes `reviewed_only: true` and
+`remote_stage: false`, and is not a lease or remote approval.
+
+`restore-pip-hash-set GROUP BASE_SHA TREE COMMIT` independently rechecks
+the same receipt and closed original roster, then requires the exact
+withdrawn recovery ref, absent live branch and matching whole
+candidate diff, bytes, parent and tree. The existing atomic local
+ref transaction verifies current HEAD, creates the exact original
+candidate branch and deletes its exact recovery ref. A candidate
+cannot be restored again when it is already live. Neither generic
+nor legacy local restore accepts arbitrary or newer-mode authority;
+both old and new receipt types remain distinct. Generic remote
+stage stays held after typed observation or recovery. There is
+no package execution, registry lookup, full dependency resolution
+or remote mutation in either mode.
 
 ## Reproducible independent fixture
 
 ```sh
 python3 -B scripts/pip_hash_set_oracle.py --binary target/release/renovo \
-  --branch --pip-python /trusted/python
+  --branch --stage-check --restore --pip-python /trusted/python
 ```
 
 The optional local branch mode uses two disposable SHA-1/SHA-256 Git
 layouts, compares exact committed candidate bytes and retries, dirty
 worktree/index, generic stage/restore and legacy-recovery holds,
-and withdrawal. The independent fixed Pip 26.3 comparison then uses
+and withdrawal. Optional typed stage/recovery binds the same complete
+receipt, denies withdrawn observations, restores the exact same
+candidate, observes it again and still holds generic stage. The
+independent fixed Pip 26.3 comparison then uses
 the actual root candidate's committed requirements bytes for its new
 version downloads (three supported synthetic target platforms) and
 the original requirements for the old downloads; all inputs are inert
@@ -68,11 +97,18 @@ import or package execution. Native regressions additionally exercise
 root/nested/conventional requirements layouts, independently valid
 but stale old/new receipt bytes, hidden alternate tracked
 project/constraints/lock/runtime owners, case-folded aliases,
-nonregular entries, incomplete artifact sets and changed HEAD.
+nonregular entries, incomplete artifact sets and changed HEAD. Typed
+stage/recovery regressions additionally cover wrong candidate
+diff/bytes/mode/tree/sole parent, symbolic refs, a different valid
+original review, mismatched legacy/new receipt types, and an exact
+candidate omitting a real committed competing owner.
 Static tests and source formatting are separate from the native and
 actual offline Pip evidence below.
 
 ## Verified native and actual offline Pip record
+
+The first evidence covers the explicit hash-set local branch;
+the separately verified typed stage/recovery evidence follows.
 
 At exact combined source
 `3f290cb973f90bbec050634ed9cb55472a065323327cb2614e121bceb9846204`
@@ -102,3 +138,33 @@ deliberately mismatched hash cases. No package installation, worker
 or external index request occurred. These results establish this
 bounded local reviewed branch and offline artifact acceptance, not a
 general Python resolver or remote publication capability.
+
+### Verified typed local hash-set inspection/recovery
+
+At exact combined source
+`647a53b04425b9d92cf332520ddb21e884583b73a13175f0949942778a358711`
+(immutable debug executable SHA-256
+`cba931705d3f34fd302c9ccdb9b5da85a852eb4bf811133e2c7f98fff7382701`),
+official Rust 1.101.0 private package-clean Nextest passed 142/142
+focused tests across fifteen binaries (552 skipped/filtered), including
+the new exact hash-set stage/recovery, wrong receipts/paths/modes/bytes/
+parent/ref, omitted committed input and changed HEAD cases. Focused
+all-feature Clippy with warnings denied, formatting and diff checks
+passed. Python 3.12 and 3.13 fixture suites each passed 22/22.
+
+Actual pinned Renovate source Node 24.22.3 recapture and fixed Pip
+26.3 `--branch --stage-check --restore` comparison retained the two
+exact local hash-set branches and same-commit retries; two local
+withdrawals, generic stage/restore holds, incompatible legacy restore
+and withdrawn republish each held/succeeded as specified. Both live
+typed observations succeeded; both withdrawn observations held.
+Both exact independently reviewed receipts restored their same local
+commits, both restored typed observations and same-commit retries
+passed, both generic stage checks after restore held, and all four
+attempts to restore a live candidate held. All six actual offline
+hash-constrained downloads passed (three using the exact committed
+new candidate requirements) and two deliberately wrong hashes were
+rejected. Package install, worker and external index counts remained
+zero. The separate strict legacy fixture also retained exact local
+branch, two reviewed observations, one exact reviewed restoration
+and the local retry, with generic stage/restore unchanged held.

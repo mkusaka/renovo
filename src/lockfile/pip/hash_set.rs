@@ -291,3 +291,38 @@ pub fn branch(bytes: &[u8], name: &str, base: &str) -> Result<Value, &'static st
     let published = crate::git::create_pip_hash_set_branch(base, &proposal).map_err(|_| ERROR)?;
     serde_json::to_value(published).map_err(|_| ERROR)
 }
+
+/// Read-only observation of the exact live local hash-set candidate.
+/// Recheck the complete independent hash-set receipt and actual closed
+/// tracked scope; grant no legacy or remote publication authority.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "hashed requirements artifact-set reviewed local stage check failed";
+    let proposal = checked(input, name, base)?;
+    crate::git::check_pip_hash_set_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(
+        json!({"files":1,"tree":tree,"commit":commit,"revision":base,
+              "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Recover only the exact withdrawn local hash-set candidate after the
+/// complete same hash-set receipt and immutable roster are checked anew.
+/// Neither the generic nor the legacy recovery path gains new authority.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "hashed requirements artifact-set restoration failed";
+    let proposal = checked(input, name, base)?;
+    crate::git::restore_pip_hash_set(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(json!({"restored":true,"commit":commit}))
+}

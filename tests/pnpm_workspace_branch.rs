@@ -11,6 +11,9 @@ const API: &str = "apps/api/package.json";
 const WEB: &str = "apps/web/package.json";
 const LOCK: &str = "pnpm-lock.yaml";
 const ROSTER: &str = "pnpm-workspace.yaml";
+const BAD: &[u8] = b"renovo: invalid pnpm workspace transaction\n";
+const STAGE_HOLD: &[u8] = b"renovo: pnpm workspace reviewed local stage check failed\n";
+const RESTORE_HOLD: &[u8] = b"renovo: pnpm workspace restoration failed\n";
 const ARCHIVE: &str = "H4sIAAAAAAACA+3NMQoCMRBG4dSeQqaWOAlhC28TNCwqmywbtRHvbtRiwVpE8H3NG/5mxrg9xj6tx1ftoZZsPkybLoRnm/eqBj/fj925znuzVPMF53qKU3tv/tNVchySbGSXhiIruaSp7ktug7POqtwWBgAAAAAAAAAAAAAAAADwg+6O1l+LACgAAA==";
 const INTEGRITY: &str = "sha512-NXc0H8SWdpgwVJyacB/KpZEe2Ejxl296LOBrCK7z9uT6mgSip1nyNxU1g755n8h325//NVEUQcikT3xnZKiU7w==";
 
@@ -74,7 +77,10 @@ fn write(root: &Path, file: &str, text: &str) {
 }
 
 fn setup(root: &Path, virtual_root: bool, format: &str) -> Value {
-    let mut input = fixture(virtual_root);
+    setup_request(root, fixture(virtual_root), format)
+}
+
+fn setup_request(root: &Path, mut input: Value, format: &str) -> Value {
     git(
         root,
         &[
@@ -135,6 +141,29 @@ fn unchanged(root: &Path, input: &Value) {
     assert_eq!(git(root, &["show-ref"]), before);
 }
 
+fn accepted(out: Output) -> Value {
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stderr.is_empty());
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn typed_held(root: &Path, args: &[&str], input: &Value, diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let out = invoke(root, args, Some(input));
+    assert_eq!(out.status.code(), Some(1), "{args:?}");
+    assert_eq!(out.stderr, diagnostic);
+    assert!(out.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
 #[test]
 fn local_workspace_branch_is_an_atomic_reviewed_patch_and_remote_stage_stays_held() {
     for format in ["sha1", "sha256"] {
@@ -153,6 +182,7 @@ fn local_workspace_branch_is_an_atomic_reviewed_patch_and_remote_stage_stays_hel
             write(root, ".npmrc", "untracked\n");
             let status = git(root, &["status", "--porcelain"]);
             let staged = git(root, &["show", ":README.md"]);
+            let index = git(root, &["write-tree"]);
             let out = cli(root, "branch-pnpm-workspace", &input);
             assert!(out.status.success() && out.stderr.is_empty());
             let report: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -186,10 +216,42 @@ fn local_workspace_branch_is_an_atomic_reviewed_patch_and_remote_stage_stays_hel
             assert_eq!(retry["created"], false);
             assert_eq!(retry["commit"], commit);
             let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
-            let staged = invoke(root, &["stage-check", base, tree.trim(), commit], None);
-            assert!(!staged.status.success() && staged.stdout.is_empty());
+            let tree = tree.trim();
+            let review = ["stage-check-pnpm-workspace", "trial", base, tree, commit];
+            let recover = ["restore-pnpm-workspace", "trial", base, tree, commit];
+            let observation = json!({"files":2,"tree":tree,"commit":commit,"revision":base,
+                                   "reviewed_only":true,"remote_stage":false});
+            let refs = git(root, &["show-ref"]);
+            assert_eq!(accepted(invoke(root, &review, Some(&input))), observation);
+            assert_eq!(git(root, &["show-ref"]), refs);
+            typed_held(root, &recover, &input, RESTORE_HOLD);
+            let stage = invoke(root, &["stage-check", base, tree, commit], None);
+            assert!(!stage.status.success() && stage.stdout.is_empty());
+            assert_eq!(
+                accepted(invoke(root, &["withdraw-local", base, tree, commit], None)),
+                json!({"restored":false,"commit":commit})
+            );
+            typed_held(root, &review, &input, STAGE_HOLD);
+            let generic = invoke(root, &["restore-local", base, tree, commit], None);
+            assert_eq!(generic.status.code(), Some(1));
+            assert!(generic.stdout.is_empty());
+            assert_eq!(generic.stderr, b"renovo: unsupported project layout\n");
+            unchanged(root, &input);
+            assert_eq!(
+                accepted(invoke(root, &recover, Some(&input))),
+                json!({"restored":true,"commit":commit})
+            );
+            assert_eq!(accepted(invoke(root, &review, Some(&input))), observation);
+            typed_held(root, &recover, &input, RESTORE_HOLD);
+            let repeat = accepted(cli(root, "branch-pnpm-workspace", &input));
+            assert_eq!(repeat["created"], false);
+            assert_eq!(repeat["commit"], commit);
+            let stage = invoke(root, &["stage-check", base, tree, commit], None);
+            assert_eq!(stage.status.code(), Some(1));
+            assert!(stage.stdout.is_empty());
             assert_eq!(git(root, &["rev-parse", "HEAD"]).trim(), base);
             assert_eq!(git(root, &["status", "--porcelain"]), status);
+            assert_eq!(git(root, &["write-tree"]), index);
         }
     }
 }
@@ -238,6 +300,201 @@ fn unchanged_member_and_marker_must_match_the_same_base() {
     git(root, &["add", "."]);
     git(root, &["commit", "-qm", "advance"]);
     unchanged(root, &data);
+}
+
+#[test]
+fn typed_shared_workspace_requires_exact_complete_multi_importer_candidate() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut multi = fixture(true);
+    let mut update = multi["group"]["updates"][0].clone();
+    update["dep"]["file"] = WEB.into();
+    update["dep"]["current"] = "1.0.2".into();
+    multi["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(update);
+    let mut receipt = multi["trusted"][0].clone();
+    receipt["file"] = WEB.into();
+    multi["trusted"].as_array_mut().unwrap().push(receipt);
+    let mut data = setup_request(root, multi, "sha256");
+    let base = data["revision"].as_str().unwrap().to_owned();
+    let patch = accepted(cli(root, "verify-pnpm-workspace", &data));
+    assert_eq!(patch.as_object().unwrap().len(), 3);
+    for kind in [
+        "partial",
+        "marker",
+        "stale",
+        "mode",
+        "wrong-path",
+        "wrong-parent",
+    ] {
+        git(root, &["reset", "--hard", &base]);
+        write(root, API, patch[API].as_str().unwrap());
+        write(root, LOCK, patch[LOCK].as_str().unwrap());
+        if !matches!(kind, "partial" | "wrong-path") {
+            let contents = patch[WEB].as_str().unwrap();
+            if kind == "stale" {
+                write(root, WEB, &format!("{contents} "));
+            } else {
+                write(root, WEB, contents);
+            }
+        }
+        if kind == "wrong-path" {
+            write(
+                root,
+                "apps/other/package.json",
+                patch[WEB].as_str().unwrap(),
+            );
+        }
+        if kind == "marker" {
+            write(root, ROSTER, "packages: [apps/api, apps/web]\n");
+        }
+        git(root, &["add", "."]);
+        if kind == "mode" {
+            git(root, &["update-index", "--chmod=+x", API]);
+        }
+        let tree = git(root, &["write-tree"]).trim().to_owned();
+        let commit = if kind == "wrong-parent" {
+            git(root, &["commit-tree", &tree, "-m", "other parent"])
+        } else {
+            git(
+                root,
+                &["commit-tree", &tree, "-p", &base, "-m", "candidate fixture"],
+            )
+        }
+        .trim()
+        .to_owned();
+        let live = format!("refs/heads/renovo/{base}/{tree}");
+        let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+        git(root, &["update-ref", &live, &commit]);
+        typed_held(
+            root,
+            &["stage-check-pnpm-workspace", "trial", &base, &tree, &commit],
+            &data,
+            STAGE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &live, &commit]);
+        git(root, &["update-ref", &recovery, &commit]);
+        typed_held(
+            root,
+            &["restore-pnpm-workspace", "trial", &base, &tree, &commit],
+            &data,
+            RESTORE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &recovery, &commit]);
+    }
+    git(root, &["reset", "--hard", &base]);
+    let first = accepted(cli(root, "branch-pnpm-workspace", &data));
+    let commit = first["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")])
+        .trim()
+        .to_owned();
+    let review = ["stage-check-pnpm-workspace", "trial", &base, &tree, commit];
+    let recover = ["restore-pnpm-workspace", "trial", &base, &tree, commit];
+    let observed = json!({"files":3,"tree":tree,"commit":commit,"revision":base,
+                       "reviewed_only":true,"remote_stage":false});
+    assert_eq!(accepted(invoke(root, &review, Some(&data))), observed);
+    let changed = git(root, &["diff", "--name-only", &base, commit]);
+    assert_eq!(changed.lines().collect::<Vec<_>>(), [API, WEB, LOCK]);
+    let mut stale = data.clone();
+    stale["files"][ROSTER] = "packages: [apps/api, apps/web]\n".into();
+    accepted(cli(root, "verify-pnpm-workspace", &stale));
+    typed_held(root, &review, &stale, STAGE_HOLD);
+    for (pointer, bad) in [
+        ("/group/updates/1/dep/current", json!("1.0.0")),
+        ("/trusted/1/integrity", json!("sha512:invalid")),
+        ("/archives/0/tgz_base64", json!("UEsDBA==")),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut invalid = data.clone();
+        *invalid.pointer_mut(pointer).unwrap() = bad;
+        typed_held(root, &review, &invalid, BAD);
+        typed_held(root, &recover, &invalid, BAD);
+    }
+    let live = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    let alias = "refs/heads/fixture-pnpm-workspace";
+    git(root, &["update-ref", alias, commit]);
+    git(root, &["update-ref", "-d", &live, commit]);
+    git(root, &["symbolic-ref", &live, alias]);
+    typed_held(root, &review, &data, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &live]);
+    git(root, &["update-ref", &live, commit]);
+    git(
+        root,
+        &["symbolic-ref", &recovery, "refs/heads/absent-workspace"],
+    );
+    typed_held(root, &review, &data, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &recovery]);
+    accepted(invoke(
+        root,
+        &["withdraw-local", &base, &tree, commit],
+        None,
+    ));
+    typed_held(root, &recover, &stale, RESTORE_HOLD);
+    accepted(invoke(root, &recover, Some(&data)));
+    assert_eq!(accepted(invoke(root, &review, Some(&data))), observed);
+    assert_eq!(
+        invoke(root, &["stage-check", &base, &tree, commit], None)
+            .status
+            .code(),
+        Some(1)
+    );
+    accepted(invoke(
+        root,
+        &["withdraw-local", &base, &tree, commit],
+        None,
+    ));
+    write(root, ".npmrc", "unreported tracked config\n");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "new head"]);
+    typed_held(root, &review, &data, STAGE_HOLD);
+    typed_held(root, &recover, &data, RESTORE_HOLD);
+    let newer = git(root, &["rev-parse", "HEAD"]).trim().to_owned();
+    data["revision"] = newer.clone().into();
+    accepted(cli(root, "verify-pnpm-workspace", &data));
+    for (path, contents) in patch.as_object().unwrap() {
+        write(root, path, contents.as_str().unwrap());
+    }
+    git(root, &["add", "."]);
+    let tree = git(root, &["write-tree"]).trim().to_owned();
+    let commit = git(
+        root,
+        &[
+            "commit-tree",
+            &tree,
+            "-p",
+            &newer,
+            "-m",
+            "omitted workspace input",
+        ],
+    )
+    .trim()
+    .to_owned();
+    let live = format!("refs/heads/renovo/{newer}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{newer}/{tree}");
+    git(root, &["update-ref", &live, &commit]);
+    typed_held(
+        root,
+        &[
+            "stage-check-pnpm-workspace",
+            "trial",
+            &newer,
+            &tree,
+            &commit,
+        ],
+        &data,
+        STAGE_HOLD,
+    );
+    git(root, &["update-ref", "-d", &live, &commit]);
+    git(root, &["update-ref", &recovery, &commit]);
+    typed_held(
+        root,
+        &["restore-pnpm-workspace", "trial", &newer, &tree, &commit],
+        &data,
+        RESTORE_HOLD,
+    );
 }
 
 #[cfg(unix)]

@@ -116,8 +116,11 @@ configuration, nonregular or ambiguous tracked paths held), exact
 original bytes and local create-only ref logic. The original read-only
 verifier remains independently useful when branch admission holds.
 This additional branch's distinct verified native and independent Pip
-offline comparison is recorded in the linked mode. Its typed
-stage/recovery and external publication remain independently absent.
+offline comparison is recorded in the linked mode. New compatible
+but separately typed local stage/recovery requires the same full
+hash-set receipt and closed actual roster; external publication
+remains absent. Its separate native and fixed actual replay, alongside
+the retained strict legacy fixture, is recorded in the linked mode.
 
 ## Verified native and independent legacy/local record
 
