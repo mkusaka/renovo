@@ -56,6 +56,7 @@ struct ClosedPr {
 pub(super) struct VerifiedPresentation {
     source_observation_sha256: String,
     source_presentation_sha256: String,
+    local_base: String,
     group: Group,
     branch: String,
     target_branch: String,
@@ -89,6 +90,8 @@ pub enum Status {
 #[derive(Debug, Serialize)]
 pub struct Review {
     status: Status,
+    source_observation_sha256: Option<String>,
+    source_presentation_sha256: Option<String>,
     source_branch: Option<String>,
     target_branch: Option<String>,
     pr_title: Option<String>,
@@ -104,6 +107,8 @@ impl Review {
     ) -> Self {
         Self {
             status,
+            source_observation_sha256: presentation.map(|p| p.source_observation_sha256.clone()),
+            source_presentation_sha256: presentation.map(|p| p.source_presentation_sha256.clone()),
             source_branch: presentation.map(|p| p.branch.clone()),
             target_branch: presentation.map(|p| p.target_branch.clone()),
             pr_title: presentation.map(|p| p.pr_title.clone()),
@@ -149,7 +154,10 @@ pub(super) fn review(
     let result = |disposition, status, number| {
         (disposition, Review::new(Some(presentation), status, number))
     };
-    if observed.base != base || observed.target_branch != presentation.target_branch {
+    if observed.base != base
+        || presentation.local_base != base
+        || observed.target_branch != presentation.target_branch
+    {
         return result(Disposition::HoldIncomplete, Status::ScopeMismatch, None);
     }
     if !observed.complete || observed.closed.len() > MAX_HISTORY {
@@ -201,6 +209,13 @@ pub(super) fn review(
         Readback::Closed | Readback::Merged | Readback::Open
     ) && row.readback_number != Some(row.number)
     {
+        return result(
+            Disposition::HoldIncomplete,
+            Status::ReadbackUnavailable,
+            Some(row.number),
+        );
+    }
+    if matches!(row.readback, Readback::Missing) && row.readback_number.is_some() {
         return result(
             Disposition::HoldIncomplete,
             Status::ReadbackUnavailable,
