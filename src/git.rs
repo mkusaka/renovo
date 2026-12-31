@@ -274,6 +274,15 @@ pub(crate) fn check_pip_hash_set_stage(
     reviewed_stage::check_pip_hash_set_stage(base, tree, commit, proposal)
 }
 
+pub(crate) fn check_gradle_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::gradle::GradleProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Gradle(proposal))
+}
+
 fn create_checked_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
@@ -1077,6 +1086,7 @@ enum CandidateMove<'a> {
     ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
     ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
+    ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
 }
 
 pub(crate) fn restore_nuget_leaf(
@@ -1174,6 +1184,20 @@ pub(crate) fn restore_pip_hash_set(
         tree,
         commit,
         CandidateMove::ReviewedPipHashSetRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_gradle_pair(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::gradle::GradleProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedGradleRestore(proposal),
     )
 }
 
@@ -1287,6 +1311,10 @@ fn move_candidate_checked(
             }
             pnpm_workspace::check(base, proposal.originals())?;
             reviewed_stage::check_pnpm_workspace_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedGradleRestore(proposal) => {
+            gradle_companion::check_reviewed(base, proposal)?;
+            reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
         }
     }
     let transaction = format!(

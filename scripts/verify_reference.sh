@@ -203,7 +203,7 @@ compare_stage scripts/recursive_oracle.py "$work" --binary "$binary"
 compare_stage scripts/matcher_oracle.py "$work" --binary "$binary"
 compare_stage scripts/pip_hash_oracle.py --root "$work" --binary "$binary" --reviewed-local
 compare_stage scripts/pip_hash_set_oracle.py --root "$work" --binary "$binary" --branch --stage-check --restore
-compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary"
+compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary" --reviewed-local
 compare_stage scripts/maven_gradle_age_oracle.py "$work" --binary "$binary"
 compare_stage scripts/maven_review_oracle.py "$work" --binary "$binary"
 compare_stage scripts/gradle_release_flags_oracle.py "$work" --binary "$binary"

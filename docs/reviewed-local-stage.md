@@ -272,3 +272,18 @@ Generic and legacy authority remain separate. Separate native and
 fixed actual offline Pip/source evidence is recorded in
 [the hash-set typed verification record](pip-hash-set-local-branch.md#verified-typed-local-hash-set-inspectionrecovery);
 the legacy single-file evidence alone does not establish acceptance.
+
+### Separate Gradle catalog/verification metadata pair
+
+The [Gradle typed local observation/recovery](gradle-local-review.md)
+uses the existing exact two-file Gradle artifact receipt and known
+committed catalog/verification/lock ownership guard, not a complete
+Gradle dependency graph. Both original blobs are rechecked against
+current HEAD, the entire exact regular-file candidate diff and both
+immutable blob bytes, sole parent/tree and direct ref are required.
+Generic stage/restore remain held. The separate
+[verified local Gradle record](gradle-local-review.md#verified-native-and-independent-pinned-artifact-record)
+includes two exact catalog/XML candidates and typed local lifecycles,
+with generic stage/restore kept held; the older verified branch or
+ordinary artifact guard does not alone establish the new reviewed
+lifecycle.

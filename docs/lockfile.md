@@ -1321,9 +1321,13 @@ supported layout, with exact input and output receipts as above. Generic
 `stage-check` and `restore-local` do not carry these receipts and therefore
 refuse artifact changes, including that explicit pair, or manifest-only
 changes with a committed Gradle artifact. Local withdrawal remains available.
-A future publication path must bind the independent receipts to the exact
-base, candidate and expected tree; the Git commit alone does not prove the
-artifact checks.
+`stage-check-gradle GROUP BASE_SHA TREE COMMIT` and
+`restore-gradle GROUP BASE_SHA TREE COMMIT` separately recheck the
+complete exact independent artifact receipt and existing committed
+known-owner layout for an [exact local inspection or recovery](gradle-local-review.md).
+A generic Git commit alone does not carry that receipt. Neither local
+typed command authorizes remote staging or a Gradle solver; that
+publication/worker path remains separate.
 
 Regression evidence: the previous native candidate accepted ordinary
 `plan` and `patch` for synthetic custom updates of `gradle.lockfile`,

@@ -3,7 +3,7 @@
 //! generic staging/recovery no longer has the independent archive receipts.
 use super::{BTreeMap, check_tree};
 use crate::lockfile::gradle::{
-    CATALOG, XML,
+    CATALOG, GradleProposal, XML,
     guard::{HOLD, artifact, catalog, manifest},
 };
 
@@ -42,4 +42,29 @@ pub(super) fn check_staged<'a>(
     // A Git candidate does not carry the approved artifact receipts.
     // No generic stage or restore path can authenticate an edited lock.
     layout(base, &paths.collect::<Vec<_>>(), false)
+}
+
+/// Bind the existing explicit root catalog/XML branch contract to the
+/// sealed same artifact receipt's exact immutable original blobs and
+/// current base. This does not evaluate a Gradle dependency graph.
+pub(super) fn check_reviewed(base: &str, proposal: &GradleProposal) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if originals.len() != 2
+        || changes.len() != 2
+        || [CATALOG, XML].into_iter().any(|path| {
+            changes
+                .get(path)
+                .is_none_or(|candidate| originals.get(path).is_none_or(|old| old == candidate))
+        })
+    {
+        return Err(HOLD.into());
+    }
+    check_local(base, changes)?;
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = super::capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err(HOLD.into());
+    }
+    Ok(())
 }

@@ -2,6 +2,7 @@
 //! remote calls, ref mutations or generic stage-policy exceptions.
 use crate::lockfile::{
     go_sums::leaf::GoLeafProposal,
+    gradle::GradleProposal,
     nuget::{LeafProposal, graph::GraphProposal},
     pip::{LegacyProposal, hash_set::HashSetProposal},
     terraform::MirrorProposal,
@@ -24,6 +25,7 @@ pub(super) enum Pair<'a> {
     NugetGraph(&'a GraphProposal),
     Go(&'a GoLeafProposal),
     TerraformMirror(&'a MirrorProposal),
+    Gradle(&'a GradleProposal),
 }
 
 impl Pair<'_> {
@@ -43,6 +45,10 @@ impl Pair<'_> {
             }
             Pair::TerraformMirror(proposal) => {
                 super::terraform_mirror::check(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::Gradle(proposal) => {
+                super::gradle_companion::check_reviewed(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
         }
@@ -334,6 +340,24 @@ pub(super) fn check_pnpm_workspace_stage(
     let changed = check_pnpm_workspace_candidate(&index, base, commit, proposal)?;
     exact_live(&index, base, commit, &branch, &recovery)?;
     Ok(changed)
+}
+
+/// Recover exactly the two verified catalog and verification XML blobs
+/// after the complete same sealed original Gradle receipt is checked.
+pub(super) fn check_gradle_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &GradleProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
 /// Compare an exact live immutable pair against a sealed receipt. The

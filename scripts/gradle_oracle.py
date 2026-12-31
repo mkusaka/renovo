@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from xml.etree import ElementTree
 import zipfile
 
@@ -95,14 +96,91 @@ def replay(binary, ref):
     return dict(catalog_edits=2, artifact_payloads=8, wrapper_invocations=0)
 
 
+def reviewed_local(binary):
+    sample=load(FIXTURE.read_bytes())
+    for object_format in ("sha1","sha256"):
+        with tempfile.TemporaryDirectory(prefix="renovo-gradle-reviewed-") as scratch:
+            root=Path(scratch)
+            env=dict(PATH=os.environ["PATH"],GIT_CONFIG_NOSYSTEM="1",
+                     GIT_CONFIG_GLOBAL=os.devnull,GIT_TERMINAL_PROMPT="0")
+            def git_bytes(*args):
+                return subprocess.run(["git","-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+                                       "-c","commit.gpgSign=false",*args],cwd=root,env=env,
+                                      capture_output=True,check=True,timeout=20).stdout
+            def git(*args):
+                return git_bytes(*args).decode().strip()
+            def write(path,source):
+                target=root/path
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_bytes(source.encode())
+            def native(args,body=None,hold=None):
+                out=subprocess.run([binary,*args],cwd=root,env=env,
+                                   input=json.dumps(body).encode() if body is not None else b"",
+                                   capture_output=True,timeout=20)
+                if hold:
+                    require(out.returncode==1 and not out.stdout and out.stderr==hold)
+                    return None
+                require(out.returncode==0 and not out.stderr)
+                return load(out.stdout)
+            req=sample["request"]
+            for path,source in req["files"].items():
+                write(path,source)
+            write("README.md","base\n")
+            write("notes.txt","base\n")
+            git("init","-q","-b","main","--object-format="+object_format)
+            git("add",".")
+            git("commit","-qm","independent reviewed Gradle artifacts")
+            base=git("rev-parse","HEAD")
+            body=dict(req,revision=base)
+            for path in req["files"]:
+                write(path,"dirty reviewed artifact input\n")
+            write("README.md","dirty readme\n")
+            write("notes.txt","staged note\n")
+            git("add","notes.txt")
+            status,index=git("status","--porcelain"),git("write-tree")
+            branch=["branch-gradle",req["group"]["name"],base]
+            first=native(branch,body)
+            commit=first["commit"]
+            tree=git("rev-parse",commit+"^{tree}")
+            require(first["created"] is True and first["branch"]==f"renovo/{base}/{tree}")
+            require(git("rev-parse",commit+"^")==base and set(git("diff","--name-only",base,commit).splitlines())=={CATALOG,XML})
+            for path,source in sample["expected"].items():
+                require(git_bytes("show",f"{commit}:{path}")==source.encode())
+            stage=["stage-check-gradle",req["group"]["name"],base,tree,commit]
+            recover=["restore-gradle",req["group"]["name"],base,tree,commit]
+            observation=dict(files=2,tree=tree,commit=commit,revision=base,reviewed_only=True,remote_stage=False)
+            refs=git("show-ref")
+            require(native(stage,body)==observation and git("show-ref")==refs)
+            native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+            native(recover,body,hold=b"renovo: Gradle verification restoration failed\n")
+            require(native(["withdraw-local",base,tree,commit])==dict(restored=False,commit=commit))
+            native(["restore-local",base,tree,commit],hold=b"renovo: Gradle dependency artifact verification required\n")
+            native(stage,body,hold=b"renovo: Gradle reviewed local stage check failed\n")
+            native(branch,body,hold=b"renovo: Gradle verification publication failed\n")
+            require(native(recover,body)==dict(restored=True,commit=commit))
+            require(native(stage,body)==observation)
+            native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+            require(native(branch,body)==dict(first,created=False))
+            native(recover,body,hold=b"renovo: Gradle verification restoration failed\n")
+            require(git("rev-parse","HEAD")==base and git("status","--porcelain")==status
+                    and git("write-tree")==index)
+    return dict(local_exact_pairs=2,reviewed_stage_checks=2,withdrawn_reviewed_stage_holds=2,
+                reviewed_local_restores=2,restored_reviewed_stage_checks=2,restored_generic_stage_holds=2,
+                generic_stage_holds=2,generic_restore_holds=2,withdrawn_republish_holds=2,
+                restored_commit_retries=2,live_restore_holds=4)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--root", type=Path, help="pinned Renovate source checkout")
+    parser.add_argument("--reviewed-local",action="store_true",help="also compare exact typed local Gradle candidate inspection and recovery")
     args = parser.parse_args()
     try:
         ref = load(REFERENCE.read_bytes())
         report = replay(args.binary.resolve(strict=True), ref)
+        if args.reviewed_local:
+            report.update(reviewed_local(args.binary.resolve(strict=True)))
         if args.root:
             require(capture(args.root) == ref)
         print(json.dumps(dict(report, pinned_source_checked=bool(args.root))))

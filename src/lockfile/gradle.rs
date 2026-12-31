@@ -370,11 +370,23 @@ fn propose(req: &Review) -> Option<Files> {
     matches(&patch, &req.after).then_some(patch)
 }
 
-pub(crate) fn checked(
-    bytes: &[u8],
-    name: &str,
-    base: &str,
-) -> Result<(Files, Files), &'static str> {
+/// Sealed exact reviewed catalog/verification metadata pair. Generic
+/// manifest patches cannot construct this independently checked receipt.
+pub(crate) struct GradleProposal {
+    originals: Files,
+    changes: Files,
+}
+
+impl GradleProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked_proposal(bytes: &[u8], name: &str, base: &str) -> Result<GradleProposal, &'static str> {
     if bytes.len() > 16 * MAX
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -390,5 +402,54 @@ pub(crate) fn checked(
         return Err(BAD);
     }
     let patch = propose(&req).ok_or(BAD)?;
-    Ok((req.files, patch))
+    Ok(GradleProposal {
+        originals: req.files,
+        changes: patch,
+    })
+}
+
+pub(crate) fn checked(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<(Files, Files), &'static str> {
+    let proposal = checked_proposal(bytes, name, base)?;
+    Ok((proposal.originals, proposal.changes))
+}
+
+/// Read-only candidate inspection with the same independent exact
+/// catalog and verification artifact receipt, not remote authority.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Gradle reviewed local stage check failed";
+    let proposal = checked_proposal(input, name, base)?;
+    let files = crate::git::check_gradle_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    if files != 2 {
+        return Err(ERROR);
+    }
+    Ok(
+        serde_json::json!({"files":files,"tree":tree,"commit":commit,"revision":base,
+                         "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Restore only the exact withdrawn locally reviewed catalog/XML pair.
+/// The same receipt, known artifact-owner layout and immutable original
+/// blobs are rechecked. Neither a solver nor remote stage is authorized.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Gradle verification restoration failed";
+    let proposal = checked_proposal(input, name, base)?;
+    crate::git::restore_gradle_pair(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
 }

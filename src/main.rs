@@ -683,6 +683,8 @@ fn run() -> Result<(), String> {
                 | "restore-terraform-provider-lock"
                 | "stage-check-pnpm-workspace"
                 | "restore-pnpm-workspace"
+                | "stage-check-gradle"
+                | "restore-gradle"
         )
     ) && args.len() == 5
     {
@@ -740,6 +742,12 @@ fn run() -> Result<(), String> {
             }
             Some("restore-pnpm-workspace") => {
                 renovo::publish::restore_pnpm_workspace(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-gradle") => {
+                renovo::lockfile::gradle::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("restore-gradle") => {
+                renovo::lockfile::gradle::restore(&bytes, name, base, tree, commit)
             }
             _ => return Err("invalid command".into()),
         }?);

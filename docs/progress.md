@@ -2970,3 +2970,13 @@ timestamps, and hold missing, ambiguous and unsupported evidence. All
 prior composite/read-only scopes replayed unchanged. Synthetic release
 histories do not establish actual registry completeness, abandonment
 or artifact/publication authority. See [metadata stage](original-metadata-stage-source.md).
+
+Independent reviewed Gradle catalog and verification-metadata pair: official
+Nextest107/107, focused Clippy and actual pinned source/inert eight-artifact
+fixture matched. Immutable debug SHA-256
+`437e69fb0f9f286c29184f2aa457d35cac780ffa6e20c832f6d23e1e6f104669`.
+Two SHA1/SHA256 local candidates received exact typed stage observations,
+were withdrawn and restored by their original sealed pair, and were
+rechecked at the same commit; wrong receipt/ref/mode/hidden artifact
+controls held, generic remote stage and restore still held. No Gradle
+solver, wrapper or remote publication is inferred.
