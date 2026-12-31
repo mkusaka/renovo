@@ -159,17 +159,10 @@ pub struct Report {
     remote_stage: bool,
 }
 
-fn staged(
-    project: &str,
-    fixed: &Source,
-    inputs: Vec<Stage>,
-) -> Result<
-    (
-        BTreeMap<&'static str, LocalEvidence>,
-        BTreeMap<String, String>,
-    ),
-    String,
-> {
+type StageMap = BTreeMap<&'static str, LocalEvidence>;
+type RefMap = BTreeMap<String, String>;
+
+fn staged(project: &str, fixed: &Source, inputs: Vec<Stage>) -> Result<(StageMap, RefMap), String> {
     if inputs.len() != if project == PI { 1 } else { 2 } {
         return Err(INVALID.into());
     }
@@ -247,7 +240,12 @@ fn represented_group(
         let current = row.current_value.as_ref().ok_or(INVALID)?;
         let package = row.name.as_ref().ok_or(INVALID)?;
         let datasource = row.datasource.as_ref().ok_or(INVALID)?;
-        let target = if row.manager == "npm" && row.kind == "pin" && row.digest.is_none() {
+        let target = if row.manager == "npm"
+            && row.kind == "pin"
+            && row.dep_type.as_deref() == Some("devDependencies")
+            && datasource == "npm"
+            && row.digest.is_none()
+        {
             let value = row.value.as_ref().ok_or(INVALID)?;
             selected.push(json!([package, current, value]));
             value.clone()
@@ -425,9 +423,15 @@ pub fn inspect(request: Request) -> Result<Report, String> {
     });
     let represented_lifecycle =
         lifecycle::evaluate(&serde_json::to_vec(&snapshot).map_err(|_| INVALID)?)?;
+    let mut expected_groups = order;
+    expected_groups.sort_unstable();
     if represented_lifecycle.dashboard_update.is_some()
         || represented_lifecycle.expected_base != fixed.local
-        || represented_lifecycle.decisions.len() != order.len()
+        || represented_lifecycle
+            .decisions
+            .iter()
+            .map(|decision| &decision.group)
+            .ne(expected_groups.iter())
         || represented_lifecycle.decisions.iter().any(|d| {
             d.action != lifecycle::Intent::HoldIncomplete
                 || d.number.is_some()
