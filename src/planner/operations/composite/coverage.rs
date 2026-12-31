@@ -113,6 +113,7 @@ fn presentation(key: &str) -> bool {
         "semanticCommitType"
             | "prBodyColumns"
             | "prBodyDefinitions"
+            | "prBodyNotes"
             | "changelogUrl"
             | "commitMessageTopic"
     )
@@ -180,6 +181,44 @@ impl Catalog {
         Ok(Self { rules, selectors })
     }
 
+    /// No source rule can change the exact reviewed default branch naming,
+    /// grouping mode or raw group/approval constraints.
+    pub(super) fn branch_defaults_only(&self) -> bool {
+        self.rules.iter().all(|rule| {
+            !rule.effects.keys().any(|effect| {
+                matches!(
+                    effect.as_str(),
+                    "branchName"
+                        | "branchTopic"
+                        | "branchPrefix"
+                        | "additionalBranchPrefix"
+                        | "group"
+                        | "groupSingleUpdates"
+                        | "minimumGroupSize"
+                        | "sharedVariableName"
+                        | "hashedBranchLength"
+                        | "branchNameStrict"
+                        | "dependencyDashboardApproval"
+                        | "prCreation"
+                )
+            })
+        })
+    }
+
+    pub(super) fn bucket_defaults_only(&self) -> bool {
+        self.rules.iter().all(|rule| {
+            !rule.effects.keys().any(|effect| {
+                matches!(
+                    effect.as_str(),
+                    "separateMajorMinor"
+                        | "separateMinorPatch"
+                        | "separateMultipleMinor"
+                        | "separateMultipleMajor"
+                )
+            })
+        })
+    }
+
     pub(super) fn evaluate(
         &self,
         dep: &Dependency,
@@ -187,6 +226,32 @@ impl Catalog {
         section: &str,
         kind: &str,
         source: Source<'_>,
+    ) -> Result<Coverage, String> {
+        self.evaluate_stage(dep, local_name, section, Some(kind), source, false)
+    }
+
+    /// Raw pre-lookup/source stage has no UpdateType. Its reviewed Node
+    /// exception is only the exact pinned npm @types/node versioning rule;
+    /// ordinary composite selection never inherits that exception.
+    pub(super) fn evaluate_raw_pin(
+        &self,
+        dep: &Dependency,
+        local_name: &str,
+        section: &str,
+        kind: Option<&str>,
+        source: Source<'_>,
+    ) -> Result<Coverage, String> {
+        self.evaluate_stage(dep, local_name, section, kind, source, true)
+    }
+
+    fn evaluate_stage(
+        &self,
+        dep: &Dependency,
+        local_name: &str,
+        section: &str,
+        kind: Option<&str>,
+        source: Source<'_>,
+        raw_pin: bool,
     ) -> Result<Coverage, String> {
         if let Some(url) = source.url() {
             validate_source(url)?;
@@ -196,6 +261,12 @@ impl Catalog {
             let mut applied = Applicability::Yes;
             let mut missing = Vec::new();
             for selector in &rule.selectors {
+                // The source returns false for any matchUpdateTypes rule
+                // if updateType is not yet known (before lookup).
+                if selector.key == "matchUpdateTypes" && kind.is_none() {
+                    applied = Applicability::No;
+                    break;
+                }
                 if selector.key == "matchSourceUrls" {
                     match source {
                         Source::Unobserved => {
@@ -222,7 +293,7 @@ impl Catalog {
                     || predicate
                         .match_update_types
                         .as_ref()
-                        .is_some_and(|set| !set.matches(kind))
+                        .is_some_and(|set| kind.is_none_or(|kind| !set.matches(kind)))
                 {
                     applied = Applicability::No;
                     break;
@@ -244,7 +315,15 @@ impl Catalog {
                 if applied == Applicability::Yes {
                     coverage.effective.insert(key.clone(), value.clone());
                 }
-                if candidate_component(key) {
+                let exact_node_versioning = raw_pin
+                    && key == "versioning"
+                    && value.as_str() == Some("node")
+                    && dep.manager == "npm"
+                    && dep.datasource == "npm"
+                    && dep.name == "@types/node"
+                    && local_name == "@types/node"
+                    && section == "devDependencies";
+                if candidate_component(key) || exact_node_versioning {
                     if applied == Applicability::Unknown {
                         candidate_uncertain = true;
                     }
@@ -341,6 +420,109 @@ mod tests {
     use super::{Catalog, Source};
     use crate::Dependency;
     use serde_json::json;
+
+    #[test]
+    fn pinned_pin_age_note_is_unmodeled_presentation_not_candidate_authority() -> Result<(), String>
+    {
+        let rules = json!([{"matchDatasources":["npm"],"matchUpdateTypes":["pin"],"minimumReleaseAge":null,
+            "prBodyNotes":["manual release-age review remains separate"]}]);
+        let catalog = Catalog::compile(rules.as_array().unwrap())?;
+        let dep = Dependency {
+            manager: "npm".into(),
+            datasource: "npm".into(),
+            name: "tool".into(),
+            current: "^1.0.0".into(),
+            file: "package.json".into(),
+        };
+        let cover = catalog.evaluate_raw_pin(
+            &dep,
+            "tool",
+            "devDependencies",
+            Some("pin"),
+            Source::Observed(None),
+        )?;
+        assert!(cover.candidate_complete);
+        assert!(cover.unmodeled_presentation.contains("prBodyNotes"));
+        assert!(cover.unsupported_candidate_effects.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn raw_prelookup_excludes_update_type_and_raw_node_exception_is_scoped() -> Result<(), String> {
+        let rules = json!([
+            {"matchManagers":["npm"],"matchPackageNames":["@types/node"],"versioning":"node"},
+            {"matchUpdateTypes":["!major"],"groupName":"non-major"},
+        ]);
+        let catalog = Catalog::compile(rules.as_array().unwrap())?;
+        let dep = Dependency {
+            manager: "npm".into(),
+            datasource: "npm".into(),
+            name: "@types/node".into(),
+            current: "^26.6.11".into(),
+            file: "package.json".into(),
+        };
+        let ordinary = catalog.evaluate(
+            &dep,
+            "@types/node",
+            "devDependencies",
+            "patch",
+            Source::Observed(None),
+        )?;
+        assert!(!ordinary.candidate_complete);
+        let raw = catalog.evaluate_raw_pin(
+            &dep,
+            "@types/node",
+            "devDependencies",
+            None,
+            Source::Observed(None),
+        )?;
+        assert!(raw.candidate_complete);
+        assert_eq!(raw.matched_rules, [0]);
+        let nondev = catalog.evaluate_raw_pin(
+            &dep,
+            "@types/node",
+            "dependencies",
+            None,
+            Source::Observed(None),
+        )?;
+        assert!(!nondev.candidate_complete);
+        Ok(())
+    }
+
+    #[test]
+    fn branch_defaults_reject_unreviewed_templates_or_constraints() -> Result<(), String> {
+        let clean = json!([{"matchPackageNames":["tool"],"groupName":"tools","groupSlug":"tools"}]);
+        assert!(Catalog::compile(clean.as_array().unwrap())?.branch_defaults_only());
+        for key in [
+            "branchName",
+            "branchPrefix",
+            "branchTopic",
+            "groupSingleUpdates",
+            "minimumGroupSize",
+            "prCreation",
+            "dependencyDashboardApproval",
+        ] {
+            let rules = json!([{"matchPackageNames":["tool"],(key):true}]);
+            assert!(!Catalog::compile(rules.as_array().unwrap())?.branch_defaults_only());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn source_bucket_overrides_are_not_the_reviewed_default() -> Result<(), String> {
+        let clean = json!([{"matchPackageNames":["tool"],"groupName":"tools"}]);
+        assert!(Catalog::compile(clean.as_array().unwrap())?.bucket_defaults_only());
+        for key in [
+            "separateMajorMinor",
+            "separateMinorPatch",
+            "separateMultipleMinor",
+            "separateMultipleMajor",
+        ] {
+            let rules = json!([{"matchPackageNames":["tool"],(key):false}]);
+            assert!(!Catalog::compile(rules.as_array().unwrap())?.bucket_defaults_only());
+        }
+        Ok(())
+    }
 
     #[test]
     fn observed_absence_vetoes_a_source_rule_even_if_pattern_is_unmodeled() -> Result<(), String> {

@@ -2699,3 +2699,29 @@ only changed preview baseline: the entire normalized plan and the other
 [Elm reviewed scope](elm-manifest.md) and [Unity editor review](unity-editor.md).
 This slice is ready to enter its independent candidate CI; no hosted
 or full upstream parity claim.
+
+Repair main 0a020ec5 subsequently completed CI #221, both native
+architectures #78 and Reference #82, with the actual Maven 54+3/104
+and formerly failed ARM64 case green. The sixth continuation
+candidate #222 completed official Nextest 1712/1712 (34 environment
+skips), Python 848/848 and actual x64 native recovery, and normally
+fast-forwarded to main ba91267d with exact readback at 16:11 UTC.
+See [direct repair confirmation](reference-portability.md). No prior
+actual red is waived; the new main workflows are independently tracked.
+
+The next original-configuration finite policy projection is an
+independent candidate. The mixed/non-major and raw caret pin/replace
+scopes have separately preserved registry target, installed current,
+manifest text and source observations. The verified new separate
+major/non-major branch buckets preserve source branch identity,
+singleton display behavior and independent trusted merge/operation
+holds. Fresh C Ohm targeted 588/588 (13 environment skips), targeted
+Clippy, fixed actual major 10 scenarios/16 members/16 branches,
+separate scopes 32 members/24 branches, the 2-member named-group
+control, 6 negative and 2 intentional collision/punctuation holds,
+all exact supported output. Existing patch, non-major and raw
+stages also passed (29 raw stages, 53 candidate checks, 20 negatives).
+The production composite files and reference scripts were byte-identical
+after independent integration. Additional most-recent timestamp
+and maintenance source evidence is source-only, not a native
+implementation, artifact, full config, registry or execution grant.

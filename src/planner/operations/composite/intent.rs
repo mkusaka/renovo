@@ -1,7 +1,10 @@
 //! Derive operation previews from the very same selected candidate identities.
 //! No repository configuration, caller report or preview grants authority.
 mod condition;
-use super::{Chosen, Coverage, INVALID, Profile, ReviewBasis, fingerprint, nullable, stable};
+use super::{
+    Chosen, Coverage, INVALID, Profile, ReviewBasis, Scope, branch_scope, fingerprint, nullable,
+    stable,
+};
 use crate::{
     Group,
     planner::operations::{
@@ -165,11 +168,72 @@ pub(super) fn quota(profile: &Profile, trusted: &Trusted) -> Result<Quota, Strin
     })
 }
 
+pub(super) enum GroupIdentity {
+    Legacy {
+        name: String,
+        slug: String,
+    },
+    Rendered {
+        bucket: branch_scope::BranchBucket,
+        branch_name: String,
+        hold: Option<&'static str>,
+    },
+}
+
+#[derive(Debug, Serialize)]
+struct BranchReview {
+    bucket: branch_scope::BranchBucket,
+    branch_name: String,
+    candidate_group_name: Option<String>,
+    presentation_group_name: Option<String>,
+    source_group_slug: Option<String>,
+    identity_hold: Option<&'static str>,
+    finite_branch_identity_complete: bool,
+    first_member: Option<String>,
+    minimum_group_size: Option<usize>,
+    source_dashboard_approval: Option<bool>,
+    source_dashboard_pr_approval: Option<bool>,
+    source_automerge_all_members: Option<bool>,
+    source_first_member_platform_automerge: Option<bool>,
+    source_first_member_automerge_type: Option<groups::MergeType>,
+    operation_order_hold: Option<&'static str>,
+}
+
+// Existing reviewed_group sorting retains a paired @types rule regardless
+// of group label. Source branch rendering uses that special order only for
+// an ungrouped type pair. Keep this difference explicit rather than feed an
+// unreviewed named-type pair to table/operation composition.
+fn paired_types(members: &[Chosen]) -> bool {
+    let Some(first) = members.first() else {
+        return false;
+    };
+    let base = first
+        .key
+        .declaration
+        .dep_name
+        .strip_prefix("@types/")
+        .unwrap_or(&first.key.declaration.dep_name);
+    members.len() > 1
+        && members
+            .iter()
+            .any(|row| row.key.declaration.dep_name.starts_with("@types/"))
+        && members.iter().all(|row| {
+            row.key
+                .declaration
+                .dep_name
+                .strip_prefix("@types/")
+                .unwrap_or(&row.key.declaration.dep_name)
+                == base
+        })
+}
+
 #[derive(Debug, Serialize)]
 pub(super) struct GroupReport {
     identity_sha256: String,
     group: Group,
-    effective_group_slug: String,
+    effective_group_slug: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    branch_review: Option<BranchReview>,
     members: Vec<Chosen>,
     finite_membership_complete: bool,
     branch_identity_complete: bool,
@@ -184,9 +248,8 @@ pub(super) struct GroupReport {
 pub(super) fn compose(
     profile: &Profile,
     trusted: &Trusted,
-    review_hashes: (&str, &str),
-    name: String,
-    slug: String,
+    review_hashes: (&str, &str, Scope),
+    identity_kind: GroupIdentity,
     mut members: Vec<Chosen>,
     scope_complete: bool,
 ) -> Result<GroupReport, String> {
@@ -194,6 +257,71 @@ pub(super) fn compose(
     // a separately supplied group. The existing preview validators receive
     // the exact same group, previous values, target values and raw profile.
     members.sort_by(|a, b| a.key.declaration.dep_name.cmp(&b.key.declaration.dep_name));
+    let all_flags = members.iter().all(|row| row.merge.is_some());
+    let (name, slug, branch_review) = match identity_kind {
+        GroupIdentity::Legacy { name, slug } => (name, Some(slug), None),
+        GroupIdentity::Rendered {
+            bucket,
+            branch_name,
+            hold,
+        } => {
+            let first = members.first().ok_or(INVALID)?;
+            let branch = first.branch.as_ref().ok_or(INVALID)?;
+            if branch.bucket != bucket || branch.branch_name != branch_name {
+                return Err(INVALID.into());
+            }
+            let refs = members
+                .iter()
+                .map(|row| row.branch.as_ref().ok_or(INVALID))
+                .collect::<Result<Vec<_>, _>>()?;
+            let checked_hold = hold.or_else(|| branch_scope::membership_reason(&refs));
+            let identity_checked = checked_hold.is_none();
+            let complete = branch_scope::finite_membership_complete(
+                scope_complete,
+                identity_checked,
+                members.len(),
+            );
+            let candidate_group_name = identity_checked
+                .then(|| branch.candidate_group_name.clone())
+                .flatten();
+            let group_slug = identity_checked
+                .then(|| branch.source_group_slug.clone())
+                .flatten();
+            let order_hold = (candidate_group_name.is_some() && paired_types(&members))
+                .then_some("named_types_pair_table_order_unreviewed");
+            let info = BranchReview {
+                bucket,
+                branch_name: branch_name.clone(),
+                candidate_group_name: candidate_group_name.clone(),
+                presentation_group_name: if complete && members.len() > 1 {
+                    candidate_group_name
+                } else {
+                    None
+                },
+                source_group_slug: group_slug.clone(),
+                identity_hold: checked_hold,
+                finite_branch_identity_complete: complete,
+                first_member: complete.then(|| first.key.declaration.dep_name.clone()),
+                minimum_group_size: complete.then_some(1),
+                source_dashboard_approval: complete.then_some(false),
+                source_dashboard_pr_approval: complete.then_some(false),
+                source_automerge_all_members: (complete && all_flags)
+                    .then(|| members.iter().all(|m| m.merge.is_some_and(|f| f.automerge))),
+                source_first_member_platform_automerge: if complete && all_flags {
+                    first.merge.map(|f| f.platform)
+                } else {
+                    None
+                },
+                source_first_member_automerge_type: if complete && all_flags {
+                    first.merge.map(|f| f.automerge_type)
+                } else {
+                    None
+                },
+                operation_order_hold: order_hold,
+            };
+            (branch_name, group_slug, Some(info))
+        }
+    };
     let group = Group {
         name,
         updates: members.iter().map(|row| row.update.clone()).collect(),
@@ -219,15 +347,27 @@ pub(super) fn compose(
             })).collect::<Vec<Value>>(),
         }
     });
-    let identity_sha256 = fingerprint(&json!({
+    let mut identity = json!({
         "basis": profile.basis,
         "observation_sha256": review_hashes.0,
         "trusted_sha256": review_hashes.1,
         "group": group,
         "effective_slug": slug,
         "members": members,
-    }))?;
-    let operations_checked = members.iter().all(|row| row.operations_checked);
+    });
+    // Preserve the original patch-only fingerprint format. Changing the
+    // reviewed selection scope must never reuse that identity.
+    if review_hashes.2 != Scope::Patch {
+        identity["scope"] = json!(review_hashes.2);
+    }
+    if let Some(branch) = &branch_review {
+        identity["branch_review"] = json!(branch);
+    }
+    let identity_sha256 = fingerprint(&identity)?;
+    let operations_checked = members.iter().all(|row| row.operations_checked)
+        && branch_review.as_ref().is_none_or(|branch| {
+            branch.finite_branch_identity_complete && branch.operation_order_hold.is_none()
+        });
     let table_request: commit_table::Request =
         serde_json::from_value(scope.clone()).map_err(|_| INVALID)?;
     let table = operations_checked
@@ -252,24 +392,37 @@ pub(super) fn compose(
     let options = operations_checked
         .then(|| post_update::inspect(option_request))
         .transpose()?;
-    let complete = condition::complete_for_review(scope_complete, members.len());
+    let complete = branch_review.as_ref().map_or_else(
+        || condition::complete_for_review(scope_complete, members.len()),
+        |branch| branch.finite_branch_identity_complete,
+    );
     // Even positive fold results are requested-intent previews for this
     // finite slice. They are never an SCM status, approval or permission.
-    let merge_preview =
+    let may_preview = if let Some(branch) = &branch_review {
+        branch_scope::operation_preview(
+            scope_complete,
+            branch.identity_hold.is_none(),
+            members.len(),
+            operations_checked,
+        )
+    } else {
         condition::operation_preview(scope_complete, members.len(), operations_checked)
-            .then(|| {
-                reviewed_flags(
-                    members
-                        .iter()
-                        .filter_map(|row| row.merge.map(Flags::merge_flags)),
-                    trusted.automerge,
-                )
-            })
-            .transpose()?;
+    };
+    let merge_preview = may_preview
+        .then(|| {
+            reviewed_flags(
+                members
+                    .iter()
+                    .filter_map(|row| row.merge.map(Flags::merge_flags)),
+                trusted.automerge,
+            )
+        })
+        .transpose()?;
     Ok(GroupReport {
         identity_sha256,
         group,
         effective_group_slug: slug,
+        branch_review,
         members,
         finite_membership_complete: complete,
         branch_identity_complete: false,

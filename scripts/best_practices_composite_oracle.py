@@ -5,6 +5,7 @@ age and grouping functions produce the reference. Future targets/times and
 trusted policy are synthetic, not released availability or SCM operations.
 """
 import argparse
+import base64
 import copy
 import hashlib
 import json
@@ -32,6 +33,7 @@ PROFILES = {
          "catalog_sha256":"100a31d17da03eedd653785bb89e504c3b02375c1358403d0ff0415aa292e0f9"},
 }
 SCENARIOS = ["at_boundary", "higher_eligible", "missing_higher", "all_pending", "one_pending"]
+MIXED_SCENARIOS = ["mixed_patch_wins", "mixed_minor_wins", "mixed_split", "mixed_major_pending", "mixed_nonmajor_pending"]
 SOURCES_SHA = "de1a578ebf268a2d1941b1701dd20c40969b04ae986e0ef56f7edc4c806a0231"
 
 PROBE = r"""
@@ -60,13 +62,21 @@ import {filterInternalChecks,resolveUpdateTypeConfig} from './lib/workers/reposi
 import {classifyRelease} from './lib/workers/repository/process/lookup/update-type.ts';
 import {checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {branchifyUpgrades} from './lib/workers/repository/updates/branchify.ts';
+import {flattenUpdates} from './lib/workers/repository/updates/flatten.ts';
 
-const {dir,raw,sourceRecords,profile,scenarios,now}=JSON.parse(readFileSync(process.env.COMPOSITE_INPUT,'utf8'));
+const {dir,raw,sourceRecords,profile,scenarios,now,mixed}=JSON.parse(readFileSync(process.env.COMPOSITE_INPUT,'utf8'));
 GlobalConfig.set({localDir:dir});
 Settings.defaultZone='utc'; Settings.now=()=>now*1000;
 mock.timers.enable({apis:['Date'],now:now*1000});
 const {config:resolved}=await resolveConfigPresets(json5.parse(raw));
 const full=mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},resolved);
+if(mixed){
+  const branchKeys=['branchName','branchTopic','branchPrefix','additionalBranchPrefix','group','groupSingleUpdates','minimumGroupSize','sharedVariableName','hashedBranchLength','branchNameStrict','dependencyDashboardApproval','prCreation'];
+  if(resolved.packageRules.some(rule=>branchKeys.some(key=>Object.hasOwn(rule,key))))throw Error('branch rules changed');
+  if(full.branchPrefix!=='renovate/'||full.additionalBranchPrefix!==''||full.branchNameStrict!==false||full.hashedBranchLength||full.groupSingleUpdates!==false||
+      full.group?.branchTopic!=='{{{groupSlug}}}'||full.branchName!=='{{{branchPrefix}}}{{{additionalBranchPrefix}}}{{{branchTopic}}}'||
+      (full.minimumGroupSize??1)!==1||full.dependencyDashboardApproval||full.prCreation==='approval')throw Error('branch defaults drift');
+}
 const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?
   Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const rulesText=JSON.stringify(canonical(resolved.packageRules));
@@ -98,6 +108,7 @@ for(const dep of ordinary){
   original.versioning??=getDefaultVersioning(original.datasource);
   const pre=await applyPackageRules(original,'pre-lookup');
   const metadata=await applyPackageRules({...pre,sourceUrl:source.url??undefined},'source-url');
+  if(mixed && (metadata.separateMajorMinor!==true || metadata.separateMinorPatch!==false || metadata.separateMultipleMinor!==false || metadata.separateMultipleMajor!==false))throw Error('unexpected raw bucket defaults');
   const absentMetadata=await applyPackageRules({...pre,sourceUrl:undefined},'source-url');
   originalRows.push({dep,current,source,metadata,absentMetadata});
 }
@@ -131,10 +142,18 @@ for(const scenario of scenarios){
     if(selected>=0){
       if(metadata.versioning!=='npm'||source.status!=='observed')throw Error('candidate context unobserved');
       const [major,minor,patch]=current.split('.').map(Number);
-      const target1=[major,minor,patch+1].join('.'),target2=[major,minor,patch+2].join('.');
-      const age1=scenario==='all_pending'||scenario==='one_pending'&&selected===1?profile.age-1:profile.age;
-      const age2=scenario==='higher_eligible'?profile.age+1:scenario==='missing_higher'||scenario==='all_pending'?null:profile.age-1;
-      releaseRows.push({version:target1,published:now-age1},{version:target2,published:age2===null?null:now-age2});
+      const target1=[major,minor,patch+1].join('.'),target2=mixed?[major,minor+1,0].join('.'):[major,minor,patch+2].join('.');
+      if(mixed){
+        const target3=[major+1,0,0].join('.');
+        const age1=scenario==='mixed_nonmajor_pending'?profile.age-1:profile.age;
+        const age2=scenario==='mixed_minor_wins'||scenario==='mixed_split'&&selected===0||scenario==='mixed_major_pending'?profile.age+1:profile.age-1;
+        const age3=scenario==='mixed_major_pending'?profile.age-1:profile.age;
+        releaseRows.push({version:target1,published:now-age1},{version:target2,published:now-age2},{version:target3,published:now-age3});
+      } else {
+        const age1=scenario==='all_pending'||scenario==='one_pending'&&selected===1?profile.age-1:profile.age;
+        const age2=scenario==='higher_eligible'?profile.age+1:scenario==='missing_higher'||scenario==='all_pending'?null:profile.age-1;
+        releaseRows.push({version:target1,published:now-age1},{version:target2,published:age2===null?null:now-age2});
+      }
     }
     declarations.push({dep_type:dep.depType,dep_name:dep.depName,current_version:current,source,releases:releaseRows});
     if(selected<0)continue;
@@ -145,17 +164,22 @@ for(const scenario of scenarios){
     const cfg={...metadata,currentVersion};
     const filtered=filterVersions(cfg,current,releases.at(-1).version,releases,npmVersioning);
     const buckets=groupReleasesIntoBuckets(cfg,current,filtered,npmVersioning);
-    if(Object.keys(buckets).length!==1)throw Error('unexpected patch bucket');
-    const [bucket,versions]=Object.entries(buckets)[0];
-    const checks=await filterInternalChecks(cfg,npmVersioning,bucket,versions);
+    const bucketKeys=Object.keys(buckets).sort();
+    if(JSON.stringify(bucketKeys)!==JSON.stringify(mixed?['major','non-major']:['non-major']))throw Error('unexpected source bucket');
+    const checksByTarget=new Map();
+    for(const [bucket,versions] of Object.entries(buckets)){
+      const checks=await filterInternalChecks(cfg,npmVersioning,bucket,[...versions].sort((a,b)=>npmVersioning.sortVersions(a.version,b.version)));
+      for(const row of versions)checksByTarget.set(row.version,{checks,bucket});
+    }
     for(const release of filtered){
       const kind=classifyRelease(npmVersioning,current,release.version);
-      if(kind!=='patch')throw Error('not patch candidate');
+      if(!mixed&&kind!=='patch')throw Error('not patch candidate');
+      const {checks,bucket}=checksByTarget.get(release.version);
       const sourceCfg={...cfg,...release,newVersion:release.version};
       const policy=await resolveUpdateTypeConfig(sourceCfg,kind);
       const check=checkMinimumReleaseAge(policy,release.releaseTimestamp);
       if(check.minimumReleaseAgeMs!==profile.age*1000||policy.internalChecksFilter!=='strict')throw Error('wrong age policy');
-      const next=npmVersioning.getNewValue({currentValue:dep.currentValue,currentVersion:current,newVersion:release.version,rangeStrategy:strategy});
+      const next=npmVersioning.getNewValue({currentValue:dep.currentValue,currentVersion:current,newVersion:release.version,rangeStrategy:strategy==='pin'?'replace':strategy});
       const trace=await sourceMatches(mergeChildConfig({...sourceCfg,updateType:kind},sourceCfg[kind]));
       let absentTrace=null;
       if(scenario==='at_boundary'){
@@ -163,38 +187,48 @@ for(const scenario of scenarios){
         absentTrace=await sourceMatches(mergeChildConfig({...absentCfg,updateType:kind},absentCfg[kind]),true);
         if(absentTrace.possibleSource.some(i=>absentTrace.applied.includes(i)))throw Error('absent source matched source selector');
       }
-      candidateRows.push({name:dep.depName,version:release.version,next,group_name:policy.groupName??null,
+      candidateRows.push({name:dep.depName,version:release.version,next,kind,bucket,group_name:policy.groupName??null,
           group_slug:policy.groupSlug??null,pending:check.isPending,age:profile.age,matched:trace.applied,
           absent_matched:absentTrace?.applied??null,unobserved_source_possible:absentTrace?.possibleSource??null,
           eligible_selected:!checks.pendingChecks&&checks.release?.version===release.version});
       if(!checks.pendingChecks&&checks.release?.version===release.version){
         const [newMajor,newMinor,newPatch]=release.version.split('.').map(Number);
-        depUpdates.set(dep.depName,{currentVersion:current,sourceUrl:source.url??undefined,update:{newVersion:release.version,
-          newValue:next,updateType:kind,newMajor,newMinor,newPatch,releaseTimestamp:release.releaseTimestamp}});
+        const chosen=depUpdates.get(dep.depName)??{currentVersion:current,sourceUrl:source.url??undefined,updates:[]};
+        chosen.updates.push({newVersion:release.version,newValue:next,updateType:kind,newMajor,newMinor,newPatch,releaseTimestamp:release.releaseTimestamp});
+        depUpdates.set(dep.depName,chosen);
       }
     }
   }
   const packageFile={...file,packageFile:'package.json',deps:file.deps.map(dep=>{
     const chosen=depUpdates.get(dep.depName);
     return chosen&&['dependencies','devDependencies'].includes(dep.depType)?{
-      ...dep,currentVersion:chosen.currentVersion,sourceUrl:chosen.sourceUrl,updates:[chosen.update]
+      ...dep,currentVersion:chosen.currentVersion,sourceUrl:chosen.sourceUrl,updates:chosen.updates
     }:{...dep,updates:[]};
   })};
+  const flattened=await flattenUpdates(full,{npm:[packageFile]});
+  const branchNames=flattened.filter(u=>['patch','minor','major'].includes(u.updateType)).map(u=>({name:u.depName,kind:u.updateType,
+    release:u.newVersion,branch_name:u.branchName,group_name:u.groupName??null,group_slug:u.groupSlug??null}));
   const grouped=await branchifyUpgrades(full,{npm:[packageFile]});
   if(grouped.errors.length||grouped.warnings.length)throw Error('source branch diagnostic');
-  const branches=grouped.branches.filter(b=>b.upgrades.some(u=>u.updateType==='patch'));
-  if(branches.length!==Number(depUpdates.size>0))throw Error('unexpected branch distribution');
+  const branches=grouped.branches.filter(b=>b.upgrades.some(u=>['patch','minor'].includes(u.updateType)));
+  const majorBranches=grouped.branches.filter(b=>b.upgrades.some(u=>u.updateType==='major'));
+  const nonmajorSelected=candidateRows.filter(row=>row.kind!=='major'&&row.eligible_selected).length;
+  if(branches.length!==Number(nonmajorSelected>0)||branches.some(b=>b.upgrades.some(u=>u.updateType==='major')))throw Error('unexpected source branch distribution');
   const branch=branches[0];
-  let branchSummary=null;
-  if(branch){
+  function branchSummary(branch){
     const marker='\n\n| datasource |';
     const start=branch.commitMessage.indexOf(marker);
-    branchSummary={group_name:branch.groupName??null,automerge:branch.automerge,platform:branch.platformAutomerge,
-      automerge_type:branch.automergeType,table:start<0?null:branch.commitMessage.slice(start+2),
+    return {group_name:branch.groupName??null,group_slug:branch.groupSlug??null,branch_name:branch.branchName,
+      first_member:branch.upgrades[0].depName,automerge:branch.automerge,platform:branch.platformAutomerge,
+      automerge_type:branch.automergeType,minimum_group_size:branch.minimumGroupSize,
+      dependency_dashboard_approval:branch.dependencyDashboardApproval,
+      dependency_dashboard_pr_approval:branch.dependencyDashboardPrApproval,
+      table:start<0?null:branch.commitMessage.slice(start+2),
       options:branch.postUpdateOptions??[],members:branch.upgrades.map(u=>({name:u.depName,current:u.currentValue,
-        current_version:u.currentVersion,target:u.newVersion,next:u.newValue}))};
+        current_version:u.currentVersion,target:u.newVersion,next:u.newValue,kind:u.updateType}))};
   }
-  scenariosOut.push({scenario,declarations,candidates:candidateRows,branch:branchSummary});
+  scenariosOut.push({scenario,declarations,candidates:candidateRows,branch:branch?branchSummary(branch):null,
+    branch_names:branchNames,major_branches:majorBranches.map(branchSummary)});
 }
 console.log(JSON.stringify({rulesText,rulesDigest,scenarios:scenariosOut}));
 """
@@ -204,7 +238,7 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def capture(root, public, sources):
+def capture(root, public, sources, *, mixed=False):
     verify(root)
     records = sources.read_bytes()
     require(hashlib.sha256(records).hexdigest() == SOURCES_SHA)
@@ -219,7 +253,7 @@ def capture(root, public, sources):
                 (directory / key).write_text(files[key])
             input_path=directory/"probe.json"
             input_path.write_text(json.dumps(dict(dir=dirname,raw=files["renovate.json5"],sourceRecords=source_rows,
-                profile=profile,scenarios=SCENARIOS,now=NOW)))
+                profile=profile,scenarios=MIXED_SCENARIOS if mixed else SCENARIOS,now=NOW,mixed=mixed)))
             proc=subprocess.run(["node","--permission","--allow-fs-read=.",f"--allow-fs-read={directory}",
                                  "--input-type=module","-e",PROBE],cwd=root,
                 env={"PATH":os.environ["PATH"],"HOME":dirname,"TZ":"UTC","LOG_LEVEL":"fatal",
@@ -227,10 +261,15 @@ def capture(root, public, sources):
                 capture_output=True,check=True,timeout=180)
         result=load(proc.stdout)
         require(result["rulesDigest"] == profile["catalog_sha256"] == digest(result["rulesText"]))
-        require([r["scenario"] for r in result["scenarios"]] == SCENARIOS)
-        require([sum(r["eligible_selected"] for r in case["candidates"]) for case in result["scenarios"]]==[2,2,2,0,1])
-        for row in result["scenarios"][0]["candidates"]:
-            require(row["unobserved_source_possible"] and not set(row["unobserved_source_possible"]) & set(row["absent_matched"]))
+        require([r["scenario"] for r in result["scenarios"]] == (MIXED_SCENARIOS if mixed else SCENARIOS))
+        if mixed:
+            require([sum(r["eligible_selected"] and r["kind"]!="major" for r in case["candidates"]) for case in result["scenarios"]]==[2,2,2,2,0])
+            require([sum(r["eligible_selected"] and r["kind"]=="major" for r in case["candidates"]) for case in result["scenarios"]]==[2,2,2,0,2])
+            require([set(r["kind"] for r in case["candidates"] if r["eligible_selected"] and r["kind"]!="major") for case in result["scenarios"]] == [{"patch"},{"minor"},{"patch","minor"},{"minor"},set()])
+        else:
+            require([sum(r["eligible_selected"] for r in case["candidates"]) for case in result["scenarios"]]==[2,2,2,0,1])
+            for row in result["scenarios"][0]["candidates"]:
+                require(row["unobserved_source_possible"] and not set(row["unobserved_source_possible"]) & set(row["absent_matched"]))
         results.append((project,profile,files,result))
     return results
 
@@ -259,23 +298,41 @@ def invoke(binary,request,valid=True):
     return load(proc.stdout)
 
 
-def compare_case(profile,case,report,automerge=True):
+def compare_case(profile,case,report,automerge=True,scope="ordinary_patch"):
     require(not any(report[k] for k in ("full_config_supported","full_repository_plan","registry_availability_verified","artifact_complete","executable")))
     equal(report["origin"],"synthetic_finite")
-    require(report["finite_ordinary_patch_scope_complete"])
+    equal(report["scope"],scope)
+    require(report["finite_scope_complete"])
+    equal(report["finite_ordinary_patch_scope_complete"],scope=="ordinary_patch")
+    equal(report["finite_ordinary_non_major_scope_complete"],scope=="ordinary_non_major")
     reports = {d["key"]["dep_name"]:d for d in report["declarations"] if d["key"]["dep_type"] in ("dependencies","devDependencies")}
-    expected_release_rows={(r["name"],r["version"]):r for r in case["candidates"]}
-    observed_rows={(name,c["key"]["target"]):c for name,d in reports.items() for c in d["candidates"] if c["kind"] is not None}
+    expected_release_rows={(r["name"],r["version"]):r for r in case["candidates"] if r["kind"]!="major"}
+    observed_rows={(name,c["key"]["target"]):c for name,d in reports.items() for c in d["candidates"] if c["kind"] not in (None,"major")}
+    if scope=="ordinary_non_major":
+        expected_major={(r["name"],r["version"]):r for r in case["candidates"] if r["kind"]=="major"}
+        actual_major={(name,c["key"]["target"]):c for name,d in reports.items() for c in d["candidates"] if c["kind"]=="major"}
+        require(set(actual_major)==set(expected_major))
+        for key,candidate in actual_major.items():
+            equal(candidate["status"],"outside_independent_major_scope")
+            equal(candidate["review_bucket"],"major")
+            equal(candidate["next_value"],None)
+            equal(candidate["group_name"],None)
+            matched=set(candidate["cover"]["matched_rules"])
+            conditional={r["index"] for r in candidate["cover"]["conditional_rules"]}
+            require(matched <= set(expected_major[key]["matched"]) <= matched|conditional)
     require(set(expected_release_rows)==set(observed_rows))
     for key,expected in expected_release_rows.items():
         actual=observed_rows[key]
+        equal(actual["kind"],expected["kind"])
+        equal(actual["review_bucket"],"patch-only" if scope=="ordinary_patch" else "non-major")
         equal(actual["group_name"],expected["group_name"])
         if expected["group_slug"] is not None:
             equal(actual["group_slug"],expected["group_slug"])
         equal(actual["next_value"],expected["next"])
         equal(actual["effective_age_seconds"],expected["age"])
         equal(actual["status"]=="age_pending",expected["pending"])
-        equal(actual["status"]=="selected_in_finite_patch_scope",expected["eligible_selected"])
+        selected_status="selected_in_finite_patch_scope" if scope=="ordinary_patch" else "selected_in_finite_non_major_scope"
+        equal(actual["status"]==selected_status,expected["eligible_selected"])
         cover=actual["cover"]
         require(cover["candidate_complete"])
         actual_matched=set(cover["matched_rules"])
@@ -380,17 +437,232 @@ def native(binary,root,profiles):
         synthetic_finite_catalog=True,full_config_supported=False,executable=False)
 
 
+def native_mixed(binary,root,profiles):
+    recommended=(root/"lib/data/monorepo.json").read_text()
+    count=0;negative=0;major_outside=0
+    for project,profile,files,result in profiles:
+        for case in result["scenarios"]:
+            request=request_for(profile,files,result,case,recommended)
+            request["scope"]="ordinary_non_major"
+            report=invoke(binary,request)
+            count+=compare_case(profile,case,report,scope="ordinary_non_major")
+            major_outside+=sum(r["kind"]=="major" for r in case["candidates"])
+            # Same observed catalog, old patch-only mode must continue to
+            # hold nonpatch members; independent major never enters a
+            # selected non-major group under the new explicit mode.
+            if case["scenario"]=="mixed_patch_wins":
+                old=copy.deepcopy(request);del old["scope"]
+                old_out=invoke(binary,old)
+                require(not old_out["finite_scope_complete"] and all(g["merge_preview"] is None for g in old_out["groups"]))
+                require(any(c["status"]=="outside_patch_selection_scope" for d in old_out["declarations"] for c in d["candidates"]))
+                # Removing independent major rows cannot alter the chosen
+                # non-major membership, but the review hash binds all input.
+                without_major=copy.deepcopy(request)
+                for obs in without_major["observed"]["declarations"]:
+                    base_major=int(obs["current_version"].split('.')[0])
+                    obs["releases"]=[r for r in obs["releases"] if int(r["version"].split('.')[0])==base_major]
+                no_major=invoke(binary,without_major)
+                require(no_major["finite_scope_complete"])
+                equal(no_major["groups"][0]["group"],report["groups"][0]["group"])
+                require(no_major["groups"][0]["identity_sha256"]!=report["groups"][0]["identity_sha256"])
+                # Even identical patch-valued groups under both modes get
+                # distinct scope-specific review identities.
+                only_patch=copy.deepcopy(without_major)
+                for obs in only_patch["observed"]["declarations"]:
+                    base_minor=int(obs["current_version"].split('.')[1])
+                    obs["releases"]=[r for r in obs["releases"] if int(r["version"].split('.')[1])==base_minor]
+                newer=invoke(binary,only_patch)
+                patch=copy.deepcopy(only_patch);del patch["scope"]
+                older=invoke(binary,patch)
+                require(newer["finite_scope_complete"] and older["finite_scope_complete"])
+                equal(newer["groups"][0]["group"],older["groups"][0]["group"])
+                require(newer["groups"][0]["identity_sha256"]!=older["groups"][0]["identity_sha256"])
+                unsupported=copy.deepcopy(request);unsupported["scope"]="ordinary_all"
+                invoke(binary,unsupported,valid=False)
+                unknown=copy.deepcopy(request)
+                next(d for d in unknown["observed"]["declarations"] if d["dep_name"]==profile["selected"][0])["source"]={"status":"unobserved"}
+                unknown_out=invoke(binary,unknown)
+                require(not unknown_out["finite_scope_complete"] and all(g["merge_preview"] is None for g in unknown_out["groups"]))
+                negative+=5
+    return dict(revision=REVISION,scope="ordinary_non_major",profiles=len(profiles),scenarios=len(profiles)*len(MIXED_SCENARIOS),
+        selected_nonmajor_members=count,independent_major_rows=major_outside,negative_controls=negative,
+        group_policy_differences=0,synthetic_finite_catalog=True,full_config_supported=False,executable=False)
+
+def selected_scope_candidate(row,scope):
+    return row["kind"]=="major" if scope=="ordinary_major" else True
+
+
+def compare_branch_scope(profile,case,report,scope):
+    require(report["finite_scope_complete"] and report["scope"]==scope)
+    require(not any(report[k] for k in ("full_config_supported","full_repository_plan","registry_availability_verified","artifact_complete","executable",
+        "finite_ordinary_patch_scope_complete","finite_ordinary_non_major_scope_complete")))
+    equal(report["finite_ordinary_major_scope_complete"],scope=="ordinary_major")
+    equal(report["finite_separate_buckets_scope_complete"],scope=="ordinary_separate_buckets")
+    expected_candidates={(r["name"],r["version"]):r for r in case["candidates"]}
+    actual_candidates={(d["key"]["dep_name"],c["key"]["target"]):c for d in report["declarations"] for c in d["candidates"] if c["kind"] is not None}
+    require(set(expected_candidates)==set(actual_candidates))
+    rendered={(r["name"],r["release"],r["kind"]):r for r in case["branch_names"]}
+    status="selected_in_finite_major_scope" if scope=="ordinary_major" else "selected_in_finite_separate_buckets_scope"
+    for key,source in expected_candidates.items():
+        actual=actual_candidates[key];equal(actual["kind"],source["kind"])
+        equal(actual["review_bucket"],source["bucket"])
+        cover=actual["cover"];matched=set(cover["matched_rules"]);conditional={r["index"] for r in cover["conditional_rules"]}
+        require(matched<=set(source["matched"])<=matched|conditional)
+        if not selected_scope_candidate(source,scope):
+            equal(actual["status"],"outside_independent_non_major_scope")
+            require(actual["next_value"] is None and actual["branch"] is None)
+            continue
+        require(cover["candidate_complete"])
+        equal(actual["group_name"],source["group_name"])
+        equal(actual["effective_age_seconds"],source["age"])
+        equal(actual["next_value"],source["next"])
+        equal(actual["status"]=="age_pending",source["pending"])
+        equal(actual["status"]==status,source["eligible_selected"])
+        if source["eligible_selected"]:
+            expected=rendered[(source["name"],source["version"],source["kind"])]
+            branch=actual["branch"]
+            equal(branch["branch_name"],expected["branch_name"])
+            equal(branch["candidate_group_name"],expected["group_name"])
+            equal(branch["source_group_slug"],expected["group_slug"])
+    expected_branches=list(case["major_branches"])
+    if scope=="ordinary_separate_buckets" and case["branch"] is not None:expected_branches.append(case["branch"])
+    by_branch={b["branch_name"]:b for b in expected_branches}
+    actual_branches={g["branch_review"]["branch_name"]:g for g in report["groups"]}
+    require(set(actual_branches)==set(by_branch))
+    for source_name,source_branch in by_branch.items():
+        group=actual_branches[source_name];branch=group["branch_review"]
+        require(group["finite_membership_complete"] and branch["finite_branch_identity_complete"] and not group["branch_identity_complete"] and not group["executable"] and not group["artifact_complete"])
+        equal(group["group"]["name"],source_name)
+        first=source_branch["members"][0];first_rendered=rendered[(first["name"],first["target"],first["kind"])]
+        equal(branch["candidate_group_name"],first_rendered["group_name"])
+        equal(branch["presentation_group_name"],source_branch["group_name"])
+        equal(branch["source_group_slug"],source_branch["group_slug"])
+        equal(group["effective_group_slug"],source_branch["group_slug"])
+        equal(branch["first_member"],source_branch["first_member"])
+        equal(branch["minimum_group_size"],source_branch["minimum_group_size"])
+        equal(branch["source_dashboard_approval"],source_branch["dependency_dashboard_approval"])
+        equal(branch["source_dashboard_pr_approval"],source_branch["dependency_dashboard_pr_approval"])
+        equal(branch["source_automerge_all_members"],source_branch["automerge"])
+        equal(branch["source_first_member_platform_automerge"],source_branch["platform"])
+        equal(branch["source_first_member_automerge_type"],source_branch["automerge_type"])
+        expected_members=[(m["name"],m["current"],m["current_version"],m["target"],m["next"]) for m in source_branch["members"]]
+        actual_members=[(m["key"]["declaration"]["dep_name"],m["update"]["dep"]["current"],m["key"]["locked_version"],m["key"]["target"],m["update"]["next"]) for m in group["members"]]
+        equal(actual_members,expected_members)
+        equal(group["known_members_commit_table"]["table"],source_branch["table"])
+        equal(group["known_members_post_update"]["branch_options"],source_branch["options"])
+        equal(group["merge_preview"]["status"],"requested" if source_branch["automerge"] else "member_opt_out")
+        equal(group["merge_preview"]["mode"],None if not source_branch["automerge"] else "platform_native_pr" if source_branch["platform"] else "renovo_managed_pr")
+        require(not group["known_members_post_update"]["executable"])
+    return sum(len(g["members"]) for g in report["groups"]),len(report["groups"])
+
+
+def synthetic_branch_request(profile,files,result,case,recommended,names):
+    request=request_for(profile,files,result,case,recommended);request["scope"]="ordinary_major"
+    manifest=json.dumps({"name":"synthetic-review","version":"1.0.0","dependencies":{name:"1.0.0" for name in names}})
+    lock_header="# synthetic source branch fixture\n# yarn lockfile v1\n\n"
+    integrity="sha512-"+base64.b64encode(bytes(range(64))).decode()
+    blocks=[]
+    for name in names:
+        selector=f"{name}@1.0.0";selector=json.dumps(selector) if name.startswith('@') else selector
+        url=f"https://registry.yarnpkg.com/{name}/-/{name.rsplit('/',1)[-1]}-1.0.0.tgz#"+"1"*40
+        blocks.append(f'{selector}:\n  version "1.0.0"\n  resolved {json.dumps(url)}\n  integrity {integrity}\n\n')
+    lock=lock_header+''.join(blocks)
+    request["profile"]["manifest"]=manifest;request["profile"]["lock"]=lock
+    for scope in ("profile","observed","trusted"):
+        request[scope]["basis"]["manifest_sha256"]=digest(manifest)
+        request[scope]["basis"]["lock_sha256"]=digest(lock)
+    request["observed"]["declarations"]=[dict(dep_type="dependencies",dep_name=name,current_version="1.0.0",
+        source=dict(status="observed",url=None),releases=[dict(version="1.0.0",published=NOW-1000000),dict(version="2.0.0",published=NOW-1000000)]) for name in names]
+    return request
+
+
+def native_branch_modes(binary,root,profiles,controls):
+    recommended=(root/"lib/data/monorepo.json").read_text()
+    counts={"ordinary_major":[0,0],"ordinary_separate_buckets":[0,0]};negative=0
+    for project,profile,files,result in profiles:
+        for case in result["scenarios"]:
+            outputs={}
+            for scope in counts:
+                request=request_for(profile,files,result,case,recommended);request["scope"]=scope
+                report=invoke(binary,request);outputs[scope]=report
+                members,branches=compare_branch_scope(profile,case,report,scope);counts[scope][0]+=members;counts[scope][1]+=branches
+            if case["scenario"]=="mixed_patch_wins":
+                combined={g["branch_review"]["branch_name"]:g for g in outputs["ordinary_separate_buckets"]["groups"]}
+                for major in outputs["ordinary_major"]["groups"]:
+                    branch=major["branch_review"]["branch_name"]
+                    equal(major["group"],combined[branch]["group"])
+                    require(major["identity_sha256"]!=combined[branch]["identity_sha256"])
+                request=request_for(profile,files,result,case,recommended);request["scope"]="ordinary_separate_buckets"
+                missing=copy.deepcopy(request)
+                missing["observed"]["declarations"]=[obs for obs in missing["observed"]["declarations"] if obs["dep_name"]!=profile["selected"][0]]
+                missing_out=invoke(binary,missing)
+                require(not missing_out["finite_scope_complete"] and all(not g["finite_membership_complete"] and g["merge_preview"] is None and g["known_members_commit_table"] is None for g in missing_out["groups"]))
+                unknown=copy.deepcopy(request)
+                next(obs for obs in unknown["observed"]["declarations"] if obs["dep_name"]==profile["selected"][0])["source"]={"status":"unobserved"}
+                unknown_out=invoke(binary,unknown)
+                require(not unknown_out["finite_scope_complete"] and all(g["merge_preview"] is None for g in unknown_out["groups"]))
+                negative+=2
+    _,profile,files,result=next(p for p in profiles if p[0]==ESLINT)
+    case=result["scenarios"][0];source=controls["source_rows"]
+    named=invoke(binary,synthetic_branch_request(profile,files,result,case,recommended,["oxlint","@oxlint/plugins"]))
+    require(named["finite_scope_complete"] and len(named["groups"])==1)
+    expected=source["pinned_named_major"]["branches"][0];g=named["groups"][0];b=g["branch_review"]
+    equal(b["branch_name"],expected["branch"]);equal(b["presentation_group_name"],expected["group"])
+    equal([m["key"]["declaration"]["dep_name"] for m in g["members"]],expected["members"])
+    equal(b["first_member"],expected["members"][0]);equal(g["known_members_commit_table"]["table"],expected["table"])
+    equal(g["known_members_post_update"]["branch_options"],expected["options"])
+    collided=invoke(binary,synthetic_branch_request(profile,files,result,case,recommended,["@scope/foo","scope-foo"]))
+    require(not collided["finite_scope_complete"] and len(collided["groups"])==1)
+    g=collided["groups"][0];b=g["branch_review"]
+    equal(b["branch_name"],source["pinned_sanitizer_collision"]["branches"][0]["branch"])
+    equal(b["identity_hold"],"ungrouped_sanitizer_collision")
+    require(b["first_member"] is None and g["merge_preview"] is None and g["known_members_commit_table"] is None and g["known_members_post_update"] is None)
+    punctuation=invoke(binary,synthetic_branch_request(profile,files,result,case,recommended,["tool.name"]))
+    require(not punctuation["finite_scope_complete"] and not punctuation["groups"] and any(c["status"]=="held_branch_identity" for d in punctuation["declarations"] for c in d["candidates"]))
+    return dict(revision=REVISION,profiles=len(profiles),major_scenarios=len(profiles)*len(MIXED_SCENARIOS),
+        major_members=counts["ordinary_major"][0],major_branches=counts["ordinary_major"][1],separate_members=counts["ordinary_separate_buckets"][0],
+        separate_branches=counts["ordinary_separate_buckets"][1],source_template_controls=controls["controls"],native_named_control_members=2,
+        negative_controls=negative+2,source_native_differences=0,intentional_collision_or_punctuation_holds=2,full_config_supported=False,executable=False)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root",type=Path)
     parser.add_argument("public",type=Path)
     parser.add_argument("--sources",type=Path,default=ROOT/"fixtures/best-practices-audit/public-npm-current-sources.reference.json")
     parser.add_argument("--binary",type=Path)
+    parser.add_argument("--mixed-source-only",action="store_true")
+    parser.add_argument("--non-major",action="store_true")
+    parser.add_argument("--all-scopes",action="store_true")
+    parser.add_argument("--branch-scopes",action="store_true")
     args=parser.parse_args()
     try:
-        profiles=capture(args.root,args.public,args.sources)
-        if args.binary:
-            print(json.dumps(native(args.binary.resolve(strict=True),args.root,profiles),sort_keys=True))
+        require(not (args.binary and args.mixed_source_only))
+        require(sum([args.mixed_source_only,args.non_major,args.all_scopes,args.branch_scopes])<=1)
+        require(not args.branch_scopes or args.binary)
+        require(not args.all_scopes or args.binary)
+        profiles=capture(args.root,args.public,args.sources,mixed=args.mixed_source_only or args.non_major or args.branch_scopes)
+        if args.mixed_source_only:
+            print(json.dumps(dict(revision=REVISION,profiles=len(profiles),scenarios=len(profiles)*len(MIXED_SCENARIOS),
+                nonmajor_selected=sum(sum(c["eligible_selected"] and c["kind"]!="major" for c in row["candidates"]) for _,_,_,r in profiles for row in r["scenarios"]),
+                separate_major_selected=sum(sum(c["eligible_selected"] and c["kind"]=="major" for c in row["candidates"]) for _,_,_,r in profiles for row in r["scenarios"]),
+                native_checked=False,synthetic_finite_catalog=True)))
+        elif args.binary:
+            binary=args.binary.resolve(strict=True)
+            if args.all_scopes:
+                mixed=capture(args.root,args.public,args.sources,mixed=True)
+                from branch_identity_scope_oracle import capture as branch_controls
+                raw=next(files["renovate.json5"] for project,_,files,_ in mixed if project==ESLINT)
+                controls=branch_controls(args.root,raw)
+                print(json.dumps(dict(patch=native(binary,args.root,profiles),non_major=native_mixed(binary,args.root,mixed),
+                    branch_scopes=native_branch_modes(binary,args.root,mixed,controls)),sort_keys=True))
+            elif args.branch_scopes:
+                from branch_identity_scope_oracle import capture as branch_controls
+                raw=next(files["renovate.json5"] for project,_,files,_ in profiles if project==ESLINT)
+                print(json.dumps(native_branch_modes(binary,args.root,profiles,branch_controls(args.root,raw)),sort_keys=True))
+            elif args.non_major:
+                print(json.dumps(native_mixed(binary,args.root,profiles),sort_keys=True))
+            else:
+                print(json.dumps(native(binary,args.root,profiles),sort_keys=True))
         else:
             print(json.dumps(dict(revision=REVISION,profiles=len(profiles),scenarios=len(profiles)*len(SCENARIOS),
                 selected=sum(sum(c["eligible_selected"] for c in row["candidates"]) for _,_,_,r in profiles for row in r["scenarios"]),

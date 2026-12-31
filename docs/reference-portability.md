@@ -40,3 +40,20 @@ This repair deliberately modifies tests and comparison scripts, not
 production Rust, manifests, lockfiles, release or publication authority.
 The next actual hosted ARM64 and Reference results must confirm the repair;
 queued work and local evidence are not represented as hosted passes.
+
+## Direct hosted repair confirmation
+
+On repaired main `0a020ec5…`, all three independent hosted runs completed
+successfully: CI #221, native Candidate #78 (x86-64 and ARM64) and
+Reference #82, including actual Maven 54 original source cases, three
+POM controls, 104 native comparisons and public replay 27/27.
+The previously failing ARM64 Pip canonical case explicitly passed, as did
+the complete 1,672 Nextest tests (34 environment skips), 843 Python
+tests and actual native interrupted replacement/recovery on ARM64.
+This directly resolves both earlier failures rather than waiving either.
+The sixth continuation candidate #222 then completed its actual test
+job with 1,712/1,712 Nextest tests and 848 Python tests, and was
+fast-forwarded normally to main `ba91267d26f77b20c57ec134183130026c13e1dbb3ff8e28d41663306bb94360`
+with matching readback at 16:11 UTC. Its main workflows are separate
+from the earlier candidate green, as are manual sign/review/publish
+steps not authorized in this task. See [actual recovery records](recovery.md).

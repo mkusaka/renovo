@@ -1,9 +1,12 @@
-//! Compose a finite, read-only ordinary npm patch candidate review from the
+//! Compose a finite, read-only ordinary npm candidate review from the
 //! two pinned original profiles. No snapshot is executable or authorizes a
 //! provider, artifact, lock rewrite, PR, merge or repository operation.
+mod branch_scope;
+mod bucket;
 mod condition;
 mod coverage;
 mod intent;
+pub mod raw_pin;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{
     Dependency, Update,
@@ -59,9 +62,112 @@ struct ReviewBasis {
 #[serde(deny_unknown_fields)]
 pub struct Request {
     schema: u8,
+    #[serde(default)]
+    scope: Scope,
     profile: Profile,
     observed: Observed,
     trusted: intent::Trusted,
+}
+
+/// The original patch-only behavior remains the default. Non-major scope
+/// explicitly selects from the source's shared patch+minor bucket and treats
+/// separate major buckets as outside, never as reviewed ordinary updates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Scope {
+    #[default]
+    #[serde(rename = "ordinary_patch")]
+    Patch,
+    #[serde(rename = "ordinary_non_major")]
+    NonMajor,
+    #[serde(rename = "ordinary_major")]
+    Major,
+    #[serde(rename = "ordinary_separate_buckets")]
+    SeparateBuckets,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lane {
+    PatchOnly,
+    NonMajor,
+    Major,
+    IndependentMajor,
+    IndependentNonMajor,
+    HeldOutsidePatch,
+}
+impl Lane {
+    fn label(self) -> Option<&'static str> {
+        match self {
+            Self::PatchOnly => bucket::ReviewBucket::PatchOnly,
+            Self::NonMajor | Self::IndependentNonMajor => bucket::ReviewBucket::SharedNonMajor,
+            Self::Major | Self::IndependentMajor => bucket::ReviewBucket::IndependentMajor,
+            Self::HeldOutsidePatch => bucket::ReviewBucket::HeldOutsidePatch,
+        }
+        .label()
+    }
+    fn active_bucket(self) -> Option<branch_scope::BranchBucket> {
+        match self {
+            Self::PatchOnly | Self::NonMajor => Some(branch_scope::BranchBucket::NonMajor),
+            Self::Major => Some(branch_scope::BranchBucket::Major),
+            _ => None,
+        }
+    }
+}
+impl Scope {
+    fn branch_mode(self) -> bool {
+        matches!(self, Self::Major | Self::SeparateBuckets)
+    }
+    fn lane(self, kind: &str) -> Option<Lane> {
+        let kind = match kind {
+            "patch" => bucket::Kind::Patch,
+            "minor" => bucket::Kind::Minor,
+            "major" => bucket::Kind::Major,
+            _ => return None,
+        };
+        if self.branch_mode() {
+            let which = if kind == bucket::Kind::Major {
+                branch_scope::BranchBucket::Major
+            } else {
+                branch_scope::BranchBucket::NonMajor
+            };
+            return Some(if !branch_scope::admitted(self == Self::Major, which) {
+                Lane::IndependentNonMajor
+            } else if which == branch_scope::BranchBucket::Major {
+                Lane::Major
+            } else {
+                Lane::NonMajor
+            });
+        }
+        Some(match bucket::review_bucket(self == Self::NonMajor, kind) {
+            bucket::ReviewBucket::PatchOnly => Lane::PatchOnly,
+            bucket::ReviewBucket::SharedNonMajor => Lane::NonMajor,
+            bucket::ReviewBucket::IndependentMajor => Lane::IndependentMajor,
+            bucket::ReviewBucket::HeldOutsidePatch => Lane::HeldOutsidePatch,
+        })
+    }
+    fn selected_candidate(self) -> CandidateStatus {
+        match self {
+            Self::Patch => CandidateStatus::SelectedInFinitePatchScope,
+            Self::NonMajor => CandidateStatus::SelectedInFiniteNonMajorScope,
+            Self::Major => CandidateStatus::SelectedInFiniteMajorScope,
+            Self::SeparateBuckets => CandidateStatus::SelectedInFiniteSeparateBucketsScope,
+        }
+    }
+    fn selected_declaration(self) -> DeclarationStatus {
+        match self {
+            Self::Patch => DeclarationStatus::SelectedInFinitePatchScope,
+            Self::NonMajor => DeclarationStatus::SelectedInFiniteNonMajorScope,
+            Self::Major => DeclarationStatus::SelectedInFiniteMajorScope,
+            Self::SeparateBuckets => DeclarationStatus::SelectedInFiniteSeparateBucketsScope,
+        }
+    }
+    fn no_advancing_declaration(self) -> DeclarationStatus {
+        match self {
+            Self::Patch => DeclarationStatus::NoAdvancingPatchInFiniteCatalog,
+            Self::NonMajor => DeclarationStatus::NoAdvancingNonMajorInFiniteCatalog,
+            Self::Major => DeclarationStatus::NoAdvancingMajorInFiniteCatalog,
+            Self::SeparateBuckets => DeclarationStatus::NoAdvancingOrdinaryInFiniteCatalog,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -161,10 +267,12 @@ struct CandidateKey {
 struct CandidateReport {
     key: CandidateKey,
     kind: Option<&'static str>,
+    review_bucket: Option<&'static str>,
     cover: Option<Coverage>,
     effective_age_seconds: Option<u64>,
     group_name: Option<String>,
     group_slug: Option<String>,
+    branch: Option<branch_scope::CandidateBranch>,
     next_value: Option<String>,
     status: CandidateStatus,
 }
@@ -174,6 +282,8 @@ struct CandidateReport {
 enum CandidateStatus {
     CurrentOrOlder,
     OutsidePatchSelectionScope,
+    OutsideIndependentMajorScope,
+    OutsideIndependentNonMajorScope,
     HeldUnmodeledRuleEffect,
     HeldLocalSelectionPolicy,
     HeldComponentDisagreement,
@@ -181,9 +291,13 @@ enum CandidateStatus {
     HeldNonBumpRangeWorkflow,
     HeldUngroupedBranchIdentity,
     HeldGroupSlugIdentity,
+    HeldBranchIdentity,
     AgePending,
     Eligible,
     SelectedInFinitePatchScope,
+    SelectedInFiniteNonMajorScope,
+    SelectedInFiniteMajorScope,
+    SelectedInFiniteSeparateBucketsScope,
 }
 impl CandidateStatus {
     fn is_hold(self) -> bool {
@@ -194,12 +308,18 @@ impl CandidateStatus {
             | Self::HeldComponentDisagreement
             | Self::HeldNonBumpRangeWorkflow
             | Self::HeldUngroupedBranchIdentity
-            | Self::HeldGroupSlugIdentity => true,
+            | Self::HeldGroupSlugIdentity
+            | Self::HeldBranchIdentity => true,
             Self::CurrentOrOlder
+            | Self::OutsideIndependentMajorScope
+            | Self::OutsideIndependentNonMajorScope
             | Self::Disabled
             | Self::AgePending
             | Self::Eligible
-            | Self::SelectedInFinitePatchScope => false,
+            | Self::SelectedInFinitePatchScope
+            | Self::SelectedInFiniteNonMajorScope
+            | Self::SelectedInFiniteMajorScope
+            | Self::SelectedInFiniteSeparateBucketsScope => false,
         }
     }
 }
@@ -214,9 +334,15 @@ enum DeclarationStatus {
     HeldCurrentReleaseUnobserved,
     HeldRawCurrentMayDiffer,
     SelectedInFinitePatchScope,
+    SelectedInFiniteNonMajorScope,
+    SelectedInFiniteMajorScope,
+    SelectedInFiniteSeparateBucketsScope,
     HeldCandidate,
     PendingOnly,
     NoAdvancingPatchInFiniteCatalog,
+    NoAdvancingNonMajorInFiniteCatalog,
+    NoAdvancingMajorInFiniteCatalog,
+    NoAdvancingOrdinaryInFiniteCatalog,
 }
 
 #[derive(Debug, Serialize)]
@@ -233,6 +359,8 @@ struct Chosen {
     update: Update,
     merge: Option<intent::Flags>,
     operations_checked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    branch: Option<branch_scope::CandidateBranch>,
 }
 
 #[derive(Debug, Serialize)]
@@ -243,6 +371,11 @@ pub struct Report {
     trusted_sha256: String,
     origin: Origin,
     now: u64,
+    scope: Scope,
+    finite_scope_complete: bool,
+    finite_ordinary_non_major_scope_complete: bool,
+    finite_ordinary_major_scope_complete: bool,
+    finite_separate_buckets_scope_complete: bool,
     finite_ordinary_patch_scope_complete: bool,
     full_config_supported: bool,
     full_repository_plan: bool,
@@ -357,7 +490,7 @@ struct Policy {
 }
 
 impl Policy {
-    fn new(profile: &Profile) -> Result<Self, String> {
+    fn new(profile: &Profile, scope: Scope) -> Result<Self, String> {
         let catalog = Catalog::parse(&profile.config, &profile.rules)?;
         let base =
             config::recommended_groups(profile.recommended_groups.clone()).map_err(|_| INVALID)?;
@@ -367,6 +500,21 @@ impl Policy {
         })
         .ok_or(INVALID)?;
         age::validated(&review)?;
+        if scope != Scope::Patch {
+            // The exact pinned full rule catalogs have no bucket override;
+            // validate local/root defaults too, instead of assuming an
+            // independent major bucket for an arbitrary policy.
+            let cfg = &review.settings;
+            if !catalog.bucket_defaults_only()
+                || (scope.branch_mode() && !catalog.branch_defaults_only())
+                || !cfg.separate_major_minor.unwrap_or(true)
+                || cfg.separate_minor_patch.unwrap_or(false)
+                || cfg.separate_multiple_minor.unwrap_or(false)
+                || cfg.separate_multiple_major.unwrap_or(false)
+            {
+                return Err(INVALID.into());
+            }
+        }
         Ok(Self {
             catalog,
             base,
@@ -434,6 +582,7 @@ fn evaluate(
     observation: &Observation,
     release: &Release,
     now: u64,
+    scope: Scope,
 ) -> Result<(CandidateReport, Option<Chosen>), String> {
     let dep = &key.dependency;
     let kind = candidates::kind(locked, &release.version);
@@ -447,10 +596,12 @@ fn evaluate(
             publication_timestamp: release.published,
         },
         kind,
+        review_bucket: kind.and_then(|kind| scope.lane(kind)).and_then(Lane::label),
         cover: None,
         effective_age_seconds: None,
         group_name: None,
         group_slug: None,
+        branch: None,
         next_value: None,
         status: CandidateStatus::CurrentOrOlder,
     };
@@ -466,9 +617,24 @@ fn evaluate(
     )?;
     let modeled = cover.candidate_complete;
     row.cover = Some(cover);
-    if kind != "patch" {
-        row.status = CandidateStatus::OutsidePatchSelectionScope;
-        return Ok((row, None));
+    let lane = scope.lane(kind).ok_or(INVALID)?;
+    match lane {
+        Lane::PatchOnly | Lane::NonMajor | Lane::Major => {}
+        Lane::IndependentMajor => {
+            // Full rule/catalog validation above established independent
+            // source buckets. A major release is reported, never selected
+            // or allowed to make non-major membership incomplete by itself.
+            row.status = CandidateStatus::OutsideIndependentMajorScope;
+            return Ok((row, None));
+        }
+        Lane::IndependentNonMajor => {
+            row.status = CandidateStatus::OutsideIndependentNonMajorScope;
+            return Ok((row, None));
+        }
+        Lane::HeldOutsidePatch => {
+            row.status = CandidateStatus::OutsidePatchSelectionScope;
+            return Ok((row, None));
+        }
     }
     if !modeled {
         row.status = CandidateStatus::HeldUnmodeledRuleEffect;
@@ -546,20 +712,35 @@ fn evaluate(
         row.status = CandidateStatus::HeldNonBumpRangeWorkflow;
         return Ok((row, None));
     }
-    let Some(name) = row.group_name.as_deref().filter(|s| !s.trim().is_empty()) else {
+    if let Some(name) = row.group_name.as_deref().filter(|s| !s.trim().is_empty()) {
+        // Group identity cannot depend on an inferred empty/unsupported slug.
+        row.group_slug = row
+            .group_slug
+            .clone()
+            .or_else(|| crate::planner::group::simple_slug(name));
+        if row.group_slug.is_none() {
+            row.status = CandidateStatus::HeldGroupSlugIdentity;
+            return Ok((row, None));
+        }
+    } else if !scope.branch_mode() {
         row.status = CandidateStatus::HeldUngroupedBranchIdentity;
         return Ok((row, None));
-    };
-    // Group identity cannot depend on an inferred empty or unsupported slug.
-    let slug = row
-        .group_slug
-        .clone()
-        .or_else(|| crate::planner::group::simple_slug(name));
-    if slug.is_none() {
-        row.status = CandidateStatus::HeldGroupSlugIdentity;
-        return Ok((row, None));
     }
-    row.group_slug = slug;
+    if scope.branch_mode() {
+        let which = lane.active_bucket().ok_or(INVALID)?;
+        let target = stable(&release.version).ok_or(INVALID)?;
+        let Some(branch) = branch_scope::render(
+            which,
+            &key.dep_name,
+            row.group_name.as_deref(),
+            row.group_slug.as_deref(),
+            target.major,
+        ) else {
+            row.status = CandidateStatus::HeldBranchIdentity;
+            return Ok((row, None));
+        };
+        row.branch = Some(branch);
+    }
     row.next_value = Some(format!("{operator}{}", release.version));
     if condition::age_pending(now, release.published, release_age.effective_seconds) {
         row.status = CandidateStatus::AgePending;
@@ -585,8 +766,15 @@ fn evaluate(
         },
         merge: flags,
         operations_checked: flags.is_some(),
+        branch: row.branch.clone(),
     };
     Ok((row, Some(chosen)))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum GroupKey {
+    Legacy(String, String),
+    Rendered(branch_scope::BranchBucket, String),
 }
 
 pub fn inspect(mut request: Request) -> Result<Report, String> {
@@ -602,7 +790,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     request.trusted.normalize(profile)?;
     let observed = &request.observed;
     let trusted = &request.trusted;
-    let policy = Policy::new(profile)?;
+    let policy = Policy::new(profile, request.scope)?;
     let observation_sha256 = fingerprint(observed)?;
     let trusted_sha256 = fingerprint(trusted)?;
     let root_policy = intent::quota(profile, trusted)?;
@@ -633,7 +821,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         return Err(INVALID.into());
     }
     let mut scope_complete = true;
-    let mut groups = BTreeMap::<(String, String), Vec<Chosen>>::new();
+    let mut groups = BTreeMap::<GroupKey, Vec<Chosen>>::new();
     ranges::visit(&profile.manifest, |dep_type, name, package, requirement| {
         let key = DependencyKey {
             dep_type,
@@ -734,7 +922,8 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             declarations.push(row);
             return Ok(());
         }
-        let mut winner: Option<(Version, usize, Chosen)> = None;
+        let mut winners =
+            BTreeMap::<branch_scope::BranchBucket, (bucket::Core, usize, Chosen)>::new();
         for release in &observation.releases {
             let (candidate, chosen) = evaluate(
                 &policy,
@@ -743,28 +932,49 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
                 observation,
                 release,
                 observed.now,
+                request.scope,
             )?;
             if candidate.status.is_hold() {
                 scope_complete = false;
             }
             if let Some(chosen) = chosen {
                 let version = stable(&release.version).ok_or(INVALID)?;
-                if winner
-                    .as_ref()
-                    .is_none_or(|(current, _, _)| version > *current)
-                {
-                    winner = Some((version, row.candidates.len(), chosen));
+                // Only canonical stable versions enter this fold, so the
+                // numeric core ordering is exactly their SemVer ordering.
+                let core = (version.major, version.minor, version.patch);
+                let active = request
+                    .scope
+                    .lane(candidate.kind.ok_or(INVALID)?)
+                    .and_then(Lane::active_bucket)
+                    .ok_or(INVALID)?;
+                if bucket::prefer_candidate(
+                    winners.get(&active).map(|(current, _, _)| *current),
+                    core,
+                ) {
+                    winners.insert(active, (core, row.candidates.len(), chosen));
                 }
             }
             row.candidates.push(candidate);
         }
-        if let Some((_, index, winner)) = winner {
-            row.candidates[index].status = CandidateStatus::SelectedInFinitePatchScope;
-            let selected = &row.candidates[index];
-            let group = selected.group_name.clone().ok_or(INVALID)?;
-            let slug = selected.group_slug.clone().ok_or(INVALID)?;
-            groups.entry((group, slug)).or_default().push(winner);
-            row.status = DeclarationStatus::SelectedInFinitePatchScope;
+        if !winners.is_empty() {
+            for (which, (_, index, winner)) in winners {
+                row.candidates[index].status = request.scope.selected_candidate();
+                let selected = &row.candidates[index];
+                let key = if request.scope.branch_mode() {
+                    let identity = selected.branch.as_ref().ok_or(INVALID)?;
+                    if identity.bucket != which {
+                        return Err(INVALID.into());
+                    }
+                    GroupKey::Rendered(which, identity.branch_name.clone())
+                } else {
+                    GroupKey::Legacy(
+                        selected.group_name.clone().ok_or(INVALID)?,
+                        selected.group_slug.clone().ok_or(INVALID)?,
+                    )
+                };
+                groups.entry(key).or_default().push(winner);
+            }
+            row.status = request.scope.selected_declaration();
         } else {
             row.status = if row.candidates.iter().any(|c| c.status.is_hold()) {
                 DeclarationStatus::HeldCandidate
@@ -775,7 +985,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             {
                 DeclarationStatus::PendingOnly
             } else {
-                DeclarationStatus::NoAdvancingPatchInFiniteCatalog
+                request.scope.no_advancing_declaration()
             };
         }
         declarations.push(row);
@@ -786,22 +996,60 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     }
     let mut names = BTreeSet::new();
     let mut slugs = BTreeSet::new();
-    if groups
-        .keys()
-        .any(|(name, slug)| !names.insert(name) || !slugs.insert(slug))
-    {
-        // Name/slug disagreement might alias groups during branch rendering;
-        // do not collapse or present such membership as complete.
-        scope_complete = false;
+    let mut rendered_names = BTreeMap::new();
+    let mut cross_collisions = BTreeSet::new();
+    for key in groups.keys() {
+        match key {
+            GroupKey::Legacy(name, slug) => {
+                if !names.insert(name) || !slugs.insert(slug) {
+                    scope_complete = false;
+                }
+            }
+            GroupKey::Rendered(bucket, name) => {
+                if rendered_names
+                    .insert(name, *bucket)
+                    .is_some_and(|prior| prior != *bucket)
+                {
+                    cross_collisions.insert(name.clone());
+                    scope_complete = false;
+                }
+            }
+        }
+    }
+    let mut branch_holds = BTreeMap::new();
+    for (key, members) in &groups {
+        if let GroupKey::Rendered(_, name) = key {
+            let branches = members
+                .iter()
+                .map(|row| row.branch.as_ref().ok_or(INVALID))
+                .collect::<Result<Vec<_>, _>>()?;
+            let reason = if cross_collisions.contains(name) {
+                Some("cross_bucket_branch_name_collision")
+            } else {
+                branch_scope::membership_reason(&branches)
+            };
+            if let Some(reason) = reason {
+                branch_holds.insert(key.clone(), reason);
+                scope_complete = false;
+            }
+        }
     }
     let mut reviewed_groups = Vec::new();
-    for ((name, slug), members) in groups {
+    for (key, members) in groups {
+        let hold = branch_holds.get(&key).copied();
+        let identity = match key {
+            GroupKey::Legacy(name, slug) => intent::GroupIdentity::Legacy { name, slug },
+            GroupKey::Rendered(bucket, branch_name) => intent::GroupIdentity::Rendered {
+                bucket,
+                branch_name,
+                hold,
+            },
+        };
         reviewed_groups.push(intent::compose(
             profile,
             trusted,
-            (&observation_sha256, &trusted_sha256),
-            name,
-            slug,
+            (&observation_sha256, &trusted_sha256, request.scope),
+            identity,
             members,
             scope_complete,
         )?);
@@ -813,7 +1061,14 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         trusted_sha256,
         origin: observed.origin,
         now: observed.now,
-        finite_ordinary_patch_scope_complete: scope_complete,
+        scope: request.scope,
+        finite_scope_complete: scope_complete,
+        finite_ordinary_non_major_scope_complete: request.scope == Scope::NonMajor
+            && scope_complete,
+        finite_ordinary_major_scope_complete: request.scope == Scope::Major && scope_complete,
+        finite_separate_buckets_scope_complete: request.scope == Scope::SeparateBuckets
+            && scope_complete,
+        finite_ordinary_patch_scope_complete: request.scope == Scope::Patch && scope_complete,
         full_config_supported: false,
         full_repository_plan: false,
         registry_availability_verified: false,
@@ -826,12 +1081,21 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             "peer_widening_and_aliases",
             "package_manager_and_engines",
             "non_npm_and_custom_managers",
-            "minor_major_pin_digest_replacement_workflows",
+            match request.scope {
+                Scope::Patch => "minor_major_pin_digest_replacement_workflows",
+                Scope::NonMajor => "major_pin_digest_replacement_workflows",
+                Scope::Major => "nonmajor_pin_digest_replacement_workflows",
+                Scope::SeparateBuckets => "pin_digest_replacement_workflows",
+            },
             "lock_file_maintenance",
             "package_manager_release_age_sync",
             "abandonment_and_dashboard_rows",
             "pr_presentation_and_semantic_names",
-            "branch_rendering_and_actual_membership",
+            if request.scope.branch_mode() {
+                "arbitrary_branch_templates_and_full_actual_membership"
+            } else {
+                "branch_rendering_and_actual_membership"
+            },
             "artifact_and_provider_execution",
         ]),
         declarations,

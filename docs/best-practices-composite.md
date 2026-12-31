@@ -145,3 +145,153 @@ for follow-up proof:
 
 These gate properties are not yet new standalone Kani/Verus results;
 the existing merge fold is reused without modifying its proven source.
+
+## Optional non-major bucket scope
+
+The default `scope` is `ordinary_patch` (original behavior). Set
+`scope: "ordinary_non_major"` explicitly to review the pinned source's
+shared stable patch+minor bucket over the same finite ordinary direct
+catalogs. The pinned full rule arrays have zero bucket-separation rule
+overrides, both original raw profiles use `separateMajorMinor=true`,
+`separateMinorPatch=false`, and no separate multiple minor/major buckets.
+The native scope checks these restrictions before admission. It chooses
+one highest age-eligible member target across patch **and** minor rather
+than emitting separate updates for the same direct declaration. An
+independent major candidate is reported with its rule coverage and its
+`major` bucket, held outside this scope, and never selected into non-major
+membership. This is not a major proposal or a claim of all branch identity.
+The original default patch mode still holds any nonpatch advancing release.
+
+`scope`, `finite_scope_complete`, and
+`finite_ordinary_non_major_scope_complete` distinguish the explicit new
+scope; the old patch-completeness flag is true only in patch mode. The
+non-major group fingerprint includes its explicit scope, while the
+original patch-only identity format is preserved. Even when exact group
+member values coincide, a different reviewed scope cannot reuse an
+identity. The complete same-member commit/table, merge and option gates
+remain unchanged; any incomplete candidate or operational evidence holds
+those previews under their original rules.
+
+Source-only evidence on the two original public profiles (`f9ee0f0…`):
+10 new mixed catalog scenarios include eligible patch with pending minor,
+eligible minor superseding patch, one patch and one minor in the same
+group, independent major pending, and all non-major pending with major
+eligible. Actual source `groupReleasesIntoBuckets`,
+`filterInternalChecks`, and `branchifyUpgrades` selected 16 non-major
+members and 16 independent major members. The complete major branches
+never joined the non-major group. Targets/times are finite synthetic
+controls; native major artifact or branch execution remains outside.
+
+Native combined verification **passed** on 2026-12-31 UTC (Ohm
+1.100.0-18): 584/584 targeted tests across library, best-practices,
+current-age, Node, dep-types and migration suites (13 existing environment
+skips), same targets Clippy `-D warnings`. Final executable comparisons:
+original patch scope 2×5 profiles, 14 selected members, 28 negative
+controls, unchanged source coverage and 462 unknown-source possible rule
+IDs per profile; mixed scope 2×5, 16 selected non-major members, 20 major
+candidate rows explicitly outside, 10 negative controls; **zero** source
+policy/group differences. The comparison included a mixed patch+minor
+group, higher minor pending versus eligible patch, independent major
+pending, and no non-major candidate while major candidates remain outside.
+The compatible old default scope still holds mixed nonpatch rows, and
+identical selected values under different scopes obtain different group
+review fingerprints. The same tested executable also contained the
+independently committed raw caret stage; its own 29 actual source lookup
+and 53 candidate comparisons have separate evidence. No adapter or write
+was used.
+
+The standalone pure production bucket classification/stable numeric
+maximum (`composite/bucket.rs`) SHA-256 is
+`fb71417ff4c50a484470aebbc0ea4d0baf998ba0f59d908bd06e5a656a41f925`;
+formal proof tracking is separate from these actual-source tests.
+
+## Optional branch-scoped ordinary major and separate buckets
+
+`scope: "ordinary_major"` reviews the independent ordinary major bucket;
+`scope: "ordinary_separate_buckets"` reviews the major and shared
+patch/minor buckets separately. The source-default bucket and branch
+rendering constraints are validated from the exact two pinned profiles and
+full rules. A declaration can now have two separately selected winners in
+separate-bucket scope, never a single max across both. The original patch
+and non-major modes keep their previous membership and fingerprint formats.
+The raw pin/replace stage still has its separate manifest/release identity
+and is not converted into an executable ordinary group.
+
+In these explicit scopes, the bounded branch identity is distinct from
+candidate group labels and final presentation. Standalone canonical ASCII
+npm names use the actual source default `renovate/<dep-sanitized>-<major>.x`.
+A named group uses `renovate/<slug>` for non-major or
+`renovate/major-<slug>` for major. Group names and slugs must be in the
+existing reviewed literal ASCII subset; more general sanitization,
+templates and punctuation are held rather than guessed. The source's
+singleton lazy-group behavior still uses the group-derived branch name,
+but the final display `groupName` is absent. A finite reviewed singleton
+branch can therefore be complete for this bounded identity, unlike an
+unexamined singleton in the older display-group scope.
+
+`branch_review` retains its bucket, rendered name, candidate group label,
+source group slug, final display group label, first member in the actual
+source ordering, and reviewed raw branch constraints (`minimumGroupSize=1`,
+no raw dashboard/PR approval requirement under these two source profiles).
+Source first-member merge mode and all-member automerge are reported
+separately from the existing trusted all-member merge fold. A repository
+flag cannot establish trusted authorization. Incomplete membership,
+ambiguous group labels, ungrouped sanitization collision or a branch-name
+collision across buckets holds branch identity and operation previews;
+no cross-bucket membership is combined. Source `branchify` can actually
+merge pathological collisions, so this is an explicit conservative hold,
+not an assertion of exact rendering for those unsupported cases. An
+ungrouped types-pair collision remains held; named paired-types table
+ordering beyond the existing reviewed order is also held.
+
+`finite_ordinary_major_scope_complete` and
+`finite_separate_buckets_scope_complete` distinguish the new scope. A
+`branch_review.finite_branch_identity_complete` is only an exact reviewed
+branch name/member set within the finite supplied eligible candidates and
+fixed defaults. Full repository plan, full branch identity, whole config,
+registry availability, artifact and execution authority remain false.
+
+Source-only evidence for the exact original two raw profiles: 20 major
+candidate rows, 16 age-eligible selected major members in 16 independent
+branches. ESLint `renovate/compare-versions-4.x` and `renovate/tslib-3.x`;
+Pi `renovate/oxfmt-1.x` and `renovate/major-oxlint-monorepo`. Oxlint's
+flattened candidate group label is `oxlint monorepo`, the rendered slug
+is `major-oxlint-monorepo`, and the final singleton display group label is
+absent. Mixed separate-bucket source controls retain 16 non-major members
+in 8 non-major branches without altering the 16 major members. First
+member, raw merge flags, source constraints and table/post-update options
+were captured from actual source `flattenUpdates` and `branchifyUpgrades`.
+
+Ten additional pinned-source template controls preserve same-name major
+versus non-major branch prefix separation and first-member/approval
+ordering, singleton group deletion, types pair ordering, sanitization
+collision, different labels sharing slug, cross-bucket slug collision,
+minimum-group-size difference. Three are under exact raw ESLint policy
+with a synthetic manifest: named major `oxlint monorepo` with two members
+ordered `@oxlint/plugins` before `oxlint`, ungrouped sanitizer collision
+`@scope/foo`/`scope-foo`, and a dotted package name. Synthetic collision
+and punctuation are conservative native hold controls, not full source
+rendering claims.
+
+Final native validation at the exact scope candidate: fresh Ohm package
+outputs rebuilt after cleaning only C's private Renovo package cache;
+Clippy targeted all features and tests `-D warnings` passed. Nextest
+588 passed, 13 pre-existing environment-skipped. Final debug executable
+SHA-256 `c78fe828508787ec3f9dc768b24c9e5d590706a945528329b3e9abb21b226e96`.
+Per-package Ohm dep-info references this exact worktree and the new branch
+scope production file. On this same executable, fixed-source actual major
+scope 10 scenarios/16 members/16 branches and independent combined scope
+32 members/24 branches agree with source. Native synthetic named group has
+2 members; 6 negative controls include 2 explicit collision/punctuation
+holds. Source-native differences 0 in the supported scope. Existing patch
+10 scenarios/14 members/28 negative, non-major 10/16/10 with 20 independent
+major rows, and raw pin/replace 29 actual source stage/53 candidate checks/20
+negative also agree. No proof result or provider, lock refresh, worker,
+complete configuration or availability validation is inferred from these.
+
+Pure production branch-membership gate for the independent proof lane:
+`composite/branch_scope/gate.rs` SHA-256
+`f7473a2201a95486ff718a7bd56c94fb60b1e80bc0c308d8a5ba68aa25bc43cf`.
+The prior bucket-selection pure source hash remains unchanged. The new
+internal enum names preserve all previous serialized `ordinary_*` scope
+names and the existing patch-only group fingerprint format.

@@ -67,7 +67,8 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - [`inspect-best-practices --pr-limits`](docs/lifecycle.md#inspect-repository-pr-limits) checks whether an ordinary PR would fit the supplied concurrent and hourly usage. It cannot reserve or create a PR.
 - `inspect-best-practices-ages` reports how 20 fixed read-only queries inherit or override release age and buffer values. Use [`--npm-checks`](docs/planner.md#inspecting-optional-npm-release-timestamps) to inspect missing publication times.
 - `inspect-best-practices-groups` reports group membership and merge flags for these same probes without executing them.
-- [`inspect-best-practices-composite`](docs/best-practices-composite.md) binds a finite, reviewed ordinary npm patch scope to the original policy, lock, exact candidate identity and same-member operation previews; it never supplies an executable plan.
+- [`inspect-best-practices-composite`](docs/best-practices-composite.md) binds a finite, reviewed ordinary npm patch, shared non-major, major or independent separate-bucket scope to the original policy, lock, exact candidate identity and same-member operation previews; it never supplies an executable plan.
+- [`inspect-best-practices-raw-pin-stage`](docs/best-practices-raw-pin-stage.md) compares the original raw canonical caret dev pin/replace stages without conflating selected releases, pin proposals, verified locks and literal manifest values. It is read-only.
 - `inspect-npm-lock` checks whether an approved, in-range release catalog offers a lock-only npm update for a verified direct declaration. It cannot write a lock.
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.

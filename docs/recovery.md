@@ -1060,3 +1060,66 @@ not the native comparison phase. Hosted Node 24.22.3 and pnpm 11.29.1
 were the same versions as the separately passing local reference; the
 actual failure remains open until the deterministic upstream fixture
 correction is verified, not converted to success by the other gates.
+
+### Direct hosted confirmation of the isolated ARM and Maven repairs
+
+The independent repair main revision
+`0a020ec5bb201265262bb28759f61500bd8ae41b08fc204e35bb42b8b5a9f604`
+completed all three directly observed hosted engineering workflows:
+
+* [CI #221](https://github.com/mkusaka/renovo/actions/runs/52995242820):
+  test and SCM observation both passed; 1,672/1,672 Rust cases plus 34
+  documented skips, 843/843 Python cases, native CI package/recovery and
+  worker gates. The previously failing canonical Pip hash-set test
+  passed, and its full-input verify controls remained unchanged.
+* [Native candidate #78](https://github.com/mkusaka/renovo/actions/runs/52995242831):
+  **both x86-64 and ARM64 actual build jobs succeeded**, each 1,672/1,672
+  Nextest plus 34 skips, and 843 Python cases. The previously failing
+  ARM64 `canonical_package_identity_preserves_display_and_exact_non_target_bytes`
+  actually passed (0.024 s). Both native artifacts then passed the
+  actual interruption/restoration checks with exit 72, wrong-pin
+  refusal, original source unchanged, restore true and no retry rename.
+  Review, attest, verify and verify-pair jobs were conditionally skipped;
+  the successful engineering workflow is not a claim that external
+  promotion or signature actions ran.
+* [Reference #82](https://github.com/mkusaka/renovo/actions/runs/52995242812):
+  verify, coverage, fuzz and compare all passed. The [actual repaired
+  Maven upstream capture](recovery-evidence/0a020ec5-hosted-reference-82-maven.json)
+  returned exactly `upstream=54`, `maven_pom_controls=3`, `native=104`,
+  pinned Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. This
+  directly resolves the prior hosted phase-1 case-22 fixture mismatch.
+  The [actual final public replay](recovery-evidence/0a020ec5-hosted-reference-82-public-replay.json)
+  returned all 27 stages green, no failures, on the exact same hosted
+  binary/helper hashes as the earlier Reference public-stage success.
+  Upstream observation was intentionally skipped on push.
+
+| Hosted native recovery | Archive SHA-256 | Executable SHA-256 | Recovery evidence SHA-256 |
+| --- | --- | --- | --- |
+| [ARM64 actual job](https://github.com/mkusaka/renovo/actions/runs/52995242831/job/164087641484) | `638b85a4e236760db56154cc877f567e7ea2c6ced1f7fa0a9aee3c20f796c17e` | `d0ab35e5b425b7ca2b27cdcd9debaa53c47aa4d2990526fb453ace80f80ca229` | [4877df20d12ba7a51e7925a5a5eea78f01b780b77ea0b55bc9b44fcc25947e86](recovery-evidence/0a020ec5-hosted-candidate-78-arm-recovery.json) |
+| [x86-64 actual job](https://github.com/mkusaka/renovo/actions/runs/52995242831/job/164087641998) | `b2a1aa909f0763ac2e9c1e7806b7630e5f59e232df48036d721dd4262d784af0` | `bcf103725cddb81b8f984caf1239820b35d9a03a5e47d8c7123ac54b261a3312` | [46b9fc5b27f4417cdefdcfe4a498c17d28d1e0778c49ff50f3eee575f62a47a4](recovery-evidence/0a020ec5-hosted-candidate-78-x64-recovery.json) |
+
+Both actual architecture receipts agree on the common SBOM
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`
+and exact mixed-report SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+Reference raw Maven and final public summaries SHA-256
+`600de70743c53391c2e40079d8b96132169ec0faff9628f7dc0a8dec41f2bdaa`
+and `ce8f127b7cb2098db31cadfbf640b2470dc5937fa9e7ebde881c78174f7c8344`.
+The original failures remain recorded facts, now directly corrected on
+this exact repair source; local-only repair evidence is no longer the
+sole basis for judging these two issues.
+
+The independent sixth-continuation branch candidate
+`ba91267d26f77b20c57ec134183130026c13e1dbb3ff8e28d41663306bb94360`
+subsequently completed [CI #222](https://github.com/mkusaka/renovo/actions/runs/52995582373)
+with 1,712/1,712 Nextest plus 34 documented skips and 848 Python cases,
+including the repaired Pip hash-set test. Its actual hosted x86-64
+archive `82141585fe551480519c4399048d0c32570208ab4bc1a2dec15d517ff2268f0c`
+and binary `f9a7f6cd5d103cb82c55402e191880810f3ed9668e3de95f7d11ee34dfd82453`
+completed the same actual interrupted package, wrong-pin refusal,
+exact restoration and unchanged-source/no-second-rename check.
+[Raw branch recovery evidence](recovery-evidence/ba91267d-hosted-ci-222-recovery.json)
+SHA-256 `876d7de0b69b0387974fa1566320282f955bf9f1a74dfcdca9d5e58490f24ee5`.
+SCM observation intentionally skipped on the branch; this is not yet
+main/architecture/Reference evidence for that larger sixth source, and
+neither repair nor branch results are production promotion authority.
