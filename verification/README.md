@@ -1043,6 +1043,31 @@ unique exact lookups leave no extra entries.
 Local Z3 5.5.0 returned fourteen unsatisfiable counterexample queries
 and ten satisfiable controls for the cohort model, and twelve
 unsatisfiable queries and eight satisfiable controls for the leaf model.
+
+The [hosted Reference run 77](https://github.com/mkusaka/renovo/actions/runs/52970495478)
+at `b5a8606639f71fc2a9128f0027e60c13f8df3eb93e3d8fd7571db0b1c3d90fd4`
+failed at the cohort model before the Kani and Verus steps. The native
+runner installed Ubuntu Noble Z3 4.8.12-3.1build1, which rejects Boolean
+constant arrays under the explicit QF_AUFLIA logic selection. This was
+reproduced in a private local extraction of that exact Ubuntu package
+(SHA-256
+`3b15884d5f77563b2941f5c679ce9c3d252d098340094f46b891bc57603e3793`,
+independently checked against its published package index). In particular,
+the unmodified cohort model returned an unknown constant `const`
+diagnostic and exit 1.
+
+Both array models now select `ALL` to permit their unchanged
+quantifier-free formulas with constant Boolean arrays; no assertion,
+counterexample query or satisfiable control was removed. The independent
+Z3 4.8.12 and Z3 5.5.0 runs returned the same expected results for all
+registered models, including all 106 unsatisfiable and 83 satisfiable
+queries in the fourteen-model provider/graph verification branch. The
+model runner also reports a failing solver's exit status and captured
+diagnostics rather than silently stopping on a nonzero exit. A synthetic
+exit-7 solver confirmed the diagnostic and hard failure were retained.
+This local dual-version result fixes the reproduced parser incompatibility
+but does not mark the hosted Reference run successful; rerun on the
+corrected integrated revision.
 These are abstract inductive obligations for the candidate contracts,
 not a verification of BTreeMap, parsing, serialization or cryptographic
 hash implementations. Rejected proposals may discard temporary in-memory

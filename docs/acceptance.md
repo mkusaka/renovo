@@ -352,3 +352,59 @@ passed both x86-64 and ARM64 package builds, ABI limits and checksum
 inspection; signed/manual approval steps were skipped, not passed. The
 hosted x86 binary differs from the local compiler build. Exact
 cross-host reproducibility and the full scope of AC-17 remain open.
+
+### Second continuation hosted and local verification
+
+The immutable continuation source
+`177805206f4c9b088996e841ef131ea7fb9c8d9ab115a99d8ab120df5fde4cac`
+passed [branch CI #212](https://github.com/mkusaka/renovo/actions/runs/52972658110)
+in full (1,580 Nextest passes, 34 skips; 795 Python tests; subsequent
+rootless, networkless, resource and offline lockfile worker checks). Its
+production SCM observation was correctly skipped on the validation branch.
+The new native preview interruption and recovery test passed on hosted
+x86-64. Earlier b5a8606 local `verify_reference.sh` independently completed
+all stages, with the 27-stage public replay successful and no failed
+comparison. That earlier comparison is not a substitute for an exact
+final-tree Reference run.
+
+The exact 1778052 source was separately built with official stable
+1.101.0, locked dependencies, mold and path remapping. Local release
+binary SHA-256 was
+`ab12d8336c02486d3b7168bc71f252793e46b296c0a4442836e9022d1e8e767e`;
+archive SHA-256
+`deea6fb0b7360c9e4530d1741d52b21ddb334b3c3cf4c1047454e31c53c3d5ce`,
+and SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+Package verification and checksum succeeded, the packaged mixed plan
+equalled the original, 29 replays and local self-host passed, and each of
+two peer directions replayed 125 edits and 88 registry pages. The
+interrupted local preview replacement exited at the expected boundary
+(72), refused the wrong pin, restored and verified the approved archive,
+was idempotent on retry, preserved the source and reproduced mixed plan
+SHA-256 `f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+The first local invocation without Rust in PATH was rejected; the same
+unmodified driver passed with the declared toolchain environment. The
+hosted artifact has a distinct compiler build and digest. No external
+release, signing or deployment was performed.
+
+The [earlier Reference #77](https://github.com/mkusaka/renovo/actions/runs/52970495478)
+was genuinely red in its verification and coverage jobs, not merely
+queued. Its compare and fuzz jobs succeeded. We preserved the new
+production source and fixed only the bounded proof driver logic
+selection on old Z3 and the instrumented test-child profile destination.
+The test assertion that the reviewed temporary working directory
+remains empty is unchanged. The official Ubuntu Z3 4.8.12 package
+reproduced the constant-array parser rejection; selecting `ALL` preserves
+the exact assertions and checks, and both 4.8.12 and 5.5.0 completed the
+independently registered proof suite, including the cohort and receipt
+models (106 unsatisfiable obligations and 83 satisfiable controls on the
+14-model review tree). A subsequent revision also registers the
+independent graph model; the current integrated proof inventory is the
+one checked into its own tree. On the corrected second continuation
+sources, official Rust instrumented tests with the runner-owned
+`LLVM_PROFILE_FILE` destination passed all seven NuGet and four shared
+pnpm branch cases unmodified, including the formerly red case.
+207 coverage profile files went to the separate runner destination.
+The entire aggregate coverage and exact final hosted Reference workflow
+remain required. Do not classify the old red as passed or waive future
+failures.

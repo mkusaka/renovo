@@ -8,7 +8,12 @@ verify_model() {
         for ((i=0; i<proofs; i++)); do echo unsat; done
         for ((i=0; i<witnesses; i++)); do echo sat; done
     )
-    actual=$(z3 -T:60 -smt2 "$name.smt2")
+    local status=0
+    actual=$(z3 -T:60 -smt2 "$name.smt2") || status=$?
+    if (( status != 0 )); then
+        printf 'Solver failed for %s (exit %s):\n%s\n' "$name" "$status" "$actual" >&2
+        exit 1
+    fi
     if [[ "$actual" != "$expected" ]]; then
         echo "Unexpected solver results for $name" >&2
         exit 1

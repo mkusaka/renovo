@@ -2,7 +2,9 @@
 ; Keys represent the full (name, version) identity, not just package name.
 ; The source implementation is lockfile/pnpm/workspace.rs. This model
 ; assumes unique importer/declaration identities and a validated graph.
-(set-logic QF_AUFLIA)
+; Z3 4.8.12 rejects Boolean constant arrays in QF_AUFLIA.
+; ALL permits the same quantifier-free array and integer assertions.
+(set-logic ALL)
 (declare-const roster (Array Int Bool))
 (declare-const approved (Array Int Bool))
 (declare-const recordKey (Array Int Int))

@@ -2518,3 +2518,14 @@ Ohm formatting and Clippy passed. Nextest passed 1,526 tests across
 19 batches with 34 skipped. The documentation target had no tests.
 Python passed 736 tests, and the public replay passed all 27 stages.
 The local tests do not provide production authorization.
+
+- 2026-12-31: Second continuation 1778052 branch CI #212 passed all test
+  gates; local exact release package and actual interrupted archive
+  recovery also passed. Reference #77 on the preceding b5 main was red
+  in Z3 4.8.12 constant-array parsing and instrumented NuGet test-child
+  profile output; both causes are localized with no change to production
+  code or test constraints. See the [acceptance register](acceptance.md)
+  and [proof notes](../verification/README.md) for dual-version solver
+  evidence, 11 exact instrumented test passes and the remaining hosted
+  Reference requirement. Continue all four implementation lanes; no
+  phase or overall gate is closed by these successes.

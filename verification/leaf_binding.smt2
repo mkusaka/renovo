@@ -2,7 +2,9 @@
 ; verifier. Exact keys represent package spellings; normalized keys
 ; represent ASCII-lowercase identities. Hash equality and version order
 ; stand for checked comparisons, not cryptographic/parser proofs.
-(set-logic QF_AUFLIA)
+; Z3 4.8.12 rejects Boolean constant arrays in QF_AUFLIA.
+; ALL permits the same quantifier-free array and integer assertions.
+(set-logic ALL)
 (declare-const initialReceipts (Array Int Bool))
 (declare-const initialArchives (Array Int Bool))
 (declare-const norm (Array Int Int))

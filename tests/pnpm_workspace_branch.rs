@@ -99,6 +99,7 @@ fn invoke(root: &Path, args: &[&str], input: Option<&Value>) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(root)
         .env_clear()
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .env("PATH", std::env::var_os("PATH").unwrap())
         .args(args)
         .stdin(Stdio::piped())

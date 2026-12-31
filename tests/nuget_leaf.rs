@@ -73,6 +73,9 @@ fn invoke(root: &Path, args: &[&str], data: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(root)
         .env_clear()
+        // Preserve only the coverage runner's profile destination; the
+        // disposable project must still remain completely untouched.
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
