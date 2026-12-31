@@ -1,0 +1,89 @@
+{
+  "fixed_receipts_sha256": "5dd7d770055843cff188e55b729e4d760722d0137299d16b228ca2cb74bf78ce",
+  "native_sha256": "6d7c9db3fc19b66acf92723add1b9af0a5645eb198c8ef0af4eb48dab8d07f96",
+  "network_namespace": true,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "package_installations": 0,
+  "package_scripts": 0,
+  "results": [
+    {
+      "actual_registry_verified": false,
+      "branch": "renovate/pin-dependencies",
+      "changed": false,
+      "manifest_sha256": "bef14af777ed07f868227ad14ea5d776a9590d8499b248fe9163926e4cf3c131",
+      "native_graph_after": {
+        "report": {
+          "direct": 14,
+          "edges": 272,
+          "legacy_sha1_fields": 28,
+          "records": 206,
+          "schema": 1,
+          "selectors": 239,
+          "sha512_fields": 178,
+          "wildcard_peers": 3
+        },
+        "status": 0
+      },
+      "native_graph_before": {
+        "report": {
+          "direct": 14,
+          "edges": 272,
+          "legacy_sha1_fields": 28,
+          "records": 206,
+          "schema": 1,
+          "selectors": 239,
+          "sha512_fields": 178,
+          "wildcard_peers": 3
+        },
+        "status": 0
+      },
+      "package_installation": false,
+      "pin_lock_sha256": "6674db7cdf7fcc4624a3ac36eaeea7d0130bc56ed2f4d514a3fb31049aca2ee6",
+      "remote_authorized": false,
+      "repeat_same": true,
+      "source_post_update_complete": false,
+      "standalone_lock_sha256": "6674db7cdf7fcc4624a3ac36eaeea7d0130bc56ed2f4d514a3fb31049aca2ee6",
+      "standalone_only": true
+    },
+    {
+      "actual_registry_verified": false,
+      "branch": "renovate/definitelytyped",
+      "changed": false,
+      "manifest_sha256": "697fcc5a5cab5cc047e4c7852790f07a79743a3410fd0859677cad1d2976771a",
+      "native_graph_after": {
+        "report": {
+          "direct": 14,
+          "edges": 272,
+          "legacy_sha1_fields": 28,
+          "records": 206,
+          "schema": 1,
+          "selectors": 239,
+          "sha512_fields": 178,
+          "wildcard_peers": 3
+        },
+        "status": 0
+      },
+      "native_graph_before": {
+        "report": {
+          "direct": 14,
+          "edges": 272,
+          "legacy_sha1_fields": 28,
+          "records": 206,
+          "schema": 1,
+          "selectors": 239,
+          "sha512_fields": 178,
+          "wildcard_peers": 3
+        },
+        "status": 0
+      },
+      "package_installation": false,
+      "pin_lock_sha256": "96ee28537db07b0609ce6cd33cd8583d63dbefa9ce78205a913d92125b21187b",
+      "remote_authorized": false,
+      "repeat_same": true,
+      "source_post_update_complete": false,
+      "standalone_lock_sha256": "96ee28537db07b0609ce6cd33cd8583d63dbefa9ce78205a913d92125b21187b",
+      "standalone_only": true
+    }
+  ],
+  "tool": "yarn-deduplicate@6.0.2"
+}
