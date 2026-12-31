@@ -1621,7 +1621,15 @@ fn bundler_metadata_only_exact_pair_and_range_maintenance() {
             let stage = clean(value, "fixture_failure_stage")?;
             let reason = clean(value, "fixture_failure_reason")?;
             let status = value["fixture_failure_status"].as_u64().filter(|status| (1..=255).contains(status))?;
-            Some(serde_json::json!({"stage":stage,"reason":reason,"status":status}))
+            let mut failure = serde_json::json!({"stage":stage,"reason":reason,"status":status});
+            if let Some(version) = value["fixture_bundler_version"].as_str()
+                && version.split('.').count() == 3
+                && version.split('.').all(|part| !part.is_empty() && part.len() <= 4
+                    && part.bytes().all(|byte| byte.is_ascii_digit()))
+            {
+                failure["bundler_version"] = serde_json::json!(version);
+            }
+            Some(failure)
         }).unwrap_or_else(|| serde_json::json!({
             "stage":"wrapper_unclassified", "reason":"no_bounded_marker", "status":run.status.code()
         }));

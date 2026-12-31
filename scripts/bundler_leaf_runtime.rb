@@ -19,8 +19,12 @@ def fixture_failure(reason, status = 1)
   reason = reason.to_s.tr(" ", "_")
   reason = "fixture_failure" unless safe.match?(reason)
   status = 1 unless status.is_a?(Integer) && status.between?(1, 255)
-  puts JSON.generate({"fixture_failure_stage"=>stage,"fixture_failure_reason"=>reason,
-                      "fixture_failure_status"=>status})
+  report = {"fixture_failure_stage"=>stage,"fixture_failure_reason"=>reason,
+            "fixture_failure_status"=>status}
+  if defined?($fixture_bundler_version) && $fixture_bundler_version
+    report["fixture_bundler_version"] = $fixture_bundler_version
+  end
+  puts JSON.generate(report)
   exit status
 end
 
@@ -224,6 +228,7 @@ begin
 $fixture_stage = "bundler_version"
 version, _stderr, result = Open3.capture3("bundle", "--version")
 fixture_failure("bundler_version") unless result.success? && version.match?(/\ABundler version (?:2\.[6-9]|[3-4]\.\d+)\.\d+\s*\z/)
+$fixture_bundler_version = version.strip.delete_prefix("Bundler version ")
 archives = PACKAGES.map do |(name, version), raw|
   {"name" => name, "version" => version, "sha256" => Digest::SHA256.hexdigest(raw),
    "archive_base64" => Base64.strict_encode64(raw)}

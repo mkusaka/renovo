@@ -36,9 +36,11 @@ RUBY_REASONS = {
 
 
 class FixtureFailure(Exception):
-    def __init__(self, stage, reason, status=1):
+    def __init__(self, stage, reason, status=1, version=None):
         self.report = {"fixture_failure_stage": stage, "fixture_failure_reason": reason,
                        "fixture_failure_status": status if type(status) is int and 1 <= status <= 255 else 1}
+        if type(version) is str and re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}",version):
+            self.report["fixture_bundler_version"] = version
 
 
 def stage(value):
@@ -50,13 +52,14 @@ def runtime_failure(stdout, status):
     if len(stdout) <= 4096:
         try:
             row = json.loads(stdout)
-            if (type(row) is dict and set(row) ==
-                    {"fixture_failure_stage", "fixture_failure_reason", "fixture_failure_status"}
+            fields = {"fixture_failure_stage", "fixture_failure_reason", "fixture_failure_status"}
+            if (type(row) is dict and set(row) in (fields, fields | {"fixture_bundler_version"})
                     and type(row["fixture_failure_stage"]) is str and row["fixture_failure_stage"] in RUBY_STAGES
                     and type(row["fixture_failure_reason"]) is str and row["fixture_failure_reason"] in RUBY_REASONS
                     and type(row["fixture_failure_status"]) is int
                     and row["fixture_failure_status"] == status):
-                return FixtureFailure(row["fixture_failure_stage"], row["fixture_failure_reason"], status)
+                return FixtureFailure(row["fixture_failure_stage"], row["fixture_failure_reason"], status,
+                                      row.get("fixture_bundler_version"))
         except (ValueError, TypeError):
             pass
     return FixtureFailure("isolated_runtime", "unclassified", status)
