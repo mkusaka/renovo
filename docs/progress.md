@@ -3064,3 +3064,19 @@ filesystem, PID and capability isolation, no credentials/lifecycle scripts,
 and exact official tool archives. Only the closed standalone transform and
 frozen witness are established; no general solver or remote authority.
 See [Yarn Classic record](yarn-classic-frozen-reference.md).
+
+Independent typed local Yarn dedupe: fresh official Nextest647/647
+(13 skips), all-feature focused Clippy, exact immutable CLI SHA-256
+`b33a2aa1511898885cfeabc5bf66af8ebbabda7c45bdefae1d5d15bf251186dc`.
+Fixed official Yarn Classic 1.22.22 actual 16/16 isolated frozen checks
+(10 original/dedup, four independently reviewed committed candidates, two
+negative mirror/hash controls). Four typed local stage/withdraw/recovery
+checks with exact commit and preserved HEAD/index/worktree, generic
+lock-only stage/restore held, existing paired Yarn/general artifact
+fixtures retained. The exact Yarn archive digest is in the caller-attested
+frozen receipt; it is not proof of process invocation. Standalone actual
+deduplicate 6.0.2 retained five exact byte/semantic/repeat results and two
+native holds. Python3.12/3.13 each20/20. The optional fixed Yarn reference
+replay requires all three trusted local archive/tool paths and kernel
+isolation, not a live network fallback. It is local reviewed artifact
+behavior, not general resolver/remote publication.

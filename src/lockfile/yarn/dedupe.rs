@@ -1,5 +1,6 @@
-//! Explicit read-only highest-existing-version projection for a reviewed,
-//! canonical standalone Yarn Classic graph. This is not yarn-deduplicate.
+//! Explicit highest-existing-version projection for a reviewed standalone
+//! Yarn Classic graph. Read-only preview and a separate sealed local-only
+//! transaction; not a Yarn solver or invocation of yarn-deduplicate.
 use super::{
     super::{review::objects, shared::verify_archive},
     descriptor, package, parse, permits, provenance, quoted, verify, version,
@@ -7,6 +8,8 @@ use super::{
 use crate::unique_json;
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
@@ -313,6 +316,10 @@ fn acyclic(records: &[Record<'_>], selectors: &[Vec<&str>]) -> Option<()> {
 /// the local repository nor any package manager is invoked.
 pub fn preview(input: impl Read) -> Result<Preview, &'static str> {
     let request: Request = unique_json::read_object(input, 16 * 1024 * 1024).ok_or(BAD)?;
+    project(request)
+}
+
+fn project(request: Request) -> Result<Preview, &'static str> {
     if request.schema != 1
         || request.manifest.len() > 256 * 1024
         || request.lock.len() > LOCK_LIMIT
@@ -371,4 +378,132 @@ pub fn preview(input: impl Read) -> Result<Preview, &'static str> {
         manifest: request.manifest,
         lock: output,
     })
+}
+
+// The independent supervisor binds a cold frozen comparison to the exact
+// input and output bytes. These digests identify evidence, not proof that
+// the supervisor executed a particular runtime. No package is unpacked or
+// executed by the Rust projection or the Git transaction.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrozenReceipt {
+    yarn_version: String,
+    yarn_archive_sha256: String,
+    manifest_sha256: String,
+    before_lock_sha256: String,
+    after_lock_sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Review {
+    schema: u8,
+    revision: String,
+    #[serde(deserialize_with = "unique_json::object")]
+    input: Request,
+    #[serde(deserialize_with = "unique_json::object")]
+    frozen: FrozenReceipt,
+}
+
+type Files = BTreeMap<String, String>;
+pub(crate) const MANIFEST: &str = "package.json";
+pub(crate) const LOCK: &str = "yarn.lock";
+
+/// This type remains sealed to the independently checked review. Both
+/// manifest and lock are always bound; only the lock may be changed.
+pub(crate) struct DedupeProposal {
+    originals: Files,
+    changes: Files,
+}
+
+impl DedupeProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn sha(source: &str) -> String {
+    format!("{:x}", Sha256::digest(source.as_bytes()))
+}
+
+fn checked(bytes: &[u8], base: &str) -> Result<DedupeProposal, &'static str> {
+    if bytes.len() > 16 * 1024 * 1024
+        || !matches!(base.len(), 40 | 64)
+        || base.bytes().all(|byte| byte == b'0')
+        || !base
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    {
+        return Err(BAD);
+    }
+    let request: Review = unique_json::from_object(bytes).map_err(|_| BAD)?;
+    if request.schema != 1
+        || request.revision != base
+        || request.frozen.yarn_version != "1.22.22"
+        || request.frozen.yarn_archive_sha256
+            != "c17d3797fb9a9115bf375e31bfd30058cac6bc9c3b8807a3d8cb2094794b51ca"
+        || request.frozen.manifest_sha256 != sha(&request.input.manifest)
+        || request.frozen.before_lock_sha256 != sha(&request.input.lock)
+    {
+        return Err(BAD);
+    }
+    let originals = Files::from([
+        (MANIFEST.into(), request.input.manifest.clone()),
+        (LOCK.into(), request.input.lock.clone()),
+    ]);
+    let preview = project(request.input)?;
+    if preview.moved_selectors == 0
+        || originals.get(LOCK) == Some(&preview.lock)
+        || originals.get(MANIFEST) != Some(&preview.manifest)
+        || request.frozen.after_lock_sha256 != sha(&preview.lock)
+    {
+        return Err(BAD);
+    }
+    let changes = Files::from([
+        (MANIFEST.into(), preview.manifest),
+        (LOCK.into(), preview.lock),
+    ]);
+    Ok(DedupeProposal { originals, changes })
+}
+
+/// Local-only content-addressed create-only branch. The immutable
+/// full tracked root inventory and original blobs are checked in Git,
+/// in addition to the complete native graph/archive review.
+pub fn branch(bytes: &[u8], base: &str) -> Result<Value, &'static str> {
+    const ERROR: &str = "reviewed Yarn dedupe branch failed";
+    let proposal = checked(bytes, base)?;
+    let published = crate::git::create_yarn_dedupe_branch(base, &proposal).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
+}
+
+/// Read-only live observation. No remote staging grant and no worker.
+pub fn stage_check(
+    bytes: &[u8],
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "reviewed Yarn dedupe local stage check failed";
+    let proposal = checked(bytes, base)?;
+    let changed =
+        crate::git::check_yarn_dedupe_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    if changed != 1 {
+        return Err(ERROR);
+    }
+    Ok(
+        json!({"files":1,"tree":tree,"commit":commit,"revision":base,
+              "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Recover the exact withdrawn local commit after revalidating the same
+/// sealed receipt and closed tracked roster. Generic restore still holds.
+pub fn restore(bytes: &[u8], base: &str, tree: &str, commit: &str) -> Result<Value, &'static str> {
+    const ERROR: &str = "reviewed Yarn dedupe restoration failed";
+    let proposal = checked(bytes, base)?;
+    crate::git::restore_yarn_dedupe(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(json!({"restored":true,"commit":commit}))
 }

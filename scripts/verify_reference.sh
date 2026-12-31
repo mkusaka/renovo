@@ -205,6 +205,17 @@ compare_stage scripts/matcher_oracle.py "$work" --binary "$binary"
 compare_stage scripts/pip_hash_oracle.py --root "$work" --binary "$binary" --reviewed-local
 compare_stage scripts/pip_hash_set_oracle.py --root "$work" --binary "$binary" --branch --stage-check --restore
 compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary" --reviewed-local
+# Optional exact independently pinned Yarn standalone/Classic runtime gate.
+# No implicit network fetch or relaxed kernel isolation: all three trusted
+# local tool inputs are required together, otherwise a requested gate fails.
+if [[ -n ${RENOVO_YARN_REFERENCE_ARCHIVES:-}${RENOVO_YARN_CLASSIC_ARCHIVE:-}${RENOVO_YARN_REFERENCE_NODE:-} ]]; then
+  if [[ -z ${RENOVO_YARN_REFERENCE_ARCHIVES:-} || -z ${RENOVO_YARN_CLASSIC_ARCHIVE:-} || -z ${RENOVO_YARN_REFERENCE_NODE:-} ]]; then
+    printf 'Incomplete fixed Yarn reference tool inputs\n' >&2
+    exit 1
+  fi
+  compare_stage scripts/yarn_deduplicate_tool_reference.py "$work" --archives "$RENOVO_YARN_REFERENCE_ARCHIVES" --node "$RENOVO_YARN_REFERENCE_NODE" --binary "$binary"
+  compare_stage scripts/yarn_classic_frozen_reference.py "$work" --archive "$RENOVO_YARN_CLASSIC_ARCHIVE" --node "$RENOVO_YARN_REFERENCE_NODE" --binary "$binary" --reviewed-local
+fi
 compare_stage scripts/maven_gradle_age_oracle.py "$work" --binary "$binary"
 compare_stage scripts/maven_review_oracle.py "$work" --binary "$binary"
 compare_stage scripts/gradle_release_flags_oracle.py "$work" --binary "$binary"

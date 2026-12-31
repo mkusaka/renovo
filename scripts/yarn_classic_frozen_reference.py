@@ -366,12 +366,80 @@ def run_install(node, tool, cli, base, state, records, *, negative=None):
     return verify_install(project,manifest,targets,receipts)
 
 
+
+def reviewed_local(binary, root, case, fmt):
+    """Four disjoint local transitions, never a real repository or remote."""
+    root.mkdir()
+    before,after=case["input"],case["expected"]
+    env={"PATH":"/usr/bin:/bin","HOME":str(root),"GIT_CONFIG_NOSYSTEM":"1",
+         "GIT_CONFIG_GLOBAL":"/dev/null","GIT_AUTHOR_NAME":"Fixture",
+         "GIT_AUTHOR_EMAIL":"fixture@example.invalid","GIT_COMMITTER_NAME":"Fixture",
+         "GIT_COMMITTER_EMAIL":"fixture@example.invalid"}
+
+    def git(*args):
+        return subprocess.run(["/usr/bin/git","-c","core.hooksPath=/dev/null",*args],
+                              cwd=root,env=env,input=b"",capture_output=True,
+                              timeout=10,check=True).stdout
+
+    def native(*args,receipt=None,held=False):
+        p=subprocess.run([binary,*args],cwd=root,env=env,
+                         input=b"" if receipt is None else json.dumps(receipt).encode(),
+                         capture_output=True,timeout=10)
+        if held:
+            require(p.returncode==1 and not p.stdout)
+            return None
+        require(p.returncode==0 and not p.stderr)
+        return load(p.stdout)
+
+    git("init","--quiet","--object-format="+fmt)
+    for path,body in (("package.json",before["manifest"]),("yarn.lock",before["lock"])):
+        (root/path).write_bytes(body.encode())
+    git("add","package.json","yarn.lock")
+    git("commit","-qm","inert base")
+    base=git("rev-parse","HEAD").decode().strip()
+    index=(root/".git/index").read_bytes()
+    receipt={"schema":1,"revision":base,"input":before,
+             "frozen":{"yarn_version":VERSION,"yarn_archive_sha256":SHA256,
+                       "manifest_sha256":sha256(before["manifest"].encode()),
+                       "before_lock_sha256":sha256(before["lock"].encode()),
+                       "after_lock_sha256":sha256(after["lock"].encode())}}
+    created=native("branch-yarn-dedupe-highest",base,receipt=receipt)
+    require(created["created"] is True)
+    commit=created["commit"]
+    tree=git("rev-parse",f"{commit}^{{tree}}").decode().strip()
+    require(created["branch"]==f"renovo/{base}/{tree}" and
+            git("show","-s","--format=%P",commit).decode().strip()==base and
+            git("diff","--name-only",base,commit)==b"yarn.lock\n")
+    state={"manifest":git("show",f"{commit}:package.json").decode(),
+           "lock":git("show",f"{commit}:yarn.lock").decode()}
+    require(state["manifest"]==before["manifest"] and state["lock"]==after["lock"])
+    stage=native("stage-check-yarn-dedupe-highest",base,tree,commit,receipt=receipt)
+    require(stage=={"files":1,"tree":tree,"commit":commit,"revision":base,
+                    "reviewed_only":True,"remote_stage":False})
+    native("stage-check",base,tree,commit,held=True)
+    require(native("withdraw-local",base,tree,commit)=={"restored":False,"commit":commit})
+    native("stage-check-yarn-dedupe-highest",base,tree,commit,receipt=receipt,held=True)
+    native("restore-local",base,tree,commit,held=True)
+    require(native("restore-yarn-dedupe-highest",base,tree,commit,receipt=receipt)
+            =={"restored":True,"commit":commit})
+    require(native("stage-check-yarn-dedupe-highest",base,tree,commit,receipt=receipt)==stage)
+    native("stage-check",base,tree,commit,held=True)
+    require(native("branch-yarn-dedupe-highest",base,receipt=receipt)==
+            {"branch":created["branch"],"commit":commit,"created":False})
+    require((root/".git/index").read_bytes()==index and
+            git("rev-parse","HEAD").decode().strip()==base and
+            (root/"package.json").read_bytes()==before["manifest"].encode() and
+            (root/"yarn.lock").read_bytes()==before["lock"].encode())
+    return state
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference",type=Path)
     parser.add_argument("--archive",type=Path,required=True)
     parser.add_argument("--node",type=Path,required=True)
     parser.add_argument("--binary",type=Path,required=True)
+    parser.add_argument("--reviewed-local",action="store_true",
+                        help="also verify a sealed local branch/recovery and freeze the committed lock")
     args=parser.parse_args()
     verify(args.reference)
     cases=list(oracle.fixtures())
@@ -395,6 +463,11 @@ def main():
             for label,state in (("original",before),("deduped",after)):
                 report=run_install(node,tool,cli,root/f"{idx}-{label}",state,before["trusted"])
                 results.append({"name":case["name"],"state":label,**report})
+            if args.reviewed_local and case["expected"]["moved_selectors"]:
+                fmt="sha1" if idx%2==0 else "sha256"
+                committed=reviewed_local(binary,root/f"{idx}-git",case,fmt)
+                report=run_install(node,tool,cli,root/f"{idx}-committed",committed,before["trusted"])
+                results.append({"name":case["name"],"state":"committed","git":fmt,**report})
         for negative in ("missing","corrupt"):
             report=run_install(node,tool,cli,root/f"negative-{negative}",cases[0]["input"],
                                cases[0]["input"]["trusted"],negative=negative)

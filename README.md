@@ -93,6 +93,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `review-digest` evaluates a [reviewed action digest or hypothetical pin](docs/planner.md). It grants no write or lookup authority.
 - `verify-yarn-graph` checks a reviewed Yarn Classic dependency graph offline. It does not fetch packages or authorize lock edits.
 - `preview-yarn-dedupe-highest` proposes a [reviewed highest-existing-version Yarn Classic projection](docs/lockfile.md#highest-existing-yarn-classic-version-preview); it does not invoke Yarn or authorize publication.
+- `branch-yarn-dedupe-highest`, `stage-check-yarn-dedupe-highest` and `restore-yarn-dedupe-highest` provide a distinct strictly reviewed [standalone local lock-only transaction](docs/yarn-classic-frozen-reference.md#separate-reviewed-local-operation). They neither execute Yarn nor permit generic or remote staging.
 - `review-docker-digest` checks a source-bound Docker update with separately supplied registry evidence. It returns a digest and counts only.
 - `verify-pnpm GROUP BASE_SHA` reconstructs [pnpm v9-format leaf updates](docs/pnpm.md). `branch-pnpm GROUP BASE_SHA` also checks the repository layout before creating a local branch.
 - `verify-pnpm-workspace GROUP BASE_SHA` returns an [offline shared pnpm proposal](docs/pnpm.md#explicit-shared-lock-proposal) for an explicit leaf-only roster. It never creates a branch.

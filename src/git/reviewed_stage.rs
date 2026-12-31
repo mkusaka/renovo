@@ -6,6 +6,7 @@ use crate::lockfile::{
     nuget::{LeafProposal, graph::GraphProposal},
     pip::{LegacyProposal, hash_set::HashSetProposal},
     terraform::MirrorProposal,
+    yarn::dedupe::DedupeProposal,
 };
 mod condition;
 use crate::publish::PnpmWorkspaceProposal;
@@ -26,6 +27,7 @@ pub(super) enum Pair<'a> {
     Go(&'a GoLeafProposal),
     TerraformMirror(&'a MirrorProposal),
     Gradle(&'a GradleProposal),
+    YarnDedupe(&'a DedupeProposal),
 }
 
 impl Pair<'_> {
@@ -49,6 +51,10 @@ impl Pair<'_> {
             }
             Pair::Gradle(proposal) => {
                 super::gradle_companion::check_reviewed(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::YarnDedupe(proposal) => {
+                super::yarn_dedupe::check(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
         }
@@ -358,6 +364,25 @@ pub(super) fn check_gradle_candidate(
         proposal.changes(),
     )?;
     (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+/// Dedupe is a reviewed two-input pair with exactly one modified path.
+/// Both candidate blobs are read, so an unrelated manifest edit cannot
+/// be laundered as a lock-only typed recovery.
+pub(super) fn check_yarn_dedupe_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &DedupeProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 1).then_some(()).ok_or_else(|| BAD.into())
 }
 
 /// Compare an exact live immutable pair against a sealed receipt. The

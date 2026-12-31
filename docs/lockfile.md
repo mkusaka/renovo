@@ -683,6 +683,13 @@ holds. Upstream still uses an unversioned external command; neither
 comparison proves complete yarn-deduplicate or Yarn install behavior,
 and this does not enable the policy option in unattended operation.
 
+The third [fixed Yarn Classic frozen comparison and reviewed local boundary](yarn-classic-frozen-reference.md)
+independently evaluates cold offline original and deduped synthetic graphs.
+A separate sealed local-only command family can consume exact supervisor
+review evidence and the committed closed standalone root, with generic
+lock-only stage/restore held. The read-only preview, policy planner and
+generic paired Yarn paths do not gain publication authority.
+
 ### Highest-existing-version verification record
 
 At coexisting native code revision `0dbdee6`, official stable Rust

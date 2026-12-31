@@ -414,6 +414,36 @@ fn run() -> Result<(), String> {
     if command == Some("preview-yarn-dev-pins") && args.len() == 1 {
         return output(&renovo::lockfile::yarn::pins::preview(io::stdin().lock())?);
     }
+    if (command == Some("branch-yarn-dedupe-highest") && args.len() == 2)
+        || (matches!(
+            command,
+            Some("stage-check-yarn-dedupe-highest" | "restore-yarn-dedupe-highest")
+        ) && args.len() == 4)
+    {
+        let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
+        let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        const LIMIT: usize = 16 * 1024 * 1024;
+        io::stdin()
+            .take(LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "transaction input failed")?;
+        if bytes.len() > LIMIT {
+            return Err("oversized transaction".into());
+        }
+        let base = arg(1)?;
+        return output(&match command {
+            Some("branch-yarn-dedupe-highest") => {
+                renovo::lockfile::yarn::dedupe::branch(&bytes, base)
+            }
+            Some("stage-check-yarn-dedupe-highest") => {
+                renovo::lockfile::yarn::dedupe::stage_check(&bytes, base, arg(2)?, arg(3)?)
+            }
+            Some("restore-yarn-dedupe-highest") => {
+                renovo::lockfile::yarn::dedupe::restore(&bytes, base, arg(2)?, arg(3)?)
+            }
+            _ => return Err("invalid command".into()),
+        }?);
+    }
     if command == Some("preview-yarn-dedupe-highest") && args.len() == 1 {
         return output(&renovo::lockfile::yarn::dedupe::preview(
             io::stdin().lock(),

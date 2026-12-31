@@ -1,0 +1,262 @@
+//! Standalone Yarn dedupe local branch boundary. No worker, generic
+//! lock-only authority or remote stage grant.
+use crate::lockfile::yarn::dedupe::{DedupeProposal, LOCK, MANIFEST};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    iter,
+};
+
+const BAD: &str = "unsupported reviewed Yarn dedupe branch layout";
+const MAX_TRACKED: usize = 4096;
+const MAX_ALIAS_BYTES: usize = 8 * 1024 * 1024;
+
+fn reserved(name: &str) -> bool {
+    name.starts_with(".yarn")
+        || name.starts_with(".pnp")
+        || name.starts_with(".pnpm")
+        || name.ends_with(".tgz")
+        || name.ends_with(".tar.gz")
+        || matches!(
+            name,
+            "package.json"
+                | "yarn.lock"
+                | "package-lock.json"
+                | "npm-shrinkwrap.json"
+                | "pnpm-lock.yaml"
+                | "pnpm-workspace.yaml"
+                | "pnpm-workspace.yml"
+                | "pnpmfile.cjs"
+                | "pnpmfile.mjs"
+                | "bun.lock"
+                | "bun.lockb"
+                | "bunfig.toml"
+                | ".bunfig.toml"
+                | ".npmrc"
+                | ".npm"
+                | ".npmignore"
+                | ".node-version"
+                | ".nvmrc"
+                | ".tool-versions"
+                | ".mise.toml"
+                | "mise.toml"
+                | ".mise"
+                | ".gitmodules"
+                | "node_modules"
+                | "bower.json"
+                | ".bowerrc"
+                | "vendor"
+                | "cache"
+                | "yarn-error.log"
+                | "yarn-install.log"
+        )
+}
+
+fn portable(part: &str) -> bool {
+    if part.is_empty()
+        || part.len() > 128
+        || part.ends_with(['.', ' '])
+        || !part
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-+@".contains(&byte))
+    {
+        return false;
+    }
+    let stem = part
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    !matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
+        && !stem
+            .strip_prefix("com")
+            .or_else(|| stem.strip_prefix("lpt"))
+            .is_some_and(|value| value.len() == 1 && value.as_bytes()[0].is_ascii_digit())
+}
+
+fn eligible(path: &str, mode: &str) -> bool {
+    if !matches!(mode, "100644" | "100755")
+        || path.len() > 512
+        || !super::valid_path(path)
+        || path.split('/').count() > 32
+        || !path.split('/').all(portable)
+    {
+        return false;
+    }
+    matches!(path, MANIFEST | LOCK) || !path.to_ascii_lowercase().split('/').any(reserved)
+}
+
+#[derive(Default)]
+struct Roster {
+    aliases: BTreeMap<String, (String, bool)>,
+    alias_bytes: usize,
+    tracked: usize,
+    reviewed: usize,
+}
+
+impl Roster {
+    fn admit(&mut self, path: &str, mode: &str) -> bool {
+        if self.tracked >= MAX_TRACKED || !eligible(path, mode) {
+            return false;
+        }
+        let folded = path.to_ascii_lowercase();
+        for end in path
+            .match_indices('/')
+            .map(|(end, _)| end)
+            .chain(iter::once(path.len()))
+        {
+            let exact = &path[..end];
+            let key = &folded[..end];
+            let file = end == path.len();
+            if let Some((previous, was_file)) = self.aliases.get(key) {
+                if previous != exact || *was_file || file {
+                    return false;
+                }
+            } else {
+                let Some(total) = self.alias_bytes.checked_add(end.saturating_mul(2)) else {
+                    return false;
+                };
+                if total > MAX_ALIAS_BYTES {
+                    return false;
+                }
+                self.alias_bytes = total;
+                self.aliases
+                    .insert(key.to_owned(), (exact.to_owned(), file));
+            }
+        }
+        self.tracked += 1;
+        if matches!(path, MANIFEST | LOCK) {
+            self.reviewed += 1;
+        }
+        true
+    }
+}
+
+pub(super) fn check(base: &str, proposal: &DedupeProposal) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if originals.len() != 2
+        || changes.len() != 2
+        || !originals.contains_key(MANIFEST)
+        || originals.get(MANIFEST) != changes.get(MANIFEST)
+        || !originals.contains_key(LOCK)
+        || changes
+            .get(LOCK)
+            .is_none_or(|lock| originals.get(LOCK) == Some(lock))
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = super::capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err(BAD.into());
+    }
+    let mut roster = Roster::default();
+    super::check_tree(base, |path, _, mode| roster.admit(path, mode))?;
+    if roster.reviewed != 2 {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+/// Generic stage/recovery cannot distinguish the receipt of a lock-only
+/// Yarn transaction. Preserve existing paired (same-directory manifest and
+/// lock) changes, including multi-manager verified-group candidates.
+pub(super) fn check_paired<'a>(paths: impl Iterator<Item = &'a str> + Clone) -> Result<(), String> {
+    let manifests: BTreeSet<_> = paths
+        .clone()
+        .filter_map(|path| match path.rsplit_once('/') {
+            Some((dir, MANIFEST)) => Some(dir),
+            None if path == MANIFEST => Some(""),
+            _ => None,
+        })
+        .collect();
+    for path in paths {
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if name.eq_ignore_ascii_case(LOCK) && !manifests.contains(dir) {
+            return Err("Yarn lock-only candidate requires reviewed local verification".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_roster_checks_only_regular_portable_single_project() {
+        let mut roster = Roster::default();
+        for path in [
+            MANIFEST,
+            LOCK,
+            "README.md",
+            "src/app.ts",
+            ".github/workflows/ci.yml",
+        ] {
+            assert!(roster.admit(path, "100644"), "{path}");
+        }
+        for path in [
+            "PACKAGE.JSON",
+            "YARN.LOCK",
+            "nested/package.json",
+            "other/yarn.lock",
+            "pnpm-workspace.yaml",
+            ".npmrc",
+            ".yarnrc",
+            ".yarnrc.yml",
+            ".yarn/releases/runtime.js",
+            ".pnp.cjs",
+            ".node-version",
+            "npm-shrinkwrap.json",
+            "other/PNPM-LOCK.YAML",
+            "bun.lockb",
+            "node_modules/fixture/index.js",
+            ".tool-versions",
+            "vendor/leaf.tgz",
+            "src/TEST.tar.gz",
+            ".gitmodules",
+            "SRC/other.ts",
+            "src/app.ts/other",
+            "README.MD",
+            "docs/aux.txt",
+            "docs/report .",
+        ] {
+            assert!(!roster.admit(path, "100644"), "{path}");
+        }
+        assert!(!roster.admit("link", "120000"));
+        assert!(!roster.admit("module", "160000"));
+        assert_eq!(roster.reviewed, 2);
+    }
+
+    #[test]
+    fn generic_boundary_holds_only_unpaired_yarn_lock_changes() {
+        for paths in [
+            vec!["yarn.lock"],
+            vec!["lib/yarn.lock", "package.json"],
+            vec!["lib/yarn.lock", "lib/PACKAGE.JSON"],
+            vec!["lib/YARN.LOCK", "other/package.json"],
+            vec!["a/package.json", "a/yarn.lock", "b/yarn.lock"],
+        ] {
+            assert!(check_paired(paths.iter().copied()).is_err(), "{paths:?}");
+        }
+        for paths in [
+            vec!["package.json"],
+            vec!["yarn.lock", "package.json"],
+            vec![
+                "lib/package.json",
+                "lib/yarn.lock",
+                "Cargo.toml",
+                "Cargo.lock",
+            ],
+            vec![
+                "a/package.json",
+                "a/yarn.lock",
+                "b/package.json",
+                "b/yarn.lock",
+            ],
+            vec!["package-lock.json"],
+        ] {
+            assert!(check_paired(paths.iter().copied()).is_ok(), "{paths:?}");
+        }
+    }
+}

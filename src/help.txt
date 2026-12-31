@@ -76,6 +76,9 @@ Preview and verification
   preview-npm-dev-pins [--policy|--selected]
   preview-pnpm-dev-pins [--policy|--selected]
   preview-yarn-dedupe-highest
+  branch-yarn-dedupe-highest BASE_SHA
+  stage-check-yarn-dedupe-highest BASE_SHA TREE_SHA COMMIT_SHA
+  restore-yarn-dedupe-highest BASE_SHA TREE_SHA COMMIT_SHA
   preview-yarn-dev-pins [--policy|--selected]
   review-digest
   review-docker-digest

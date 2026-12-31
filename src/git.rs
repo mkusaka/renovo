@@ -11,6 +11,7 @@ mod reviewed_stage;
 mod solver_companions;
 mod terraform;
 mod terraform_mirror;
+mod yarn_dedupe;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
 use std::{
@@ -282,6 +283,36 @@ pub(crate) fn check_gradle_stage(
     proposal: &crate::lockfile::gradle::GradleProposal,
 ) -> Result<usize, String> {
     reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Gradle(proposal))
+}
+
+/// A reviewed highest-existing-version Yarn proposal changes only its
+/// exact root lock. Its unchanged manifest is also part of the sealed
+/// snapshot and the private tree construction.
+pub(crate) fn create_yarn_dedupe_branch(
+    base: &str,
+    proposal: &crate::lockfile::yarn::dedupe::DedupeProposal,
+) -> Result<Published, String> {
+    yarn_dedupe::check(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Dedupe independently reviewed Yarn Classic selectors\n",
+    )
+}
+
+pub(crate) fn check_yarn_dedupe_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::yarn::dedupe::DedupeProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::YarnDedupe(proposal),
+    )
 }
 
 fn create_checked_branch(
@@ -646,6 +677,7 @@ fn check_staged_locks<'a>(
     base: &str,
     paths: impl Iterator<Item = &'a str> + Clone,
 ) -> Result<(), String> {
+    yarn_dedupe::check_paired(paths.clone())?;
     let shared_root = paths.clone().any(|path| path == "package-lock.json")
         && paths.clone().all(|path| {
             matches!(path, "package-lock.json" | "package.json") || path.ends_with("/package.json")
@@ -1152,6 +1184,7 @@ enum CandidateMove<'a> {
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
     ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
+    ReviewedYarnDedupeRestore(&'a crate::lockfile::yarn::dedupe::DedupeProposal),
 }
 
 pub(crate) fn restore_nuget_leaf(
@@ -1263,6 +1296,20 @@ pub(crate) fn restore_gradle_pair(
         tree,
         commit,
         CandidateMove::ReviewedGradleRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_yarn_dedupe(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::yarn::dedupe::DedupeProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedYarnDedupeRestore(proposal),
     )
 }
 
@@ -1381,6 +1428,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedGradleRestore(proposal) => {
             gradle_companion::check_reviewed(base, proposal)?;
             reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedYarnDedupeRestore(proposal) => {
+            yarn_dedupe::check(base, proposal)?;
+            reviewed_stage::check_yarn_dedupe_candidate(&index, base, commit, proposal)?;
         }
     }
     let transaction = format!(

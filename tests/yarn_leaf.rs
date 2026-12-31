@@ -158,3 +158,41 @@ fn root_policy_checks_directories_and_case_variants() {
         transaction::reject(request(2), "branch-yarn", config);
     }
 }
+
+#[test]
+fn paired_yarn_leaf_preserves_generic_local_stage_and_recovery() {
+    use std::process::{Command, Stdio};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let input = transaction::baseline(path, request(2));
+    let result = transaction::cli(path, "branch-yarn", "weekly", &input);
+    assert!(result.status.success());
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    let base = input["revision"].as_str().unwrap();
+    let commit = report["commit"].as_str().unwrap();
+    let tree = transaction::git(path, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    let tree = tree.trim();
+    let run = |action| {
+        Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(path)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+            .args([action, base, tree, commit])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let stage = run("stage-check");
+    assert!(stage.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&stage.stdout).unwrap()["files"],
+        2
+    );
+    assert!(run("withdraw-local").status.success());
+    assert!(run("restore-local").status.success());
+    let restored = run("stage-check");
+    assert!(restored.status.success());
+    assert_eq!(restored.stdout, stage.stdout);
+    assert!(transaction::git(path, &["status", "--porcelain"]).is_empty());
+}

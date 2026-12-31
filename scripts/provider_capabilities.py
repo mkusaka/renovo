@@ -28,7 +28,7 @@ PUBLIC = {
 # Record an independently reviewable *narrower* lock contract, not a yes/no
 # claim about complete lock generation. Runtime evidence is revision-bound.
 LOCK = {
-    "npm": ("lockfile.md", "npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and bounded Yarn preview"),
+    "npm": ("lockfile.md", "npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and typed reviewed closed Yarn dedupe local recovery"),
     "bun": ("lockfile.md", "verified Bun graph/leaf profiles"),
     "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
