@@ -17,7 +17,7 @@ pub(super) struct Observation {
     closed: Vec<ClosedPr>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum NonOpenState {
     Closed,
@@ -45,6 +45,7 @@ struct ClosedPr {
     // a later exact PR readback. A missing readback is not guessed to be closed.
     state: NonOpenState,
     readback: Readback,
+    readback_number: Option<u64>,
 }
 
 /// Parsed only from the future fixed actually measured source presentation
@@ -193,6 +194,17 @@ pub(super) fn review(
             Disposition::HoldIncomplete,
             Status::ReadbackUnavailable,
             None,
+        );
+    }
+    if matches!(
+        row.readback,
+        Readback::Closed | Readback::Merged | Readback::Open
+    ) && row.readback_number != Some(row.number)
+    {
+        return result(
+            Disposition::HoldIncomplete,
+            Status::ReadbackUnavailable,
+            Some(row.number),
         );
     }
     match row.readback {
