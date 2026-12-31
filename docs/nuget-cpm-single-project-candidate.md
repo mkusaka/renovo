@@ -21,3 +21,15 @@ Independent candidate input changes only the central Demo.Leaf version literal. 
 3. Independent actual tests: two fixed SDK generations + one frozen check, no-op/same receipt and incorrect target rejection, unmatched central reference, version override, extra project, alias, malformed/duplicate versions, old/new/untouched archive mismatch; local candidate exact two-path tree, repeat, stage now/after restore and withdrawn hold, generic stage/restore hold, unchanged third project file. Repeat existing direct/inherited and graph leaf tests.
 
 This is a finite ordinary subset: no solution/multi-project/shared central version updates, package version ranges beyond the exact supported grammar, MSBuild conditions/imports, transitive dependencies/central overrides, noncanonical lock shapes, external feeds/worker/remote. The current full AC09 remains open. Native implementation and fixed SDK comparison will follow the explicit integration/heavy slot; they are not implied by this design.
+
+## Actual source capture (2026-12-31, separate from native)
+
+The fixed existing SDK `10.0.405`, invoked via the new `scripts/nuget_cpm_source_candidate.py`, passed two independently generated locks and one frozen restore on the exact inert local feed. No native or Git lifecycle yet. Actual lock has **schema 2**, framework `net10.0`, row order `aa`, `Demo.Leaf`, each with exactly `type`, `requested`, `resolved`, `contentHash`; both direct. This differs from the pinned upstream old schema 1 fixture and must remain a separate mode. No normalization was performed. Fixture `fixtures/nuget-cpm-source/sdk-10.0.405.reference.json` SHA256 `6d1747a336fc174ffeccfd603996e17b2b12cb5f6356638d99f6a82ddc475d79` captures exact old/new source and emitted lock bytes, all three inert archive identities, and scope flags.
+
+| Source | Original SHA256 | Candidate SHA256 |
+|---|---|---|
+| App.csproj | 8b5e961107617c16b6bec375d56ed7f00a22541941b5d344cb70e81df6708283 | unchanged |
+| Directory.Packages.props | cbc2df07c71b95c09f2c972731686f142a56fc7e0d8a0c2d49b13f447d59ee | b01fb11a7ac1f3d47957517e3f4cab62a8fe0d8a5b8562daf71188b19db37a46 |
+| packages.lock.json | a6606055cb30891157d1d443715ec2e3826d6c3a1b044ddad6d611178ce44c29 | 5eff71fd2bb7d33436bc5e07fec02f0ea384a81bf00d9476a46acdff1a2e44dd |
+
+`Demo.Leaf` direct range/resolution/hash changes and the entire `aa` direct row stays identical. This actual source evidence is a prerequisite for the separate sealed native CPM verifier and local stage/restore lifecycle, not evidence that either is implemented or that a full original shared CPM repository is supported.
