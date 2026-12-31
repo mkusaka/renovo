@@ -461,3 +461,33 @@ after the old group finished. Actual results remain source-bound.
 | reference-fuzz 164185519827 | 19:21:36.339 | 19:31:07.693 | 571.354 |
 
 Active-log spans, not billed cost or a controlled speed comparison.
+
+### Source-bound completed long gate latency summary
+
+For the following complete observed job groups, source-specific first/last
+log timestamps provide approximate critical-span and cumulative job-work
+proxies. The reference rows include four required jobs; architecture rows
+include the two actual build jobs, not conditionally skipped protected
+jobs. Earliest start minus observed main readback is a wait proxy, not
+the scheduler's precise enqueue time. Gradle's readback is known only by
+the later observation bound, so its wait/end proxy is omitted.
+
+| Exact gate | Jobs | Readback-to-first (s) | First-to-last (s) | Sum job spans (s) | Readback-to-last (s) |
+|---|---:|---:|---:|---:|---:|
+| Action Ref98 | 4 | 206.869 | 1153.797 | 2184.907 | 1360.666 |
+| PVP native93 | 2 | 262.343 | 543.482 | 961.870 | 805.825 |
+| Workspace Ref101 | 4 | 386.074 | 1184.212 | 2124.892 | 1570.286 |
+| Workspace native95 | 2 | 287.305 | 554.943 | 901.603 | 842.247 |
+| Metadata native96 | 2 | 233.788 | 493.343 | 908.275 | 727.131 |
+| Gradle native97 | 2 | — | 453.378 | 893.039 | — |
+| Proof-group Ref104 | 4 | 241.170 | 788.745 | 1924.800 | 1029.914 |
+| Catalog Ref105 | 4 | 715.757 | 757.862 | 1817.090 | 1473.619 |
+| Catalog native98 | 2 | 260.456 | 550.152 | 988.666 | 810.608 |
+| Conan native99 | 2 | 15.468 | 492.102 | 884.383 | 507.570 |
+| Evidence Ref107 | 4 | 474.045 | 743.230 | 1771.872 | 1217.275 |
+
+These are separate exact completed workloads. Continued feature/proof
+changes and differing source/runtime inputs, runner assignments and
+queue conditions prevent treating these rows as a controlled timing
+or monetary cost comparison. Pending replacement observations remain
+separate and cancelled runs never counted as successes.

@@ -95,7 +95,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
-| npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and typed reviewed closed Yarn dedupe local recovery](lockfile.md) |
+| npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, verified selected leaf and typed standalone lock-only local recovery, shared pnpm local branch and typed reviewed closed Yarn dedupe local recovery](lockfile.md) |
 | nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held](nuget.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
