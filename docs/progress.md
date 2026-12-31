@@ -2980,3 +2980,33 @@ were withdrawn and restored by their original sealed pair, and were
 rechecked at the same commit; wrong receipt/ref/mode/hidden artifact
 controls held, generic remote stage and restore still held. No Gradle
 solver, wrapper or remote publication is inferred.
+
+Repaired-chain exact integrated checkpoint (local tree
+`4396971fff4243b3059754b7dc778d39186fc106a16324097b8530d360d1e05c`,
+source `16c9d1662c4065e3a2e34d0ce95cb6f1e0bab9c0b96a8d92491c511a3f9ea239`,
+remote candidate commit `155e939321bbbeb29212857e8796b2b74b95cad95493485b73218bf3cc3451dc`):
+full official Nextest **1785/1785** with 34 skips, complete all-target
+all-feature Clippy with warnings denied, Python **867/867**, formatting
+and clean source. Immutable exact debug executable SHA-256
+`affd982e10053b9dc321625659e3a0d199162188d385c1d6a18f83e10d175b52`.
+The first attempt exhausted the workspace's disposable build storage during
+link; the complete successful retry was in a fresh isolated tmpfs target,
+with no source/test weakening and no other agent's build cache modified.
+This later local combined candidate does not replace the independently
+tracked exact published main CI/Reference/native-candidate statuses.
+
+Actual repaired main `0574f981…` Reference #91 completed green on
+31 December 2026 at 17:29 UTC, including the corrected Elm local-vs-registry
+name matcher and all 27 public replay stages. Its normal CI and separate
+scheduler-change candidate #246 also passed. The long-running workflow
+policy then advanced main to `ab47be8e…` by checked fast-forward. The new
+main's own runs and measured pre/post waiting and execution evidence remain
+separate; no runner concurrency, permissions or billing settings changed.
+
+Standalone Yarn deduplicate 6.0.2 (five exactly pinned official archives,
+99 allowed archive files, actual isolated Node CLI, no tool lifecycle or
+registry access): five admitted inert lock fixture transformations matched
+native and independent tool bytes and graph semantics and repeated as exact
+no-ops. Two broader tool-accepted cases remain deliberately held by native.
+This is actual tool comparison, not general Yarn install/solver or remote
+publication. See [standalone tool record](yarn-deduplicate-tool-reference.md).

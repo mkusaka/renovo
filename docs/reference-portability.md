@@ -129,3 +129,56 @@ that detect either direction being incorrectly kept/held.
 SHA-256 `cb8b9cbe616f79fbc31e57adaad3eb2cf36e894fbd9d9e4f767e59c5d371aadf`;
 stderr empty. This is directly reproduced/locally fixed exact failure
 with a script-only repair, not yet a claim of the next hosted result.
+
+### Actual hosted repair confirmation
+
+The script-only repair was published at exact
+`0574f981d362109074ec4a457bae5fb44b31e6e80895eb573b23a827298569d8`.
+The prior Reference #90 failure was a genuine run failure. The next
+main [Reference #91](https://github.com/mkusaka/renovo/actions/runs/53006136489)
+actually completed with compare, verify, coverage and fuzz **success**
+(external upstream job conditionally skipped). Compare job 164124182963
+executed the complete affected matcher at 17:22:26 UTC: 11 presets,
+702 scopes, two opposite local/registry Elm identity controls, 108
+current values, 1,902 file filters, 3,552 package rules and five labels
+matched. Maven also executed 54 upstream cases including three POM
+controls, 104 native cases. Final public replay at
+17:29:21.9515565 UTC was 27/27, failures={} with optimized native SHA-256
+`24434f956d947391a4d29079d591481860bef066720473e09d081ccc3f2a1089`
+and exact action-history helper
+`ec1e2ed10fbdac68a02f27184fe7cf8cad4258ed22b3320c838e134ee716f793`.
+These two hashes are the same actual public binaries as #90, not
+just new locally named artifacts. The complete compare is actually green.
+
+Actual verify observed 22 independent SMT models, 271 proved queries
+and 154 satisfiable controls; 25 successful Kani harness runs, Verus
+14 verified/0 errors, and the three Miri tests in three configurations.
+This neither proves the entire Rust implementation nor converts model
+proofs into production-source proofs. Coverage: lines 56,264/62,422
+(90.13%), functions 5,244/5,715 (91.76%), regions 70,290/80,140 (87.71%),
+above configured thresholds. Fuzz actual runs: 305,898; 918,339;
+363,194 iterations, each 91 seconds. These are bounded observed runs,
+not an exhaustive security assurance.
+
+Repair branch [CI #244](https://github.com/mkusaka/renovo/actions/runs/53006100693)
+and main [CI #245](https://github.com/mkusaka/renovo/actions/runs/53006136466)
+both actually passed 1,757 Rust tests with 34 documented skips and
+854 Python tests. Native x64 packaged rollback also passed: interrupted
+exit72, wrong digest refused, restored prior installation, no retry rename,
+source unchanged, peer recovery two directions (125 edits/88 pages each).
+They emitted identical archive SHA-256
+`2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48`,
+binary SHA-256
+`8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d`,
+and SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+The script-only repair did not trigger a new native matrix workflow
+under its path filter; the prior df37 exact native architecture jobs
+were actually green and the repair does not alter production Rust.
+The following workflow-policy-only branch [CI #246](https://github.com/mkusaka/renovo/actions/runs/53006967862)
+also emitted the identical three digests and recovery state, 1,757/34
+Rust and 856 Python tests. The latter is a separate candidate result,
+not evidence for later feature trees or native ARM re-execution.
+
+[Selected exact actual hosted log lines](recovery-evidence/0574f981-hosted-matcher-repair.json)
+retain timestamps and job IDs; full logs remain at the linked runs.

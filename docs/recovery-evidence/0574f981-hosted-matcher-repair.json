@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "source": "GitHub actual terminal connector logs; selected exact lines only, not a replacement for full workflow logs",
+  "repair_commit": "0574f981d362109074ec4a457bae5fb44b31e6e80895eb573b23a827298569d8",
+  "jobs": [
+    {
+      "id": 164124182963,
+      "first_log_utc": "2026-12-31T17:12:26.1714740Z",
+      "last_log_utc": "2026-12-31T17:29:23.4285899Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:18:20.3530504Z {\"revision\": \"f9ee0f07010bbb1d12c10a3119d24c4d916ff114\", \"upstream\": 54, \"maven_pom_controls\": 3, \"native\": 104}",
+        "2026-12-31T17:22:26.5576496Z 11 manager preset combinations match",
+        "2026-12-31T17:22:26.5577331Z 702 scoped manager decisions match",
+        "2026-12-31T17:22:26.5578251Z 2 Elm local/registry ignoreDeps identity controls match",
+        "2026-12-31T17:22:26.5579113Z 108 current-value decisions match",
+        "2026-12-31T17:22:26.5579798Z 1902 file filter decisions match",
+        "2026-12-31T17:22:26.5581041Z 3552 package-rule decisions and 5 labels match",
+        "2026-12-31T17:29:21.9515565Z {\"binary_sha256\": \"24434f956d947391a4d29079d591481860bef066720473e09d081ccc3f2a1089\", \"failures\": {}, \"helper_sha256\": \"ec1e2ed10fbdac68a02f27184fe7cf8cad4258ed22b3320c838e134ee716f793\", \"passed\": 27, \"schema\": 1, \"stages\": {\"actions\": \"passed\", \"best_practices\": \"passed\", \"branches_sha1\": \"passed\", \"branches_sha256\": \"passed\", \"cargo_graph\": \"passed\", \"custom_manager\": \"passed\", \"go_sums\": \"passed\", \"homebrew_replay\": \"passed\", \"lifecycle\": \"passed\", \"npm_both\": \"passed\", \"npm_graph\": \"passed\", \"npm_installed\": \"passed\", \"performance\": \"passed\", \"pnpm_pins\": \"passed\", \"public_bun_graph\": \"passed\", \"public_cargo_locks\": \"passed\", \"public_corpus\": \"passed\", \"public_custom\": \"passed\", \"public_docker_history\": \"passed\", \"public_grouping\": \"passed\", \"public_history\": \"passed\", \"public_history_npm\": \"passed\", \"public_npm_locks\": \"passed\", \"public_ruby_lock\": \"passed\", \"public_yarn_graph\": \"passed\", \"shadow\": \"passed\", \"yarn_pins\": \"passed\"}}"
+      ]
+    },
+    {
+      "id": 164124182920,
+      "first_log_utc": "2026-12-31T17:12:25.4920741Z",
+      "last_log_utc": "2026-12-31T17:14:59.2423714Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:12:37.7862954Z supervisor passed (6 proofs, 6 controls)",
+        "2026-12-31T17:12:37.7982293Z refund_window passed (4 proofs, 4 controls)",
+        "2026-12-31T17:12:37.8088781Z fifo_rank passed (4 proofs, 3 controls)",
+        "2026-12-31T17:12:37.8193074Z fifo_progress passed (5 proofs, 3 controls)",
+        "2026-12-31T17:12:37.8304247Z batch_stalls passed (5 proofs, 3 controls)",
+        "2026-12-31T17:12:37.8953973Z approval_window passed (7 proofs, 4 controls)",
+        "2026-12-31T17:12:37.9069500Z recovery_move passed (5 proofs, 4 controls)",
+        "2026-12-31T17:12:37.9193340Z activation_retry passed (8 proofs, 7 controls)",
+        "2026-12-31T17:12:37.9486775Z permit_pair passed (6 proofs, 6 controls)",
+        "2026-12-31T17:12:37.9612454Z preview_recovery passed (10 proofs, 10 controls)",
+        "2026-12-31T17:12:37.9754430Z cohort_coverage passed (14 proofs, 10 controls)",
+        "2026-12-31T17:12:37.9897080Z leaf_binding passed (12 proofs, 8 controls)",
+        "2026-12-31T17:12:38.0002935Z merge_intent passed (10 proofs, 8 controls)",
+        "2026-12-31T17:12:38.0107777Z graph_topology passed (10 proofs, 7 controls)",
+        "2026-12-31T17:12:38.0280139Z go_history passed (17 proofs, 10 controls)",
+        "2026-12-31T17:12:38.0426319Z npm_lock_only passed (15 proofs, 7 controls)",
+        "2026-12-31T17:12:38.0580251Z terraform_platforms passed (17 proofs, 6 controls)",
+        "2026-12-31T17:12:38.0741920Z pip_hash_roster passed (25 proofs, 9 controls)",
+        "2026-12-31T17:12:38.0891822Z scoped_grant passed (24 proofs, 10 controls)",
+        "2026-12-31T17:12:38.1033148Z paired_owners passed (25 proofs, 13 controls)",
+        "2026-12-31T17:12:38.1169789Z nuget_leaf_roster passed (24 proofs, 9 controls)",
+        "2026-12-31T17:12:38.1293737Z unlocked_memo passed (18 proofs, 7 controls)",
+        "2026-12-31T17:12:51.0685916Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:12:56.4987195Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:12:59.3205033Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:02.2772710Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:02.7284031Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:03.3672506Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:05.8450041Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:06.8578174Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:09.0268003Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:09.6490901Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:12.4160052Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:20.3348948Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:23.6403610Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:24.2665704Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:27.5944304Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:34.5158630Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:38.0990427Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:41.1554386Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:45.2914319Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:46.5232957Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:47.5225713Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:51.1358667Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:56.0080666Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:13:59.6483036Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:14:21.6280653Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:14:29.8944403Z verification results:: 14 verified, 0 errors",
+        "2026-12-31T17:14:57.2741028Z test tests::miri_concurrent_full_width_refunds_and_dispatch ... ok",
+        "2026-12-31T17:14:57.2741617Z test tests::miri_permits_outlive_the_scheduler_and_independent_refunds ... ok",
+        "2026-12-31T17:14:57.2741951Z test tests::miri_scoped_policy_intersection_preserves_restrictions ... ok",
+        "2026-12-31T17:14:58.1170668Z test tests::miri_concurrent_full_width_refunds_and_dispatch ... ok",
+        "2026-12-31T17:14:58.1171192Z test tests::miri_permits_outlive_the_scheduler_and_independent_refunds ... ok",
+        "2026-12-31T17:14:58.1171590Z test tests::miri_scoped_policy_intersection_preserves_restrictions ... ok",
+        "2026-12-31T17:14:58.9533780Z test tests::miri_concurrent_full_width_refunds_and_dispatch ... ok",
+        "2026-12-31T17:14:58.9534075Z test tests::miri_permits_outlive_the_scheduler_and_independent_refunds ... ok",
+        "2026-12-31T17:14:58.9534346Z test tests::miri_scoped_policy_intersection_preserves_restrictions ... ok"
+      ]
+    },
+    {
+      "id": 164124182602,
+      "first_log_utc": "2026-12-31T17:12:25.7043137Z",
+      "last_log_utc": "2026-12-31T17:16:17.7773191Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:16:17.2159347Z | lines | 56264 | 62422 | 90.13% | 85% |",
+        "2026-12-31T17:16:17.2159730Z | functions | 5244 | 5715 | 91.76% | 85% |",
+        "2026-12-31T17:16:17.2160380Z | regions | 70290 | 80140 | 87.71% | 80% |"
+      ]
+    },
+    {
+      "id": 164124182926,
+      "first_log_utc": "2026-12-31T17:12:24.9529011Z",
+      "last_log_utc": "2026-12-31T17:22:09.5374139Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:19:02.4506560Z Done 305898 runs in 91 second(s)",
+        "2026-12-31T17:20:35.7198053Z Done 918339 runs in 91 second(s)",
+        "2026-12-31T17:22:09.2244066Z Done 363194 runs in 91 second(s)"
+      ]
+    },
+    {
+      "id": 164124183007,
+      "first_log_utc": "2026-12-31T17:12:30.2139823Z",
+      "last_log_utc": "2026-12-31T17:23:28.8463922Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:16:59.7911098Z      Summary [  29.300s] 1757 tests run: 1757 passed, 34 skipped",
+        "2026-12-31T17:18:57.0374140Z {\"arch\": \"x86_64\", \"archive_sha256\": \"2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48\", \"binary_sha256\": \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:19:00.6053967Z {\"schema\": 1, \"binary_sha256\": [\"250565d72e9fe389a5b709c27481069ab8ec9b841ac42ef13f528b0583c555ca\", \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\"], \"directions\": 2, \"edits_per_direction\": 125, \"registry_pages_per_direction\": 88}",
+        "2026-12-31T17:19:02.1280085Z {\"archive_sha256\": \"2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48\", \"binary_sha256\": \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T17:19:51.5910786Z Ran 854 tests in 48.653s"
+      ]
+    },
+    {
+      "id": 164124062952,
+      "first_log_utc": "2026-12-31T17:12:11.6959826Z",
+      "last_log_utc": "2026-12-31T17:23:14.6022928Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:17:10.9826130Z      Summary [  33.486s] 1757 tests run: 1757 passed, 34 skipped",
+        "2026-12-31T17:18:59.1849461Z {\"arch\": \"x86_64\", \"archive_sha256\": \"2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48\", \"binary_sha256\": \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:19:03.1603009Z {\"schema\": 1, \"binary_sha256\": [\"250565d72e9fe389a5b709c27481069ab8ec9b841ac42ef13f528b0583c555ca\", \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\"], \"directions\": 2, \"edits_per_direction\": 125, \"registry_pages_per_direction\": 88}",
+        "2026-12-31T17:19:04.4958086Z {\"archive_sha256\": \"2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48\", \"binary_sha256\": \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T17:19:54.8082924Z Ran 854 tests in 49.553s"
+      ]
+    },
+    {
+      "id": 164126974136,
+      "first_log_utc": "2026-12-31T17:18:03.9552952Z",
+      "last_log_utc": "2026-12-31T17:27:58.2216953Z",
+      "selected_actual_lines": [
+        "2026-12-31T17:21:40.9987852Z      Summary [  28.330s] 1757 tests run: 1757 passed, 34 skipped",
+        "2026-12-31T17:23:36.4530094Z {\"arch\": \"x86_64\", \"archive_sha256\": \"2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48\", \"binary_sha256\": \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:23:40.1187257Z {\"schema\": 1, \"binary_sha256\": [\"250565d72e9fe389a5b709c27481069ab8ec9b841ac42ef13f528b0583c555ca\", \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\"], \"directions\": 2, \"edits_per_direction\": 125, \"registry_pages_per_direction\": 88}",
+        "2026-12-31T17:23:41.5734888Z {\"archive_sha256\": \"2a9ccc3fc94fef8fce0691146b5f44977180245159d0094c2a83b3a73c394d48\", \"binary_sha256\": \"8e7a90ebb2b21c1a8e06ba7f930742a63fc01e598fb240a4584f4dde0983859d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T17:24:33.1448127Z Ran 856 tests in 50.811s"
+      ]
+    }
+  ]
+}

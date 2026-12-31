@@ -660,7 +660,7 @@ The pinned Renovate implementation delegates Yarn v1
 `yarnDedupeHighest` to an unversioned `npx yarn-deduplicate --strategy
 highest` followed by `yarn install`. Neither that CLI nor an exact
 version of it is in the fixed reference's dependency inventory.
-`scripts/yarn_dedupe_oracle.py` consequently uses only the fixed
+The original `scripts/yarn_dedupe_oracle.py` consequently uses only the fixed
 reference's `@yarnpkg/parsers` 3.1.0 and `semver` 7.8.6 to independently
 check five manually specified synthetic projections and two conservative
 holds. It independently checks selector targets and original record
@@ -675,8 +675,13 @@ python3 -B scripts/yarn_dedupe_oracle.py PREPARED_PINNED_RENOVATE \
 ```
 
 This establishes only a restricted highest-existing-version proposal.
-It is not proof of complete yarn-deduplicate or Yarn install behavior,
-and does not enable the policy option in unattended operation.
+The separate [fixed standalone yarn-deduplicate 6.0.2 CLI comparison](yarn-deduplicate-tool-reference.md)
+now independently observes the same five admitted fixtures with exact
+lock bytes, selector semantics and repeat idempotence, and distinguishes
+the two wider tool-accepted cases which the native preview deliberately
+holds. Upstream still uses an unversioned external command; neither
+comparison proves complete yarn-deduplicate or Yarn install behavior,
+and this does not enable the policy option in unattended operation.
 
 ### Highest-existing-version verification record
 
