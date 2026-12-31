@@ -95,6 +95,8 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.
 - `review-digest` evaluates a [reviewed action digest or hypothetical pin](docs/planner.md). It grants no write or lookup authority.
 - `verify-yarn-graph` checks a reviewed Yarn Classic dependency graph offline. It does not fetch packages or authorize lock edits.
+- `inspect-uv-leaf-lock` observes the [strict fixed local uv virtual leaf record](docs/uv-leaf-lock-reference.md#native-strict-read-only-candidate) and independent receipt digests without claiming mirror/lock hash binding or publication.
+- `inspect-helm-chart-lock` checks the [bounded exact Helm v3 Chart.lock digest](docs/helm-lock-audit.md#native-strict-read-only-inspector-source-candidate); it neither invokes Helm nor verifies a chart archive.
 - `preview-yarn-dedupe-highest` proposes a [reviewed highest-existing-version Yarn Classic projection](docs/lockfile.md#highest-existing-yarn-classic-version-preview); it does not invoke Yarn or authorize publication.
 - `branch-yarn-dedupe-highest`, `stage-check-yarn-dedupe-highest` and `restore-yarn-dedupe-highest` provide a distinct strictly reviewed [standalone local lock-only transaction](docs/yarn-classic-frozen-reference.md#separate-reviewed-local-operation). They neither execute Yarn nor permit generic or remote staging.
 - `review-docker-digest` checks a source-bound Docker update with separately supplied registry evidence. It returns a digest and counts only.

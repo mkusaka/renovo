@@ -317,6 +317,12 @@ fn run() -> Result<(), String> {
     if command == Some("inspect-docker-order") && args.len() == 1 {
         return output(&planner::docker_order::inspect(io::stdin().lock())?);
     }
+    if command == Some("inspect-uv-leaf-lock") && args.len() == 1 {
+        return output(&renovo::lockfile::uv::inspect(io::stdin().lock())?);
+    }
+    if command == Some("inspect-helm-chart-lock") && args.len() == 1 {
+        return output(&renovo::lockfile::helm::inspect(io::stdin().lock())?);
+    }
     if command == Some("inspect-go-sums") && args.len() == 1 {
         return output(&renovo::lockfile::go_sums::read_report(io::stdin().lock())?);
     }

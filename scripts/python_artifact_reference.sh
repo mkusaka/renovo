@@ -50,3 +50,4 @@ case "${RENOVO_PIP_HASH_SET_REVIEWED:-0}" in
 esac
 python3 -B scripts/pip_hash_set_oracle.py --pip-python "$python" "$@" "${pip_args[@]}"
 python3 -B scripts/uv_lock_boundary_oracle.py --uv "$work/venv/bin/uv" --python "$python" "$@"
+python3 -B scripts/uv_leaf_schema_reference.py --uv "$work/venv/bin/uv" --python "$python" --uv-sha256 47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4 --check-capture "$@"

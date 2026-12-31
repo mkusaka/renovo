@@ -75,7 +75,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | helm-values | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | helmfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | helmsman | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
+| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | [read-only exact ordered HTTPS Chart.lock digest; native local chart authority and complete HTTPS solver held](helm-lock-audit.md) |
 | hermit | [Link inventory and proposed marker transition](../tests/hermit.rs) | None recorded | None recorded | Unclassified |
 | homeassistant-manifest | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | homebrew | [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs) | None recorded | None recorded | Unclassified |
@@ -101,7 +101,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | paket | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
-| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
+| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [strict read-only uv relative external-mirror leaf shape and independent receipts; lock hash binding, portability, artifact and solver authority absent](uv-leaf-lock-reference.md) |
 | pep723 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip-compile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held](lockfile.md) |

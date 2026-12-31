@@ -64,6 +64,8 @@ Configuration and inspection
   inspect-conan-registry
   inspect-rust-toolchain-channel
   inspect-julia-general-metadata
+  inspect-helm-chart-lock
+  inspect-uv-leaf-lock
   inspect-gradle-version-metadata
   inspect-maven-coordinate-metadata
   inspect-maintenance UNIX_SECONDS

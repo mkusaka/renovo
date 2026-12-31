@@ -159,6 +159,15 @@ if [[ $# -ge 2 ]]; then
 fi
 compare_stage scripts/presets_oracle.py --reference "$work/recommended.capture.json" --binary "$binary"
 compare_stage scripts/helm_oracle.py "$work" --binary "$binary"
+# Optional pinned Helm runtime needs both provisioned inputs and the isolated
+# kernel harness. Do not fall back to a live registry or relaxed isolation.
+if [[ -n ${RENOVO_HELM_REFERENCE_ARCHIVE:-}${RENOVO_HELM_REFERENCE_NODE:-} ]]; then
+  if [[ -z ${RENOVO_HELM_REFERENCE_ARCHIVE:-} || -z ${RENOVO_HELM_REFERENCE_NODE:-} ]]; then
+    printf 'Incomplete fixed Helm reference tool inputs\n' >&2
+    exit 1
+  fi
+  compare_stage scripts/helm_runtime_reference.py --archive "$RENOVO_HELM_REFERENCE_ARCHIVE" --node "$RENOVO_HELM_REFERENCE_NODE" --binary "$binary"
+fi
 compare_stage scripts/schedule_oracle.py --reference "$work/utc.capture.json" --binary "$binary"
 compare_stage scripts/gomod_oracle.py "$work" --binary "$binary"
 compare_stage scripts/gomod_types_oracle.py "$work" --binary "$binary"

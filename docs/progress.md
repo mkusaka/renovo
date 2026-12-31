@@ -3175,3 +3175,24 @@ Current scope is exact fixed corpus, not all repo workflows or target
 runtime/archive/lock, artifact or execution authority. Dedicated native
 comparators retain the prior default Action response and same source
 membership, and the opt-in inventory is a distinct identity.
+
+
+Independent Helm/uv read-only scopes now native/source checked together:
+official625/625 Nextest (16 environment skips), Clippy pass, immutable
+SHA-256 `5a142efe01aeb91f274d5ee488b2be15f8c9a1ccd452a089afd9a26293252319`.
+Helm3.19.0 fixed official archive and kernel-isolated file-only local
+update/build twice, two exact frozen lock/archive repeats, stale digest
+hold. HTTPS canonical digest accepted up to the expected missing-repository
+error; stale rejected earlier, no successful HTTPS solver, remote
+registry or cluster operations. Native one consistent digest, stale and
+local authority holds. Optional exact Helm reference gate requires both
+trusted local archive/Node inputs and kernel isolation.
+UV0.13.15 exact relative external mirror captures old/new two rows and
+three supplied wheel receipts per candidate, two exact locked repeats and
+stale hold, native two exact reports plus three negatives. UV lock hash
+binding, portability, source and artifact verification remain explicitly
+false; no install/build/registry. Python3.12/3.13 each Helm9 +UV3 static
+tests pass. Existing fixed wheel reference wrapper now also checks exact
+UV leaf capture and native inspector with the verified executable hash.
+Both narrow lock evidence rows remain separate from general solver
+coverage and local/remote write authority.

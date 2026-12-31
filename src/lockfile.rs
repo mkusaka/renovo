@@ -9,6 +9,7 @@ pub mod go_sums;
 pub mod gradle;
 mod graph;
 pub(crate) use graph::ReviewedPins;
+pub mod helm;
 pub mod homebrew;
 mod leaf;
 pub mod native;
@@ -21,6 +22,7 @@ pub(crate) mod review;
 pub mod shared;
 pub mod swift;
 pub mod terraform;
+pub mod uv;
 pub mod yarn;
 
 use semver::Version;
