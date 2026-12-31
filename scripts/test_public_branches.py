@@ -24,6 +24,7 @@ class PublicBranches(unittest.TestCase):
         self.tip = None
         self.link = None
         self.workdir = None
+        self.dual = False
         self.runner = patch.object(branches.subprocess, "run", side_effect=self.dispatch)
         self.runner.start()
         self.addCleanup(self.runner.stop)
@@ -34,6 +35,8 @@ class PublicBranches(unittest.TestCase):
         if argv[0] == "git":
             self.assertNotIn(argv[1], ("fetch", "clone", "push", "pull"))
             result = RUN(argv, **options)
+            if argv[1:3] == ("update-ref", "--no-deref"):
+                self.dual = argv[3] != "-d"
             if argv[1] == "symbolic-ref":
                 if argv[2] == "--delete":
                     self.link = None
@@ -50,6 +53,12 @@ class PublicBranches(unittest.TestCase):
             self.assertNotIn("renovate.json5", json.loads(options["input"])["files"])
         command = argv[1]
         self.calls.append(command)
+        if self.dual:
+            if self.mode == "accept-dual-" + command:
+                return subprocess.CompletedProcess(argv, 0, b"{}")
+            reason = (b"remote state differs from approval" if command == "stage-check"
+                      else b"conflicting candidate or recovery ref")
+            return subprocess.CompletedProcess(argv, 1, b"", b"renovo: " + reason + b"\n")
         if command == "extract":
             response = [{"name": "demo", "datasource": "npm", "manager": "npm", "current": "1.2.3"}]
         elif command == "plan":
@@ -64,7 +73,7 @@ class PublicBranches(unittest.TestCase):
                     or (self.link and self.mode != "symbolic-stage")):
                 reason = b"renovo: remote state differs from approval\n"
                 return subprocess.CompletedProcess(argv, 1, b"", reason)
-            if self.calls.count("stage-check") == 3 and self.mode == "restored-drift":
+            if self.calls.count("stage-check") == 4 and self.mode == "restored-drift":
                 return subprocess.CompletedProcess(argv, 0, b"{}")
             response = dict(revision=self.base, tree=argv[3], commit=self.tip,
                             files=2 if self.mode == "extra-file" else 1)
@@ -138,6 +147,7 @@ class PublicBranches(unittest.TestCase):
         self.assertEqual(branches.trial(CLI, FILES), 1)
         self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch", "stage-check", "branch",
                                       "withdraw-local", "branch", "stage-check", "restore-local",
+                                      "withdraw-local", "stage-check", "branch", "restore-local",
                                       "stage-check", "branch", "branch", "stage-check", "branch"])
         stale, raced, actual = self.deletions
         self.assertEqual(raced[:2], ("refs/heads/renovo/demo", self.tip))
@@ -160,6 +170,18 @@ class PublicBranches(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     branches.trial(CLI, FILES, "sha256")
                 self.assertIsNotNone(self.link)
+                self.assertFalse(self.workdir.exists())
+
+    def test_each_operation_must_refuse_two_direct_refs_at_the_same_tip(self):
+        for command in ("restore-local", "withdraw-local", "stage-check", "branch"):
+            with self.subTest(command=command):
+                self.mode = "accept-dual-" + command
+                self.tip, self.dual = None, False
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    branches.trial(CLI, FILES)
+                self.assertTrue(self.dual)
+                self.assertEqual(self.calls[-1], command)
                 self.assertFalse(self.workdir.exists())
 
     def test_no_groups_do_not_publish_or_delete(self):
