@@ -185,6 +185,29 @@ class Shadow(unittest.TestCase):
                 self.assertNotIn("private", err.getvalue())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
+    def test_cli_storage_diagnostics_disclose_no_private_input_or_error_path(self):
+        import errno
+        import io
+        from shadow import main
+
+        with TemporaryDirectory() as work:
+            for suffix in ("snapshot", "reference"):
+                (Path(work) / f"private.{suffix}.json").write_bytes(b"{}")
+            for code, expected in (
+                (errno.ENOSPC, "Shadow storage exhausted."),
+                (errno.EDQUOT, "Shadow storage quota exceeded."),
+                (errno.EFBIG, "Shadow file size limit exceeded."),
+                (errno.EIO, "Invalid shadow corpus or planner execution failed."),
+            ):
+                error = OSError(code, "private detail", "private-case")
+                with self.subTest(code=code), patch("shadow.audit", side_effect=error), \
+                        patch("sys.argv", ["shadow", work, "--max-rss-kib", "65536",
+                                           "--max-median-ms", "2000"]), \
+                        patch("sys.stdout", io.StringIO()) as out, patch("sys.stderr", io.StringIO()) as err:
+                    self.assertEqual(main(), 2)
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertEqual(err.getvalue(), expected + "\n")
+
     def test_cli_reports_all_rejections_and_distinguishes_missing_evidence(self):
         import io
         from shadow import main

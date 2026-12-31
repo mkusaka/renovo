@@ -426,10 +426,12 @@ The literal keeps its exact case. `$length(packageFile) = 16` counts
 Unicode code points. `$count($split(packageFile,'/')) = 2` selects files
 one directory below the root. A missing delimiter leaves one component.
 Both counts require a decimal integer between 0 and 65535 without leading
-zeros. Counts accept equality only. Case conversions also accept literal
-inequality and a single outer `$not`. All four use the field and literal
-restrictions of indexed split. They cannot consume other functions or
-apply to a platform classification.
+zeros. Use `$length(depName) <= 5` to select shorter local names.
+Length also accepts `<`, `>` and `>=`. Split counts accept equality only.
+Case conversions also accept literal inequality and a single outer `$not`.
+These forms use the field and literal restrictions of indexed split.
+The length field and bound cannot be computed expressions, and the length
+comparison cannot be negated or applied to a platform classification.
 
 Use `sourceUrl = 'https://github.com/example/core'`, literal membership,
 or `$matchRegexOrGlob(sourceUrl, ['https://github.com/example/**','!**/legacy'])`

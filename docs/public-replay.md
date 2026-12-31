@@ -843,3 +843,11 @@ Only those two indirect dependencies are enabled. A separate candidate
 checks that an unrelated indirect stays out of the plan. The driver
 checks both groups, compares each intermediate go.mod byte for byte and
 requires convergence. It does not run the Go resolver or reproduce go.sum.
+
+### Review the pinned Pi actions
+
+The [Pi digest replay](public-pi-digest.md) keeps the three original
+workflow references, projects their digest age and grouping policy,
+and checks replacement proposals against pinned Renovate. Each full
+policy must still be rejected by native digest review. No workflow
+is changed or executed.

@@ -2448,3 +2448,17 @@ these controls the Python suite passed 716 tests. The Ohm format and
 Clippy checks passed. Nextest passed 1,518 tests across the workspace
 in batches with 34 skipped. The documentation test target had no cases.
 These results do not cover hosted runtime isolation or production rollout.
+
+### Record filters and public digest comparisons
+
+Against Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, the
+[record comparison](jsonata-records.md) matched 19 extraction cases
+and 32 rule decisions. The [Pi digest comparison](public-pi-digest.md)
+matched 12 projected reviews. The complete policy was rejected on all
+three action pins. Shadow storage errors now use a bounded diagnostic
+and a nonzero status as described in the [recovery guide](recovery.md).
+
+Local Ohm formatting and Clippy passed. Nextest passed 1,522 tests in
+19 batches with 34 skipped. The documentation target contained no tests.
+All 720 Python tests passed. These checks leave the hosted release gates
+open.

@@ -185,3 +185,20 @@ leave a mismatched pair. Check both files before using them.
 ```sh
 PYTHONPATH=scripts python3 -B -m unittest test_package
 ```
+
+### Shadow storage diagnostics
+
+The standalone shadow command returns exit code 2 for incomplete
+evidence. A storage failure can occur while copying an input, flushing
+a temporary file or collecting a bounded output. Standard error
+distinguishes exhausted storage, exceeded quota and the file size limit
+when the operating system supplies the corresponding error number.
+It omits the input name, private path and underlying exception text.
+
+Check available space, inode counts, account quota and file size limits
+on the actual temporary filesystem. Set `TMPDIR` **before** starting
+the command to a private, writable directory with sufficient headroom.
+Keep the same approved input pairs, binary and budgets. Rerun the whole
+corpus. Discard partial results from the failed attempt. Never remove
+unrelated files to make room. A different temporary filesystem can
+affect timings, so record that change with the measurements.

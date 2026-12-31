@@ -155,11 +155,14 @@ struct Selector {
 struct Filter {
     key: String,
     expected: String,
+    unequal: bool,
 }
 
 impl Filter {
     fn compile(raw: &str) -> Result<Self, String> {
-        let (field, value) = raw.split_once('=').ok_or("expected JSON equality filter")?;
+        let (field, value) = raw.split_once('=').ok_or("expected JSON string filter")?;
+        let unequal = field.ends_with('!');
+        let field = field.strip_suffix('!').unwrap_or(field);
         let mut field = Path::new(field.trim())?.0;
         if field.len() != 1 {
             return Err("expected one JSON filter key".into());
@@ -183,6 +186,7 @@ impl Filter {
         Ok(Self {
             key: field.remove(0),
             expected: literal.to_owned(),
+            unequal,
         })
     }
 
@@ -192,7 +196,9 @@ impl Filter {
         };
         match fields.get(&self.key) {
             None => Ok(false),
-            Some(Node::Text(actual)) => Ok(actual.as_ref() == self.expected.as_str()),
+            Some(Node::Text(actual)) => {
+                Ok((actual.as_ref() == self.expected.as_str()) != self.unequal)
+            }
             _ => Err("expected a JSON filter string".into()),
         }
     }

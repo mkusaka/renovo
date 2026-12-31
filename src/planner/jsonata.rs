@@ -27,7 +27,7 @@ enum Expected {
     Patterns(Box<super::matching::Selector>),
     Lower(Box<str>),
     Upper(Box<str>),
-    Length(u16),
+    Length(LengthComparison, u16),
     Substring {
         start: i32,
         length: Option<u16>,
@@ -37,6 +37,26 @@ enum Expected {
     Contains(Box<str>),
     Any(Box<[Box<str>]>),
     Segment(Box<Segment>),
+}
+
+enum LengthComparison {
+    Equal,
+    Less,
+    AtMost,
+    Greater,
+    AtLeast,
+}
+
+impl LengthComparison {
+    fn matches(&self, length: usize, expected: usize) -> bool {
+        match self {
+            Self::Equal => length == expected,
+            Self::Less => length < expected,
+            Self::AtMost => length <= expected,
+            Self::Greater => length > expected,
+            Self::AtLeast => length >= expected,
+        }
+    }
 }
 
 enum Selection {
@@ -92,7 +112,9 @@ impl Expected {
                 .chars()
                 .flat_map(char::to_uppercase)
                 .eq(value.chars()),
-            Self::Length(size) => actual.chars().count() == usize::from(*size),
+            Self::Length(comparison, size) => {
+                comparison.matches(actual.chars().count(), usize::from(*size))
+            }
             Self::Substring {
                 start,
                 length,
@@ -428,7 +450,10 @@ fn string_test<'a>(key: &'a str, raw: &str) -> Option<(&'a str, Expected)> {
         return Some((field.trim(), Expected::Upper(string_literal(raw)?.into())));
     }
     if let Some(field) = call.strip_prefix("$length(") {
-        return Some((field.trim(), Expected::Length(size_literal(raw)?)));
+        return Some((
+            field.trim(),
+            Expected::Length(LengthComparison::Equal, size_literal(raw)?),
+        ));
     }
     if let Some(args) = call.strip_prefix("$substring(") {
         let mut parts = args.split(',').map(str::trim);
@@ -510,6 +535,24 @@ fn pattern_test(raw: &str) -> Option<Expected> {
     Some(Expected::Patterns(Box::new(patterns)))
 }
 
+// Parse only the fixed length expression, with no computed field or bound.
+fn length_order(token: &str) -> Option<(&str, &str, LengthComparison)> {
+    let field = token.strip_prefix("$length(")?;
+    let (field, tail) = field.split_once(')')?;
+    let tail = tail.trim_start();
+    for (operator, comparison) in [
+        ("<=", LengthComparison::AtMost),
+        (">=", LengthComparison::AtLeast),
+        ("<", LengthComparison::Less),
+        (">", LengthComparison::Greater),
+    ] {
+        if let Some(bound) = tail.strip_prefix(operator) {
+            return Some((field.trim(), bound, comparison));
+        }
+    }
+    None
+}
+
 fn conjunction(text: &str) -> Option<Vec<Term>> {
     let mut terms = Vec::<Term>::new();
     for token in text.split(" and ") {
@@ -533,7 +576,10 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         let patterns = token.strip_prefix("$matchRegexOrGlob(");
         let contains = token.strip_prefix("$contains(");
         let predicate = contains.or(patterns);
-        let (key, raw, membership) = if let Some(args) = predicate {
+        let order = length_order(token);
+        let (key, raw, membership) = if let Some((field, bound, _)) = &order {
+            (*field, *bound, false)
+        } else if let Some(args) = predicate {
             let (key, raw) = args.strip_suffix(')')?.split_once(',')?;
             (key, raw, false)
         } else if let Some((key, raw)) = token.split_once(" in ") {
@@ -586,7 +632,12 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         } else {
             (key, None)
         };
-        let (key, comparison) = if let Some((field, test)) = string_test(key, raw) {
+        let (key, comparison) = if let Some((_, _, order)) = order {
+            if segment.is_some() || not.is_some() || unequal.is_some() {
+                return None;
+            }
+            (key, Some(Expected::Length(order, size_literal(raw)?)))
+        } else if let Some((field, test)) = string_test(key, raw) {
             if segment.is_some()
                 || predicate.is_some()
                 || membership

@@ -212,7 +212,6 @@ fn direct_selector_remains_a_bounded_path() {
         "tools[a='x'].pins",
         "tools[a='x'][b='y']",
         "tools[a='x' or b='y']",
-        "tools[a!='x']",
         "tools[a=b]",
         "tools[a=true]",
         "tools[a='x]",
@@ -392,4 +391,100 @@ mod cli {
         }
         Ok(())
     }
+}
+
+#[test]
+fn terminal_inequality_filters_require_present_strings_and_preserve_other_rows()
+-> Result<(), String> {
+    let source = r#"{"tools":[
+        {"depName":"alpha","datasource":"npm","currentValue":"1.0.0"},
+        {"depName":"beta","datasource":"crate","currentValue":"1.0.0"},
+        {"depName":"gamma","datasource":"NPM","currentValue":"1.0.0"},
+        {"other":true}
+    ]}"#;
+    let manager = CustomManagers::parse(&config("tools[datasource != 'npm']", json!({})))?;
+    let deps = manager.extract(FILE, source)?;
+    assert_eq!(
+        deps.iter().map(|dep| dep.name.as_str()).collect::<Vec<_>>(),
+        ["beta", "gamma"]
+    );
+    let update = Update {
+        dep: deps[0].clone(),
+        next: "1.1.0".into(),
+    };
+    let edited = manager.edit(source, &update)?;
+    assert_eq!(
+        edited,
+        source.replace(
+            r#""depName":"beta","datasource":"crate","currentValue":"1.0.0""#,
+            r#""depName":"beta","datasource":"crate","currentValue":"1.1.0""#,
+        )
+    );
+    assert_eq!(manager.extract(FILE, &edited)?[0].current, "1.1.0");
+    let wrong_type = source.replace(r#"{"other":true}"#, r#"{"datasource":null}"#);
+    assert!(manager.extract(FILE, &wrong_type).is_err());
+    assert!(manager.edit(&wrong_type, &update).is_err());
+    assert!(CustomManagers::parse(&config("tools[currentValue!='1.0.0']", json!({}))).is_err());
+    Ok(())
+}
+
+#[test]
+fn inequality_filters_skip_missing_keys_and_match_quoted_keys_literally() -> Result<(), String> {
+    let selector =
+        r#"tools[`tool.kind`!='skip'].{"depName":name,"currentValue":version,"datasource":"npm"}"#;
+    let manager = CustomManagers::parse(&config(selector, json!({})))?;
+    let source = r#"{"tools":[
+        {"name":"absent","version":"1.0.0","tool":{"kind":"keep"}},
+        {"name":"escaped","version":"1.0.0","tool\u002ekind":"keep"},
+        {"name":"excluded","version":"1.0.0","tool.kind":"skip"}
+    ]}"#;
+    let deps = manager.extract(FILE, source)?;
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps[0].name, "escaped");
+    Ok(())
+}
+
+#[test]
+fn malformed_inequality_filters_fail_configuration() {
+    for selector in [
+        "tools[a ! ='x']",
+        "tools[a!=='x']",
+        "tools[a!!='x']",
+        "tools[a!=]",
+        "tools[a!=b]",
+        "tools[`a\\u002eb`!='x']",
+        "tools[a!='x\\u002ey']",
+    ] {
+        assert!(
+            CustomManagers::parse(&config(selector, json!({}))).is_err(),
+            "{selector}"
+        );
+    }
+}
+
+#[test]
+fn terminal_inequality_distinguishes_empty_strings_from_missing_fields() -> Result<(), String> {
+    let projection =
+        r#"tools[kind!='npm'].{"depName":name,"currentValue":version,"datasource":"npm"}"#;
+    let manager = CustomManagers::parse(&config(projection, json!({})))?;
+    let source = r#"{"tools":[
+        {"name":"missing","version":"1.0.0"},
+        {"name":"empty","kind":"","version":"1.0.0"},
+        {"name":"equal","kind":"npm","version":"1.0.0"}
+    ]}"#;
+    let deps = manager.extract(FILE, source)?;
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps[0].name, "empty");
+    assert_eq!(deps[0].datasource, "npm");
+    for selector in [
+        "tools[*!='npm']",
+        "tools[`*`!='npm']",
+        r#"tools[pin!='1.0.0'].{"depName":name,"currentValue":pin.version,"datasource":"npm"}"#,
+    ] {
+        assert!(
+            CustomManagers::parse(&config(selector, json!({}))).is_err(),
+            "{selector}"
+        );
+    }
+    Ok(())
 }

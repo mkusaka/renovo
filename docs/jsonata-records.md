@@ -68,11 +68,13 @@ A filter can also precede an explicit projection. For example:
 }
 ```
 
-Only the final selector step accepts one equality test. The left side
+Only the final selector step accepts one string equality or inequality test. The left side
 must be a single key distinct from the field containing the version. The
 right side is a single- or double-quoted literal of 1–128 ASCII letters,
 digits, spaces, underscores, hyphens, periods, slashes or `@` characters.
-Comparison is case-sensitive. A missing or unequal field skips the row.
+Comparison is case-sensitive. A missing field skips the row for either
+operator. For example, `tools[datasource!="npm"]` selects only records
+with a present string datasource other than lowercase `npm`.
 A non-string filter value, duplicate key anywhere or invalid selected
 record fails the entire extraction. Filters never evaluate functions or
 compound expressions. Renovo rechecks the selected spans after edits.
@@ -80,8 +82,10 @@ compound expressions. Renovo rechecks the selected spans after edits.
 ## Verification
 
 Run `python3 -B scripts/jsonata_records_oracle.py CHECKOUT --binary target/debug/renovo`
-with the pinned Renovate checkout. Fourteen fixed cases compare the extracted
-names, datasources and versions, including empty results. Native tests in
+with the pinned Renovate checkout. Fifteen fixed cases compare the extracted
+names, datasources and versions, including empty results. The package-rule
+comparison also checks all four bounded length-order operators on the local
+names of two npm aliases. Native tests in
 `tests/custom_json_records.rs` also exercise grouped publication, malformed
 records and parser limits. Two CLI scenarios check the full extraction,
 plan, patch and replay sequence. A JSON selector and a regex in the same

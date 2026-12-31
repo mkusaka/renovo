@@ -1,5 +1,6 @@
 """Verify read-only plans against a reviewed reference corpus. Print only counters."""
 import argparse
+import errno
 import hashlib
 import json
 import sys
@@ -116,8 +117,15 @@ def main():
             failed += int(bool(result["differences"] or result["warnings"] or result["over_budget"]))
             print(json.dumps({"case": i, **result}, sort_keys=True))
         return int(failed > 0)
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
-        print("Invalid shadow corpus or planner execution failed.", file=sys.stderr)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+        reason = "Invalid shadow corpus or planner execution failed."
+        if isinstance(error, OSError):
+            reason = {
+                errno.ENOSPC: "Shadow storage exhausted.",
+                errno.EDQUOT: "Shadow storage quota exceeded.",
+                errno.EFBIG: "Shadow file size limit exceeded.",
+            }.get(error.errno, reason)
+        print(reason, file=sys.stderr)
         return 2
 
 

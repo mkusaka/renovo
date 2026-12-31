@@ -53,6 +53,9 @@ def fixtures():
     mixed = {"tools": [first, dict(second, datasource="crate"), {}, dict(first, datasource="NPM")]}
     yield "tools[datasource='npm']", mixed, {}, ["alpha"]
     yield '$.tools[ datasource = "absent" ]', mixed, {}, []
+    unequal = {"tools": [first, dict(second, datasource="crate"), {},
+                         dict(first, depName="gamma", datasource="NPM")]}
+    yield "tools[datasource!='npm']", unequal, {}, [("beta", "crate", "1.0.0"), ("gamma", "NPM", "1.0.0")]
     selector = """tools.pins[`tool type`='node'].{"depName":name,"currentValue":pin.version,"datasource":"npm"}"""
     data = {"tools": [{"pins": [{"tool type": "ruby"}]},
                       {"pins": [{"tool type": "node", "name": "beta", "pin": {"version": "1.0.0"}}]}]}
@@ -62,6 +65,10 @@ def fixtures():
 # The same two manifest rows exercise different roles, paths and alias keys.
 CLAUSES = [
     ["$uppercase(packageName) = 'LIBRARY'"],
+    ["$length(depName) < 7"],
+    ["$length(depName) <= 5"],
+    ["$length(depName) > 5"],
+    ["$length(depName) >= 7"],
     ["$uppercase(depName) = 'local'"],
     ["$lowercase(packageFile) = 'web/package.json'"],
     ["$lowercase(depType) != 'dependencies'"],
@@ -136,14 +143,15 @@ def compare(root, binary):
     check_rules(binary, report["outcomes"])
     reference = report["rows"]
     for case, expected, upstream in zip(rows, names, reference, strict=True):
-        require(upstream == [[name, "npm", "1.0.0"] for name in expected])
+        records = [(item, "npm", "1.0.0") if isinstance(item, str) else item for item in expected]
+        require(upstream == [list(record) for record in records])
         config = dict(enabledManagers=["custom.jsonata"])
         if "manager" in case:
             config["customManagers"] = [case["manager"]]
         else:
             config["extends"] = ["customManagers:biomeVersions"]
         payload = dict(files={case["file"]: case["source"]}, config=json.dumps(config),
-                       releases={"npm:" + name: ["1.1.0"] for name in expected})
+                       releases={f"{datasource}:{name}": ["1.1.0"] for name, datasource, _ in records})
         result = subprocess.run([binary, "extract"], input=json.dumps(payload).encode(),
                                 env={}, capture_output=True, check=True, timeout=30)
         require(not result.stderr)
