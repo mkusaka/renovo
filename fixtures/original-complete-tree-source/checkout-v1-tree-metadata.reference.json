@@ -1,0 +1,75 @@
+{
+  "archive_body_obtained": false,
+  "archive_filename": "checkout-50fbc622fc4ef5163becd7fab6573eac35f8462e.tar.gz",
+  "archive_head_status": 200,
+  "archive_head_url": "https://codeload.github.com/actions/checkout/tar.gz/50fbc622fc4ef5163becd7fab6573eac35f8462e",
+  "archive_independent_published_sha256": null,
+  "archive_opaque_etag": "de10636150e757e1f847345c976aca76cc87cb7cca3661ad51197c2eb1a54778",
+  "commit": "50fbc622fc4ef5163becd7fab6573eac35f8462e",
+  "commit_metadata_url": "https://api.github.com/repos/actions/checkout/git/commits/50fbc622fc4ef5163becd7fab6573eac35f8462e",
+  "github_commit_verification_reported": true,
+  "max_blob_bytes": 2832,
+  "parent": "e8bd1dffb6451bb0d84dbcd3ed059daca1371180",
+  "publication_authorized": false,
+  "ref": "v1",
+  "repository": "actions/checkout",
+  "roster_sha256": "b80dc5e0706023db032e080b041d6ee73f87f1bfa9e25d976b8feb55ce2bd7dd",
+  "rows": [
+    {
+      "mode": "040000",
+      "path": ".github",
+      "sha": "cdf0845e0cd099eb34cae8e8c2128b6399610ff3",
+      "type": "tree"
+    },
+    {
+      "mode": "040000",
+      "path": ".github/workflows",
+      "sha": "b706032bfcc80cab5271ce190cdbc94450360198",
+      "type": "tree"
+    },
+    {
+      "mode": "100644",
+      "path": ".github/workflows/test.yml",
+      "sha": "011e8e1e5f34b8f91cfe47d8ef33a0f5487c1fc9",
+      "size": 322,
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "CHANGELOG.md",
+      "sha": "2b43e4d8492b29d987f71464b51401ee3ca600c2",
+      "size": 467,
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "LICENSE",
+      "sha": "a67dca8b4f65d6bd351f6b1e333ce2cd84d843a5",
+      "size": 1097,
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "README.md",
+      "sha": "60c3dbda680114e7d71b38593fe66d0fcaf0bde6",
+      "size": 2832,
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "action.yml",
+      "sha": "2b080c833687082c7181805c58a431cfab35a781",
+      "size": 964,
+      "type": "blob"
+    }
+  ],
+  "runtime_verified": false,
+  "schema": 1,
+  "signature_independently_verified": false,
+  "source_tag_observation_sha256": "80cfff7c59ab9f9a03d940947631d058b757d77ef3f5ee6b7593772f3241d7a8",
+  "total_blob_bytes": 5682,
+  "tree": "307d33d181251d838b8ef89662c16b05ad6f9b59",
+  "tree_metadata_url": "https://api.github.com/repos/actions/checkout/git/trees/307d33d181251d838b8ef89662c16b05ad6f9b59?recursive=1",
+  "tree_object_hash_independently_reconstructed": true,
+  "truncated": false
+}
