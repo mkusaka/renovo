@@ -1234,3 +1234,31 @@ were started/queued; their own results remain separately pending.
 
 [Extracted actual composite/previous-main run and recovery JSON](recovery-evidence/0257e661-hosted-ci-225-and-previous-main.json)
 SHA-256 `9b70d57e98e0054c0c389dcf92bcb587cb69a04cfb25ce6478459c0d7b845480`.
+### Latest integrated read-only public shadow: 30 paced passes
+
+Exact optimized local source
+`0db511b94dfb25358bcdb0ee65ab2c68f0b4397b1ca0ad89491e6864721e6a26`
+(tree `4e1400f12922c39c3007c2a61271bd1b9d5d05a53a2951eec128c9be7290d32b`;
+remote corresponding candidate `bec0f2e20b61af783eac78f6b06496e33bf3215d289ff8fedcb22a1698b0f25b`).
+Immutable official optimized binary SHA-256
+`c5628edbf92aa0283f203334a21a131f5ecf59f5b2db03ceb7dd511cd4c10c39`;
+`public_shadow_soak.py` SHA-256
+`886c5a746d64781fd957ee5aa66846b71365568015e826e4c6f3989f3984668a`.
+Frozen independently exported public 16-pair commitment
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`.
+
+Command used exactly 30 passes, 20 seconds between each paced start,
+parent RSS ceiling 65,536 KiB. Actual local start `2026-12-31T20:21:00Z`,
+end `20:31:01Z`, exit0, 600.051 elapsed seconds. **480 cases, zero errors**,
+all expected plan/report comparisons, actual commitment checks before and
+after passes, baseline four parent descriptors with delta0, no remaining
+direct children. Parent peak 20,136 KiB below explicit ceiling; max observed
+child peak RSS 20,096 KiB (includes launch controls, not cgroups). The
+[raw result](recovery-evidence/ac16-integrated-soak-0db511.json) SHA-256
+`26ae2256a4fd73156b1777867296e2d7599d8e99c0a10106178657a35c585f4f`
+retains timings only as diagnostic observations: this ran under coordinated
+shared host E/C/A correctness work, not a quiet performance comparison.
+The audited input/report pairs were frozen and public; no external registry,
+real credentials, SCM writes or actual deployment action. This is one
+repeatable AC-16 evidence item, not closure of all runtime lost-response,
+resource-exhaustion and connected-worker recovery criteria.
