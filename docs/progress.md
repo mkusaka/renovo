@@ -2544,3 +2544,12 @@ The local tests do not provide production authorization.
   and replace completed/waiting work immediately; prepare the next
   stable versioning, original policy, resolver safety and independent
   performance/evidence slices. No-go remains unchanged.
+
+- 2026-12-31: Branch CI #214 failed one deterministic Yarn fixture check
+  under the newer Python gzip OS-header behavior. The exact differing
+  digest was reproduced without changing archive contents. Its correction
+  preserves the capture, production source and receipt validation;
+  targeted tests passed on both Python 3.12.16 and 3.13.5, and the complete
+  corrected Python 3.13.5 suite passed 809/809. Do not waive the original
+  red workflow; run the corrected child revision through the hosted
+  downstream gates while the other implementation lanes continue.

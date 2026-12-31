@@ -529,3 +529,25 @@ graph holds and one changed-graph hold; and five Yarn byte previews,
 five repeated no-ops/empty replans, and two unsupported graph holds.
 All eight selected independent comparison drivers completed successfully
 at that exact executable hash.
+
+### Third continuation cross-Python fixture repair
+
+[Branch CI #214](https://github.com/mkusaka/renovo/actions/runs/52977174577)
+passed its Rust and native preview/package checks, then genuinely failed
+one of 808 Python tests. The Yarn synthetic receipt fixture generated with
+Python 3.12 used gzip header OS byte 3. Python 3.13's zero-mtime compressor
+used byte 255. Holding the full compressed payload constant and changing
+only that byte reproduced the two observed SHA-1 identities exactly:
+`2275a8f1e403f5263c004b4d7cbb77d84d5f6c15` and
+`17e25631a38fd02ef2f386138992d8d785d94d96`. The archive's decompressed
+contents were unchanged. The loss was in deterministic synthetic fixture
+generation, not a changed production artifact authorization.
+
+Normalize that fixed test-fixture header explicitly and retain the
+checked-in capture and all receipt/archive/digest assertions byte for
+byte. The three targeted tests passed on both Python 3.12.16 and
+3.13.5, including an independent mocked input carrying the alternate
+header. The corrected tree then passed **809/809** Python 3.13.5 tests
+with zero failures or skips. The tested Rust production, tests and lock
+objects are unchanged. A fresh hosted CI run of this corrected revision
+is still required to evaluate the previously skipped downstream gates.

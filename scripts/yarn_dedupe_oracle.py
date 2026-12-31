@@ -95,6 +95,10 @@ def archive(record):
         member.size = len(body)
         tar.addfile(member, io.BytesIO(body))
     blob = gzip.compress(packed.getvalue(), mtime=0)
+    # Preserve the checked-in receipt bytes across Python 3.11/3.12
+    # (zlib OS header) and 3.13+ (fixed unknown OS). The OS marker is
+    # advisory and is not part of the compressed data or CRC.
+    blob = blob[:9] + b"\x03" + blob[10:]
     package, version = record["package"], record["version"]
     return dict(package=package, version=version,
                 resolved=(f"https://registry.yarnpkg.com/{package}/-/{package.rsplit('/', 1)[-1]}-{version}.tgz"
