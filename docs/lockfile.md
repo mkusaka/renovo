@@ -2463,3 +2463,21 @@ python3 -B scripts/cargo_lock_only_caret_reference.py --cargo FIXED_CARGO \
 This is a bounded actual solver/source observation, not existing native
 lock-only publication, unrelated workspace/control authority, general
 Cargo range parity, or remote staging.
+
+#### Generic Cargo lock-only stage and recovery ownership
+
+The independently verified standalone bare-caret local route provides an
+explicit receipt-bound alternative to generic lock-only stage/recovery.
+The generic gate now requires every changed canonical `Cargo.lock` to be
+the nearest committed owner of at least one changed canonical
+`Cargo.toml`. This is the converse of the existing owner-completeness
+guard. The workspace root lock may be owned by a changed member manifest,
+but an unrelated lock, an alias, or an outer root lock hidden by a nearer
+owner does not qualify. Recovery additionally counts only actual
+modifications of regular content with unchanged Git file mode for both
+the owner lock and its corresponding manifest; a deleted, linked, or
+mode-only file is not regenerated. Generic withdrawal remains available
+and reviewed stage/recovery with the full lock-only receipt remains
+available. The guard does not prove any generic lock content authentic,
+and does not expand remote authorization. Existing paired, multi-manager
+and unrelated non-Cargo operations retain their prior paths.

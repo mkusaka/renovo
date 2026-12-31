@@ -139,9 +139,11 @@ fn lock_only_typed_branch_stage_restore_rechecks_full_receipt_and_unchanged_mani
         assert_eq!(report["files"], 1);
         assert_eq!(report["publication_authorized"], false);
         held(run(root, &stage, Some(&bad)));
+        held(run(root, &["stage-check", base, tree, commit], None));
         success(run(root, &["withdraw-local", base, tree, commit], None));
         held(run(root, &stage, Some(&request)));
         held(run(root, &restore, Some(&bad)));
+        held(run(root, &["restore-local", base, tree, commit], None));
         let recovered = transaction::git(
             root,
             &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")],
@@ -251,5 +253,128 @@ fn verify_cargo_lock_only_binds_old_archive_and_actual_range() {
     variants.push(hidden);
     for variant in variants {
         held(run(root, &args, Some(&variant)));
+    }
+}
+
+/// Actual immutable Git owner trees, independent of caller snapshot contents.
+/// These generic gates certify changed-path coverage, not artifact semantics.
+#[test]
+fn generic_cargo_pairs_use_nearest_committed_owner_and_qualified_changes() {
+    let old = capture();
+    let manifest = old["request"]["files"]["Cargo.toml"].as_str().unwrap();
+    let next_manifest = manifest.replace("fixture-leaf = \"1.0.0\"", "fixture-leaf = \"1.1.0\"");
+    let prior_lock = old["request"]["files"]["Cargo.lock"].as_str().unwrap();
+    let next_lock = old["expected"]["Cargo.lock"].as_str().unwrap();
+    for object in ["sha1", "sha256"] {
+        for (case, expected) in [
+            ("shared", true),
+            ("nearest", true),
+            ("nearest-extra-root", false),
+            ("other-lock", false),
+            ("unrelated-lock-only", false),
+            ("deleted-root", false),
+            ("linked-root", false),
+            ("mode-only-root", false),
+            ("manifest-mode-only", false),
+            ("with-unrelated", true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let git = |args: &[&str]| transaction::git(root, args).trim().to_owned();
+            let write = |path: &str, body: &str| {
+                let path = root.join(path);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, body).unwrap();
+            };
+            git(&[
+                "init",
+                "-q",
+                "-b",
+                "main",
+                &format!("--object-format={object}"),
+            ]);
+            write("Cargo.toml", "[workspace]\nmembers = [\"member\"]\n");
+            write("member/Cargo.toml", manifest);
+            write("Cargo.lock", prior_lock);
+            write("other/Cargo.lock", prior_lock);
+            write("README.md", "original\n");
+            let nearest = matches!(case, "nearest" | "nearest-extra-root");
+            if nearest {
+                write("member/Cargo.lock", prior_lock);
+            }
+            git(&["add", "."]);
+            git(&["commit", "-qm", "base"]);
+            let base = git(&["rev-parse", "HEAD"]);
+            if case == "manifest-mode-only" {
+                git(&["update-index", "--chmod=+x", "member/Cargo.toml"]);
+            } else if case != "unrelated-lock-only" {
+                write("member/Cargo.toml", &next_manifest);
+                git(&["add", "member/Cargo.toml"]);
+            }
+            let owner = if nearest {
+                "member/Cargo.lock"
+            } else {
+                "Cargo.lock"
+            };
+            match case {
+                "deleted-root" => {
+                    git(&["rm", "--cached", owner]);
+                }
+                "linked-root" => {
+                    let oid = git(&["hash-object", "-w", "README.md"]);
+                    git(&["update-index", "--cacheinfo", "120000", &oid, owner]);
+                }
+                "mode-only-root" => {
+                    git(&["update-index", "--chmod=+x", owner]);
+                }
+                "unrelated-lock-only" => {}
+                _ => {
+                    write(owner, next_lock);
+                    git(&["add", owner]);
+                }
+            }
+            if case == "nearest-extra-root" {
+                write("Cargo.lock", next_lock);
+                git(&["add", "Cargo.lock"]);
+            }
+            if matches!(case, "other-lock" | "unrelated-lock-only") {
+                write("other/Cargo.lock", next_lock);
+                git(&["add", "other/Cargo.lock"]);
+            }
+            if case == "with-unrelated" {
+                write("README.md", "unrelated edit\n");
+                git(&["add", "README.md"]);
+            }
+            let tree = git(&["write-tree"]);
+            let commit = git(&["commit-tree", &tree, "-p", &base, "-m", "fixture"]);
+            let branch = format!("refs/heads/renovo/{base}/{tree}");
+            let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+            git(&["update-ref", &branch, &commit]);
+            let stage = ["stage-check", &base, &tree, &commit];
+            let restore = ["restore-local", &base, &tree, &commit];
+            let result = run(root, &stage, None);
+            if expected {
+                let report = success(result);
+                assert_eq!(
+                    report["files"],
+                    if case == "with-unrelated" { 3 } else { 2 }
+                );
+                success(run(root, &["withdraw-local", &base, &tree, &commit], None));
+                assert_eq!(success(run(root, &restore, None))["restored"], true);
+                assert_eq!(success(run(root, &stage, None)), report);
+            } else {
+                held(result);
+                success(run(root, &["withdraw-local", &base, &tree, &commit], None));
+                let result = run(root, &restore, None);
+                assert_eq!(
+                    result.stderr,
+                    b"renovo: Cargo lock-only candidate requires reviewed local verification\n",
+                    "{object}:{case}"
+                );
+                held(result);
+                assert_eq!(git(&["rev-parse", &recovery]), commit);
+            }
+            assert_eq!(git(&["rev-parse", "HEAD"]), base);
+        }
     }
 }

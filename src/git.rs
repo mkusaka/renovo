@@ -868,6 +868,47 @@ fn check_recovery_node_pair_modes(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Raw Git records with an actual changed regular blob and unchanged mode.
+/// This is a qualified subset, not a global new restriction on unrelated
+/// generic recovery formats or historical changes.
+fn qualified_cargo_recovery_paths(text: &str) -> Result<std::collections::BTreeSet<&str>, String> {
+    let mut qualified = std::collections::BTreeSet::new();
+    let text = text.strip_suffix('\0').unwrap_or(text);
+    if text.is_empty() {
+        return Ok(qualified);
+    }
+    let mut fields = text.split('\0');
+    while let Some(header) = fields.next() {
+        let path = fields.next().ok_or("unsupported staged diff")?;
+        let Some(header) = header.strip_prefix(':') else {
+            continue;
+        };
+        let mut parts = header.split(' ');
+        let (
+            Some(old),
+            Some(new @ ("100644" | "100755")),
+            Some(old_oid),
+            Some(new_oid),
+            Some("M"),
+            None,
+        ) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        )
+        else {
+            continue;
+        };
+        if old == new && old_oid != new_oid {
+            qualified.insert(path);
+        }
+    }
+    Ok(qualified)
+}
+
 fn staged_diff(index: &Path, base: &str, commit: &str) -> Result<Vec<u8>, String> {
     // Bound raw diff metadata before reading any content.
     use std::io::Read;
@@ -956,7 +997,7 @@ pub(crate) fn approved_entries(
     }
     check_staged_locks(base, paths.iter().map(String::as_str))?;
     gradle_companion::check_staged(base, paths.iter().map(String::as_str))?;
-    solver_companions::check(base, paths.iter().map(String::as_str))?;
+    solver_companions::check_staged(base, paths.iter().map(String::as_str), None)?;
     pip_hashes::check(&index, base, commit, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     crate::providers::elm::check_candidate(&files)?;
@@ -1520,7 +1561,12 @@ fn move_candidate_checked(
             check_staged_locks(base, paths.clone())?;
             check_recovery_node_pair_modes(text)?;
             gradle_companion::check_staged(base, paths.clone())?;
-            solver_companions::check(base, paths.clone())?;
+            let qualified = paths
+                .clone()
+                .any(crate::providers::reviewed_companions::cargo_lock_path)
+                .then(|| qualified_cargo_recovery_paths(text))
+                .transpose()?;
+            solver_companions::check_staged(base, paths.clone(), qualified.as_ref())?;
             let elm: Vec<_> = paths
                 .clone()
                 .filter(|path| crate::providers::elm::manifest(path))

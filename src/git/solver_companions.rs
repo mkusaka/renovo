@@ -11,6 +11,23 @@ pub(super) fn check<'a>(
     base: &str,
     paths: impl Iterator<Item = &'a str> + Clone,
 ) -> Result<(), String> {
+    check_inner(base, paths, false, None)
+}
+
+pub(super) fn check_staged<'a>(
+    base: &str,
+    paths: impl Iterator<Item = &'a str> + Clone,
+    qualified: Option<&BTreeSet<&str>>,
+) -> Result<(), String> {
+    check_inner(base, paths, true, qualified)
+}
+
+fn check_inner<'a>(
+    base: &str,
+    paths: impl Iterator<Item = &'a str> + Clone,
+    staged: bool,
+    qualified: Option<&BTreeSet<&str>>,
+) -> Result<(), String> {
     // No explicit paired verifier currently authorizes these lock formats.
     if paths.clone().any(artifact) {
         return Err(DIRECT.into());
@@ -58,11 +75,23 @@ pub(super) fn check<'a>(
     if paths.clone().any(crate::providers::unity_editor::manifest) {
         return Err(crate::providers::unity_editor::HOLD.into());
     }
+    let cargo_reverse = staged && paths.clone().any(reviewed_companions::cargo_lock_path);
+    if cargo_reverse
+        && !paths
+            .clone()
+            .any(|path| path.rsplit('/').next() == Some("Cargo.toml"))
+    {
+        return Err(reviewed_companions::CARGO_LOCK_ONLY.into());
+    }
     let targets = Targets::new(paths.clone());
     let reviewed = reviewed_companions::Targets::new(paths.clone());
     let extended = ExtendedTargets::new(paths.clone());
     let bazel_registry = bazel_registry_guard::Targets::new(paths.clone());
-    if targets.is_empty() && reviewed.is_empty() && extended.is_empty() && bazel_registry.is_empty()
+    if targets.is_empty()
+        && reviewed.is_empty()
+        && extended.is_empty()
+        && bazel_registry.is_empty()
+        && !cargo_reverse
     {
         return Ok(());
     }
@@ -74,5 +103,10 @@ pub(super) fn check<'a>(
         reviewed.observe(&mut inventory, path);
         true
     })?;
-    reviewed.require_pairs(&inventory, &paths.collect::<BTreeSet<_>>())
+    let changes = paths.collect::<BTreeSet<_>>();
+    reviewed.require_pairs(&inventory, &changes)?;
+    if cargo_reverse {
+        reviewed_companions::Targets::require_cargo_lock_pairs(&inventory, &changes, qualified)?;
+    }
+    Ok(())
 }
