@@ -797,3 +797,216 @@ fn frozen_original_eslint_historical_range_local_component() {
     assert_eq!(run("stage-check", &[REVIEW, TARGET, commit]), stage);
     assert_eq!(root_state(repo), initial);
 }
+
+// Two complete original common-current readonly controller positives. Small,
+// independent source roster expectations reuse all prior raw input fixtures.
+const WHOLE_RAW: &str = include_str!("support/original_whole_lifecycle_cases.json");
+const WHOLE_SHA: &str = "32ba29d9c4177431e4d620c8fd708ecaaf9ea235dc563a9f68e4c38cdb615ee0";
+fn whole_frozen() -> &'static Value {
+    static FIXTURE: OnceLock<Value> = OnceLock::new();
+    FIXTURE.get_or_init(|| {
+        assert_eq!(sha(WHOLE_RAW.as_bytes()), WHOLE_SHA);
+        let value: Value = serde_json::from_str(WHOLE_RAW).unwrap();
+        assert_eq!(value["original_fixture_sha256"], RAW_SHA);
+        assert_eq!(value["extra_fixture_sha256"], EXTRA_SHA);
+        value
+    })
+}
+
+fn check_whole_original_lifecycle(project: &str) {
+    let expected = &whole_frozen()["projects"][project];
+    let source = &frozen()["projects"][project];
+    let receipt = &source["expected_pin_receipt"];
+    let case = array(&source["cases"])
+        .iter()
+        .find(|case| case["name"] == "common_currents")
+        .unwrap();
+    let mut baseline = candidate_request(project, case);
+    let base = &receipt["source_base"];
+    baseline["extraction"]["profile"]["basis"]["base"] = base.clone();
+    if !baseline["extraction"]["workflow"].is_null() {
+        baseline["extraction"]["workflow"]["basis"]["base"] = base.clone();
+    }
+    baseline["observed"]["basis"]["base"] = base.clone();
+    baseline["trusted"]["policy"]["basis"]["base"] = base.clone();
+
+    let (kind, suffix) = if project == PI {
+        ("pi_pins", "original-tree-pins")
+    } else {
+        ("eslint_definitelytyped", "original-eslint-tree-pins")
+    };
+    let mut components = vec![(
+        kind,
+        suffix,
+        receipt.clone(),
+        baseline.clone(),
+        text(&source["expected_pin_target_tree"]).to_owned(),
+    )];
+    if project == ESLINT {
+        let mixed = &extra_frozen()["mixed"];
+        let mixed_receipt = &mixed["receipt"];
+        let mut candidate = baseline.clone();
+        let responses = candidate["observed"]["responses"].as_array_mut().unwrap();
+        let mut matching = responses.iter_mut().filter(|row| {
+            row["key"]["datasource"] == "github-tags"
+                && row["key"]["package_name"] == mixed_receipt["action_name"]
+        });
+        let response = matching.next().unwrap();
+        assert!(matching.next().is_none());
+        let releases = response["response"]["response"]["raw_releases"]
+            .as_array_mut()
+            .unwrap();
+        assert_eq!(releases.len(), 1);
+        assert_eq!(releases[0]["digest"], mixed["synthetic_action_digest"]);
+        assert_eq!(releases[0]["tag"], mixed_receipt["action_ref"]);
+        releases[0]["digest"] = mixed_receipt["action_commit"].clone();
+        components.push((
+            "eslint_mixed",
+            "original-eslint-mixed-tree-pins",
+            mixed_receipt.clone(),
+            candidate,
+            text(&mixed["target_tree"]).to_owned(),
+        ));
+    }
+    assert_eq!(
+        components.len() as u64,
+        expected["typed_component_count"].as_u64().unwrap()
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    fixture_git(repo, project, receipt);
+    let initial = root_state(repo);
+    let mut stages = Vec::new();
+    let mut evidence = BTreeMap::new();
+    for (kind, suffix, receipt, candidate, target) in components {
+        let request = json!({
+            "schema":1, "candidate_request":candidate,
+            "local_base":receipt["local_base"], "source_tree":receipt["source_tree"]
+        });
+        let review = text(&receipt["review_sha256"]);
+        let branch = invoke(repo, &format!("branch-{suffix}"), &[review], &request);
+        assert_eq!(branch["local"]["created"], true);
+        let commit = text(&branch["local"]["commit"]);
+        let actual_tree = id(repo, &["rev-parse", &format!("{commit}^{{tree}}")], b"");
+        assert_eq!(actual_tree, target);
+        stages.push(json!({"kind":kind,"request":request,"review_sha256":review,
+                           "target_tree":target,"local_commit":commit}));
+        let observation = &receipt["source_observation_sha256"];
+        let same = observation == &expected["report"]["baseline_observation_sha256"];
+        assert!(
+            evidence.insert(
+                text(&receipt["source_branch"]).to_owned(),
+                json!({"kind":kind,"review_sha256":review,"source_observation_sha256":observation,
+                       "exact_baseline_observation":same,"target_tree":target,"local_commit":commit,
+                       "receipt":receipt}),
+            ).is_none()
+        );
+    }
+    assert_eq!(root_state(repo), initial);
+    let refs = git(
+        repo,
+        &["for-each-ref", "--format=%(refname) %(objectname)"],
+        b"",
+    );
+    let actual_refs: BTreeMap<&str, &str> = std::str::from_utf8(&refs)
+        .unwrap()
+        .lines()
+        .map(|line| line.split_once(' ').unwrap())
+        .collect();
+    assert_eq!(actual_refs.len(), stages.len() + 1);
+    let report = invoke(
+        repo,
+        "inspect-original-whole-lifecycle",
+        &[],
+        &json!({"schema":1,"candidate_request":baseline,"components":stages}),
+    );
+    for (key, value) in expected["report"].as_object().unwrap() {
+        assert_eq!(&report[key], value, "{key}");
+    }
+    let source_rows = array(&report["source_roster"]);
+    let expected_rows = array(&expected["source_roster"]);
+    assert_eq!(source_rows.len(), expected_rows.len());
+    for (actual, want) in source_rows.iter().zip(expected_rows) {
+        for key in [
+            "source_branch",
+            "source_literal_sequence_complete",
+            "controller_action",
+            "holds",
+        ] {
+            assert_eq!(actual[key], want[key]);
+        }
+        assert_eq!(
+            array(&actual["source_members"]).len() as u64,
+            want["member_count"].as_u64().unwrap()
+        );
+        want_hash(
+            &rows(&actual["source_members"], &want["member_keys"]),
+            &want["members_sha256"],
+            "exact original source membership",
+        );
+        if let Some(component) = evidence.get(text(&actual["source_branch"])) {
+            assert_eq!(&actual["local_component"], component);
+        } else {
+            assert!(actual["local_component"].is_null());
+        }
+    }
+    assert_eq!(
+        report["actual_fixture_refs"],
+        serde_json::to_value(actual_refs).unwrap()
+    );
+    let lifecycle = &report["represented_lifecycle"];
+    assert_eq!(lifecycle["expected_base"], receipt["local_base"]);
+    assert!(lifecycle["dashboard_update"].is_null());
+    let represented = evidence.keys().map(|group| {
+        let merge = if project == PI {
+            json!({"status":"disabled_by_trusted_policy","mode":"renovo_managed_pr"})
+        } else {
+            json!({"status":"member_opt_out","mode":null})
+        };
+        json!({"group":group,"number":null,"expected_head":null,"action":"hold_incomplete","merge_intent":merge})
+    }).collect::<Vec<_>>();
+    assert_eq!(lifecycle["decisions"], json!(represented));
+    let maintenance = &report["maintenance"];
+    assert_eq!(maintenance["source_proposal"], true);
+    assert_eq!(maintenance["old_lock_graph_checked"], true);
+    assert_eq!(maintenance["artifact_complete"], false);
+    assert_eq!(
+        maintenance["proposal"]["schedule_window"],
+        expected["maintenance_window"]
+    );
+    assert_eq!(
+        maintenance["proposal"]["source_schedule"],
+        json!(["* 0-3 * * 1"])
+    );
+    assert_eq!(
+        maintenance["proposal"]["lock_path"],
+        report["maintenance_lock_owner"]
+    );
+    let (concurrent, hourly) = if project == PI { (10, 2) } else { (0, 0) };
+    assert_eq!(
+        maintenance["root_policy"],
+        json!({"repository_concurrent_limit":concurrent,"repository_hourly_limit":hourly,
+               "trusted_concurrent_limit":3,"trusted_hourly_limit":1,"open_prs":2,"created_this_hour":0,
+               "remaining_prs":1,"room_for_one":true,"dashboard_display_intent":true,
+               "approval_required":false,"approval_conflict":false,"executable":false})
+    );
+    assert_eq!(
+        git(
+            repo,
+            &["for-each-ref", "--format=%(refname) %(objectname)"],
+            b""
+        ),
+        refs
+    );
+    assert_eq!(root_state(repo), initial);
+}
+
+#[test]
+fn frozen_original_eslint_whole_lifecycle_controller() {
+    check_whole_original_lifecycle(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_whole_lifecycle_controller() {
+    check_whole_original_lifecycle(PI);
+}
