@@ -244,6 +244,85 @@ pub(super) fn check_bun_mirror(
     Ok(())
 }
 
+/// Strict paired standalone UV source. Both original files must be
+/// committed at the captured base; no hidden config, alternative solver
+/// artifact, nested project, local wheel/archive, alias or nonregular
+/// tree entry can borrow the observed private TLS receipt.
+pub(super) fn check_uv_https(
+    base: &str,
+    originals: &BTreeMap<String, String>,
+    changes: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    const MANIFEST: &str = "pyproject.toml";
+    const LOCK: &str = "uv.lock";
+    const BAD: &str = "unsupported reviewed uv HTTPS branch layout";
+    fn reserved_uv(name: &str) -> bool {
+        matches!(
+            name,
+            "pyproject.toml"
+                | "uv.lock"
+                | "uv.toml"
+                | ".uv"
+                | ".uvrc"
+                | ".python-version"
+                | ".python-versions"
+                | ".venv"
+                | "venv"
+                | ".env"
+                | ".envrc"
+                | "sitecustomize.py"
+                | "usercustomize.py"
+                | "setup.py"
+                | "setup.cfg"
+                | "poetry.lock"
+                | "pipfile"
+                | "pipfile.lock"
+                | "pdm.lock"
+                | "pdm.toml"
+                | ".pdm-python"
+                | "pip.conf"
+                | ".pip"
+                | ".gitmodules"
+                | ".tool-versions"
+                | ".mise.toml"
+                | "mise.toml"
+                | ".mise"
+                | "vendor"
+                | "wheelhouse"
+                | "dist"
+                | "build"
+        ) || name.starts_with("requirements")
+            || name.starts_with("constraints")
+            || name.ends_with(".whl")
+            || name.ends_with(".tar.gz")
+            || name.ends_with(".zip")
+    }
+    if originals.len() != 2
+        || changes.len() != 2
+        || [MANIFEST, LOCK].iter().any(|path| {
+            !originals.contains_key(*path)
+                || changes
+                    .get(*path)
+                    .is_none_or(|new| originals.get(*path) == Some(new))
+        })
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = super::capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err(BAD.into());
+    }
+    let mut roster = Roster::default();
+    super::check_tree(base, |path, _, mode| {
+        roster.admit_for(path, mode, MANIFEST, LOCK, None, reserved_uv)
+    })?;
+    if roster.reviewed != 2 {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
 /// Generic stage/recovery cannot distinguish the receipt of a lock-only
 /// Yarn transaction. Preserve existing paired (same-directory manifest and
 /// lock) changes, including multi-manager verified-group candidates.

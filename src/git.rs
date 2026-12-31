@@ -423,6 +423,35 @@ pub(crate) fn check_npm_lock_only_stage(
     )
 }
 
+fn check_uv_https(
+    base: &str,
+    proposal: &crate::lockfile::uv::https_pair::Proposal,
+) -> Result<(), String> {
+    yarn_dedupe::check_uv_https(base, proposal.originals(), proposal.changes())
+}
+
+pub(crate) fn create_uv_https_branch(
+    base: &str,
+    proposal: &crate::lockfile::uv::https_pair::Proposal,
+) -> Result<Published, String> {
+    check_uv_https(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed uv private HTTPS leaf\n",
+    )
+}
+
+pub(crate) fn check_uv_https_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::uv::https_pair::Proposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::UvHttps(proposal))
+}
+
 fn check_bun_mirror(
     base: &str,
     proposal: &crate::lockfile::bun::mirror::Proposal,
@@ -1453,6 +1482,7 @@ enum CandidateMove<'a> {
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
     ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
     ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
+    ReviewedUvHttpsRestore(&'a crate::lockfile::uv::https_pair::Proposal),
     ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
     ReviewedOriginalPinsWithdraw(&'a ReviewedOriginalPins),
     ReviewedOriginalPinsRestore(&'a ReviewedOriginalPins),
@@ -1596,6 +1626,20 @@ pub(crate) fn restore_npm_lock_only(
         tree,
         commit,
         CandidateMove::ReviewedNpmLockOnlyRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_uv_https(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::uv::https_pair::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedUvHttpsRestore(proposal),
     )
 }
 
@@ -1766,6 +1810,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedGradleRestore(proposal) => {
             gradle_companion::check_reviewed(base, proposal)?;
             reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedUvHttpsRestore(proposal) => {
+            check_uv_https(base, proposal)?;
+            reviewed_stage::check_uv_https_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedBunMirrorRestore(proposal) => {
             check_bun_mirror(base, proposal)?;

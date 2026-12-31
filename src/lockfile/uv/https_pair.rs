@@ -384,3 +384,107 @@ pub fn review(input: impl Read) -> Result<Report, &'static str> {
     let request: Review = crate::unique_json::read_object(input, 8 * 1024 * 1024).ok_or(BAD)?;
     check(&request).ok_or(BAD)
 }
+
+/// The existing review accepts several exact read-only authority shapes.
+/// Only the independently observed closed private TLS witness is admitted
+/// to this separate typed local branch path. No network authorization.
+const LOCAL_AUTHORITY: &str = "https://wheels.example.invalid:18443/simple";
+type Files = BTreeMap<String, String>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalRequest {
+    revision: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
+    review: Review,
+}
+
+pub(crate) struct Proposal {
+    originals: Files,
+    changes: Files,
+}
+
+impl Proposal {
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn local_proposal(input: &[u8], base: &str) -> Result<Proposal, &'static str> {
+    if input.len() > 8 * 1024 * 1024
+        || !matches!(base.len(), 40 | 64)
+        || !base
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+        || !base.bytes().any(|byte| byte != b'0')
+    {
+        return Err(BAD);
+    }
+    let request: LocalRequest = crate::unique_json::from_object(input).map_err(|_| BAD)?;
+    if request.revision != base || request.review.authority != LOCAL_AUTHORITY {
+        return Err(BAD);
+    }
+    let report = check(&request.review).ok_or(BAD)?;
+    if !report.lock_hash_bound
+        || !report.consistent
+        || !report.tool_receipt_bound
+        || report.lock_hashes_bound == 0
+        || report.lock_hashes_bound != report.supplied_receipts_sha256_verified
+    {
+        return Err(BAD);
+    }
+    let Review {
+        original,
+        candidate,
+        ..
+    } = request.review;
+    Ok(Proposal {
+        originals: Files::from([
+            ("pyproject.toml".into(), original.manifest),
+            ("uv.lock".into(), original.lock),
+        ]),
+        changes: Files::from([
+            ("pyproject.toml".into(), candidate.manifest),
+            ("uv.lock".into(), candidate.lock),
+        ]),
+    })
+}
+
+pub fn verify_local(input: &[u8], base: &str) -> Result<Files, &'static str> {
+    Ok(local_proposal(input, base)?.changes)
+}
+
+pub fn branch_local(input: &[u8], base: &str) -> Result<crate::git::Published, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    crate::git::create_uv_https_branch(base, &proposal)
+        .map_err(|_| "uv HTTPS local publication failed")
+}
+
+pub fn stage_local(
+    input: &[u8],
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    let files = crate::git::check_uv_https_stage(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(
+        serde_json::json!({"files":files,"revision":base,"tree":tree,"commit":commit,"publication_authorized":false}),
+    )
+}
+
+pub fn restore_local(
+    input: &[u8],
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    crate::git::restore_uv_https(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
+}

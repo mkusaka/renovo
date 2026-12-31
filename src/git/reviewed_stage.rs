@@ -9,6 +9,7 @@ use crate::lockfile::{
     nuget::{LeafProposal, graph::GraphProposal},
     pip::{LegacyProposal, hash_set::HashSetProposal},
     terraform::MirrorProposal,
+    uv::https_pair::Proposal as UvHttpsProposal,
     yarn::dedupe::DedupeProposal,
 };
 mod condition;
@@ -36,6 +37,7 @@ pub(super) enum Pair<'a> {
     CargoLockOnly(&'a CargoLockOnlyProposal),
     BunMirror(&'a BunMirrorProposal),
     OriginalPins(&'a ReviewedOriginalPins),
+    UvHttps(&'a UvHttpsProposal),
 }
 
 impl Pair<'_> {
@@ -59,6 +61,10 @@ impl Pair<'_> {
             }
             Pair::Gradle(proposal) => {
                 super::gradle_companion::check_reviewed(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::UvHttps(proposal) => {
+                super::check_uv_https(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::BunMirror(proposal) => {
@@ -444,6 +450,22 @@ pub(super) fn check_npm_lock_only_candidate(
         proposal.changes(),
     )?;
     (changed == 1).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_uv_https_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &UvHttpsProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
 pub(super) fn check_bun_mirror_candidate(

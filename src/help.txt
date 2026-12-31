@@ -78,6 +78,10 @@ Configuration and inspection
   inspect-uv-leaf-lock
   review-uv-leaf-lock-pair
   review-uv-https-leaf-lock-pair
+  verify-uv-https-leaf-lock-pair BASE_SHA
+  branch-uv-https-leaf-lock-pair BASE_SHA
+  stage-check-uv-https-leaf-lock-pair BASE_SHA TREE_SHA COMMIT_SHA
+  restore-uv-https-leaf-lock-pair BASE_SHA TREE_SHA COMMIT_SHA
   inspect-gradle-version-metadata
   inspect-maven-coordinate-metadata
   inspect-maintenance UNIX_SECONDS
