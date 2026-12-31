@@ -11,6 +11,10 @@
       "groups": 14,
       "patched": 14,
       "warnings": 0
+    },
+    "node_pending": {
+      "lock": "yarn.lock",
+      "groups": 14
     }
   },
   "gtok": {
@@ -55,6 +59,10 @@
       "groups": 16,
       "patched": 16,
       "warnings": 0
+    },
+    "node_pending": {
+      "lock": "pnpm-lock.yaml",
+      "groups": 12
     }
   },
   "modi": {
@@ -85,6 +93,10 @@
       "groups": 6,
       "patched": 6,
       "warnings": 0
+    },
+    "node_pending": {
+      "lock": "pnpm-lock.yaml",
+      "groups": 6
     }
   },
   "remelt": {

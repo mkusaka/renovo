@@ -182,3 +182,38 @@ not evidence for later feature trees or native ARM re-execution.
 
 [Selected exact actual hosted log lines](recovery-evidence/0574f981-hosted-matcher-repair.json)
 retain timestamps and job IDs; full logs remain at the linked runs.
+
+### Public local branch replay after known Node-owner verification
+
+Retained hosted urgent main `9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16`
+Reference #108 / job 164191129935 was an actual failure, not an infrastructure
+skip: public replay stages 25 `branches_sha1` and 26 `branches_sha256` exited 1.
+The exact urgent source `1a8441e2420c9300f6831faf98da997ec1ff3fb440c397d78c7e80f18881c3e4`
+immutable binary SHA-256 `3da449530275d70590e54586c268c7320f00410cddd740dbaca2fb11334f8c10`
+reproduced the old local branch comparison failure for ESLint, MCP Shell Server
+and Pi. The other six public snapshots passed the same branch comparator.
+
+The intentional new contract keeps manifest-only proposals and local branches
+but prohibits generic stage-check and restore while an existing known sibling
+lock remains unchanged. The fixture roster independently pins exact lock name
+and group count: ESLint `yarn.lock` 14, MCP Shell Server `pnpm-lock.yaml` 12
+(and four separate workflow branch positives), Pi `pnpm-lock.yaml` 6. The
+replay still verifies every original plan/patch/branch count, exact child tree,
+committed patch bytes, unchanged base and lock blob, idempotent branch retry,
+conditional ref deletion, worktree/index immutability and local-only refs. Pending
+branches require the exact stage refusal with no mutation, actual conditional
+withdrawal (contested first pending), exact restore refusal with no recovery-ref
+mutation, conflicting retry refusal, and CAS cleanup by the fixture itself --
+never a simulated successful restoration. Independent stageable branches retain
+all prior adversarial ref race, symbolic, dual-ref and restoration controls.
+The fixture scope is the digest-pinned root manifest and two lock formats, not
+an alternative implementation of the full workspace ownership algorithm.
+Focused Python comparator tests include false acceptances, diagnostic drift,
+ref mutation, wrong ownership and count; verification of real paired artifacts
+remains a distinct existing gate.
+
+Actual isolated rerun against the pinned binary and Git 2.56.1: all nine public
+snapshots passed for each of SHA-1 and SHA-256; 32 pending stage/restore holds
+per format, plus the four independent MCP Shell Server workflow branches and
+three Go toolchain branches with successful local stage/restore. Focused
+Python tests 15/15 passed; full Reference was not rerun in this local repair.

@@ -16,6 +16,8 @@ CLI = "offline-renovo"
 FILES = {"package.json": '{"dependencies":{"demo":"1.2.3"}}\n',
          "renovate.json5": "unused configuration"}
 UPDATED = FILES["package.json"].replace("1.2.3", "1.2.4")
+LOCKED_FILES = {**FILES, "yarn.lock": "# fixed offline lock\n"}
+PENDING = {"lock": "yarn.lock", "groups": 1}
 
 
 class PublicBranches(unittest.TestCase):
@@ -66,11 +68,16 @@ class PublicBranches(unittest.TestCase):
         elif command == "plan":
             self.assertEqual(json.loads(options["input"])["releases"], {"npm:demo": ["1.2.3", "1.2.4"]})
             response = {"warnings": ["held"] if self.mode == "warning" else [],
-                        "groups": [] if self.mode == "idle" else [{"name": "demo"}]}
+                        "groups": [] if self.mode == "idle" else [{"name": "demo", "checked_files": ["package.json"]}]}
         elif command == "stage-check":
             self.assertEqual(argv[2], self.base)
             self.assertEqual(argv[4], self.tip)
             self.assertFalse(options["input"])
+            if (root / "yarn.lock").exists() and self.mode != "pending-stage-accepted":
+                reason = b"wrong\n" if self.mode == "pending-stage-wrong" else branches.NODE_STAGE_HOLD
+                if self.mode == "pending-stage-ref-drift":
+                    RUN(["git", "update-ref", "refs/heads/extra", self.tip], cwd=root, env=options["env"], check=True)
+                return subprocess.CompletedProcess(argv, 1, b"", reason)
             if ((self.calls.count("stage-check") == 2 and self.mode != "held-stage")
                     or (self.link and self.mode != "symbolic-stage")):
                 reason = b"renovo: remote state differs from approval\n"
@@ -87,6 +94,11 @@ class PublicBranches(unittest.TestCase):
             destination = f"refs/renovo/recovery/{self.base}/{argv[3]}"
             if restore:
                 source, destination = destination, source
+                if (root / "yarn.lock").exists() and self.mode != "pending-restore-accepted":
+                    if self.mode == "pending-restore-ref-drift":
+                        RUN(["git", "update-ref", destination, self.tip], cwd=root, env=options["env"], check=True)
+                    reason = b"wrong\n" if self.mode == "pending-restore-wrong" else branches.NODE_STAGE_HOLD
+                    return subprocess.CompletedProcess(argv, 1, b"", reason)
             if self.mode != "no-move":
                 RUN(["git", "update-ref", destination, self.tip], cwd=root, env=options["env"], check=True)
                 RUN(["git", "update-ref", "-d", source, self.tip], cwd=root, env=options["env"], check=True)
@@ -99,6 +111,8 @@ class PublicBranches(unittest.TestCase):
             self.assertEqual(argv[1:3], ("branch", "demo"))
             base = argv[3]
             self.assertEqual(base, json.loads(options["input"])["revision"])
+            if self.calls.count("branch") == 3 and (root / "yarn.lock").exists():
+                return subprocess.CompletedProcess(argv, 1, b"", b"renovo: conflicting candidate or recovery ref\n")
             if self.calls.count("branch") == 3 and self.mode != "claimed-diverged":
                 if self.mode == "wrong-rejection":
                     return subprocess.CompletedProcess(argv, 1, b"", b"other failure")
@@ -140,7 +154,11 @@ class PublicBranches(unittest.TestCase):
             return result.stdout.decode().strip()
 
         blob = git("hash-object", "-w", "--stdin", data=UPDATED)
-        tree = git("mktree", data=f"100644 blob {blob}\tpackage.json\n")
+        lines = [f"100644 blob {blob}\tpackage.json"]
+        for row in git("ls-tree", base).splitlines():
+            if row.split("\t", 1)[1] != "package.json":
+                lines.append(row)
+        tree = git("mktree", data="\n".join(sorted(lines)) + "\n")
         tip = git("commit-tree", tree, "-p", base, "-m", "Fixture")
         git("update-ref", "refs/heads/renovo/demo", tip)
         return tip
@@ -223,6 +241,33 @@ class PublicBranches(unittest.TestCase):
                 self.assertFalse(self.workdir.exists())
                 if mode in ("warning", "patch-failure"):
                     self.assertNotIn("branch", self.calls)
+
+    def test_known_owner_pending_rehearses_without_restoring(self):
+        self.assertEqual(branches.trial(CLI, LOCKED_FILES, node_pending=PENDING), 1)
+        self.assertIn("withdraw-local", self.calls)
+        self.assertIn("restore-local", self.calls)
+        self.assertFalse(self.workdir.exists())
+
+    def test_pending_contract_rejects_false_acceptance_diagnostic_and_mutation(self):
+        for mode in ("pending-stage-accepted", "pending-stage-wrong", "pending-stage-ref-drift",
+                     "pending-restore-accepted", "pending-restore-wrong", "pending-restore-ref-drift",
+                     "no-move"):
+            with self.subTest(mode=mode):
+                self.mode = mode
+                self.tip = None
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    branches.trial(CLI, LOCKED_FILES, node_pending=PENDING)
+                self.assertFalse(self.workdir.exists())
+
+    def test_pending_roster_requires_independent_exact_owner_and_count(self):
+        for files, contract in ((FILES, PENDING), (LOCKED_FILES, {"lock": "other.lock", "groups": 1}),
+                                (LOCKED_FILES, {"lock": "yarn.lock", "groups": 2})):
+            self.tip = None
+            self.calls.clear()
+            with self.assertRaises(ValueError):
+                branches.trial(CLI, files, node_pending=contract)
+            self.assertFalse(self.workdir.exists())
 
     def test_unsafe_paths_are_held_before_any_cli_call(self):
         for key in ("../other", ".git/config", "nested/.git/hooks/sample"):
