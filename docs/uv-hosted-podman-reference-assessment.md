@@ -53,3 +53,7 @@ hashes or sizes into the lock; no public registry or actual archive
 source provenance follows. If the necessary exact pinned runtime or
 supported worker policy is not available, retain the open hosted
 ordinary gap. No actual mode was implemented or run by this assessment.
+
+Current decision: existing hosted conditions remain unachieved. No
+new environment provisioning, alternate mode implementation or
+permission request will be undertaken for this gap at this time.
