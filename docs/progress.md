@@ -2440,3 +2440,11 @@ The [package recovery checks](recovery.md) exercise a real kernel write
 limit, a failed checksum replacement and an interrupted rollback in
 a private output directory. The two renames remain separate operations.
 The Python suite passed 713 tests. Production acceptance remains open.
+
+A second [two-manifest comparison](migration-walkthrough.md) passed
+20 plans and 60 declaration decisions across root and manager buffers,
+an ignored package, missing dates and the exact cutoffs. After adding
+these controls the Python suite passed 716 tests. The Ohm format and
+Clippy checks passed. Nextest passed 1,518 tests across the workspace
+in batches with 34 skipped. The documentation test target had no cases.
+These results do not cover hosted runtime isolation or production rollout.

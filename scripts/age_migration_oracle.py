@@ -3,8 +3,9 @@
 
 The clock is synthetic. The reference computes each effective threshold and
 checks the release timestamp. Renovo runs its actual migration and plan or
-digest review commands, without invoking a registry or writing to Git. The timestamp-mode probe counts the known gap where
-upstream accepts an undated release and Renovo requires its timestamp.
+digest review commands, without invoking a registry or writing to Git. The
+timestamp probe compares both modes and counts deliberate differences
+between the required and optional policies.
 """
 import argparse
 from datetime import datetime

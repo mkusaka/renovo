@@ -122,6 +122,15 @@ overrides, ranges and mixed managers fail the narrow check. The optional
 setting remains outside migration, evidence generation, patch preparation
 and digest verification.
 
+The opt-in two-manifest replay compares both timestamp modes against the
+prepared pinned Renovate checkout. It runs twenty plans covering a root
+age and buffer, an npm manager override, an ignored package, missing and
+future timestamps, and the exact cutoff and preceding second.
+
+```sh
+python3 -B scripts/npm_timestamp_matrix.py "$RENOVATE" --binary "$RENOVO"
+```
+
 ## Check the committed configuration
 
 `migrate-check PATH BASE_SHA` reads the selected committed config at the
