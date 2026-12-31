@@ -51,3 +51,5 @@ verify_model ordinary_membership 11 7
 verify_model calendar_arithmetic 19 9
 verify_model uv_pair_roster 12 8
 verify_model node_stage_owner 13 10
+verify_model npm_lock_only_stage 7 7
+verify_model joint_membership 11 8

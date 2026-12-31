@@ -3275,3 +3275,83 @@ Only now are both models registered. Actual local solver timing
 is not a performance comparison, and no newer hosted exact gate,
 direct source proof or complete program correctness is inferred.
 [Exact raw runner lines and incomplete attempts](evidence/uv-node-owner-models.json).
+
+### Independent generic npm lock-only hold and typed single-lock scope
+
+E exact native-fixed
+`724fdc66e0c7808db267db2d5410646777d421930136a06a54922e5452da303c`
+and final evidence
+`2f9230e42d6265b724030e3ad1b27795e9c92b32fefe33bffd996e2a5cd9783e`
+passed759 Rust+14 documented skips and Clippy. Actual fixed private
+npm old/new pair2 and retained1, typed local SHA-1/SHA-256 both
+passing, generic stage/restore holds4 and wrong receipts6. Fixed
+`src/lockfile/npm.rs` SHA
+`dacfca86b5cb3b09e90999d24f73ee479201b71e7145fd7b171a59f6a858d62e`, `src/git.rs` SHA
+`b25885e674f2149bb18471a2ec32b23da843490200693ec6607aa95bea70548f`,
+`src/git/reviewed_stage.rs` SHA
+`eb9156187207b67005fb611f992063876de27993a91358920b9aacd5b05771fb0a`,
+and roster SHA
+`eae582087af2490549465072b44cbb5908379a9c5b05771fb0a7baa16a47f56f`.
+
+The independent [npm stage mathematical model](npm_lock_only_stage.smt2)
+SHA `3f85b42442b01fa30b65ae43f3beb4bd3ab4964ea8bfc15253055b6407494376`
+separates the ordinary generic changed-lock gate (a canonical
+same-directory changed manifest or exact shared root scope is
+required, in addition to prior raw/reference checks) from the
+explicit reviewed standalone one-lock candidate. The mathematical
+typed path requires exact closed original manifest/lock inputs,
+reviewed receipt and identity, unchanged candidate manifest,
+one exact changed lock key and regular modification. Even an
+accepted typed receipt cannot create generic lock-only approval.
+Canonical ownership and exact original/candidate bytes, genuine
+Git metadata/object identity, actual cryptographic receipt checks,
+semver/graph/solver operations and publication authority are
+external predicates, not direct verified Rust/SCM properties.
+This model complements, rather than replaces, the existing npm
+lock-only graph and reviewed-stage exact roster evidence.
+Both fixed Z3 versions returned **7 UNSAT/7 SAT**, rc0.
+
+### Independent joint finite source membership model
+
+C's exact source/native-fixed
+`cc8af7ce8dc3fe397e4e575da93215544d8655990c7f25e333600ee6124a6983`
+and final evidence
+`6715e70a995ddb1aa8b83065f2fb05fa9d73d8af82af9607ab8c9141e7cd4537`
+passed655 Rust +13 documented skips, Clippy/fmt and ten actual
+source/native scenario counts 221/103/195/26/120/16 exact.
+The actual source context uses selected supplied original files,
+not the complete original repository.
+`src/planner/operations/composite/joint_source/model.rs` SHA
+`38d4eb2854d3997393f503592135f5984ff29dfaced65160ec6d1059fe66ee3e`
+remained byte-identical through source inventory corrections.
+
+The independent [joint mathematical model](joint_membership.smt2)
+SHA `4d1fc1cd18ff051493af7ce5d128520c3dd9d3b099b413176994bb2fe580f1b3`
+represents immutable first-lane review and supported same-lane
+ordinary-pin versus action-digest collision shapes. Unknown
+or cross-lane membership cannot restore complete status after
+pruning. Given a nonempty kept set witness from the actual
+first-identity map, the independent membership theorem proves
+a nonempty set survives: all pending retains all, otherwise a
+ready witness is retained and pending members excluded.
+This is a mathematical nonempty-set argument, **not** a direct
+proof of actual `Vec` index safety, BTreeMap identity or arbitrary
+string/serde ordering. Position absence and final group
+completeness remain distinct checks; singleton Node runtime
+projection requires a finite complete member scope. Automatic
+intent does not create merge/executable authority. Exact
+branch grouping, first identity and upstream ranks remain
+externally validated premises. Actual C native/original gate
+scope and earlier direct pending-member proofs are separate.
+Both fixed Z3 versions returned **11 UNSAT/8 SAT**, rc0.
+
+### Actual combined 33-model verification
+
+The entire registered runner now actually succeeded independently
+on Z3 4.8.12 and5.5.0, rc0, output byte-identical:
+33 independent mathematical models, **443 proof obligations and
+258 satisfiable controls**, SHA
+`564bee3501b606df4f50a2892c57125c6282e37b8576ae10e3bcc321aab10081`.
+Local observed times4.779/13.945s are not a performance comparison.
+[Exact selected output and model identities](evidence/npm-lock-only-joint-models.json).
+No direct all-program, newer hosted gate or deployment claim.

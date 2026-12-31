@@ -1,0 +1,64 @@
+{
+  "combined_lines": [
+    "supervisor passed (6 proofs, 6 controls)",
+    "refund_window passed (4 proofs, 4 controls)",
+    "fifo_rank passed (4 proofs, 3 controls)",
+    "fifo_progress passed (5 proofs, 3 controls)",
+    "batch_stalls passed (5 proofs, 3 controls)",
+    "approval_window passed (7 proofs, 4 controls)",
+    "recovery_move passed (5 proofs, 4 controls)",
+    "activation_retry passed (8 proofs, 7 controls)",
+    "permit_pair passed (6 proofs, 6 controls)",
+    "preview_recovery passed (10 proofs, 10 controls)",
+    "cohort_coverage passed (14 proofs, 10 controls)",
+    "leaf_binding passed (12 proofs, 8 controls)",
+    "merge_intent passed (10 proofs, 8 controls)",
+    "graph_topology passed (10 proofs, 7 controls)",
+    "go_history passed (17 proofs, 10 controls)",
+    "npm_lock_only passed (15 proofs, 7 controls)",
+    "terraform_platforms passed (17 proofs, 6 controls)",
+    "pip_hash_roster passed (25 proofs, 9 controls)",
+    "scoped_grant passed (24 proofs, 10 controls)",
+    "paired_owners passed (25 proofs, 13 controls)",
+    "nuget_leaf_roster passed (24 proofs, 9 controls)",
+    "unlocked_memo passed (18 proofs, 7 controls)",
+    "go_leaf_roster passed (26 proofs, 12 controls)",
+    "swift_raw_spans passed (27 proofs, 13 controls)",
+    "reviewed_stage passed (20 proofs, 11 controls)",
+    "pnpm_workspace_stage passed (16 proofs, 10 controls)",
+    "npm_range_batch passed (10 proofs, 9 controls)",
+    "ordinary_membership passed (11 proofs, 7 controls)",
+    "calendar_arithmetic passed (19 proofs, 9 controls)",
+    "uv_pair_roster passed (12 proofs, 8 controls)",
+    "node_stage_owner passed (13 proofs, 10 controls)",
+    "npm_lock_only_stage passed (7 proofs, 7 controls)",
+    "joint_membership passed (11 proofs, 8 controls)"
+  ],
+  "combined_stdout_sha256": "564bee3501b606df4f50a2892c57125c6282e37b8576ae10e3bcc321aab10081",
+  "exits": [
+    0,
+    0
+  ],
+  "local_wall_seconds": [
+    4.779,
+    13.945
+  ],
+  "models": {
+    "joint_membership": {
+      "controls": 8,
+      "proof_obligations": 11,
+      "sha256": "4d1fc1cd18ff051493af7ce5d128520c3dd9d3b099b413176994bb2fe580f1b3"
+    },
+    "npm_lock_only_stage": {
+      "controls": 7,
+      "proof_obligations": 7,
+      "sha256": "3f85b42442b01fa30b65ae43f3beb4bd3ab4964ea8bfc15253055b6407494376"
+    }
+  },
+  "schema": 1,
+  "scope": "Independent mathematical models, not whole program or authority proofs",
+  "solver_versions": [
+    "4.8.12",
+    "5.5.0"
+  ]
+}
