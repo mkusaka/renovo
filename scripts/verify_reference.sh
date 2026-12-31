@@ -110,6 +110,7 @@ compare_stage() {
 compare_stage scripts/edit_oracle.py --reference "$work/mixed.edits.json" --binary "$binary"
 compare_stage scripts/cargo_oracle.py --reference "$work/cargo-ranges.capture.json" --binary "$binary"
 compare_stage scripts/exact_versioning_oracle.py "$work" --binary "$binary"
+compare_stage scripts/same_major_oracle.py "$work" --binary "$binary"
 compare_stage scripts/cargo_inheritance_oracle.py "$work" --binary "$binary"
 compare_stage scripts/cargo_types_oracle.py "$work" --binary "$binary"
 compare_stage scripts/json_types_oracle.py "$work" --binary "$binary"
@@ -196,6 +197,8 @@ if [[ -n ${3:-} ]]; then
   compare_stage scripts/public_pi_digest.py "$work/public/corpus" --root "$work" --binary "$binary"
   compare_stage scripts/public_pnpm_age.py "$work" --binary "$binary"
   compare_stage scripts/public_pnpm_age_guards.py "$work/public/corpus" --root "$work" --binary "$binary"
+  compare_stage scripts/root_lifecycle_policy_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
+  compare_stage scripts/public_lifecycle_profile_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
     --corpus "$work/public/corpus" --npm-corpus "$work/public/npm" --renovate-root "$work"
 fi

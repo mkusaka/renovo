@@ -908,21 +908,24 @@ reverted between reads. Use a dedicated immutable checkout for promotion.
 
 ### Required step coverage
 
-The main push review checks 37 named steps across six jobs. The CI test
-job must include the retry replay, dependency review, doctests, Python
-suite, shadow and scale gates, both planner inputs, fuzz compilation,
+The main push review checks 39 named steps across six jobs. The CI test
+job must include the retry replay, dependency review, doctests, the
+verified local preview replacement recovery, Python suite, shadow and scale gates, both planner inputs, fuzz compilation,
 loopback authentication and the two networkless broker passes, including
 the separate TLS broker image. The reference comparison must include
 the live public metadata lookup, offline regeneration of frozen workspace
 links and the final `Compare pinned Renovate and replay public snapshots`
-step. Each required step must occur
-once with a successful conclusion. Step numbers must place the required
+step. The separate verification job must execute all named solver
+checks, including the independent Verus budget and lifecycle specification
+step. Each required step must occur once with a successful conclusion. Step numbers must place the required
 checks in the reviewed order within each job, so a scale check cannot
 precede the build it measures. The unit suite checks the labels
 against the committed workflows and simulates each omission and skip.
 
-The two native preview builds are direct dependencies of the manual
-review job. The push check receipt covers CI and Reference checks only.
+The two native preview builds must also execute the independent local
+preview recovery step and are direct dependencies of the manual review
+job. That private-copy exercise never signs or changes the native
+artifact selected for upload. The push check receipt covers CI and Reference checks only.
 A historical step replay cannot authorize a different revision.
 
 ### Recheck the installation after main promotion

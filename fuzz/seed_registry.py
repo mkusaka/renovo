@@ -26,7 +26,8 @@ def main():
             grant = dict(scope=scope, mode=mode, ttl_seconds=30, endpoint=endpoint)
             frame = json.dumps(dict(job=scope, grant=grant), separators=(",", ":"))
             (output / f"route-{source}-{mode}").write_bytes(b"@route\n" + frame.encode())
-    print(f"Wrote {len(pages)} synthetic registry pages and four credential-free routes")
+    (output / "quay-pages").write_bytes((ROOT / "fuzz/seeds/registry/quay-pages").read_bytes())
+    print(f"Wrote {len(pages)} synthetic registry pages, four credential-free routes and a complete Quay catalog")
 
 
 if __name__ == "__main__":

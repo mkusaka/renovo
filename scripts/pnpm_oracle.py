@@ -458,6 +458,58 @@ def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=Fa
     return dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=4)
 
 
+def local_workspace_branch(binary, root, label, before, patch, request, object_format):
+    """Bind an independently generated proposal to one disposable Git tree."""
+    repository = root / label
+    repository.mkdir()
+    env = {"HOME": str(root / "home"), "PATH": os.environ["PATH"],
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_NO_REPLACE_OBJECTS": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+    def git(*args):
+        command = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                   "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null",
+                   "-c", "core.fsmonitor=false", *args]
+        return subprocess.run(command, cwd=repository, env=env, capture_output=True,
+                              check=True, timeout=30).stdout
+
+    git("init", "-q", "-b", "main", "--object-format=" + object_format)
+    for path, source in before.items():
+        target = repository / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.encode())
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    require(len(base) == {"sha1": 40, "sha256": 64}[object_format])
+    payload = dict(request, revision=base)
+
+    def branch():
+        result = subprocess.run([binary, "branch-pnpm-workspace", "trial", base],
+                                cwd=repository, env=env, capture_output=True, check=True,
+                                input=json.dumps(payload).encode(), timeout=30)
+        require(not result.stderr)
+        return json.loads(result.stdout)
+
+    result = branch()
+    commit = result["commit"]
+    require(result["created"] is True)
+    require(git("rev-parse", commit + "^").decode().strip() == base)
+    tree = git("rev-parse", commit + "^{tree}").decode().strip()
+    require(result["branch"] == f"renovo/{base}/{tree}")
+    require(git("rev-parse", "refs/heads/" + result["branch"]).decode().strip() == commit)
+    require(set(git("diff", "--name-only", "-z", base, commit).split(b"\0")[:-1])
+            == {path.encode() for path in patch})
+    for path, source in (before | patch).items():
+        require(git("show", commit + ":" + path) == source.encode())
+    repeated = branch()
+    require(repeated == dict(result, created=False))
+    stage = subprocess.run([binary, "stage-check", base, tree, commit], cwd=repository,
+                           env=env, capture_output=True, timeout=30)
+    require(stage.returncode == 1 and not stage.stdout)
+    require(git("rev-parse", "HEAD").decode().strip() == base and not git("status", "--porcelain"))
+
+
 def divergent_shared_update(run, binary, root, registry, blobs):
     """The same package may retain another version or merge into an existing target."""
     api = "apps/api/package.json"
@@ -513,7 +565,10 @@ def divergent_shared_update(run, binary, root, registry, blobs):
         require(not native_plan(before | patch)["groups"])
         require(generate_workspace_lock(run, root, registry, prefix + "-frozen",
                                         before | patch, frozen=True) == after)
-    return dict(cases=2, frozen_offline=2, unchanged_importers=2)
+        local_workspace_branch(binary, root, prefix + "-branch", before, patch, data,
+                               "sha1" if alternate == ALT else "sha256")
+    return dict(cases=2, frozen_offline=2, unchanged_importers=2,
+                local_branches=2, remote_stage_holds=2)
 
 
 def replay(binary, pnpm, root):

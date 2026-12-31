@@ -347,6 +347,46 @@ base and reference workspaces, requires exactly one manifest plus the
 shared lock to change, checks empty replan under the scoped rule and
 requires another frozen lockfile-only check.
 
+### Reviewed local shared pnpm branch
+
+`branch-pnpm-workspace GROUP BASE_SHA` consumes the same strictly
+decoded envelope as `verify-pnpm-workspace`. It first independently
+reconstructs the complete proposal, then requires a trusted Git checkout
+at the approved full commit ID. Every supplied original blob, including
+unchanged member manifests and the marker, must equal its committed base
+bytes. No work-tree file or caller-supplied candidate is used in the
+transaction.
+
+This initial publication path requires a closed ASCII regular-file Git
+tree. Competing or omitted package manifests, lockfiles, workspace
+markers, package-manager configuration, tracked node_modules, symlinks,
+submodules and aliases of reviewed directories are held. A repository
+with another independent JavaScript project must be reviewed separately.
+The ordinary single-importer and automatic plan restrictions stay in
+place.
+
+The verified change creates or reuses a content-addressed local branch
+using a private Git index and compare-and-swap against the same base.
+The original checkout, real index and HEAD do not move. A repeat with the
+same verified tree returns the existing commit. **Remote staging remains
+held** for this shared pnpm layout; the local branch is neither a push
+nor authority to create a pull request.
+
+At code revision `e9fdcdf`, targeted official stable Rust 1.101.0
+Nextest passed 32/32 cases without skips, and focused Clippy passed.
+The four new integration tests cover SHA-1 and SHA-256 root and virtual
+workspace branches, exact prospective tree and unchanged real index,
+HEAD and dirty files, idempotent replay, stale or mismatched unchanged
+inputs, competing tracked settings, alias paths and a symbolic link.
+Attempting the ordinary remote staging check for each shared branch
+remained held. This is local synthetic Git evidence, not remote approval.
+The actual pnpm 11.29.1 divergent-workspace replay then reused both
+independently generated lock pairs in disposable SHA-1 and SHA-256 Git
+repositories. Both local branches matched every prospective file byte,
+returned the same commit on replay, kept the checkout and HEAD unchanged,
+and retained the ordinary staging hold. The reference driver now runs
+these checks as part of the same opt-in pnpm comparison.
+
 ### Distinct installed version evidence
 
 At code revision `66e1105`, official stable Rust 1.101.0 and mold
@@ -447,3 +487,50 @@ sections and passed frozen validation. Fresh lockfile-only runs also
 linked that package for `1.2.2`, `^2.0.0` and `~1.1.0`. The verifier
 holds those three cases because the local version fails the declared
 constraint. Lockfile equality alone cannot establish that match.
+
+### Maximum reviewed importer scale
+
+`scripts/pnpm_record_scale.py` builds a deterministic synthetic workspace
+of 64 importers and 256 dependency declarations at the reviewed owner
+and update limits. Every scenario must return the exact independently
+constructed manifests and lock; the script also requires identical raw
+output hashes across all successful samples. The same-version case changes
+256 declarations in 64 manifests and one lock. The distinct-version case
+advances 128 declarations in 32 manifests and one lock, retaining all
+32 unrelated owners and their original package records. The old binary's
+distinct-version rejection must be the expected bounded hold; its rejection
+time is not compared with successful proposal generation.
+
+```sh
+python3 -B scripts/pnpm_record_scale.py --binary /trusted/candidate/renovo \
+  --baseline /trusted/baseline/renovo --runs 7
+```
+
+A local Linux x86_64 (6.18.64, nine available CPUs) comparison on
+2026-12-31 used official Rust 1.101.0 release binaries from `57176f60`
+(baseline SHA-256 `3aee7324755dc0650eb8104d73a93108ce7f4f68dff76327e2974366f6f8e226`)
+and `b5a8606` (candidate
+`ea0fd17cb5b71465dfcf6720718034375909803e9d8f7c128293d414f2d4aeca`).
+The compiler optimization profile and linker were the same, but only the
+candidate was path-remapped. The scheduler ran no other project builds
+during this paired interval; an independent reference comparison remained
+active. These are local observations, not isolated benchmark or global
+speed guarantees. One first sample and seven repeated samples per binary
+were collected, interleaving the binaries for the same-version case.
+
+| Scenario / build | First wall (ms) | Median of seven (ms) | Slowest of seven (ms) | Max child RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Same version / baseline | 10.865 | 10.037 | 28.009 | 8,904 |
+| Same version / candidate | 18.983 | 9.331 | 56.730 | 9,312 |
+| Distinct versions / candidate | 11.560 | 19.146 | 50.523 | 9,232 |
+
+The maximum isolated no-program launch control was 7,296 KiB. The same
+version output bytes matched in all 16 samples (SHA-256
+`c3c404accae95ae8018f6febc10467d3e60b8fca1ed46c38bfa00bf0631b542f`);
+all eight candidate distinct-version samples matched the expected patch
+(`b62bc03169d56a839835c5e56dadbfbd8174b16d198ef5ce12fa063b5cef0be6`).
+The old binary explicitly held that second input. The candidate median
+was modestly lower on the common case, but its first/slowest observations
+and peak RSS were higher; this result does not establish a speed or tail
+latency improvement. The real pnpm frozen and byte comparisons above
+remain separate correctness evidence.

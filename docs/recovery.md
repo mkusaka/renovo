@@ -130,6 +130,30 @@ This restarts individual planner processes in disposable storage. It
 does not restart a service supervisor, replay production traffic, sign
 an archive or authorize deployment.
 
+For two separately reviewed source revisions, use the original verified
+local preview directories and distinct full Git object IDs. Each archive
+digest must also be independently established. No archive needs to be
+repacked to match the other revision's README or dependency inventory.
+
+```sh
+python3 -B scripts/rehearse_public_restart.py "$PREVIOUS" "$CANDIDATE" "$PUBLIC_SHADOW" \
+  --scratch "$SCRATCH" --overlap --cycles 20 \
+  --packages "$OLD_DIST" "$NEW_DIST" --package-sources "$OLD_ROOT" "$NEW_ROOT" \
+  --package-revisions "$OLD_REV" "$NEW_REV" --package-digests "$OLD_SHA256" "$NEW_SHA256"
+```
+
+Each receipt checks the archive digest, manifest, executable identity,
+architecture, and the exact LICENSE, README and Cargo.lock-derived
+SBOM for that revision, using bounded blobs from the pinned local Git
+commit. The original source metadata is not overwritten, amended or
+taken from mutable worktree documents. The repositories must already be
+at the specified revisions, and lazy fetch and network protocols are
+disabled. The ELF inspection also records GLIBC symbol and DT_RELR
+requirements. Both archive receipts must be identical before and after
+rollback and across all complete cycles. Local builds still need their
+own independently established source/build provenance; the package
+receipt is not a signature or authorization to publish.
+
 ## Disk write failures
 
 The Linux tests set `RLIMIT_FSIZE` in a child process to trigger a real
@@ -202,6 +226,50 @@ leave a mismatched pair. Check both files before using them.
 ```sh
 PYTHONPATH=scripts python3 -B -m unittest test_package
 ```
+
+### Rehearse recovery of a real local preview
+
+With an already reviewed local binary and its unsigned preview package,
+the [preview recovery driver](../scripts/rehearse_preview_recovery.py)
+runs a disposable interruption/recovery exercise. Supply the independently
+checked archive digest and a trusted scratch parent. Run from the
+checkout with the same README, license, Cargo.lock and fixture inputs
+used for that package:
+
+```sh
+python3 -B scripts/rehearse_preview_recovery.py \
+  --binary "$RENOVO" --dist "$DIST" --approved-archive "$ARCHIVE_SHA256" \
+  --scratch "$SCRATCH"
+```
+
+The driver verifies the package against the binary, makes a bounded
+private copy, interrupts a separate packager process just after the
+first archive replacement, rejects a mismatching prior digest, restores
+the original archive and confirms a retry without another rename. It
+rechecks the archive/manifest/inventory and extracts only the previously
+verified executable to compare a local mixed plan byte for byte. The
+source binary and package remain unchanged. The replacement input is
+inert and is never executed. No release or signing approval is granted.
+
+A real local rehearsal on path-remapped stable-Rust revision
+`b5a8606639f71fc2a9128f0027e60c13f8df3eb93e3d8fd7571db0b1c3d90fd4`
+verified archive
+`e110a19a6d89e7a056830267b3bf483f392cfaea9af74edb71b26cc385e6dd18`,
+binary
+`ea0fd17cb5b71465dfcf6720718034375909803e9d8f7c128293d414f2d4aeca`
+and lockfile inventory
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+The packager exited at the injected boundary with status 72; wrong-pin
+rejection, restoration, idempotent retry and original source checks
+all succeeded. The restored executable's mixed plan matched the
+original bytes (SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`).
+All 20 focused package and rehearsal tests also passed. This establishes
+local package recovery for this build, not deployed-system recovery or
+signed provenance. Both native preview builds and the main CI test job
+now require the disposable recovery rehearsal as a separate step.
+The step compares the actual native package and returns only the
+aggregate receipt; no release artifact is changed or signed.
 
 ### Shadow storage diagnostics
 
@@ -329,6 +397,16 @@ verification on that runner. The subsequent local Python discovery run,
 with the upstream multicall utilities still on PATH and the recovery,
 soak and Git-tool selection changes included, passed all 749 tests
 with no skips (119.581 seconds).
+
+The follow-up [hosted CI run](https://github.com/mkusaka/renovo/actions/runs/52966971514/job/163993360972)
+on `c691bf9` then passed in the Ubuntu 26.04 environment: the Python
+suite completed 737 tests in 40.950 seconds, and the full test job
+succeeded. Nextest reported 1,526 passed and 34 skipped; the workflow's
+subsequent mutation, scale, paired, OCI and pinned npm/Cargo/Bundler
+worker checks all completed successfully. This closes the reported
+restart-fixture failure for that revision. The branch run did not
+exercise the main-only SCM observation and is not evidence for any
+later integrated tree.
 
 ### Local recovery using distinct build profiles
 

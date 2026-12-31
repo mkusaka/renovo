@@ -2,9 +2,13 @@
 //! Repository-level intent is a restriction on an independently trusted
 //! policy, never an approval or an authority to perform a merge.
 mod condition;
-use crate::Group;
+use crate::{
+    Group,
+    planner::operations::candidates::{MergeFlags, derive_merge_flags},
+};
 use condition::{Flags, Summary};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 const INVALID: &str = "invalid or incomplete group merge intent";
@@ -17,6 +21,24 @@ pub(super) struct Observation {
     base: String,
     group: String,
     members: Vec<Member>,
+}
+
+/// The supervisor supplies the exact reviewed bytes for this base. Hashes
+/// detect accidental drift; they do not establish provenance or authorization.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Profile {
+    base: String,
+    config: String,
+    manifest: String,
+    config_sha256: String,
+    manifest_sha256: String,
+}
+
+impl Profile {
+    pub(super) fn matches_config(&self, config: &str, digest: &str) -> bool {
+        self.config == config && self.config_sha256 == digest
+    }
 }
 
 #[derive(Deserialize)]
@@ -89,6 +111,13 @@ fn requested(members: &[Member], trusted: bool) -> Result<MergeIntent, &'static 
         platform: member.platform_automerge,
         pr: member.automerge_type == MergeType::Pr,
     });
+    requested_flags(flags, trusted)
+}
+
+fn requested_flags(
+    flags: impl IntoIterator<Item = Flags>,
+    trusted: bool,
+) -> Result<MergeIntent, &'static str> {
     let mode = |platform| {
         if platform {
             MergeMode::PlatformNativePr
@@ -165,6 +194,57 @@ pub(super) fn validate<'a>(
         }
     }
     if result.keys().ne(desired.keys()) {
+        return Err(INVALID.into());
+    }
+    Ok(result)
+}
+
+/// Derive the merge restrictions from immutable reviewed configuration/data.
+/// The group membership and artifact review remain independent prerequisites.
+pub(super) fn derive_profile<'a>(
+    base: &str,
+    desired: &BTreeMap<&'a str, &Group>,
+    profile: &Profile,
+    trusted: bool,
+) -> Result<BTreeMap<&'a str, MergeIntent>, String> {
+    let valid_digest = |bytes: &str, expected: &str| {
+        bytes.len() <= 1_048_576 && format!("{:x}", Sha256::digest(bytes.as_bytes())) == expected
+    };
+    if profile.base != base
+        || desired.len() > MAX_GROUPS
+        || !valid_digest(&profile.config, &profile.config_sha256)
+        || !valid_digest(&profile.manifest, &profile.manifest_sha256)
+        || desired.values().any(|group| group.updates.is_empty())
+    {
+        return Err(INVALID.into());
+    }
+    let flags = derive_merge_flags(
+        &profile.config,
+        &profile.manifest,
+        desired.values().flat_map(|group| group.updates.iter()),
+    )
+    .map_err(|_| INVALID)?;
+    let mut flags = flags.into_iter();
+    let mut result = BTreeMap::new();
+    for (&name, group) in desired {
+        let count = group.updates.len();
+        if count > MAX_MEMBERS || flags.len() < count {
+            return Err(INVALID.into());
+        }
+        let members = flags.by_ref().take(count).map(
+            |MergeFlags {
+                 automerge,
+                 platform,
+                 pr,
+             }| Flags {
+                automerge,
+                platform,
+                pr,
+            },
+        );
+        result.insert(name, requested_flags(members, trusted)?);
+    }
+    if flags.next().is_some() {
         return Err(INVALID.into());
     }
     Ok(result)

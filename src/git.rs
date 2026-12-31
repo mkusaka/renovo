@@ -1,5 +1,6 @@
 //! Local publisher for a trusted Git repository. Never check out proposed content.
 mod nuget;
+mod pnpm_workspace;
 mod terraform;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
@@ -95,6 +96,18 @@ pub(crate) fn create_workspace_branch(
         patch.files().keys().chain(members).map(String::as_str),
         true,
     )?;
+    create_checked_branch(patch, files)
+}
+
+/// An explicit shared pnpm transaction is already verified as a complete
+/// proposal. Recheck its entire immutable input inventory before allowing
+/// the local branch; the ordinary generic and remote staging paths still
+/// reject the shared marker.
+pub(crate) fn create_pnpm_workspace_branch(
+    patch: &VerifiedPatch,
+    files: &BTreeMap<String, String>,
+) -> Result<Published, String> {
+    pnpm_workspace::check(patch.revision(), files)?;
     create_checked_branch(patch, files)
 }
 

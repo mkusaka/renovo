@@ -36,8 +36,8 @@ class PublicShadowSoak(unittest.TestCase):
         self.assertEqual((report["passes"], report["cases"], report["descriptor_delta"]), (2, 32, 0))
         self.assertEqual(report["case_median_ms"], dict(min=2, median=2, max=2))
         self.assertEqual(self.audit.call_count, 32)
-        self.assertEqual(self.verify.call_count, 4)
-        self.assertEqual(self.inventory.call_count, 5)
+        self.assertEqual(self.verify.call_count, 5)
+        self.assertEqual(self.inventory.call_count, 6)
         self.assertEqual(self.sleep.call_count, 3)
         self.assertEqual(self.children.call_count, 4)
         self.assertEqual(report["remaining_direct_children"], 0)
@@ -46,6 +46,17 @@ class PublicShadowSoak(unittest.TestCase):
 
     def test_exact_digest_drift_fails_even_when_normalized_output_passes(self):
         self.audit.side_effect = [(self.good, "first")] * 16 + [(self.good, "second")] * 16
+        with self.assertRaises(ValueError):
+            self.measure()
+
+    def test_final_pacing_interval_cannot_hide_binary_or_corpus_drift(self):
+        approved = (self.approval, [b"pin"] * 16)
+        self.inventory.side_effect = [approved] * 5 + [(self.approval, [b"changed"] * 16)]
+        with self.assertRaises(ValueError):
+            self.measure()
+        self.assertEqual(self.audit.call_count, 32)
+        self.inventory.side_effect = None
+        self.verify.side_effect = [None] * 4 + [ValueError("executable changed")]
         with self.assertRaises(ValueError):
             self.measure()
 

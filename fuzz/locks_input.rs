@@ -169,6 +169,9 @@ pub fn check(input: &[u8]) {
     let Some((&selector, data)) = input.split_first() else {
         return;
     };
+    if matches!(selector, b'N' | b'C') {
+        return nuget(data);
+    }
     if matches!(selector, b'J' | b'K') {
         return preview_pins(selector == b'J', data);
     }
@@ -296,4 +299,30 @@ pub fn check(input: &[u8]) {
             }
         }
     }
+}
+
+fn nuget(data: &[u8]) {
+    use renovo::lockfile::nuget::verify;
+    let Ok(patch) = verify(data, "leaf", REV) else {
+        return;
+    };
+    assert_eq!(verify(data, "leaf", REV).unwrap(), patch);
+    assert!(verify(data, "other", REV).is_err());
+    assert!(verify(data, "leaf", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").is_err());
+    let mut request: serde_json::Value = serde_json::from_slice(data).unwrap();
+    let replacement = patch.as_object().unwrap();
+    assert_eq!(replacement.len(), 2);
+    for (path, value) in replacement {
+        assert!(value.is_string());
+        assert!(request["files"].as_object().unwrap().contains_key(path));
+        assert!(!path.ends_with("Directory.Build.props"));
+        assert_ne!(&request["files"][path.as_str()], value);
+    }
+    request["trusted"][0]["leaf"] = serde_json::json!(false);
+    assert!(verify(&serde_json::to_vec(&request).unwrap(), "leaf", REV).is_err());
+    request["trusted"][0]["leaf"] = serde_json::json!(true);
+    for (path, value) in replacement {
+        request["files"][path.as_str()] = value.clone();
+    }
+    assert!(verify(&serde_json::to_vec(&request).unwrap(), "leaf", REV).is_err());
 }

@@ -43,11 +43,12 @@ def verify(archive, manifest, binary, forbidden, arch="x86_64"):
     return verify_stream(io.BytesIO(archive), manifest, io.BytesIO(binary), forbidden, arch)
 
 
-def verify_stream(archive, manifest, binary, forbidden, arch):
+def verify_stream(archive, manifest, binary, forbidden, arch, *, source_documents=None):
     require(binary is not None)
     stream = ArchiveReader(archive)
     checksum = manifest[:64].decode("ascii")
-    executable, sbom = _checked_digests(stream, checksum, manifest, arch, binary, tuple(forbidden))
+    executable, sbom = _checked_digests(stream, checksum, manifest, arch, binary, tuple(forbidden),
+                                       source_documents=source_documents)
     require(stream.digest.hexdigest() == checksum)
     return dict(schema=1, arch=arch, archive_sha256=checksum,
                 binary_sha256=executable, sbom_sha256=sbom)
@@ -97,15 +98,26 @@ class PreviewStream(io.RawIOBase):
                 return len(data)
 
 
-def _checked_digests(archive, checksum, manifest, arch, binary, forbidden=()):
+def _checked_digests(archive, checksum, manifest, arch, binary, forbidden=(), *, source_documents=None):
     require(manifest == (checksum + "  renovo.tar.gz\n").encode())
     digest = hashlib.sha256()
     sbom = hashlib.sha256()
+    if source_documents is None:
+        license_text, readme, lock = (Path("LICENSE").read_bytes(),
+                                      Path("README.md").read_bytes(), Path("Cargo.lock").read_text())
+    else:
+        # Only the explicit local two-revision rehearsal supplies these
+        # independently pinned Git blobs. Production candidate verification
+        # still reads the reviewed checkout and exposes no alternate input.
+        require(type(source_documents) is tuple and len(source_documents) == 3
+                and all(type(document) is bytes for document in source_documents))
+        license_text, readme, lock_bytes = source_documents
+        lock = lock_bytes.decode("utf-8")
     expected = {
         "renovo": binary,
-        "LICENSE": Path("LICENSE").read_bytes(),
-        "README.md": Path("README.md").read_bytes(),
-        "bom.cdx.json": (json.dumps(inventory(Path("Cargo.lock").read_text()),
+        "LICENSE": license_text,
+        "README.md": readme,
+        "bom.cdx.json": (json.dumps(inventory(lock),
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
     # Check the executable in chunks. Retain only enough overlap to catch

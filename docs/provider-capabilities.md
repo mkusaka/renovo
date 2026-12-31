@@ -283,7 +283,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | rpm | Not classified as a separate mode | Unclassified separate comparator |
 | ruby | Not classified as a separate mode | Unclassified separate comparator |
 | rust-release-channel | Not classified as a separate mode | Unclassified separate comparator |
-| same-major | Not classified as a separate mode | Unclassified separate comparator |
+| same-major | Present | [canonical stable npm major-only selection; other coercions held](../scripts/same_major_oracle.py) |
 | semver | Present | [SemVer selection controls](../scripts/semver_oracle.py) |
 | semver-coerced | Not classified as a separate mode | Unclassified separate comparator |
 | semver-extended | Not classified as a separate mode | Unclassified separate comparator |

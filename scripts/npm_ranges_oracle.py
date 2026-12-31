@@ -156,6 +156,8 @@ def planned(rows, mode, binary):
         request = load(snapshot(rows, "default"))
         request["config"] = migration.stdout.decode()
         payload = json.dumps(request).encode()
+    elif mode == "projected-default":
+        payload = snapshot(rows, "default")
     else:
         payload = snapshot(rows, mode)
     if mode == "bump" and rows[0]["locked"]:
@@ -166,9 +168,12 @@ def planned(rows, mode, binary):
         require(not audit.stderr and load(audit.stdout) == {
             "schema": 1, "records": len(rows), "direct": len(rows), "edges": 0,
         })
-    proc = subprocess.run([binary, "plan"], input=payload, env={},
+    command = "plan-renovate-defaults" if mode == "projected-default" else "plan"
+    proc = subprocess.run([binary, command], input=payload, env={},
                           capture_output=True, timeout=30, check=True)
     report = load(proc.stdout)
+    if mode == "projected-default":
+        require(report["scope"] == "npm_auto_and_release_age_buffer")
     require(not proc.stderr and report["dependencies"] == len(rows))
     groups, warnings = normalize(report, reference=False)
     require(not warnings)
@@ -189,7 +194,7 @@ def replay(data, report, binary, modes):
     for mode in modes:
         rows = all_rows
         selected = {r["name"]: report["results"][r["name"]] for r in rows}
-        reference_mode = "default" if mode in ("migrated", "explicit-npm") else mode
+        reference_mode = "default" if mode in ("migrated", "explicit-npm", "projected-default") else mode
         expected = manifest_updates(selected, reference_mode)
         # A sibling lock selects catalog mode for the whole manifest.
         # Do not apply it to examples for which upstream had no locked input.
@@ -217,7 +222,7 @@ def main():
     source.add_argument("--capture", type=Path, help="Prepared pinned Renovate root")
     source.add_argument("--reference", type=Path, default=REFERENCE)
     parser.add_argument("--binary", default="target/debug/renovo")
-    parser.add_argument("--mode", choices=(*MODES, "migrated", "explicit-npm"), action="append",
+    parser.add_argument("--mode", choices=(*MODES, "migrated", "explicit-npm", "projected-default"), action="append",
                         help="Modes to replay (default comparison covers auto, replace and migrated defaults)")
     args = parser.parse_args()
     try:
@@ -228,7 +233,7 @@ def main():
             print(json.dumps(report, indent=2))
             return 0
         return replay(data, load(args.reference.read_bytes()), args.binary,
-                      args.mode or ("auto", "replace", "migrated", "explicit-npm"))
+                      args.mode or ("auto", "replace", "migrated", "explicit-npm", "projected-default"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
         print("Invalid npm range capture or comparison failed.", file=sys.stderr)
         return 2

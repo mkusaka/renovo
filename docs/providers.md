@@ -370,7 +370,7 @@ conditions, resets and missing custom locks. It does not evaluate MSBuild,
 follow arbitrary imports, regenerate locks or inspect the host filesystem.
 A single-file edit or a dependency-only plan cannot certify lock coverage.
 The separate [NuGet leaf proposal](nuget.md) verifies a closed reviewed
-project and its default or literal custom lock without enabling publication.
+project and its default, literal custom or restricted ancestor-defined lock without enabling publication.
 
 The [XML comparison](../scripts/xml_types_oracle.py) stages twelve
 [synthetic project inputs](../scripts/nuget_lock_oracle.py) for the

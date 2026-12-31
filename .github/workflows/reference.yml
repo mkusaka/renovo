@@ -108,6 +108,7 @@ jobs:
           for i, value in enumerate(json.loads(Path("fixtures/mixed.json").read_bytes())["files"].values()):
               Path(f"fuzz/corpus/manifest/{i}").write_text(value)
           PY
+          cp fuzz/seeds/manifest/lifecycle fuzz/corpus/manifest/lifecycle
           cargo +nightly fuzz run manifest -- -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
           python3 -B fuzz/seed_registry.py fuzz/corpus/registry
           cargo +nightly fuzz run registry -- -seed=51203 -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
@@ -132,12 +133,14 @@ jobs:
       - name: Verify scheduler and permit accounting
         run: >-
           bash verification/kani.sh single_permit_restoration full_width_single_restoration
-          merge_intent_members held_pair_restoration
+          merge_intent_members lifecycle_policy_restriction held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit
           refund_during_cancellation
       - name: Verify the preallocated two-job dispatcher
         run: bash verification/kani.sh --preallocate-pair permit_restoration
+      - name: Verify budget and lifecycle specifications with Verus
+        run: bash verification/verus.sh
   coverage:
     permissions:
       contents: read

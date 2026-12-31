@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import rehearse_public_restart as restart
 from rollout_shadow import PUBLIC_SHADOW_LIMITS, inventory
 from upstream import REVISION
+from package import assemble
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux procfs executable identities")
@@ -173,6 +174,76 @@ class PublicRestart(unittest.TestCase):
                 self.assertRaises(ValueError):
             restart.rehearse(*self.builds, self.corpus, self.scratch, packages=("old", "new"))
         self.assertFalse(list(self.scratch.iterdir()))
+
+    def reviewed_preview(self, name, executable, format):
+        root = self.root / name
+        root.mkdir()
+        env = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C",
+               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(root), *args], env=env,
+                                  capture_output=True, check=True, timeout=15).stdout
+
+        git("init", "--quiet", "--object-format=" + format)
+        license_text, readme, lock = Path("LICENSE").read_bytes(), name.encode(), Path("Cargo.lock").read_bytes()
+        for filename, data in zip(("LICENSE", "README.md", "Cargo.lock"), (license_text, readme, lock), strict=True):
+            (root / filename).write_bytes(data)
+        git("add", "--", "LICENSE", "README.md", "Cargo.lock")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "--quiet", "-m", name)
+        revision = git("rev-parse", "HEAD").strip().decode("ascii")
+        binary = self.root / (name + "-binary")
+        binary.write_bytes(executable)
+        dist = root / "dist"
+        dist.mkdir()
+        archive = assemble(executable, lock.decode("utf-8"), license_text, readme)
+        approved = hashlib.sha256(archive).hexdigest()
+        (dist / "renovo.tar.gz").write_bytes(archive)
+        (dist / "SHA256SUMS").write_text(approved + "  renovo.tar.gz\n")
+        return binary, dist, (root, revision, approved)
+
+    def test_distinct_pinned_sources_verify_with_real_native_previews_before_and_after(self):
+        old = self.reviewed_preview("old", self.native_probe(), "sha1")
+        new = self.reviewed_preview("new", self.native_probe(streaming=True), "sha256")
+        binaries, dists, sources = zip(old, new, strict=True)
+        with patch.object(restart, "build_prefixes", return_value=set()), \
+                patch.object(restart, "run_selected", side_effect=self.answer):
+            report = restart.rehearse(*binaries, self.corpus, self.scratch, packages=dists,
+                                      package_sources=sources)
+        for key, source, binary in zip(("previous", "candidate"), sources, binaries, strict=True):
+            receipt = report["local_previews"][key]
+            self.assertEqual(receipt["source_revision"], source[1])
+            self.assertEqual(receipt["archive_sha256"], source[2])
+            self.assertEqual(receipt["binary_sha256"], hashlib.sha256(binary.read_bytes()).hexdigest())
+            self.assertRegex(receipt["glibc_max"], r"^[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
+            self.assertIs(type(receipt["requires_dt_relr"]), bool)
+        self.assertEqual(report["rollback_exact_reports"], 16)
+        self.assertFalse(list(self.scratch.iterdir()))
+
+        old_root, old_revision, old_pin = sources[0]
+        new_root, new_revision, new_pin = sources[1]
+        for forged in ((new_root, old_revision, old_pin),
+                       (new_root, new_revision, old_pin),
+                       (old_root, old_revision, new_pin)):
+            with self.subTest(revision=forged[1], pin=forged[2]), \
+                    patch.object(restart, "build_prefixes", return_value=set()):
+                with self.assertRaises(ValueError):
+                    restart.package_receipt(dists[0], binaries[0],
+                                            hashlib.sha256(binaries[0].read_bytes()).hexdigest(), forged)
+                with patch.object(restart.activate, "switch_stream") as switch, self.assertRaises(ValueError):
+                    restart.rehearse(*binaries, self.corpus, self.scratch, packages=dists,
+                                      package_sources=(forged, sources[1]))
+                switch.assert_not_called()
+
+    def test_source_metadata_comes_from_the_reviewed_git_object_not_mutable_worktree(self):
+        binary, dist, source = self.reviewed_preview("preview", self.native_probe(), "sha256")
+        root, revision, _ = source
+        # A later worktree document is not the bytes of the reviewed revision.
+        (root / "README.md").write_bytes(b"later uncommitted text")
+        with patch.object(restart, "build_prefixes", return_value=set()):
+            receipt = restart.package_receipt(dist, binary, hashlib.sha256(binary.read_bytes()).hexdigest(), source)
+        self.assertEqual(receipt["source_revision"], revision)
 
     def test_repeat_requires_paired_packages_and_overlap(self):
         with patch.object(restart, "rehearse") as rehearse:

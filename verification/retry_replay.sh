@@ -27,6 +27,10 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/full_width_si
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/merge_intent.rs -o "$work/intent"
 "$work/intent" --exact concrete_merge_intent_members
 
+# Exercise the production quota and dashboard restriction functions.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/repository_policy.rs -o "$work/repository_policy"
+"$work/repository_policy" --exact concrete_lifecycle_policy_restriction
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

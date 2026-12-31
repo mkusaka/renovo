@@ -1584,6 +1584,27 @@ range-like and prerelease spellings, plus an incomplete-catalog control. The
 opaque nonnumeric upstream observation does not imply support for extracting
 npm dist-tags.
 
+### Same-major literal versioning
+
+Explicit `versioning: "same-major"` currently supports stable canonical
+three-component npm literals and homogeneous optionally `v`-prefixed
+release catalogs, within the upstream JavaScript safe-integer bounds. The
+pinned comparator selects same-major releases as satisfying the declared
+line but reports a newer manifest candidate only for a higher major, and
+reports no advancement for a declared major zero. A complete nonempty
+catalog with only same-major values can therefore produce no update; an
+empty catalog produces an incomplete warning. The selected higher-major
+candidate must remain an observed catalog value, not a guessed tag.
+
+The bounded mode rejects partial or noncanonical numbers, prereleases,
+additional prefixes, mixed tag spellings, numeric range strategy and
+current-version or age selectors. Those inputs require the broader
+coercion and current-base semantics before they can be supported. It does
+not automatically change the default mode, digest policy, Bun lock
+resolution or metadata authority. See the [pinned lookup and CLI oracle](../scripts/same_major_oracle.py).
+
+### Numeric versioning
+
 The default `versioning` is `semver`. Select the narrower numeric subset of
 `loose` explicitly for managers whose extracted pins use one or two decimal
 components. For example:
@@ -2311,6 +2332,34 @@ Ten matching cases were checked with the pinned Renovate pre-lookup
 `applyPackageRules` and the exact-name membership check in `fetch.lookup`.
 They cover custom and built-in managers, source exclusions, null sources,
 case sensitivity and literal wildcard characters.
+
+### Read-only Renovate default projection
+
+Use `renovo plan-renovate-defaults` with the ordinary snapshot JSON to
+compare two independently reviewed upstream defaults **without editing or
+migrating the original configuration**: omitted npm range strategy adopts
+`auto` for the supported SemVer grammar, and an omitted release-age
+buffer adopts 30 minutes. Explicit root, manager, update-kind and ordered
+rule overrides retain precedence, including an explicit null age buffer.
+It reports the ordinary plan evidence with
+`scope: "npm_auto_and_release_age_buffer"`.
+
+This is a bounded comparison entry point. The existing `plan`, `patch`,
+branch and publisher semantics do not change. It still rejects unsupported
+configuration bundles, does not imply authorization, and does not produce
+lock-only operations, digest approvals or independently checked artifacts.
+Do not pass its projected groups as publication approval. The distinct
+`inspect-npm-lock` and verified graph routes remain necessary for a
+lock-only observation. It is an incremental path to the eventual default
+compatibility, not a claim to support the full preset or lock lifecycle.
+
+The fixed npm oracle now compares this projected entry point using the
+original omitted configuration across all 13 synthetic manifest decisions
+separately from the ordinary legacy default, explicit npm mode, explicit
+strategies and migration. It still reports both upstream lock-only cases.
+The fixed age oracle compares the original, unmigrated profiles at each
+ordinary npm release boundary. The ordinary omitted strategy remains a
+separate known-difference diagnostic until its behavior is migrated safely.
 
 ### Read-only migration validation
 

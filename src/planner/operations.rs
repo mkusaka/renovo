@@ -97,6 +97,7 @@ fn operations(
                 "pr_limits",
             ),
             "dependencyDashboard" => (root && dashboard(value), "dashboard"),
+            "dependencyDashboardApproval" => (root && value.is_boolean(), "dashboard"),
             "postUpdateOptions" => (
                 value.as_array().is_some_and(|entries| {
                     entries.iter().all(|item| {
@@ -293,6 +294,9 @@ mod tests {
             "prConcurrentLimit:4294967296",
             "dependencyDashboard:{enabled:true,title:'private-marker'}",
             "dependencyDashboard:1",
+            "dependencyDashboardApproval:null",
+            "dependencyDashboardApproval:1",
+            "packageRules:[{matchManagers:['npm'],dependencyDashboardApproval:true}]",
             "postUpdateOptions:[1]",
             "postUpdateOptions:['private-marker']",
             "postUpdateOptions:'npmDedupe'",

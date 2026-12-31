@@ -20,6 +20,12 @@ OLD = "1.0.0"
 NEW = "1.1.0"
 KEEP = "2.0.0"
 REVISION = "a" * 40
+NESTED = "src/app/App.csproj"
+CENTRAL = (
+    '<Project><PropertyGroup><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>'
+    '<NuGetLockFilePath>$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json'
+    '</NuGetLockFilePath></PropertyGroup></Project>'
+)
 
 
 def archive(package, version):
@@ -92,14 +98,15 @@ def prepare(root, dotnet):
     return env, config, packages
 
 
-def restore(root, dotnet, env, config, label, files, lock_path, *, locked=False):
+def restore(root, dotnet, env, config, label, files, lock_path, *,
+            locked=False, project_file=PROJECT):
     directory = root / label
     directory.mkdir()
     for path, source in files.items():
         target = directory / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.encode())
-    command = [dotnet, "restore", PROJECT, "--configfile", config,
+    command = [dotnet, "restore", project_file, "--configfile", config,
                "--packages", directory / "packages", "--use-lock-file", "--no-http-cache",
                "-p:NuGetAudit=false", "--locked-mode" if locked else "--force-evaluate"]
     subprocess.run(command, cwd=directory, env=env, capture_output=True, check=True, timeout=60)
@@ -121,15 +128,28 @@ def verify_rows(files, lock_path, version, packages):
         })
 
 
+def scenarios():
+    for custom in (None, "locks/App.lock.json"):
+        yield (PROJECT, custom or "packages.lock.json",
+               {PROJECT: project(OLD, custom)}, {PROJECT: project(NEW, custom)})
+    inherited = lambda version: project(version).replace(
+        "<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>", "")
+    yield (NESTED, "locks/App.packages.lock.json",
+           {NESTED: inherited(OLD), "Directory.Build.props": CENTRAL},
+           {NESTED: inherited(NEW), "Directory.Build.props": CENTRAL})
+    shadow = {"Directory.Build.props": CENTRAL, "src/app/Directory.Build.props": "<Project/>"}
+    yield (NESTED, "src/app/packages.lock.json",
+           {NESTED: project(OLD), **shadow}, {NESTED: project(NEW), **shadow})
+
+
 def replay(root, dotnet, binary):
     env, config, packages = prepare(root, dotnet)
-    for number, custom in enumerate((None, "locks/App.lock.json")):
-        lock_path = custom or "packages.lock.json"
+    for number, (project_file, lock_path, before_input, after_input) in enumerate(scenarios()):
         prefix = f"case-{number}"
         before = restore(root, dotnet, env, config, prefix + "-base",
-                         {PROJECT: project(OLD, custom)}, lock_path)
+                         before_input, lock_path, project_file=project_file)
         after = restore(root, dotnet, env, config, prefix + "-reference",
-                        {PROJECT: project(NEW, custom)}, lock_path)
+                        after_input, lock_path, project_file=project_file)
         verify_rows(before, lock_path, OLD, packages)
         verify_rows(after, lock_path, NEW, packages)
         snapshot = dict(files=before, config="{}",
@@ -149,10 +169,10 @@ def replay(root, dotnet, binary):
         require(len(deps) == 2)
         dep, = [row for row in deps if row["name"] == PACKAGE]
         require(dep == dict(manager="nuget", datasource="nuget", name=PACKAGE,
-                            current=OLD, file=PROJECT))
+                            current=OLD, file=project_file))
         native("plan", snapshot, hold=b"renovo: NuGet lock verification required\n")
         blob = packages[PACKAGE, NEW]
-        approval = dict(file=PROJECT, package=PACKAGE, version=NEW,
+        approval = dict(file=project_file, package=PACKAGE, version=NEW,
                         content_hash=content_hash(blob), leaf=True)
         request = dict(
             revision=REVISION, files=before, group=dict(name="leaf", updates=[dict(dep=dep, next=NEW)]),
@@ -160,16 +180,16 @@ def replay(root, dotnet, binary):
             archives=[dict(package=PACKAGE, version=NEW, nupkg_base64=base64.b64encode(blob).decode())],
         )
         patch = native("verify-nuget-lock", request, "leaf", REVISION)
-        require(patch == after)
-        require(not native("plan", dict(snapshot, files=patch))["groups"])
-        require(restore(root, dotnet, env, config, prefix + "-frozen", patch,
-                        lock_path, locked=True) == after)
+        require(set(patch) == {project_file, lock_path} and before | patch == after)
+        require(not native("plan", dict(snapshot, files=before | patch))["groups"])
+        require(restore(root, dotnet, env, config, prefix + "-frozen", before | patch,
+                        lock_path, locked=True, project_file=project_file) == after)
         false_leaf = dict(request, trusted=[dict(approval, leaf=False)])
         native("verify-nuget-lock", false_leaf, "leaf", REVISION,
                hold=b"renovo: invalid NuGet leaf transaction\n")
         native("verify-nuget-lock", dict(request, files=after), "leaf", REVISION,
                hold=b"renovo: invalid NuGet leaf transaction\n")
-    return dict(sdk=SDK, independent_locks=4, byte_matches=2, frozen_restores=2, holds=4)
+    return dict(sdk=SDK, independent_locks=8, byte_matches=4, frozen_restores=4, holds=8)
 
 
 def main():

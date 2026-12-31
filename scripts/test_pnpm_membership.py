@@ -449,11 +449,14 @@ class DivergentUpdate(unittest.TestCase):
                     result[lock] = oracle.NEW+":"+oracle.NEW
             return subprocess.CompletedProcess(argv, 0, json.dumps(result).encode(), b"")
 
-        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli), \
+                patch.object(oracle, "local_workspace_branch") as local:
             blobs = {p: {oracle.NEW: oracle.archive(p, oracle.NEW)}
                      for p in (oracle.PACKAGE, oracle.DEV)}
             self.assertEqual(oracle.divergent_shared_update(pnpm, "cli", Path(scratch), "local", blobs),
-                             dict(cases=2, frozen_offline=2, unchanged_importers=2))
+                             dict(cases=2, frozen_offline=2, unchanged_importers=2,
+                                  local_branches=2, remote_stage_holds=2))
+            self.assertEqual([call.args[-1] for call in local.call_args_list], ["sha1", "sha256"])
 
     def test_independent_workspace_cases_and_guards(self):
         self.exercise()

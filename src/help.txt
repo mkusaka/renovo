@@ -25,6 +25,7 @@ Planning, provider and SCM data
   patch GROUP
   plan
   plan-evidence
+  plan-renovate-defaults
   provider
   receipt
   reconcile

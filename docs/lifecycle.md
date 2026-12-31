@@ -896,3 +896,95 @@ comparison exercised seven groups and 14 members with zero unexpected
 differences, two documented unsupported-mode holds and one trusted-policy
 hold. This evidence establishes only the scoped offline merge-intent
 contract; it does not close the complete lifecycle acceptance gate.
+
+### Reviewed root npm configuration profile
+
+A trusted snapshot producer may instead supply
+`repository_merge_profile: {base, config, manifest, config_sha256,
+manifest_sha256}`. The config and manifest are exact UTF-8 source strings
+and the lowercase SHA-256 values cover their bytes. This alternative
+rejects a stale base/digest and cannot coexist with explicit
+`group_merge_intents`. Hashes detect drift, not provenance: the producer
+must independently bind these reviewed bytes to the repository and commit.
+
+The profile derives each member's merge flags from the local alias,
+dependency section and stable, forward update type. It accepts only
+unambiguous ordinary root `package.json` declarations and preserves the
+exact current value and range operator. It rejects changed operators,
+prereleases, alternate versioning, duplicate/unknown members and
+unsupported manifest or configuration structures. The scope is bounded
+to 4,096 members; every desired member is matched exactly once. It
+intersects the resulting all-member preference with the same trusted
+policy and the existing PR identity/check constraints.
+
+This is not a full-config executable planner. Group construction, release
+availability, age/schedule checks, reviewed artifact and lock validation,
+the actual installed version of a range, and authorization remain separate
+supervisor obligations. The projection does not enable unsupported
+package manager jobs or make the unmodified full configuration accepted
+by the planner.
+
+The public-profile reference oracle uses the original pinned ESLint and
+Pi JSON5 and root manifests, injects two synthetic patch candidates per
+repository into Renovate's branch generator, and compares the resulting
+merge intent to the native offline lifecycle command. It repeats the
+comparison using native canonical migration and trusted automerge both
+enabled and disabled, without creating a PR or fetching a target.
+
+Local verification: Ohm targeted Nextest passed 529 tests (13
+environment-dependent skips); target Clippy passed with warnings denied.
+The native fixed-public-profile oracle covered both original JSON5
+policies, four selected members and eight lifecycle decisions
+(raw/canonical migration crossed with trusted allow/deny), reporting
+zero unexpected differences. This is evidence for the scoped profile,
+not for full-plan or production-write conformance.
+
+### Reviewed root repository lifecycle policy
+
+The trusted producer may further restrict the lifecycle snapshot using
+`repository_lifecycle_policy: {base, config, config_sha256}`. The raw
+configuration must match the reviewed base, its lowercase SHA-256 digest,
+and the validated root-only `config:best-practices` subset. The digest
+checks drift rather than establishing provenance or permission.
+
+The repository's pinned default concurrent/hourly limits are 10 and 2;
+explicit 0 means unlimited. Each effective limit is the intersection
+of the repository and trusted limits, treating zero as unbounded. Unknown
+usage under a positive hourly limit prevents a new PR, and existing
+owned PRs still occupy concurrency until closed. Quota constrains only
+new creation; it cannot alter an existing branch's checks or ownership.
+
+The repository dashboard preference (default enabled, with boolean or
+enabled-only object overrides) intersects the trusted adapter's
+dashboard permission. Root boolean `dependencyDashboardApproval` can
+add an approval requirement but cannot erase an independent trusted
+global or major-update approval. Any required approval with a disabled
+or unpermitted dashboard rejects the whole explicit policy. The exact
+base/group approval and all existing completeness checks still apply.
+Rule-specific quota or dashboard approval and unimplemented presets
+remain unsupported, rather than being silently treated as root flags.
+No dashboard, PR or other external write is executed here.
+
+The fixed root-policy oracle measures the two original public JSON5
+configs and synthetic default, opt-out, approval and explicit limits in
+Renovate's branch generator/dashboard reader. It compares native offline
+lifecycle creation, quota holds, visibility, stale-owned/foreign
+decisions and exact approval outcomes across trusted policy and usage
+combinations. A contradictory approval/display pair is a separately
+counted intentional hold.
+
+A snapshot that includes both the repository merge profile and root
+lifecycle policy must supply the same exact raw configuration and digest
+to both. This prevents internally contradictory repository decisions at
+the same base. The explicit reviewed per-member observation alternative
+has no raw source field and remains separately supervisor-owned.
+
+Local verification: Ohm targeted Nextest passed 579 tests, including
+lifecycle, GitHub lifecycle, dashboard, SCM projection, best-practices
+and planner migration (13 environment-dependent skips). Target Clippy
+passed with warnings denied. The pinned root-policy comparison covered
+two public and four synthetic profiles across 288 actual native
+lifecycle comparisons with zero unexpected differences; 24 conflicting
+approval/display combinations were rejected intentionally. The pure
+limit and display/approval intersection has its own production
+condition module and unit truth-table tests.

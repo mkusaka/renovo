@@ -70,7 +70,7 @@ def soak(directory, binary, passes=30, interval_seconds=20, *, max_parent_rss_ki
         at = time.monotonic()
         next_start = at + interval_seconds
         verify_executable(target, version)
-        require(inventory(directory, *PUBLIC_SHADOW_LIMITS)[0] == approval)
+        require(inventory(directory, *PUBLIC_SHADOW_LIMITS) == (approval, pins))
         digests = []
         for (data, reference), pin in zip(corpus(directory), pins, strict=True):
             require(bind(data, reference) == pin)
@@ -81,7 +81,7 @@ def soak(directory, binary, passes=30, interval_seconds=20, *, max_parent_rss_ki
             wall.append(row["median_ms"])
         require(expected is None or expected == digests)
         expected = digests
-        require(inventory(directory, *PUBLIC_SHADOW_LIMITS)[0] == approval)
+        require(inventory(directory, *PUBLIC_SHADOW_LIMITS) == (approval, pins))
         verify_executable(target, version)
         floors.append(launch_control())
         rss, high_water = memory()
@@ -91,6 +91,10 @@ def soak(directory, binary, passes=30, interval_seconds=20, *, max_parent_rss_ki
         require_no_children()
         elapsed.append(round((time.monotonic() - at) * 1000, 3))
     time.sleep(max(0, next_start - time.monotonic()))
+    # The last paced interval is part of the observation window. Confirm
+    # both pinned inputs again rather than accepting post-pass drift.
+    verify_executable(target, version)
+    require(inventory(directory, *PUBLIC_SHADOW_LIMITS) == (approval, pins))
     require(descriptor_count() == descriptors)
     require_no_children()
     rss, high_water = memory()

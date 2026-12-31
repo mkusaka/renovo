@@ -364,6 +364,7 @@ fn run() -> Result<(), String> {
                     | "branch-yarn"
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
+                    | "branch-pnpm-workspace"
                     | "verify-nuget-lock"
                     | "branch-pnpm"
                     | "verify-workspace"
@@ -432,6 +433,9 @@ fn run() -> Result<(), String> {
             )?),
             Some("verify-pnpm-workspace") => {
                 output(&renovo::publish::pnpm_workspace(&bytes, name, base)?)
+            }
+            Some("branch-pnpm-workspace") => {
+                output(&renovo::publish::branch_pnpm_workspace(&bytes, name, base)?)
             }
             Some("verify-nuget-lock") => {
                 output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
@@ -654,6 +658,7 @@ fn run() -> Result<(), String> {
                 Some(
                     "plan"
                         | "plan-evidence"
+                        | "plan-renovate-defaults"
                         | "plan-public"
                         | "extract"
                         | "migrate"
@@ -723,6 +728,7 @@ fn run() -> Result<(), String> {
             Some(
                 "plan"
                     | "plan-evidence"
+                    | "plan-renovate-defaults"
                     | "extract"
                     | "patch"
                     | "branch"
@@ -915,7 +921,9 @@ fn run() -> Result<(), String> {
         (snapshot(io::stdin().lock(), "invalid snapshot")?, None)
     };
     drop(data);
-    let prepared = if command == Some("plan") && args.len() == 1 {
+    let prepared = if command == Some("plan-renovate-defaults") {
+        planner::prepare_renovate_defaults(&input.config, &input.presets)
+    } else if command == Some("plan") && args.len() == 1 {
         planner::prepare_read_only_plan(&input.config, &input.presets)
     } else {
         planner::prepare(&[&input.config], &input.presets)
@@ -1059,6 +1067,15 @@ fn run() -> Result<(), String> {
         warnings,
         workspaces: graph.workspaces,
     };
+    if command == Some("plan-renovate-defaults") {
+        return output(&ProjectedDefaultsReport {
+            scope: "npm_auto_and_release_age_buffer",
+            evidence: ReportWithEvidence {
+                report,
+                completeness,
+            },
+        });
+    }
     if command == Some("plan-evidence") {
         return output(&ReportWithEvidence {
             report,
@@ -1093,6 +1110,13 @@ struct ReportWithEvidence<'a> {
     report: Report<'a>,
     #[serde(flatten)]
     completeness: planner::PlanCompleteness,
+}
+
+#[derive(serde::Serialize)]
+struct ProjectedDefaultsReport<'a> {
+    scope: &'static str,
+    #[serde(flatten)]
+    evidence: ReportWithEvidence<'a>,
 }
 
 fn output(report: &impl serde::Serialize) -> Result<(), String> {

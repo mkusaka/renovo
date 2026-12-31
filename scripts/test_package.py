@@ -140,26 +140,8 @@ class Package(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from package import package
 
-        interrupted = """
-import os
-from pathlib import Path
-import runpy
-import sys
-from unittest.mock import patch
+        from rehearse_preview_recovery import INTERRUPT_AFTER_ARCHIVE_REPLACE, INTERRUPTED_EXIT
 
-replace = Path.replace
-
-def stop(source, destination):
-    result = replace(source, destination)
-    if source.name == "renovo.tar.gz":
-        os._exit(72)
-    return result
-
-sys.argv = sys.argv[1:]
-with patch.object(Path, "replace", stop):
-    runpy.run_path(sys.argv[0], run_name="__main__")
-raise AssertionError("archive replacement was not reached")
-"""
         script = Path(__file__).with_name("package.py")
         with TemporaryDirectory() as temp:
             base = Path(temp)
@@ -170,10 +152,10 @@ raise AssertionError("archive replacement was not reached")
             previous, manifest = archive.read_bytes(), sums.read_bytes()
             approved = hashlib.sha256(previous).hexdigest()
             binary.write_bytes(b"candidate")
-            result = subprocess.run([sys.executable, "-B", "-c", interrupted, str(script),
+            result = subprocess.run([sys.executable, "-B", "-c", INTERRUPT_AFTER_ARCHIVE_REPLACE, str(script),
                                      "--binary", str(binary), "--out", str(output)],
                                     capture_output=True, timeout=10)
-            self.assertEqual((result.returncode, result.stdout, result.stderr), (72, b"", b""))
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (INTERRUPTED_EXIT, b"", b""))
             self.assertNotEqual(archive.read_bytes(), previous)
             self.assertEqual(sums.read_bytes(), manifest)
             backup, = output.glob("*/previous.tar.gz")

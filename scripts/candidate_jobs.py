@@ -18,6 +18,7 @@ BUILD_STEPS = (
     "Run cargo nextest run --locked --workspace --all-features",
     "Run python3 -B -m unittest discover -s scripts",
     "Verify packaged Linux executable",
+    "Rehearse interrupted local preview replacement",
 )
 UPLOAD = "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 ATTEST = "Run actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8"

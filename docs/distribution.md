@@ -11,7 +11,7 @@ Renovo is an experimental command-line planner. The candidate workflow builds an
 | GitHub Actions | Main push builds log test and package evidence. An approved manual main dispatch can upload both artifacts for seven days and produce signed provenance. |
 | GitHub Releases, crates.io and OS package repositories | No publication through the candidate workflow. The Cargo package sets `publish = false`. |
 
-The native runner results cover those runner images and the checks at the reviewed commit. Inspect each binary's loader requirements with `scripts/abi.py` and test the selected executable on the intended host before deployment. Activation and sandbox checks have separate Linux filesystem and runtime prerequisites. See the [ELF requirements](release.md#offline-elf-requirements) and [sandbox guide](sandbox.md).
+The native runner results cover those runner images and the checks at the reviewed commit. Both native build jobs also run the [private-copy preview recovery rehearsal](recovery.md#rehearse-recovery-of-a-real-local-preview) after package verification; it does not alter the artifact selected for a later approved dispatch. Inspect each binary's loader requirements with `scripts/abi.py` and test the selected executable on the intended host before deployment. Activation and sandbox checks have separate Linux filesystem and runtime prerequisites. See the [ELF requirements](release.md#offline-elf-requirements) and [sandbox guide](sandbox.md).
 
 ## Verify the current preview
 
@@ -58,3 +58,29 @@ Use `aarch64` on that target. The archive contains `renovo`, `LICENSE`, `README.
 | Promotion stops on updated main, pending checks or changed receipts | Repeat the exact-revision review and obtain matching approval before retrying. For an interrupted local switch, inspect `current` and its executable digest first. Use the [recovery guide](recovery.md) to decide whether to retry or roll back. |
 
 A signed preview verifies the builder and source identity. Deployment also requires independently reviewed policy and limits, shadow evidence, runtime checks and operator approval. Activation updates the selection for future launches. Restart existing processes separately using the approved configuration and selected executable. See the [activation procedure](release.md#activate-and-roll-back-a-linux-executable).
+
+### Observed native push packages
+
+At reviewed source
+`b5a8606639f71fc2a9128f0027e60c13f8df3eb93e3d8fd7571db0b1c3d90fd4`,
+the [main push native preview run 73](https://github.com/mkusaka/renovo/actions/runs/52970495566)
+completed both native build jobs. Their package-check receipts were:
+
+| Native job | Archive SHA-256 | Executable SHA-256 |
+| --- | --- | --- |
+| [Linux x86-64](https://github.com/mkusaka/renovo/actions/runs/52970495566/job/164005013288) | `2945f7a60d0d49fbdb12c94513d1e1863ad9a5d8919f0a751f074819ebbd8991` | `993459634bac5264867ccac3077dc9017d0f955801ee61f41db6b199bb913e21` |
+| [Linux AArch64](https://github.com/mkusaka/renovo/actions/runs/52970495566/job/164005013822) | `b0cab53b0f179746d2331b5d60f1bb09331f1d106d58c6cd6cd94418db931690` | `222ae0e6bea49cb51e47e2b43bf3d87a3336729a036d862f64b3150f62db5a69` |
+
+Both reported the same SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`,
+successful archive checksums and exact native ELF machine verification.
+The independently inspected maximum required GLIBC symbol version was
+2.39 on both targets, with no required DT_RELR marker.
+
+The native x86-64 artifact digest is not identical to the independent
+Debian 13 local build of this source, so this record does not claim
+cross-host binary reproducibility. It records the actual native runner
+package checks at this revision; the newer private-copy recovery gate
+must be checked on its own later native runs. Manual review, verification,
+attestation and pair verification were skipped on this push by design.
+No signed or downloadable release is established by these log receipts.

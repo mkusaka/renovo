@@ -634,6 +634,7 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
 pub struct PreparedPlan {
     cfg: Config,
     optional_npm_timestamp: bool,
+    default_npm_auto: bool,
     docker_template: crate::custom::DockerTemplates,
 }
 
@@ -659,6 +660,7 @@ fn prepared_policy(
     let prepared = PreparedPlan {
         cfg,
         optional_npm_timestamp,
+        default_npm_auto: false,
         docker_template: custom.docker(),
     };
     (prepared, custom)
@@ -712,6 +714,24 @@ pub fn prepare_read_only_plan(
         return Err("unsupported scoped timestamp policy".into());
     }
     Ok(prepared_policy(cfg, optional))
+}
+
+/// Read-only projection of two independently validated Renovate defaults.
+/// It is deliberately separate from the legacy planner and from publication
+/// commands, and never alters the supplied repository configuration.
+pub fn prepare_renovate_defaults(
+    config: &str,
+    presets: &BTreeMap<String, String>,
+) -> Result<(PreparedPlan, crate::custom::CustomManagers), String> {
+    let (mut prepared, custom) = prepare_read_only_plan(config, presets)?;
+    prepared.default_npm_auto = true;
+    // An explicit null buffer decodes as Some(Age(0)), not an omitted field.
+    // Manager, update-kind and ordered rule overrides still apply afterwards.
+    prepared
+        .cfg
+        .minimum_release_age_buffer
+        .get_or_insert(Age(1800));
+    Ok((prepared, custom))
 }
 
 pub(crate) fn custom_managers(
@@ -1221,6 +1241,23 @@ fn plan_eligible(
         {
             return Err("exact versioning cannot evaluate current version or age selectors".into());
         }
+        let same_major = matches!(mode, Versioning::SameMajor);
+        if same_major
+            && (dep.datasource != "npm"
+                || dep.manager != "npm"
+                || tool_pin
+                || !matches!(prefix, "" | "v")
+                || mode.current(raw).is_none())
+        {
+            return Err("same-major requires a canonical stable literal npm dependency".into());
+        }
+        if same_major
+            && applicable.iter().any(|rule| {
+                rule.match_current_version.is_some() || rule.match_current_age.is_some()
+            })
+        {
+            return Err("same-major cannot evaluate current version or age selectors".into());
+        }
         let npm = matches!(mode, Versioning::Npm);
         if npm && (dep.datasource != "npm" || !matches!(dep.manager.as_str(), "npm" | "bun")) {
             return Err("npm versioning requires an npm or Bun manifest".into());
@@ -1414,6 +1451,13 @@ fn plan_eligible(
         }
         // Config validation forbids update-type selectors on rangeStrategy.
         // The effective strategy is therefore identical across all kinds.
+        if same_major
+            && policies
+                .iter()
+                .any(|policy| policy.range_strategy.is_some() || policy.allowed.is_some())
+        {
+            return Err("same-major cannot evaluate numeric constraints or range strategy".into());
+        }
         let projection = if exact {
             if policies
                 .iter()
@@ -1428,6 +1472,13 @@ fn plan_eligible(
             policies[0]
                 .range_strategy
                 .or_else(|| npm.then_some(RangeStrategy::Auto))
+                .or_else(|| {
+                    (prepared.default_npm_auto
+                        && dep.manager == "npm"
+                        && dep.datasource == "npm"
+                        && matches!(mode, Versioning::Semver))
+                    .then_some(RangeStrategy::Auto)
+                })
                 .or_else(|| ruby_range.then_some(RangeStrategy::Replace))
                 .map(|strategy| {
                     let section = if matches!(strategy, RangeStrategy::Auto) {
@@ -1542,6 +1593,25 @@ fn plan_eligible(
             policies[1].named_key(dep, KINDS[1], dep_name, dep_type)?,
             policies[2].named_key(dep, KINDS[2], dep_name, dep_type)?,
         ];
+        if same_major && versions.is_empty() {
+            unusable_catalog = true;
+            warnings.insert(format!("{lookup}: missing releases"));
+            for (key, policy) in keys.into_iter().zip(&policies) {
+                if policy.enabled {
+                    blocked.insert(key);
+                }
+            }
+            continue;
+        }
+        // A subset of the upstream coercion grammar is explicitly supported.
+        // Never silently discard a potentially higher valid upstream release.
+        if same_major
+            && versions
+                .iter()
+                .any(|raw| mode.candidate(raw, prefix, *precision).is_none())
+        {
+            return Err("same-major requires a canonical stable release catalog".into());
+        }
         // Reuse decoding that selection already performs. A parsed release
         // need not advance the version to establish catalog coverage.
         let mut usable = false;
@@ -1668,7 +1738,13 @@ fn plan_eligible(
             if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
                 continue;
             }
-            let advances = if extended {
+            let advances = if same_major {
+                // The pinned comparator treats major zero as lacking a
+                // strictly greater version, and otherwise advances only a
+                // release whose major exceeds the declared major. All valid
+                // same-major releases are still catalog coverage.
+                current.major != 0 && next.major > current.major
+            } else if extended {
                 // A rounded tie may hide an update. Conversely, a later
                 // component must never turn an exact downgrade into an update.
                 image_rank(&next, candidate_numbers) > image_rank(current, numbers)

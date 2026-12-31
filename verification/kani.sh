@@ -36,6 +36,7 @@ for harness in "$@"; do
         small_pair_restoration) source_file=small_pair.rs ;;
         full_width_single_restoration) source_file=full_width_single.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
+        lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;
         held_triple_restoration) source_file=held_triple.rs ;;
         refund_accounting) source_file=refund.rs ;;
@@ -63,6 +64,12 @@ for harness in "$@"; do
             sha256sum "project/$counter" ;;
         merge_intent.rs)
             counter=src/reconcile/lifecycle/merge_intent/condition.rs
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        repository_policy.rs)
+            counter=src/reconcile/lifecycle/repository_policy/condition.rs
             mkdir -p "project/$(dirname "$counter")"
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/

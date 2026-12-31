@@ -44,6 +44,7 @@ VERSION_MODES = {
     "Semver": "semver",
     "Npm": "npm",
     "Exact": "exact",
+    "SameMajor": "same-major",
     "Loose": "loose",
     "Docker": "docker",
     "DockerRounded": "docker-rounded",
@@ -53,6 +54,7 @@ VERSION_MODES = {
 VERSION_TESTS = {
     "semver": ("scripts/semver_oracle.py", "SemVer selection controls"),
     "exact": ("scripts/exact_versioning_oracle.py", "literal nonadvancing selection and incomplete catalogs"),
+    "same-major": ("scripts/same_major_oracle.py", "canonical stable npm major-only selection; other coercions held"),
     "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
     "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
     "loose": ("src/planner/versioning.rs", "restricted numeric pins; matching precision"),

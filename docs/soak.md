@@ -29,7 +29,8 @@ constrained.
 The check uses the approved corpus digest and its example budgets. Each
 pass verifies the executable identity, confirms the corpus before and
 after replay, checks the normalized reference and compares exact report
-hashes against the first pass. At the start, every pass boundary and
+hashes against the first pass. Both pinned inputs are rechecked after
+the final paced interval. At the start, every pass boundary and
 completion, the single-process driver must have no direct children;
 the check detects both running and exited children without reaping them.
 Descriptor counts must not drift. The summary includes parent peak RSS,
@@ -89,3 +90,39 @@ updates. Both 256-file local Git object formats completed snapshot
 and stage checks (maximum observed median 81.544 ms). The measurements
 cover the fixed baseline binary, not subsequent Rust changes and
 not OCI/cgroup or independent release verification.
+
+### One-hour public replay
+
+The fixed Debian 13 x86-64 stable-Rust release build with executable
+SHA-256 `3aee7324755dc0650eb8104d73a93108ce7f4f68dff76327e2974366f6f8e226`
+and the same 16-pair corpus commitment
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`
+completed 240 passes at 15-second intervals (3,840 case audits, three
+executions per audit). The elapsed monotonic time was 3,600.572 seconds,
+exit status zero, with zero errors and no exact-report drift. The parent
+budget was 65,536 KiB.
+
+| Observation | Result |
+| --- | ---: |
+| Peak parent RSS/high-water mark | 20,364 KiB |
+| Peak child RSS | 20,108 KiB |
+| Peak no-op launcher RSS | 20,108 KiB |
+| Median of case medians / maximum case median | 5.376 / 279.475 ms |
+| Median / maximum complete pass duration | 689.098 / 2,904.599 ms |
+| Open descriptors / drift | 4 / 0 |
+| Remaining direct children | 0 |
+
+This long run used the earlier driver, which checked both inputs at
+each replay boundary; both the executable SHA-256 and the public corpus
+commitment were independently rechecked immediately after completion
+and matched unchanged. The updated driver now makes those checks within
+the final paced interval itself. Its independent three-pass real replay
+completed all 48 audits in 3.508 seconds, with parent peak 19,984 KiB,
+child peak 19,624 KiB, zero differences, zero warnings, zero descriptor
+drift and no remaining direct children. All twelve focused Python tests
+passed, including rejection of input drift after the last replay.
+
+The one-hour measurement is a paced rehearsal of individual processes
+on a shared development host, not a simultaneous RSS sum, a persistent
+service soak, a dedicated comparison of later source revisions or
+production shadow approval.

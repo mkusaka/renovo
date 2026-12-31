@@ -14,6 +14,7 @@ const BAD: &str = "invalid NuGet leaf transaction";
 const MANIFEST_LIMIT: usize = 256 * 1024;
 const LOCK_LIMIT: usize = 1024 * 1024;
 const ARCHIVE_LIMIT: usize = 8 * 1024 * 1024;
+const MAX_PROPS: usize = 8;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +42,7 @@ struct Input {
     revision: String,
     #[serde(deserialize_with = "group")]
     group: Group,
-    #[serde(deserialize_with = "files::<2, _>")]
+    #[serde(deserialize_with = "files::<10, _>")]
     files: Files,
     #[serde(deserialize_with = "objects")]
     trusted: Vec<Receipt>,
@@ -62,6 +63,15 @@ struct Project {
     // NuGet package IDs compare case-insensitively. Retain the observed
     // spelling and sort on lowercase ASCII, matching the reviewed restore.
     packages: BTreeMap<String, Package>,
+}
+
+#[derive(Default)]
+struct Settings {
+    framework: Option<String>,
+    // The bounded grammar allows enabling lockfiles only.
+    restore_lock: bool,
+    // An explicit empty value resets the inherited lock location.
+    lock: Option<String>,
 }
 
 fn stable(value: &str) -> Result<Version, &'static str> {
@@ -138,7 +148,38 @@ fn scalar<'a, 'input>(node: Node<'a, 'input>) -> Result<&'a str, &'static str> {
     Ok(value)
 }
 
-fn project(source: &str) -> Result<Project, &'static str> {
+fn property_group(group: Node<'_, '_>, settings: &mut Settings) -> Result<(), &'static str> {
+    if !tag(group, "PropertyGroup") || group.attributes().len() != 0 || !plain_children(group) {
+        return Err(BAD);
+    }
+    for property in group.children().filter(Node::is_element) {
+        if tag(property, "NuGetLockFilePath") {
+            let value = if property.attributes().len() == 0 && property.first_child().is_none() {
+                ""
+            } else {
+                scalar(property)?
+            };
+            if value.len() > 512 || settings.lock.replace(value.to_owned()).is_some() {
+                return Err(BAD);
+            }
+            continue;
+        }
+        let value = scalar(property)?;
+        if tag(property, "TargetFramework") && framework(value) && settings.framework.is_none() {
+            settings.framework = Some(value.to_owned());
+        } else if tag(property, "RestorePackagesWithLockFile")
+            && value == "true"
+            && !settings.restore_lock
+        {
+            settings.restore_lock = true;
+        } else {
+            return Err(BAD);
+        }
+    }
+    Ok(())
+}
+
+fn document(source: &str) -> Result<Document<'_>, &'static str> {
     if source.len() > MANIFEST_LIMIT {
         return Err(BAD);
     }
@@ -150,46 +191,151 @@ fn project(source: &str) -> Result<Project, &'static str> {
         },
     )
     .map_err(|_| BAD)?;
+    if !plain_children(document.root()) {
+        return Err(BAD);
+    }
+    Ok(document)
+}
+
+fn props(source: &str) -> Result<Settings, &'static str> {
+    let document = document(source)?;
     let root = document.root_element();
-    if !plain_children(document.root())
-        || !tag(root, "Project")
+    if !tag(root, "Project") || root.attributes().len() != 0 || !plain_children(root) {
+        return Err(BAD);
+    }
+    let mut settings = Settings::default();
+    for child in root.children().filter(Node::is_element) {
+        // In particular, no explicit parent import, arbitrary import,
+        // PackageReference or target is interpreted.
+        property_group(child, &mut settings)?;
+    }
+    Ok(settings)
+}
+
+fn directory(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn project_filename(path: &str) -> Option<(&str, &str)> {
+    let name = path.rsplit('/').next()?;
+    let stem = name.strip_suffix(".csproj").filter(|stem| id(stem))?;
+    relative(path).then_some((name, stem))
+}
+
+fn ancestor_props(path: &str, project: &str) -> bool {
+    path == "Directory.Build.props"
+        || relative(path)
+            && path
+                .strip_suffix("/Directory.Build.props")
+                .is_some_and(|dir| {
+                    project
+                        .strip_prefix(dir)
+                        .is_some_and(|tail| tail.starts_with('/'))
+                })
+}
+
+fn relative_directory(from: &str, to: &str) -> String {
+    let mut from = from.split('/').filter(|v| !v.is_empty()).peekable();
+    let mut to = to.split('/').filter(|v| !v.is_empty()).peekable();
+    while from.peek().is_some() && from.peek() == to.peek() {
+        from.next();
+        to.next();
+    }
+    let parts = from.map(|_| "..").chain(to).collect::<Vec<_>>();
+    if parts.is_empty() {
+        ".".to_owned()
+    } else {
+        parts.join("/")
+    }
+}
+
+fn resolve_lock(value: &str, defining: &str, project: &str) -> Result<String, &'static str> {
+    let (name, stem) = project_filename(project).ok_or(BAD)?;
+    let dir = directory(project);
+    if value.is_empty() {
+        return Ok(if dir.is_empty() {
+            "packages.lock.json".to_owned()
+        } else {
+            format!("{dir}/packages.lock.json")
+        });
+    }
+    // Model only the four reviewed path substitutions. All intermediate
+    // paths are relative to the project directory; no OS or MSBuild lookup.
+    if value.len() > 512 || !value.is_ascii() || value.starts_with(['/', '\\']) {
+        return Err(BAD);
+    }
+    let defining_dir = format!("{}/", relative_directory(dir, directory(defining)));
+    let mut remaining = value;
+    let mut expanded = String::new();
+    while let Some(start) = remaining.find('$') {
+        expanded.push_str(&remaining[..start]);
+        let (property, tail) = remaining[start..]
+            .strip_prefix("$(")
+            .and_then(|rest| rest.split_once(')'))
+            .ok_or(BAD)?;
+        let resolved = match property.to_ascii_lowercase().as_str() {
+            "msbuildthisfiledirectory" => defining_dir.as_str(),
+            "msbuildprojectdirectory" => ".",
+            "msbuildprojectname" => stem,
+            "msbuildprojectfile" => name,
+            _ => return Err(BAD),
+        };
+        expanded.push_str(resolved);
+        if expanded.len() > 1024 {
+            return Err(BAD);
+        }
+        remaining = tail;
+    }
+    expanded.push_str(remaining);
+    let expanded = expanded.replace('\\', "/");
+    if expanded.len() > 1024 || expanded.starts_with('/') {
+        return Err(BAD);
+    }
+    let joined = if dir.is_empty() {
+        expanded
+    } else {
+        format!("{dir}/{expanded}")
+    };
+    let mut parts = Vec::new();
+    for part in joined.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop().ok_or(BAD)?;
+            }
+            _ if relative(part) => parts.push(part),
+            _ => return Err(BAD),
+        }
+    }
+    let path = parts.join("/");
+    if !relative(&path) || !path.ends_with(".json") {
+        return Err(BAD);
+    }
+    Ok(path)
+}
+
+fn project(
+    source: &str,
+    file: &str,
+    inherited: Option<(&str, &Settings)>,
+) -> Result<Project, &'static str> {
+    let document = document(source)?;
+    let root = document.root_element();
+    if !tag(root, "Project")
         || root.attributes().len() != 1
         || root.attribute("Sdk") != Some("Microsoft.NET.Sdk")
         || !plain_children(root)
     {
         return Err(BAD);
     }
-    let mut selected_framework = None;
-    let mut lock = None;
-    let mut restore_lock = false;
+    let mut settings = Settings::default();
     let mut packages = BTreeMap::new();
     for child in root.children().filter(Node::is_element) {
         if child.attributes().len() != 0 || !plain_children(child) {
             return Err(BAD);
         }
         if tag(child, "PropertyGroup") {
-            for property in child.children().filter(Node::is_element) {
-                let value = scalar(property)?;
-                if tag(property, "TargetFramework")
-                    && framework(value)
-                    && selected_framework.is_none()
-                {
-                    selected_framework = Some(value.to_owned());
-                } else if tag(property, "RestorePackagesWithLockFile")
-                    && value == "true"
-                    && !restore_lock
-                {
-                    restore_lock = true;
-                } else if tag(property, "NuGetLockFilePath")
-                    && lock.is_none()
-                    && value.ends_with(".json")
-                    && relative(value)
-                {
-                    lock = Some(value.to_owned());
-                } else {
-                    return Err(BAD);
-                }
-            }
+            property_group(child, &mut settings)?;
         } else if tag(child, "ItemGroup") {
             for item in child.children().filter(Node::is_element) {
                 if !tag(item, "PackageReference")
@@ -223,12 +369,24 @@ fn project(source: &str) -> Result<Project, &'static str> {
             return Err(BAD);
         }
     }
-    if !restore_lock || packages.is_empty() {
+    if !(settings.restore_lock || inherited.is_some_and(|(_, settings)| settings.restore_lock))
+        || packages.is_empty()
+    {
         return Err(BAD);
     }
+    let lock = match (settings.lock.as_deref(), inherited) {
+        (Some(value), _) => resolve_lock(value, file, file)?,
+        (None, Some((path, inherited))) => {
+            resolve_lock(inherited.lock.as_deref().unwrap_or(""), path, file)?
+        }
+        (None, None) => resolve_lock("", file, file)?,
+    };
     Ok(Project {
-        framework: selected_framework.ok_or(BAD)?,
-        lock: lock.unwrap_or_else(|| "packages.lock.json".to_owned()),
+        framework: settings
+            .framework
+            .or_else(|| inherited.and_then(|(_, settings)| settings.framework.clone()))
+            .ok_or(BAD)?,
+        lock,
         packages,
     })
 }
@@ -369,7 +527,7 @@ fn original_lock(project: &Project, source: &str) -> Result<Records, &'static st
     Ok(records)
 }
 
-/// The reviewed input covers one root project and exactly its lock. Other
+/// The reviewed input covers one project, its supplied ancestor props and exactly its lock. Other
 /// tracked settings, package metadata, and revision provenance must be
 /// authenticated by the supervisor. No native branch or worker is enabled.
 pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
@@ -386,7 +544,7 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     let request: Input = unique_json::from_object(input).map_err(|_| BAD)?;
     if request.revision != base
         || request.group.name != name
-        || request.files.len() != 2
+        || !(2..=MAX_PROPS + 2).contains(&request.files.len())
         || request.group.updates.is_empty()
         || request.group.updates.len() != request.trusted.len()
         || request.group.updates.len() != request.archives.len()
@@ -396,12 +554,35 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     let mut candidates = request
         .files
         .iter()
-        .filter(|(path, _)| path.strip_suffix(".csproj").is_some_and(id));
+        .filter(|(path, _)| project_filename(path).is_some());
     let (file, manifest) = candidates.next().ok_or(BAD)?;
     if candidates.next().is_some() {
         return Err(BAD);
     }
-    let mut expected = project(manifest)?;
+    let mut nearest = None::<(&str, Settings)>;
+    let mut props_count = 0;
+    for (path, source) in &request.files {
+        if ancestor_props(path, file) {
+            props_count += 1;
+            let settings = props(source)?;
+            if let Some(value) = settings.lock.as_deref() {
+                resolve_lock(value, path, file)?;
+            }
+            // The nearest props is the implicit import. Other supplied
+            // ancestor controls are still parsed and may not contain imports.
+            if nearest
+                .as_ref()
+                .is_none_or(|(prior, _)| prior.len() < path.len())
+            {
+                nearest = Some((path.as_str(), settings));
+            }
+        }
+    }
+    if props_count > MAX_PROPS || request.files.len() != props_count + 2 {
+        return Err(BAD);
+    }
+    let inherited = nearest.as_ref().map(|(path, settings)| (*path, settings));
+    let mut expected = project(manifest, file, inherited)?;
     let lock = request.files.get(&expected.lock).ok_or(BAD)?;
     let mut records = original_lock(&expected, lock)?;
     let mut trusted = BTreeMap::new();
@@ -456,7 +637,8 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
         *row = LockRow::new(&update.next, receipt.content_hash.clone());
     }
     let edited = edited.ok_or(BAD)?;
-    if !trusted.is_empty() || !archives.is_empty() || project(&edited)? != expected {
+    if !trusted.is_empty() || !archives.is_empty() || project(&edited, file, inherited)? != expected
+    {
         return Err(BAD);
     }
     let patch = Files::from([

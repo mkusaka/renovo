@@ -1,0 +1,2 @@
+@quay-pages
+{"schema":1,"package":"quay.io/team/fixture","pages":[{"request_page":1,"package":"quay.io/team/fixture","response":{"page":1,"has_additional":true,"tags":[{"name":"1"},{"name":"2"}]}},{"request_page":2,"package":"quay.io/team/fixture","response":{"page":2,"has_additional":false,"tags":[{"name":"1"},{"name":"3"}]}}]}

@@ -3,9 +3,11 @@
 pub mod github;
 mod merge_intent;
 mod presets;
+mod repository_policy;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
+pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,6 +41,10 @@ struct Snapshot {
     policy: Policy,
     #[serde(default, deserialize_with = "presets::present")]
     group_merge_intents: Option<Vec<merge_intent::Observation>>,
+    #[serde(default, deserialize_with = "presets::present")]
+    repository_merge_profile: Option<merge_intent::Profile>,
+    #[serde(default, deserialize_with = "presets::present")]
+    repository_lifecycle_policy: Option<repository_policy::Profile>,
     created_last_hour: Option<usize>,
     #[serde(default)]
     approvals: Vec<Approval>,
@@ -131,14 +137,6 @@ pub(super) fn revision(value: &str) -> bool {
     matches!(value.len(), 40 | 64)
         && value.bytes().all(|b| b.is_ascii_hexdigit())
         && value.bytes().any(|b| b != b'0')
-}
-
-pub(crate) fn remaining(limit: usize, used: usize) -> usize {
-    if limit == 0 {
-        usize::MAX
-    } else {
-        limit.saturating_sub(used)
-    }
 }
 
 #[derive(Deserialize)]
@@ -262,9 +260,13 @@ impl Policy {
 /// Compute intentions only. Re-read authorization and compare both refs before
 /// any future write. Never accept the CLI's JSON as proof of an approval.
 pub fn evaluate(data: &[u8]) -> Result<Report, String> {
-    let input: Snapshot = serde_json::from_slice(data).map_err(|_| "invalid lifecycle state")?;
+    if data.len() > 16 * 1024 * 1024 {
+        return Err("invalid lifecycle state".into());
+    }
+    let input: Snapshot =
+        crate::unique_json::from_object(data).map_err(|_| "invalid lifecycle state")?;
     let policy = &input.policy;
-    let settings = policy.settings()?;
+    let mut settings = policy.settings()?;
     if !policy.valid_checks() {
         return Err("invalid required checks".into());
     }
@@ -276,13 +278,34 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     {
         return Err("invalid revisions or dashboard policy".into());
     }
+    if let Some(profile) = &input.repository_lifecycle_policy {
+        if input
+            .repository_merge_profile
+            .as_ref()
+            .is_some_and(|merge| !profile.matches_merge_profile(merge))
+        {
+            return Err("inconsistent repository policy profiles".into());
+        }
+        profile.restrict(&input.base, &mut settings)?;
+    }
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
-    let group_merge_intents = input
-        .group_merge_intents
-        .as_deref()
-        .map(|observed| merge_intent::validate(&input.base, &desired, observed, policy.automerge))
-        .transpose()?;
+    let group_merge_intents = match (&input.group_merge_intents, &input.repository_merge_profile) {
+        (Some(observed), None) => Some(merge_intent::validate(
+            &input.base,
+            &desired,
+            observed,
+            policy.automerge,
+        )?),
+        (None, Some(profile)) => Some(merge_intent::derive_profile(
+            &input.base,
+            &desired,
+            profile,
+            policy.automerge,
+        )?),
+        (None, None) => None,
+        (Some(_), Some(_)) => return Err("ambiguous repository merge scope".into()),
+    };
     if let Some(order) = &input.pr_creation_order {
         let ranks: BTreeMap<_, _> = order
             .iter()

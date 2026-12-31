@@ -48,3 +48,20 @@ fn route_mutations_never_enable_credentials_in_a_dry_run() {
         }
     }
 }
+
+#[test]
+fn quay_page_seed_reaches_complete_ordered_catalog() {
+    let seed = include_bytes!("../fuzz/seeds/registry/quay-pages");
+    let body = seed.strip_prefix(b"@quay-pages\n").unwrap();
+    assert_eq!(
+        renovo::registry::planning_quay_pages("quay.io/team/fixture", body).unwrap(),
+        ["2", "1", "3"]
+    );
+    registry_input::check(seed);
+    for offset in (12..seed.len()).step_by(7) {
+        registry_input::check(&seed[..offset]);
+        let mut changed = seed.to_vec();
+        changed[offset] = 255;
+        registry_input::check(&changed);
+    }
+}

@@ -3,7 +3,7 @@
 Ordinary `plan`, `patch` and local branch publication continue to hold
 a NuGet project when it has a lock or an applicable lock setting. The
 separate `verify-nuget-lock GROUP BASE_SHA` is a read-only proposal for
-one independently reviewed project. It never evaluates MSBuild, runs
+one independently reviewed project and its supplied ancestor props. It never evaluates MSBuild, runs
 a restore, reads or writes a repository, contacts a feed, or creates a
 branch. See [lock ownership](providers.md#nuget-lock-ownership).
 
@@ -17,19 +17,30 @@ validate the package's publisher, or confer installation permission.
 
 ## Supported input
 
-- Exactly one root `.csproj` using `Microsoft.NET.Sdk`, an unconditional
-  literal `TargetFramework` like `net10.0`, and
-  `RestorePackagesWithLockFile=true`.
+- Exactly one repository-relative `.csproj` using `Microsoft.NET.Sdk`,
+  an unconditional literal `TargetFramework` like `net10.0`, and effective
+  `RestorePackagesWithLockFile=true`. Up to eight supplied ancestor
+  `Directory.Build.props` files can specify these supported settings.
+  The nearest props implicitly supplies its settings; project properties
+  override them and an empty lock property resets to the default. Every
+  supplied props must follow the same unconditional property grammar,
+  including more distant shadowed files. No explicit import is evaluated.
 - Direct `PackageReference` entries with literal `Include` and
   `Version` attributes. Versions are stable, canonical three-part values
   with each component in NuGet's signed 32-bit range, and must resolve to that value in the original lock. NuGet interprets
   the bare declaration as a minimum constraint; the lock's requested
   value must be the corresponding `[x.y.z, )`.
-- The sibling `packages.lock.json` or an explicitly declared literal
-  relative `NuGetLockFilePath` ending in `.json`. No MSBuild property
-  expansion, external import, conditional item/property, central
-  versioning, multiple frameworks, transitive dependencies or arbitrary
-  metadata is evaluated.
+- The sibling `packages.lock.json` or a reviewed `NuGetLockFilePath`
+  ending in `.json`, including a central path defined in ancestor props.
+  Only four fixed, case-insensitive path substitutions are understood:
+  `MSBuildThisFileDirectory`, `MSBuildProjectDirectory`,
+  `MSBuildProjectName` and `MSBuildProjectFile`. Resolve relative to the
+  project, retaining the defining file's directory for the first property.
+  Normalize separators and parent components but refuse repository
+  escape, unknown substitutions, absolute paths and invalid components.
+  No arbitrary MSBuild expression, external import, conditional
+  item/property, central versioning, multiple frameworks, transitive
+  dependencies or arbitrary metadata is evaluated.
 - A version-1 lock in the canonical JSON format produced by the reviewed
   restore. It must contain one framework and exactly the direct records
   from the project. Case-insensitive package names must be unique;
@@ -45,7 +56,7 @@ validate the package's publisher, or confer installation permission.
   wrong hashes and an unchanged content hash for a new version reject
   the entire proposal.
 
-The input is limited to 16 MiB, the manifest to 256 KiB, the lock to
+The input is limited to 16 MiB, each manifest or props to 256 KiB, the lock to
 1 MiB, and each compressed archive to 8 MiB. The aggregate encoded
 archive budget is 12 MiB. At most 256 direct packages and updated
 receipts are accepted.
@@ -64,9 +75,11 @@ It generates deterministic inert NUPKGs, writes a complete local-only
 feed configuration, and restores separate old and new projects. No
 live package feed, project from the public corpus, credentials or
 package scripts participate. The untouched package remains at the same
-version. The comparison checks exact output for the default lock and an
-explicit relative custom lock, and validates it again with a fresh locked
-restore. The native ordinary-plan hold also remains required.
+version. The comparison checks exact output for default and explicit relative
+custom locks, a nested project inheriting a central path and a nearer
+empty props shadowing the root declaration. It validates each output
+again with a fresh locked restore and requires unchanged props. The
+native ordinary-plan hold also remains required.
 
 ```sh
 python3 -B scripts/nuget_leaf_oracle.py --dotnet /trusted/dotnet --binary target/release/renovo
@@ -89,3 +102,24 @@ for byte, and restored both pairs in locked mode from the synthetic
 local feed. Four stale or false-leaf controls were held. Neither
 comparison exercised a real package, general dependency graph, private
 registry, Git branch or publication.
+
+The reviewed snapshot still describes exactly one project. A supervisor
+must independently determine whether any other committed project can
+share its lock path and whether any omitted or unreviewed props, targets
+or NuGet configuration affect it. A central path is not evidence of
+exclusive ownership, and this command does not create or publish a branch.
+
+### Nested and ancestor-defined lock evidence
+
+At code revision `c85aa6c`, official stable Rust 1.101.0 Nextest
+passed 14/14 targeted cases without skips and focused Clippy passed.
+Four Python oracle checks passed. The pinned .NET SDK 10.0.405
+comparison generated eight old/new locks for default, literal custom,
+central and nearest-shadowed projects. All four native replacement pairs
+matched the independent bytes and passed fresh locked-mode restores;
+eight stale or false-leaf controls were held. The original props bytes
+were retained. Additional independent SDK probes confirmed the
+project-file and project-directory substitutions, relative backslashes,
+and project-local override and reset paths. These remain read-only
+single-project checks; shared ownership and arbitrary MSBuild evaluation
+are not accepted.

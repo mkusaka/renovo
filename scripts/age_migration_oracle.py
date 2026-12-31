@@ -179,15 +179,17 @@ def call(binary, command, payload):
     return load(out.stdout)
 
 
-def eligible(binary, config, kind, elapsed, *, missing_pending=False):
+def eligible(binary, config, kind, elapsed, *, missing_pending=False, projected=False):
     published = None if elapsed is None else NOW - elapsed
     if kind in RELEASES:
         version = RELEASES[kind]
-        plan = call(binary, ["plan"], {
+        plan = call(binary, ["plan-renovate-defaults" if projected else "plan"], {
             "files": {"package.json": '{"dependencies":{"demo":"1.0.0"}}'},
             "config": json.dumps(config), "releases": {"npm:demo": [version]},
             "time": {"now": NOW, "published": {} if published is None else {"npm:demo": {version: published}}},
         })
+        if projected:
+            require(plan["scope"] == "npm_auto_and_release_age_buffer")
         groups, warnings = normalize(plan, reference=False)
         expected_warnings = {"npm:demo: missing release timestamp": 1} if missing_pending else {}
         require(plan["dependencies"] == 1 and warnings == expected_warnings and groups.total() <= 1)
@@ -401,7 +403,7 @@ def compare(root, binary):
         })
         require(plan["dependencies"] == 1 and not plan["warnings"] and not plan["groups"])
     rows = data["results"]
-    count = 0
+    count = projected_count = 0
     migrate = ["migrate", "--renovate-age-buffer"]
     for config, row in zip(PROFILES, rows, strict=True):
         output = call(binary, migrate, config)
@@ -413,12 +415,15 @@ def compare(root, binary):
             for case in cases:
                 require(eligible(binary, output, kind, case["elapsed"]) is not case["pending"])
                 count += 1
+                if kind in RELEASES:
+                    require(eligible(binary, config, kind, case["elapsed"], projected=True) is not case["pending"])
+                    projected_count += 1
     workspace = workspace_decisions(binary, rows[1]["patch"])
     require(eligible(binary, PROFILES[1], "patch", 86400))
     require(not eligible(binary, call(binary, migrate, PROFILES[1]), "patch", 86400))
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
             "kind_windows": windows, "size_decisions": sizes, "workspace_decisions": workspace,
-            "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED),
+            "decisions": count, "projected_default_decisions": projected_count, "current_age_decisions": current, "skipped": len(SKIPPED),
             "different": 0, "timestamp_modes": timestamp_modes,
             "legacy_wildcard_decisions": wildcard_matches,
             "unflagged_threshold_preserved": True}

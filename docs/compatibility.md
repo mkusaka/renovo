@@ -43,7 +43,10 @@ On the 13 synthetic npm range cases, explicit `auto` includes the peer widening
 case in the manifest comparison. Explicit `replace` matched all 13.
 Explicit `bump` matched all 13 after the harness supplied an audited v3
 graph for the three locked cases. The omitted strategy differed in 11
-cases. Use explicit `auto` for the tested Renovate manifest behavior. In the three hash-checked public
+cases. Use explicit `auto` for the tested Renovate manifest behavior, or the
+[read-only default projection](planner.md#read-only-renovate-default-projection)
+to compare the supported original policy without changing its bytes. The
+projection does not change the legacy `plan` entry point or generate lock-only updates. In the three hash-checked public
 projects, `auto` and `replace` both produced zero changes using only the
 locked releases. The omitted strategy raised three compatible floors.
 

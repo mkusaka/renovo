@@ -13,6 +13,10 @@ const FILES: [&str; 5] = [
 ];
 
 pub fn check(bytes: &[u8]) {
+    if let Some(body) = bytes.strip_prefix(b"@lifecycle\n") {
+        check_lifecycle(body);
+        return;
+    }
     if let [flags, rest @ ..] = bytes
         && flags & 15 == 9
     {
@@ -275,4 +279,24 @@ fn check_series(flags: u8, bytes: &[u8]) {
         assert_eq!(group.updates[0].dep, deps[0]);
         assert!(expected.remove(&group.updates[0].next));
     }
+}
+
+// The lifecycle entry point returns intent only, never a Git or SCM write.
+fn check_lifecycle(body: &[u8]) {
+    use renovo::reconcile::lifecycle::evaluate;
+    if body.len() > 65536 {
+        return;
+    }
+    let Ok(report) = evaluate(body) else { return };
+    let input: serde_json::Value = serde_json::from_slice(body).expect("accepted named record");
+    assert!(input.is_object());
+    assert_eq!(input["base"].as_str().unwrap(), report.expected_base);
+    assert_eq!(evaluate(body).unwrap(), report);
+    if input["complete"] == false {
+        assert!(report.dashboard_update.is_none());
+    }
+    let start = body.iter().position(|&value| value == b'{').unwrap() + 1;
+    let duplicate = [&body[..start], br#""b\u0061se":"stale","#, &body[start..]].concat();
+    assert!(evaluate(&duplicate).is_err());
+    assert!(evaluate(&[body, b"{}"].concat()).is_err());
 }

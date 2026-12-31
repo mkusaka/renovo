@@ -439,3 +439,393 @@ fn an_existing_group_scope_cannot_supply_intent_to_another_group() -> Result<(),
     assert_eq!(report.decisions[1].action, Intent::Automerge);
     Ok(())
 }
+
+fn reviewed_profile(state: &mut Value, config: &str, manifest: &str) {
+    use sha2::{Digest, Sha256};
+    let digest = |bytes: &str| format!("{:x}", Sha256::digest(bytes.as_bytes()));
+    state["repository_merge_profile"] = json!({
+        "base": state["base"],
+        "config": config,
+        "manifest": manifest,
+        "config_sha256": digest(config),
+        "manifest_sha256": digest(manifest),
+    });
+}
+
+fn sync_existing(state: &mut Value) {
+    state["open"][0]["group"] = state["desired"][0].clone();
+}
+
+#[test]
+fn merge_profile_derives_the_exact_alias_and_section_without_granting_authority()
+-> Result<(), String> {
+    use renovo::reconcile::lifecycle::{MergeIntentStatus, MergeMode};
+    let mut state = snapshot();
+    state["desired"][0]["updates"][0]["dep"]["name"] = json!("remote");
+    state["desired"][0]["updates"][0]["dep"]["current"] = json!("^1.0.0");
+    state["desired"][0]["updates"][0]["next"] = json!("^1.0.1");
+    sync_existing(&mut state);
+    let manifest = r#"{"devDependencies":{"friendly":"npm:remote@^1.0.0"}}"#;
+    let config = r#"{
+        extends:['config:best-practices'],automerge:false,platformAutomerge:false,
+        packageRules:[{matchDepNames:['friendly'],matchDepTypes:['devDependencies'],
+            matchUpdateTypes:['patch'],automerge:true}]
+    }"#;
+    reviewed_profile(&mut state, config, manifest);
+    let report = run(&state)?;
+    assert_eq!(report.decisions[0].action, Intent::Automerge);
+    let intent = report.decisions[0].merge_intent.unwrap();
+    assert_eq!(intent.status, MergeIntentStatus::Requested);
+    assert_eq!(intent.mode, Some(MergeMode::RenovoManagedPr));
+
+    let mut copy = state.clone();
+    copy["policy"]["automerge"] = json!(false);
+    let report = run(&copy)?;
+    assert_eq!(report.decisions[0].action, Intent::Unchanged);
+    assert_eq!(
+        report.decisions[0].merge_intent.unwrap().status,
+        MergeIntentStatus::DisabledByTrustedPolicy
+    );
+
+    copy = state.clone();
+    copy["checks"][0]["required_checks_passed"] = json!(false);
+    assert_eq!(run(&copy)?.decisions[0].action, Intent::HoldChecks);
+    copy = state.clone();
+    copy["complete"] = json!(false);
+    assert_eq!(run(&copy)?.decisions[0].action, Intent::HoldIncomplete);
+
+    // A registry-name match does not become a local alias match, and the
+    // caller cannot mislabel a runtime declaration as a dev dependency.
+    reviewed_profile(&mut state, &config.replace("friendly", "remote"), manifest);
+    let report = run(&state)?;
+    assert_eq!(report.decisions[0].action, Intent::Unchanged);
+    assert_eq!(
+        report.decisions[0].merge_intent.unwrap().status,
+        MergeIntentStatus::MemberOptOut
+    );
+    reviewed_profile(
+        &mut state,
+        config,
+        &manifest.replace("devDependencies", "dependencies"),
+    );
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Unchanged);
+    Ok(())
+}
+
+#[test]
+fn repository_merge_profile_respects_all_members_and_exact_update_boundaries() -> Result<(), String>
+{
+    use renovo::reconcile::lifecycle::MergeIntentStatus;
+    const CONFIG: &str = "{extends:['config:best-practices'],automerge:true,packageRules:[{matchPackageNames:['other'],automerge:false}]}";
+    const MANIFEST: &str = r#"{"dependencies":{"widget":"~1.0.0","other":"1.0.0"}}"#;
+    let mut state = snapshot();
+    state["desired"][0]["updates"][0]["dep"]["current"] = json!("~1.0.0");
+    state["desired"][0]["updates"][0]["next"] = json!("~1.1.0");
+    let mut other = group("other")["updates"][0].clone();
+    other["dep"]["name"] = json!("other");
+    state["desired"][0]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(other);
+    sync_existing(&mut state);
+    reviewed_profile(&mut state, CONFIG, MANIFEST);
+    let report = run(&state)?;
+    assert_eq!(report.decisions[0].action, Intent::Unchanged);
+    assert_eq!(
+        report.decisions[0].merge_intent.unwrap().status,
+        MergeIntentStatus::MemberOptOut
+    );
+
+    for target in [
+        "^1.1.0",
+        "1.1.0",
+        "~1.0.0",
+        "~0.9.0",
+        "~1.1.0-rc.1",
+        "~1.1.0+meta",
+        "~1.2",
+        ">=1.1.0",
+    ] {
+        let mut copy = state.clone();
+        copy["desired"][0]["updates"][0]["next"] = json!(target);
+        sync_existing(&mut copy);
+        assert!(run(&copy).is_err());
+    }
+    for (key, bad) in [
+        ("file", "nested/package.json"),
+        ("manager", "bun"),
+        ("datasource", "custom"),
+        ("name", "friendly"),
+        ("current", "~1.0.1"),
+    ] {
+        let mut copy = state.clone();
+        copy["desired"][0]["updates"][0]["dep"][key] = json!(bad);
+        sync_existing(&mut copy);
+        assert!(run(&copy).is_err());
+    }
+    let mut copy = state.clone();
+    let duplicate = copy["desired"][0]["updates"][0].clone();
+    copy["desired"][0]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    sync_existing(&mut copy);
+    assert!(run(&copy).is_err());
+    let mut copy = state.clone();
+    let mut group_copy = copy["desired"][0].clone();
+    group_copy["name"] = json!("duplicate-other-group");
+    copy["desired"].as_array_mut().unwrap().push(group_copy);
+    assert!(run(&copy).is_err());
+    Ok(())
+}
+
+#[test]
+fn repository_merge_profile_rejects_drift_ambiguity_and_unsupported_observations()
+-> Result<(), String> {
+    const CONFIG: &str = "{extends:['config:best-practices'],automerge:true}";
+    const MANIFEST: &str = r#"{"dependencies":{"widget":"1.0.0"}}"#;
+    let mut state = snapshot();
+    reviewed_profile(&mut state, CONFIG, MANIFEST);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Automerge);
+    for (field, bad) in [
+        ("base", json!("c".repeat(40))),
+        ("config", json!(format!("{CONFIG} "))),
+        ("manifest", json!(format!("{MANIFEST} "))),
+        ("config_sha256", json!("0".repeat(64))),
+        ("manifest_sha256", json!("0".repeat(64))),
+        ("extra", json!(true)),
+    ] {
+        let mut copy = state.clone();
+        copy["repository_merge_profile"][field] = bad;
+        assert!(run(&copy).is_err());
+    }
+    for field in [
+        "base",
+        "config",
+        "manifest",
+        "config_sha256",
+        "manifest_sha256",
+    ] {
+        let mut copy = state.clone();
+        copy["repository_merge_profile"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(run(&copy).is_err());
+    }
+    let mut copy = state.clone();
+    copy["repository_merge_profile"] = Value::Null;
+    assert!(run(&copy).is_err());
+    let mut copy = state.clone();
+    copy["group_merge_intents"] = json!([]);
+    assert!(run(&copy).is_err());
+    for manifest in [
+        r#"{"dependencies":{"widget":"1.0.0","widget":"1.0.0"}}"#,
+        r#"{"dependencies":{"widget":"1.0.0"},"devDependencies":{"different":"npm:widget@1.0.0"}}"#,
+        r#"{"dependencies":{"one":"npm:widget@1.0.0","two":"npm:widget@1.0.0"}}"#,
+        r#"{"dependencies":{"widget":"1.0.0","malformed":"workspace:*"}}"#,
+        r#"{"dependencies":{"widget":"1.0.0"},"workspaces":["packages/*"]}"#,
+        r#"{"dependencies":{"other":"1.0.0"}}"#,
+    ] {
+        let mut copy = state.clone();
+        reviewed_profile(&mut copy, CONFIG, manifest);
+        assert!(run(&copy).is_err());
+    }
+    for config in [
+        "{extends:['config:best-practices'],automerge:true,automerge:false}",
+        "{extends:['config:best-practices'],enabled:false,automerge:true}",
+        "{extends:['config:best-practices'],enabledManagers:['cargo'],automerge:true}",
+        "{extends:['config:best-practices'],ignorePaths:['package.json'],automerge:true}",
+        "{extends:['config:best-practices'],versioning:'loose',automerge:true}",
+        "{extends:['config:best-practices'],packageRules:[{matchPackageNames:['widget'],enabled:false}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchSourceUrls:['https://example.invalid/widget'],automerge:true}]}",
+    ] {
+        let mut copy = state.clone();
+        reviewed_profile(&mut copy, config, MANIFEST);
+        assert!(run(&copy).is_err());
+    }
+    Ok(())
+}
+
+fn repository_lifecycle_profile(state: &mut Value, config: &str) {
+    use sha2::{Digest, Sha256};
+    state["repository_lifecycle_policy"] = json!({
+        "base": state["base"],
+        "config": config,
+        "config_sha256": format!("{:x}", Sha256::digest(config.as_bytes())),
+    });
+}
+
+#[test]
+fn repository_limits_intersect_trusted_quota_and_require_complete_usage() -> Result<(), String> {
+    let mut state = snapshot();
+    state["open"] = json!([]);
+    state["checks"] = json!([]);
+    state["policy"] = json!({});
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    repository_lifecycle_profile(&mut state, "{extends:['config:best-practices']}");
+    // The repository's pinned default is 10 concurrent and two per hour,
+    // even though the legacy trusted scope was otherwise unlimited.
+    assert_eq!(run(&state)?.decisions[0].action, Intent::HoldQuota);
+    state["created_last_hour"] = json!(1);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    state["created_last_hour"] = json!(2);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::HoldQuota);
+
+    repository_lifecycle_profile(
+        &mut state,
+        "{extends:['config:best-practices'],prConcurrentLimit:0,prHourlyLimit:0}",
+    );
+    state.as_object_mut().unwrap().remove("created_last_hour");
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    state["policy"] = json!({"prHourlyLimit":1});
+    assert_eq!(run(&state)?.decisions[0].action, Intent::HoldQuota);
+    state["created_last_hour"] = json!(0);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+
+    state["policy"] = json!({"prHourlyLimit":2});
+    state["desired"] = json!([group("a"), group("b"), group("c")]);
+    repository_lifecycle_profile(
+        &mut state,
+        "{extends:['config:best-practices'],prConcurrentLimit:1,prHourlyLimit:0}",
+    );
+    let calls: Vec<_> = run(&state)?
+        .decisions
+        .into_iter()
+        .map(|d| d.action)
+        .collect();
+    assert_eq!(
+        calls,
+        [Intent::Create, Intent::HoldQuota, Intent::HoldQuota]
+    );
+    let open = snapshot()["open"][0].clone();
+    state["open"] = json!([open]);
+    let report = run(&state)?;
+    assert_eq!(
+        report
+            .decisions
+            .iter()
+            .find(|d| d.group == "a")
+            .unwrap()
+            .action,
+        Intent::HoldQuota
+    );
+    Ok(())
+}
+
+#[test]
+fn repository_dashboard_cannot_grant_visibility_or_erase_trusted_approval() -> Result<(), String> {
+    let mut state = snapshot();
+    state["open"] = json!([]);
+    state["checks"] = json!([]);
+    state["created_last_hour"] = json!(0);
+    state["policy"] = json!({});
+    repository_lifecycle_profile(&mut state, "{extends:['config:best-practices']}");
+    assert!(run(&state)?.dashboard_update.is_none());
+    state["policy"] = json!({"dependencyDashboard":true});
+    assert!(run(&state)?.dashboard_update.is_some());
+
+    repository_lifecycle_profile(
+        &mut state,
+        "{extends:['config:best-practices'],dependencyDashboard:{enabled:false}}",
+    );
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    assert!(run(&state)?.dashboard_update.is_none());
+    state["policy"]["dependencyDashboardApproval"] = json!(true);
+    assert!(run(&state).is_err());
+
+    repository_lifecycle_profile(
+        &mut state,
+        "{extends:['config:best-practices'],dependencyDashboardApproval:false}",
+    );
+    let report = run(&state)?;
+    assert_eq!(report.decisions[0].action, Intent::RequestApproval);
+    assert!(report.dashboard_update.unwrap()[0].approval_required);
+
+    state["policy"] = json!({"dependencyDashboard":true});
+    repository_lifecycle_profile(
+        &mut state,
+        "{extends:['config:best-practices'],dependencyDashboardApproval:true}",
+    );
+    let report = run(&state)?;
+    assert_eq!(report.decisions[0].action, Intent::RequestApproval);
+    assert!(report.dashboard_update.unwrap()[0].approval_required);
+    state["approvals"] = json!([{"base":state["base"],"group":state["desired"][0]}]);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    state["policy"] = json!({"dependencyDashboard":false});
+    assert!(run(&state).is_err());
+    Ok(())
+}
+
+#[test]
+fn repository_lifecycle_policy_rejects_stale_or_unsupported_root_scope() -> Result<(), String> {
+    const CONFIG: &str = "{extends:['config:best-practices']}";
+    let mut state = snapshot();
+    repository_lifecycle_profile(&mut state, CONFIG);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Automerge);
+    for (field, bad) in [
+        ("base", json!("c".repeat(40))),
+        ("config", json!(format!("{CONFIG} "))),
+        ("config_sha256", json!("0".repeat(64))),
+        ("extra", json!("unknown")),
+    ] {
+        let mut copy = state.clone();
+        copy["repository_lifecycle_policy"][field] = bad;
+        assert!(run(&copy).is_err());
+    }
+    for field in ["base", "config", "config_sha256"] {
+        let mut copy = state.clone();
+        copy["repository_lifecycle_policy"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(run(&copy).is_err());
+    }
+    let mut copy = state.clone();
+    copy["repository_lifecycle_policy"] = Value::Null;
+    assert!(run(&copy).is_err());
+    for config in [
+        "{extends:['config:best-practices'],enabled:false}",
+        "{extends:['config:best-practices'],prConcurrentLimit:null}",
+        "{extends:['config:best-practices'],prHourlyLimit:-1}",
+        "{extends:['config:best-practices'],prConcurrentLimit:0,prConcurrentLimit:0}",
+        "{extends:['config:best-practices'],dependencyDashboardApproval:true,dependencyDashboard:false}",
+        "{extends:['config:best-practices'],dependencyDashboardApproval:null}",
+        "{extends:['config:best-practices'],dependencyDashboard:{enabled:true,title:'other'}}",
+        "{extends:['config:best-practices'],packageRules:[{matchManagers:['npm'],dependencyDashboardApproval:true}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchManagers:['npm'],prHourlyLimit:1}]}",
+        "{extends:['config:best-practices',':approveMajorUpdates']}",
+    ] {
+        let mut copy = state.clone();
+        repository_lifecycle_profile(&mut copy, config);
+        assert!(run(&copy).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn simultaneous_repository_profiles_must_resolve_the_same_exact_config_bytes() -> Result<(), String>
+{
+    const CONFIG: &str = "{extends:['config:best-practices'],automerge:true,prHourlyLimit:0,dependencyDashboardApproval:true}";
+    const MANIFEST: &str = r#"{"dependencies":{"widget":"1.0.0"}}"#;
+    let mut state = snapshot();
+    reviewed_profile(&mut state, CONFIG, MANIFEST);
+    repository_lifecycle_profile(&mut state, CONFIG);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Automerge);
+    let previous = state.clone();
+    state["open"] = json!([]);
+    state["checks"] = json!([]);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::RequestApproval);
+    state["approvals"] = json!([{"base":state["base"],"group":state["desired"][0]}]);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    for raw in [
+        format!("{CONFIG} "),
+        CONFIG.replace("automerge:true", "automerge:false"),
+        CONFIG.replace("prHourlyLimit:0", "prHourlyLimit:1"),
+    ] {
+        let mut mismatched = previous.clone();
+        repository_lifecycle_profile(&mut mismatched, &raw);
+        assert!(run(&mismatched).is_err());
+    }
+    Ok(())
+}

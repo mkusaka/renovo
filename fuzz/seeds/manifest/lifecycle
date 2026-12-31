@@ -1,0 +1,2 @@
+@lifecycle
+{"base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","desired":[{"name":"leaf","updates":[{"dep":{"manager":"npm","datasource":"npm","name":"widget","current":"1.0.0","file":"package.json"},"next":"1.1.0"}]}],"open":[],"complete":true,"policy":{"dependencyDashboard":true,"automerge":true},"group_merge_intents":[{"base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","group":"leaf","members":[{"manager":"npm","datasource":"npm","name":"widget","current":"1.0.0","file":"package.json","next":"1.1.0","automerge":true,"platform_automerge":true,"automerge_type":"pr"}]}]}

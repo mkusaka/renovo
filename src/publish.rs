@@ -542,6 +542,26 @@ pub fn pnpm_workspace(
     name: &str,
     base: &str,
 ) -> Result<serde_json::Value, &'static str> {
+    pnpm_workspace_transaction(input, name, base, false)
+}
+
+/// Create a local branch only after verifying the complete proposal and
+/// authenticating the original files and absence of competing tracked
+/// inputs at the same base. This does not grant remote staging rights.
+pub fn branch_pnpm_workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<serde_json::Value, &'static str> {
+    pnpm_workspace_transaction(input, name, base, true)
+}
+
+fn pnpm_workspace_transaction(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
     const INVALID: &str = "invalid pnpm workspace transaction";
     let request = pnpm_request(input, name, base).map_err(|_| INVALID)?;
     let files = crate::lockfile::pnpm::workspace::propose(
@@ -551,7 +571,16 @@ pub fn pnpm_workspace(
         &request.archives,
     )
     .map_err(|_| INVALID)?;
-    serde_json::to_value(files).map_err(|_| INVALID)
+    if !write_branch {
+        return serde_json::to_value(files).map_err(|_| INVALID);
+    }
+    let patch = VerifiedPatch {
+        revision: request.revision,
+        files,
+    };
+    let published = crate::git::create_pnpm_workspace_branch(&patch, &request.files)
+        .map_err(|_| "pnpm workspace publication failed")?;
+    serde_json::to_value(published).map_err(|_| INVALID)
 }
 
 /// The supervisor provides the reviewed plan and evidence. No candidate

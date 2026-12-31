@@ -66,6 +66,48 @@ fn root_limits(root: &Map<String, Value>) -> Option<(usize, usize)> {
     Some((limit(CONCURRENT, 10)?, limit(HOURLY, 2)?))
 }
 
+/// Root operating decisions only. No repository setting can authorize a
+/// dashboard write, bypass an independently required approval or raise a limit.
+pub(crate) struct RootLifecyclePolicy {
+    pub(crate) concurrent: usize,
+    pub(crate) hourly: usize,
+    pub(crate) dashboard: bool,
+    pub(crate) approval: bool,
+}
+
+pub(crate) fn lifecycle_policy(source: &str) -> Result<RootLifecyclePolicy, &'static str> {
+    let (_, policy) = checked_with(source, |root| {
+        if root.get("enabled").and_then(Value::as_bool) == Some(false) {
+            return None;
+        }
+        let (concurrent, hourly) = root_limits(root)?;
+        let dashboard = match root.get("dependencyDashboard") {
+            None => true, // the pinned config:best-practices preset
+            Some(Value::Bool(value)) => *value,
+            Some(Value::Object(value)) if value.len() == 1 => value.get("enabled")?.as_bool()?,
+            _ => return None,
+        };
+        // This field is accepted only by this restricted lifecycle
+        // projection. Normal planning still rejects executable settings.
+        let approval = match root.get("dependencyDashboardApproval") {
+            None => false,
+            Some(Value::Bool(value)) => *value,
+            _ => return None,
+        };
+        if approval && !dashboard {
+            return None;
+        }
+        Some(RootLifecyclePolicy {
+            concurrent,
+            hourly,
+            dashboard,
+            approval,
+        })
+    })
+    .ok_or(INVALID)?;
+    Ok(policy)
+}
+
 /// Inspect the capacity for creating an ordinary PR under root limits.
 /// The caller supplies complete, scoped observations for each positive limit.
 pub fn inspect(source: &str) -> Result<Report, &'static str> {

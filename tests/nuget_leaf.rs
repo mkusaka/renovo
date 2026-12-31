@@ -262,3 +262,175 @@ fn ambiguous_msbuild_and_nonleaf_lock_graphs_remain_held() {
         held(root.path(), &bad);
     }
 }
+
+const NESTED: &str = "src/app/App.csproj";
+const CENTRAL: &str = "<Project><PropertyGroup><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><NuGetLockFilePath>$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath></PropertyGroup></Project>";
+
+fn inherited_request(props: &str, lock_path: &str, source: &str) -> Value {
+    let mut input = request(None);
+    let lock = input["files"][DEFAULT_LOCK].clone();
+    input["files"] = json!({
+        (NESTED):source, "Directory.Build.props":props, (lock_path):lock
+    });
+    input["group"]["updates"][0]["dep"]["file"] = NESTED.into();
+    input["trusted"][0]["file"] = NESTED.into();
+    input
+}
+
+fn inherited_project(version: &str) -> String {
+    project(version, None).replace(
+        "<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>",
+        "",
+    )
+}
+
+fn assert_inherited_patch(root: &Path, input: &Value, lock_path: &str, next: &str) {
+    let result = verify(root, input);
+    assert!(result.status.success() && result.stderr.is_empty());
+    let patch: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        patch,
+        json!({(NESTED):next,(lock_path):lock("1.1.0",TARGET)})
+    );
+    assert!(patch.get("Directory.Build.props").is_none());
+    let plan = json!({"files":input["files"],"config":"{}",
+        "releases":{"nuget:Demo.Leaf":["1.1.0"],"nuget:aa":["2.0.0"]}});
+    let ordinary = invoke(root, &["plan"], &plan);
+    assert_eq!(ordinary.status.code(), Some(1));
+    assert_eq!(
+        ordinary.stderr,
+        b"renovo: NuGet lock verification required\n"
+    );
+    let mut merged = input["files"].clone();
+    for (path, source) in patch.as_object().unwrap() {
+        merged[path] = source.clone();
+    }
+    let replan = invoke(
+        root,
+        &["plan"],
+        &json!({"files":merged,"config":"{}",
+        "releases":{"nuget:Demo.Leaf":["1.1.0"],"nuget:aa":["2.0.0"]}}),
+    );
+    assert!(replan.status.success() && replan.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&replan.stdout).unwrap()["groups"],
+        json!([])
+    );
+}
+
+#[test]
+fn inherited_central_lock_path_and_fixed_msbuild_properties_are_bound() {
+    let root = tempfile::tempdir().unwrap();
+    for (template, selected) in [
+        (
+            "$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json",
+            "locks/App.packages.lock.json",
+        ),
+        (
+            "$(MSBuildThisFileDirectory)/locks/$(MSBuildProjectFile).json",
+            "locks/App.csproj.json",
+        ),
+        (
+            "$(msbuildprojectdirectory)/locks/$(MSBuildProjectName).json",
+            "src/app/locks/App.json",
+        ),
+        (r"..\..\locks\$(MSBuildProjectName).json", "locks/App.json"),
+    ] {
+        let props = CENTRAL.replace(
+            "$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json",
+            template,
+        );
+        let data = inherited_request(&props, selected, &inherited_project("1.0.0"));
+        assert_inherited_patch(root.path(), &data, selected, &inherited_project("1.1.0"));
+    }
+}
+
+#[test]
+fn nearest_props_shadow_parent_and_project_override_or_reset_wins() {
+    let root = tempfile::tempdir().unwrap();
+    let default = "src/app/packages.lock.json";
+    let mut data = inherited_request(CENTRAL, default, &project("1.0.0", None));
+    data["files"]["src/app/Directory.Build.props"] = "<Project/>".into();
+    assert_inherited_patch(root.path(), &data, default, &project("1.1.0", None));
+    // Removing the nearest props makes the selected lock differ.
+    data["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("src/app/Directory.Build.props");
+    held(root.path(), &data);
+
+    for (setting, path) in [("local.json", "src/app/local.json"), ("", default)] {
+        let source = project("1.0.0", Some(setting));
+        let next = project("1.1.0", Some(setting));
+        let data = inherited_request(CENTRAL, path, &source);
+        assert_inherited_patch(root.path(), &data, path, &next);
+    }
+}
+
+#[test]
+fn unknown_or_uncontained_msbuild_paths_and_unreviewed_controls_hold() {
+    let root = tempfile::tempdir().unwrap();
+    let valid = inherited_request(
+        CENTRAL,
+        "locks/App.packages.lock.json",
+        &inherited_project("1.0.0"),
+    );
+    for invalid in [
+        "$(Unknown)/locks/App.json",
+        "$([MSBuild]::GetPathOfFileAbove('file'))",
+        "../../../escape.json",
+        "/absolute.json",
+        r"C:\temp\escape.json",
+        "bad:segment/../locks/App.json",
+        "../../.git/locks/App.json",
+        "locks/file.yaml",
+    ] {
+        let mut data = valid.clone();
+        data["files"]["Directory.Build.props"] = CENTRAL
+            .replace(
+                "$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json",
+                invalid,
+            )
+            .into();
+        held(root.path(), &data);
+    }
+    for invalid in [
+        CENTRAL.replace("<PropertyGroup>", r#"<PropertyGroup Condition="true">"#),
+        CENTRAL.replace(
+            "</Project>",
+            r#"<Import Project="unreviewed.props" /></Project>"#,
+        ),
+        CENTRAL.replace(
+            "</PropertyGroup>",
+            "<NuGetLockFilePath>other.json</NuGetLockFilePath></PropertyGroup>",
+        ),
+        CENTRAL.replace(
+            "</PropertyGroup>",
+            "<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>",
+        ),
+    ] {
+        let mut data = valid.clone();
+        data["files"]["Directory.Build.props"] = invalid.into();
+        held(root.path(), &data);
+    }
+    for path in [
+        "other/Directory.Build.props",
+        "Directory.Build.targets",
+        "other/Other.csproj",
+    ] {
+        let mut data = valid.clone();
+        data["files"][path] = "<Project/>".into();
+        held(root.path(), &data);
+    }
+    let mut wrong = valid.clone();
+    let lock = wrong["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("locks/App.packages.lock.json")
+        .unwrap();
+    wrong["files"]["src/app/packages.lock.json"] = lock;
+    held(root.path(), &wrong);
+    let mut no_restore = valid;
+    no_restore["files"]["src/Directory.Build.props"] = "<Project/>".into();
+    held(root.path(), &no_restore);
+}

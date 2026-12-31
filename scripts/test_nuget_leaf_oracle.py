@@ -51,6 +51,20 @@ class NugetLeafOracle(unittest.TestCase):
         with self.assertRaises(ValueError):
             oracle.verify_rows({path: json.dumps(report)}, path, oracle.OLD, blobs)
 
+    def test_central_and_shadow_inputs_retain_all_props(self):
+        cases = list(oracle.scenarios())
+        self.assertEqual([(file, lock) for file, lock, _, _ in cases], [
+            (oracle.PROJECT, "packages.lock.json"),
+            (oracle.PROJECT, "locks/App.lock.json"),
+            (oracle.NESTED, "locks/App.packages.lock.json"),
+            (oracle.NESTED, "src/app/packages.lock.json"),
+        ])
+        for file, _, before, after in cases:
+            self.assertEqual(set(before), set(after))
+            self.assertEqual([path for path in before if before[path] != after[path]], [file])
+        self.assertNotIn("RestorePackagesWithLockFile", cases[2][2][oracle.NESTED])
+        self.assertEqual(cases[3][2]["src/app/Directory.Build.props"], "<Project/>")
+
     def test_locked_restore_cannot_rewrite_the_candidate(self):
         path = "locks/App.lock.json"
         files = {oracle.PROJECT: oracle.project(oracle.OLD, path), path: "lock"}

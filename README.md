@@ -91,6 +91,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `review-docker-digest` checks a source-bound Docker update with separately supplied registry evidence. It returns a digest and counts only.
 - `verify-pnpm GROUP BASE_SHA` reconstructs [pnpm v9-format leaf updates](docs/pnpm.md). `branch-pnpm GROUP BASE_SHA` also checks the repository layout before creating a local branch.
 - `verify-pnpm-workspace GROUP BASE_SHA` returns an [offline shared pnpm proposal](docs/pnpm.md#explicit-shared-lock-proposal) for an explicit leaf-only roster. It never creates a branch.
+- `branch-pnpm-workspace GROUP BASE_SHA` creates a [reviewed local shared pnpm branch](docs/pnpm.md#reviewed-local-shared-pnpm-branch) after authenticating the complete original roster. Remote staging remains held.
 - `verify-nuget-lock GROUP BASE_SHA` returns a [reviewed NuGet leaf proposal](docs/nuget.md) for one explicit project and lock. It never runs MSBuild or creates a branch.
 - `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).

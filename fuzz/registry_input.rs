@@ -17,6 +17,10 @@ pub fn check(input: &[u8]) {
         check_route(frame);
         return;
     }
+    if let Some(body) = input.strip_prefix(b"@quay-pages\n") {
+        check_quay(body);
+        return;
+    }
     let mut parts = input.splitn(3, |byte| *byte == b'\n');
     let (Some(source), Some(package), Some(body)) = (parts.next(), parts.next(), parts.next())
     else {
@@ -58,4 +62,38 @@ fn check_route(frame: &[u8]) {
         assert!(validate(candidate.as_slice()).is_err());
     }
     assert!(validate([frame, b"{}"].concat().as_slice()).is_err());
+}
+
+fn check_quay(body: &[u8]) {
+    use renovo::registry::planning_quay_pages;
+    use std::collections::BTreeMap;
+    const PACKAGE: &str = "quay.io/team/fixture";
+    let Ok(tags) = planning_quay_pages(PACKAGE, body) else {
+        return;
+    };
+    let mut input: serde_json::Value = serde_json::from_slice(body).unwrap();
+    assert_eq!(planning_quay_pages(PACKAGE, body), Ok(tags.clone()));
+    let mut positions = BTreeMap::new();
+    let mut position = 0;
+    for page in input["pages"].as_array().unwrap() {
+        for tag in page["response"]["tags"].as_array().unwrap() {
+            let name = tag["name"].as_str().unwrap();
+            assert!((1..=512).contains(&name.len()) && !name.chars().any(char::is_control));
+            positions.insert(name.to_owned(), position);
+            position += 1;
+        }
+    }
+    let mut expected: Vec<_> = positions.into_iter().collect();
+    expected.sort_by_key(|(_, index)| *index);
+    assert_eq!(
+        tags,
+        expected
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+    );
+    // Dropping the final page cannot leave a complete catalog.
+    input["pages"].as_array_mut().unwrap().pop();
+    assert!(planning_quay_pages(PACKAGE, &serde_json::to_vec(&input).unwrap()).is_err());
+    assert!(planning_quay_pages("quay.io/team/other", body).is_err());
 }

@@ -82,3 +82,17 @@ fn all_series_switches_respect_order_duplicates_and_cache_thresholds() {
         }
     }
 }
+
+#[test]
+fn lifecycle_named_record_replays_deterministically() {
+    let seed = include_bytes!("../fuzz/seeds/manifest/lifecycle");
+    let body = seed.strip_prefix(b"@lifecycle\n").unwrap();
+    renovo::reconcile::lifecycle::evaluate(body).unwrap();
+    manifest_input::check(seed);
+    for offset in (11..seed.len()).step_by(11) {
+        manifest_input::check(&seed[..offset]);
+        let mut changed = seed.to_vec();
+        changed[offset] = 255;
+        manifest_input::check(&changed);
+    }
+}

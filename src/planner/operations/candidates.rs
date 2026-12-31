@@ -1,7 +1,9 @@
 //! Compare ordinary npm candidate policy against supplied manifest declarations.
 //! This never selects a release, resolves a lock, authorizes a merge or emits a patch.
+mod merge;
 use super::{INVALID, age, checked_with, groups, ranges};
 use crate::Dependency;
+pub(crate) use merge::{MergeFlags, derive_merge_flags};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

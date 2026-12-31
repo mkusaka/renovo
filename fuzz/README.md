@@ -166,3 +166,27 @@ and multiple-major or multiple-minor splitting, both release orders and
 eight input sizes including 31, 32 and 33. The fuzzer can vary all 64
 candidate bytes without depending on the syntax of a package manifest.
 This models stable exact pins and does not cover ranges or release ages.
+
+## Additional bounded control and catalog inputs
+
+The manifest target also recognizes the `@lifecycle` seed and replays the
+production read-only lifecycle evaluator. Accepted inputs must be named
+records, return a deterministic report at the exact supplied base and
+withhold dashboard changes for incomplete state. A repeated escaped
+base key or trailing document is rejected. No SCM transport or merge
+execution is supplied. The ordinary lifecycle test covers the same seed
+with deterministic byte mutations.
+
+The `@quay-pages` registry seed covers a complete two-page synthetic
+catalog with one repeated tag. An independent forward-position model
+checks last-observed ordering and uniqueness; removing the last page
+or substituting another package must reject the catalog. It does not
+perform any registry request or authorize a follow-up page.
+
+The lock target accepts `N` and `C` synthetic NuGet proposal seeds for
+the default lock and a reviewed central props path. The accepted patch
+changes only the matching project and lock, never the supplied props.
+The callback checks deterministic replay, wrong group and base holds,
+false-leaf receipts and stale replay after accepting the proposed bytes.
+The seeds contain only deterministic inert package archives. No package
+is installed, unpacked, downloaded or published by the fuzz target.

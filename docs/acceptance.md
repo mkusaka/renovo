@@ -228,3 +228,127 @@ quota policies, explicit local shared pnpm branches, central NuGet lock
 paths and graph controls, further scoped versioning, broader formal
 verification and a path-remapped package rehearsal. None closes all of
 AC-00 through AC-17.
+
+### Main resumption and verified package checkpoint
+
+The corrected c691bf9 verification [CI #208](https://github.com/mkusaka/renovo/actions/runs/52966971514)
+completed successfully, including the previously failed real Python stage,
+mutation, resource, loopback TLS, paired, rootless networkless workers and
+separate offline npm, Cargo and Bundler lock generation. Main advanced by
+12 commits from 7b59b0d to c691bf9 by a normal fast-forward. The next
+85-file continuation [b5a8606](https://github.com/mkusaka/renovo/commit/b5a8606639f71fc2a9128f0027e60c13f8df3eb93e3d8fd7571db0b1c3d90fd4)
+was fetched at its exact verified tree, and [CI #209](https://github.com/mkusaka/renovo/actions/runs/52968776021)
+completed successfully through the same isolation and lock worker gates.
+Main advanced normally to b5a8606 and was read back at that SHA. The
+main-only reference and native-preview workflows are independent; no
+external package publication or signature authorization is implied.
+
+The exact b5a8606 official optimized path-remapped native Linux x86-64
+preview had these verified SHA-256 values:
+
+- Executable: `ea0fd17cb5b71465dfcf6720718034375909803e9d8f7c128293d414f2d4aeca`
+- Archive: `e110a19a6d89e7a056830267b3bf483f392cfaea9af74edb71b26cc385e6dd18`
+- SBOM: `1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`
+
+Package verification, archive checksum and the extracted-versus-original
+plan byte comparison succeeded. The local publication rehearsal replayed
+29 cases. The self-host control checked two projects, 16 dependencies
+and no updates; the two-direction debug/release peer matrix matched 125
+edits and 88 registry pages in each direction. The real local preview
+recovery also succeeded after interruption with an explicitly verified
+archive pin, stale/wrong-pin rejection, restoration and repeated
+verification without changing the source archive. These are bounded local
+package tests, not signed artifacts, external release or production recovery.
+
+The exact optimized grouping example was compared with pinned Renovate on
+the same host: 21 matching ordinary requests measured 5,384 KiB vs
+441,932 KiB peak child RSS (1.218%); five matching dense requests measured
+6,044 KiB vs 711,804 KiB (0.849%). Both gates passed the 65,536 KiB and 25%
+ceilings. This host was shared with ongoing work; do not infer an isolated
+production throughput or latency ratio from these observations.
+
+### Next continuation boundary
+
+The next local continuation contains separately validated source-bound raw
+public npm lifecycle profiles (eight comparisons covering four members),
+root quota/dashboard/approval intersection (288 comparisons with 24
+explicit conflict holds), local shared pnpm Git branch creation (including
+independently regenerated lock bytes and SHA-1/SHA-256 trees), and four
+SDK-verified default/custom/central/nearest NuGet lock paths. These are
+read-only or disposable local inputs; the normal remote publication holds
+remain. Additional independent Verus specifications verified 14 properties
+with zero errors, separate from the production-code bounded Kani proofs.
+The new focused official integrated Nextest target passed 50 of 50 cases,
+including explicit same-major, the raw default comparison entry point,
+new synthetic read-only fuzz seeds, nested NuGet and shared pnpm local
+branch checks. The full next-tree Rust and reference gates are still being
+validated. A separate ordinary `plan` comparison of omitted npm strategy
+remains a known difference; the new bounded read-only projection must be
+checked independently rather than silently changing legacy semantics.
+
+Four active lanes remain assigned: integrated compatibility and evidence;
+original public configuration and lifecycle; proof and recovery, including
+real package checks; and verified resolver/lock graph plus resource
+measurement. New queue work includes commit table, post-update option
+projection, strict NuGet transitive graph proposals, isolated Yarn dedupe
+controls, independent two-artifact recovery, additional proof and broader
+provider implementation. All acceptance gates remain open.
+
+### Second continuation validation
+
+Official stable 1.101.0 formatting and all-target/all-feature Clippy with
+warnings denied passed. Full Nextest ran **1,580 passing tests** across 162
+binaries, with 34 ignored/environment-specific cases tracked separately;
+doc tests contained zero cases. The tested production source, Rust tests
+and lock objects remained the same during later documentation and proof
+registration:
+
+- `src`: `9780b8775568afa7b4dcdf4c8681b89a3a8ad91df31ea02d127fbc6bae147162`
+- `tests`: `a11dd0e8da05bc8e1c4b31d08391313e1ac95ffd15c278ac23bf1f576c986336`
+- `Cargo.lock`: `2fc91ddeb690cbdcfc79cb0c2e45b711d1265f7c5dd56077e23163667efed37b`
+
+The development executable SHA-256
+`63b984b31d3763ec2037c2fe14e1a77cca20fddeaadc904c229765bbece0051e`
+passed these independent comparisons at the same Rust source:
+
+- Seven pinned and seven native canonical same-major cases.
+- Thirteen raw omitted-strategy npm manifest cases with zero differences
+  in the explicit read-only projection. The two upstream lock-only
+  updates remain observations, not verified lock changes.
+- Forty-one raw default ordinary release-age decisions and the existing
+  69 migration outcomes; two documented optional-timestamp policy
+  differences remain distinct.
+- Eight public repository merge-profile checks (four members), and 288
+  root lifecycle checks (two public and four synthetic configurations),
+  including 24 deliberate conflict holds; no unexplained differences.
+- Four SDK 10.0.405 NuGet byte matches and four frozen restores, eight
+  independent reference locks and eight stale/false-leaf holds.
+- Fixed pnpm 11.29.1 complete existing comparison plus two distinct
+  installed-version cases, two unchanged importers, two synthetic local
+  branches and two remote-stage holds.
+
+The final combined Python suite after the independently verified
+package-source/recovery, proof and soak additions passed **795 tests**
+with no skipped or failed cases. Concrete retry replay, dependency
+review and capability table validation succeeded. Pinact 5.0.2 retained
+the reviewed seven-day cooldown and verified the action pins/comments
+for CI, Reference and native candidate workflows without changes.
+
+C4's production quota/dashboard restriction Kani proof passed zero of
+38 checks failed (bounded unwind 2). The [SEC evidence map](../verification/boundaries.md)
+separates production code checks, abstract Z3 and Verus specifications,
+bounded Kani proofs, concrete runtime observations and still-open
+external isolation/credential conditions. Do not infer formal proof of
+all repository operations from these separate models.
+
+The one-hour public baseline soak used 240 passes, 3,840 case observations
+and 11,520 native planner executions, with no errors, parent descriptor
+drift or remaining direct children; the fixed executable and cohort input
+were rechecked after completion. Its baseline revision and shared load
+are explicitly different from the final target. The b5a8606 main
+[CI #211](https://github.com/mkusaka/renovo/actions/runs/52970495506)
+including SCM observation passed. The [native candidate build #73](https://github.com/mkusaka/renovo/actions/runs/52970495566)
+passed both x86-64 and ARM64 package builds, ABI limits and checksum
+inspection; signed/manual approval steps were skipped, not passed. The
+hosted x86 binary differs from the local compiler build. Exact
+cross-host reproducibility and the full scope of AC-17 remain open.

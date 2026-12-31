@@ -2,13 +2,15 @@
 
 **Verified individual accounting transitions, fixed-size permit cases, two specific refund interleavings and the full-width sequential two-permit case with a preallocated queue.** The general default-allocation and concurrent-dispatch paths remain open. The standalone harnesses use production code and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
 
+See the [SEC-01 through SEC-10 evidence map](boundaries.md) for the distinct production, model, runtime and open deployment boundaries.
+
 For a manual Linux x86-64 CI run, start with Rustup, curl, GNU coreutils
 and tar on an ephemeral runner. The script verifies the pinned archive
 digest, installs its matching Rust toolchain in a private directory,
 copies the selected production and harness sources and prints their
 fingerprints. Pass one or more harness names to share a single toolchain
 installation. Without arguments the script runs `single_permit_restoration`.
-The Reference workflow selects 17 standard harnesses and a separate preallocated two-job proof. They run sequentially with
+The Reference workflow selects 18 standard harnesses and a separate preallocated two-job proof. They run sequentially with
 a ten-minute timeout per harness and stop on the first failure. The script
 cleans its temporary directory on exit. Do not expose deployment credentials
 to this job.
@@ -1110,3 +1112,90 @@ addresses the abstract recurrence.
 ```sh
 bash verification/kani.sh merge_intent_members
 ```
+
+### Repository policy restriction on full-width quotas
+
+The [production policy condition](../src/reconcile/lifecycle/repository_policy/condition.rs)
+intersects two independently reviewed quota limits. Zero denotes unlimited;
+a positive limit cannot be lifted by another profile. The resulting
+remaining capacity must be the lesser of the independent balances after
+saturating subtraction. For the dashboard, both profiles must permit
+display, either can require approval, and an approval requirement without
+the required display is rejected.
+
+The [production-importing harness](repository_policy.rs) checks identity,
+commutativity, associativity, the exact combined remaining capacity and
+both upper bounds, using four arbitrary full-width `usize` quantities. It
+also checks all five independent Boolean dashboard inputs. It does not
+authenticate the profiles, establish their repository identities or
+authorize a state change; those are separate integration conditions.
+
+On the exact condition source of
+`009fe84d16b00a50970cb38b2499d6234ee87313bd8daa399877735c1ea38263`
+(SHA-256
+`d9252b9d22bceb9c5ca353f4373bb0b05c0f8abcae7b65c6826043744bb7d699`),
+the independent stable-Rust replay passed three tests, including 1,296
+quota inputs and 32 Boolean combinations. Official Kani 0.69.0 /
+CBMC 6.11.0 verified the imported condition with unwind 2: zero of 38
+checks failed, one successfully verified harness and 11.969133 seconds of
+verification time. The harness SHA-256 was
+`aac135bbcc85bc30a447f67fcb1da1e426c31989d44e80e2d833354528b739a8`.
+Unlike the separate Verus natural-number model, this check imports the
+production functions directly and covers their full machine-word inputs
+at the verified x86-64 target.
+
+```sh
+bash verification/kani.sh lifecycle_policy_restriction
+```
+
+### Verus executable specifications and arbitrary-prefix logic
+
+[The independent Verus specifications](verus_logic.rs) use safe executable
+arithmetic and Boolean transition functions with checked contracts. The
+budget specification maintains `free + held = capacity` and
+`pending <= free` through initialization, a possibly stale-but-safe
+observation, a genuine permit refund and a single accepted debit.
+The verifier checks that the modeled unsigned arithmetic cannot overflow
+or underflow under these stated preconditions.
+
+The intent specification checks the initialization and append transition,
+preservation of an arbitrary earlier member's restriction, the absorbing
+nature of an opt-out and unsupported mode, and the independent trusted
+gate. The natural-number quota specification proves the identity,
+commutativity and associativity of the zero-as-unlimited intersection and
+that the combined remaining capacity equals the smaller of the two
+individual remaining capacities.
+
+These are independent executable specifications and mathematical
+transition proofs. They do not prove that every production operation
+implements those contracts, establish real thread or filesystem
+behavior, authenticate a policy, or authorize a merge. The Kani
+production-importing harnesses and concrete integration tests supply
+separate implementation evidence.
+
+Run the official pinned release on Linux x86-64:
+
+```sh
+bash verification/verus.sh
+```
+
+The script verifies the official archive SHA-256, requires exactly the
+matching Rust 1.100.1 compiler, and uses a temporary directory and one
+verification thread. A local caller may provide `RENOVO_VERUS_ARCHIVE`
+as an absolute path to the already downloaded archive; the same digest
+check still applies. The script does not switch the host's default
+toolchain and rejects a result with any fewer than the 14 expected
+verified functions.
+
+The local run of
+[Verus 0.2026.12.27.fb52791](https://github.com/verus-lang/verus/releases/tag/release/0.2026.12.27.fb52791)
+with Rust 1.100.1 verified all 14 functions and reported zero errors.
+One verification thread took 3.402 seconds in total (238 ms SMT time).
+The official archive SHA-256 was
+`5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75` and
+the specification SHA-256 was
+`972425dd9c550bed990033edc6dc8e2652411a450826cd67020871860f0d7ca3`.
+The Reference workflow and its release-gate step register now explicitly
+include this separate Verus result. A second invocation through the pinned runner,
+reusing the locally verified archive and compiler, again returned 14
+verified functions and zero errors in 2.716 seconds.

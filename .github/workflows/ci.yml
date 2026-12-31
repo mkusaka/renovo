@@ -46,6 +46,12 @@ jobs:
           python3 -B scripts/rehearse.py --binary target/dist/renovo
           python3 -B scripts/self_host.py --binary target/dist/renovo
           python3 -B scripts/peer_matrix.py target/debug/renovo target/dist/renovo
+      - name: Rehearse interrupted local preview replacement
+        run: |
+          preview=$(python3 -B scripts/verify_preview.py)
+          approved=$(printf '%s\n' "$preview" | jq -er '.archive_sha256')
+          python3 -B scripts/rehearse_preview_recovery.py --binary target/release/renovo \
+            --dist target/dist --approved-archive "$approved" --scratch "$RUNNER_TEMP"
       - run: python3 -B -m unittest discover -s scripts
       - run: python3 -B scripts/mutate_budget.py
       - run: python3 -B scripts/mutate_dispatch.py
