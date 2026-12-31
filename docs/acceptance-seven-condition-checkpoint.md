@@ -195,3 +195,18 @@ scope are separate pending verification. The previous all-18-open
 acceptance judgment and exclusions for external-human-required
 distribution/provisioning remain unchanged. Continue engineering and
 record actual evidence; do not promote incomplete acceptance.
+
+The current generated local capability matrix contains all 58 pinned
+versioning names: 21 explicit automatic native modes, eight separate
+narrow reviewed projections (including newly verified go-mod-directive),
+and 29 unclassified separate comparators. A reviewed projection is not an
+automatic comparator or full upstream acceptance. The new GitLab partial
+source-only reference is not yet a ninth verified native projection.
+The exact new independent ordinary branch module and 29-model dual-solver
+mathematical registration are committed locally; 400 UNSAT obligations
+and 225 SAT controls matched byte for byte across the fixed two solvers,
+while the direct ordinary Boolean pending gate was 0/3 failed and 2/2
+concrete successful. Whole map/string proof still timed out and remains
+unproved. These are not latest hosted passes. The source/fixture test
+modules for integrated uv/GitLab also passed 7/7 after providing their
+normal disposable temporary filesystem; no registry or component ran.
