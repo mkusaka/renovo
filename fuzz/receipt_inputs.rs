@@ -164,7 +164,7 @@ pub fn check(selector: u8, input: &[u8]) {
 #[cfg(test)]
 #[test]
 fn exact_field_replays_keep_all_independent_projection_bytes() {
-    for selector in [b'S', b'T', b'F'] {
+    for selector in *b"STF" {
         for (case, (request, _)) in fixture(selector).iter().enumerate() {
             let files = request["files"].as_object().unwrap();
             let paths: Vec<_> = files.keys().collect();
