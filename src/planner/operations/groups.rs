@@ -56,6 +56,7 @@ pub(super) enum MergeType {
     Label,
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct MergePolicy {
     pub(super) automerge: bool,
     pub(super) platform_automerge: bool,

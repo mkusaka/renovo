@@ -339,10 +339,23 @@ fn policy_facts(
     pin: &Pin,
     source: &SourceContext,
 ) -> Result<Vec<PolicyFact>, String> {
+    policy_facts_at(review, local, catalog, pin, source, PATH)
+}
+
+// The old public CI-only contract still uses PATH. The complete-tree
+// coordinator supplies an independently validated original occurrence path.
+fn policy_facts_at(
+    review: &super::super::Review,
+    local: &groups::Local,
+    catalog: &Catalog,
+    pin: &Pin,
+    source: &SourceContext,
+    file: &str,
+) -> Result<Vec<PolicyFact>, String> {
     let dep = Dependency {
         manager: "github-actions".into(),
         datasource: "github-tags".into(),
-        file: PATH.into(),
+        file: file.into(),
         name: pin.name.clone(),
         current: pin.tag.clone(),
     };
@@ -936,4 +949,122 @@ impl Report {
             flattened,
         })
     }
+}
+
+/// Complete-tree internal adapter for one independently extracted pinned
+/// occurrence. The old three-pin CI-only request/report remains unchanged.
+pub(super) fn review_pinned_occurrence(
+    review: &super::super::Review,
+    local: &groups::Local,
+    catalog: &Catalog,
+    row: &super::complete_tree_source::Entry,
+    source: &SourceContext,
+    raw: &[super::joint_source::ActionRelease],
+    now: u64,
+) -> Result<super::complete_tree_candidate::OccurrenceReview, String> {
+    use super::complete_tree_candidate::{OccurrenceReview, Proposal, SourceBranch};
+    let pin = Pin {
+        name: row.name.clone(),
+        tag: row.current_value.clone().ok_or(INVALID)?,
+        digest: row.current_digest.clone().ok_or(INVALID)?,
+    };
+    if !canonical_action(&pin.name)
+        || tag_version(&pin.tag).is_none()
+        || !commit(&pin.digest)
+        || raw.len() > MAX_RELEASES
+        || now > MAX_SECONDS
+    {
+        return Err(INVALID.into());
+    }
+    let mut observed = Observation {
+        name: pin.name.clone(),
+        tag: pin.tag.clone(),
+        current_digest: pin.digest.clone(),
+        source: source.clone(),
+        releases: raw
+            .iter()
+            .map(|r| Release {
+                tag: r.tag.clone(),
+                digest: r.digest.clone(),
+                published: r.published,
+            })
+            .collect(),
+    };
+    if observed.releases.iter().any(|r| {
+        tag_version(&r.tag).is_none()
+            || !commit(&r.digest)
+            || r.published.is_some_and(|ts| ts > MAX_SECONDS)
+    }) {
+        return Err(INVALID.into());
+    }
+    observed
+        .releases
+        .sort_by_cached_key(|r| tag_version(&r.tag));
+    if observed
+        .releases
+        .windows(2)
+        .any(|pair| pair[0].tag == pair[1].tag)
+    {
+        return Err(INVALID.into());
+    }
+    if !observed.releases.iter().any(|r| r.tag == pin.tag) {
+        return Ok(OccurrenceReview::held(
+            row,
+            "held_missing_current_action_tag",
+        ));
+    }
+    let facts = policy_facts_at(review, local, catalog, &pin, source, &row.file)?;
+    if !facts.iter().all(|fact| fact.supported) {
+        return Ok(OccurrenceReview::held(
+            row,
+            "held_unsupported_action_policy",
+        ));
+    }
+    let (_, lookups) = finite_lookup(&pin, &observed, &facts, now)?;
+    let mut proposals = Vec::with_capacity(lookups.len());
+    for p in lookups {
+        let fact = facts.iter().find(|f| f.kind == p.kind).ok_or(INVALID)?;
+        let mut out = Proposal::for_occurrence(
+            row,
+            source,
+            Some(pin.tag.clone()),
+            p.kind.label(),
+            SourceBranch {
+                name: p.flattened_branch_name,
+                group_name: p.flattened_group_name.map(str::to_owned),
+                group_slug: p.flattened_group_name.map(|_| SLUG.into()),
+                automerge: fact.source_automerge,
+                platform_automerge: fact.source_platform_automerge,
+                automerge_type: fact.source_automerge_type,
+                minimum_group_size: 1,
+            },
+        );
+        out.bucket = p.bucket;
+        out.release = (p.kind != Kind::Digest).then(|| p.new_tag.clone());
+        out.value = Some(p.new_tag);
+        out.digest = Some(p.new_digest);
+        out.pending = p.pending;
+        out.pending_versions = p.pending_versions;
+        proposals.push(out);
+    }
+    Ok(OccurrenceReview::reviewed(
+        row,
+        Some(pin.tag),
+        None,
+        proposals,
+    ))
+}
+
+/// Reuse the already separately checked bucket selection condition for the
+/// distinct floating occurrence lane; inputs are sorted raw tag candidates.
+pub(super) fn occurrence_bucket(pending: &[bool]) -> Option<(usize, bool)> {
+    condition::select_bucket(pending)
+}
+pub(super) fn occurrence_pending_alternative(
+    selected: usize,
+    all_pending: bool,
+    index: usize,
+    pending: bool,
+) -> bool {
+    condition::pending_alternative(selected, all_pending, index, pending)
 }

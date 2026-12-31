@@ -857,3 +857,33 @@ impl Report {
         }
     }
 }
+
+impl Report {
+    pub(in crate::planner::operations::composite) fn full_tree_facts(
+        &self,
+    ) -> Vec<super::super::complete_tree_candidate::RootFact> {
+        vec![super::super::complete_tree_candidate::RootFact {
+            dep_type: "packageManager",
+            name: "pnpm".into(),
+            source_current: self.source_lookup_current.map(str::to_owned),
+            source_skip_reason: None,
+            complete: self.finite_source_package_manager_scope_complete,
+        }]
+    }
+}
+
+/// Reuse the same verified source ready/pending bucket selection for other
+/// exact source version lanes, returning indices only.
+pub(in crate::planner::operations::composite) fn source_bucket_selection(
+    pending: &[bool],
+) -> Option<(usize, bool, Vec<usize>)> {
+    let (chosen, winner_pending) = selection::select(pending)?;
+    let alternatives = pending
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &p)| {
+            selection::pending_alternative(chosen, winner_pending, index, p).then_some(index)
+        })
+        .collect();
+    Some((chosen, winner_pending, alternatives))
+}

@@ -16,6 +16,7 @@ from original_npm_literal_preview_native_oracle import native as preview_native
 from original_joint_source_native_oracle import native as source_joint_native
 from original_complete_tree_source_oracle import capture as tree_capture, SUPPLIED_SOURCE_SHA
 from original_complete_tree_native_oracle import native as tree_native, SOURCE_SHA
+from original_complete_tree_candidates_native_oracle import native as tree_candidates
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -45,7 +46,9 @@ def main():
             prior=Path(tmp)/"supplied.json"
             prior.write_bytes(shared_bytes)
             result=tree_native(a.root,tree,a.public,prior,a.binary)
-        print(json.dumps({"complete_tree":result},sort_keys=True),flush=True)
+            print(json.dumps({"complete_tree":result},sort_keys=True),flush=True)
+            candidates=tree_candidates(a.root,tree,a.public,prior,a.binary)
+            print(json.dumps({"complete_tree_candidates":candidates},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()

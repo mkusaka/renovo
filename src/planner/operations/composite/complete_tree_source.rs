@@ -12,14 +12,14 @@ const ESLINT_RULES: &str = "f2fecc2b3601c8bd9bfd5e1f73036742fe2448d4644be8bf5a7a
 const PI_RULES: &str = "100a31d17da03eedd653785bb89e504c3b02375c1358403d0ff0415aa292e0f9";
 const NODE_EXTRACT_VERSION: &str = r"^(?<version>\d+\.\d+\.\d+)(-\d+)?$";
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
-    schema: u8,
-    profile: Profile,
-    workflow: Option<inventory::Workflow>,
-    project: String,
-    tree_fixture: String,
+    pub(super) schema: u8,
+    pub(super) profile: Profile,
+    pub(super) workflow: Option<inventory::Workflow>,
+    pub(super) project: String,
+    pub(super) tree_fixture: String,
 }
 
 #[derive(Deserialize)]
@@ -60,28 +60,28 @@ struct AdditionalFile {
     content: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(super) struct Entry {
-    manager: &'static str,
-    file: String,
-    ordinal: usize,
-    name: String,
-    package_name: String,
-    dep_type: Option<&'static str>,
-    datasource: String,
-    current_value: Option<String>,
-    current_digest: Option<String>,
-    locked: Option<String>,
-    versioning: Option<String>,
-    extraction_skip: Option<&'static str>,
-    skip_stage: Option<&'static str>,
-    extract_version: Option<String>,
-    replace_string: Option<String>,
-    file_replace_position: Option<usize>,
-    native_literal_offset: Option<usize>,
-    lookup_eligible: bool,
-    candidate_boundary: &'static str,
-    executable: bool,
+    pub(super) manager: &'static str,
+    pub(super) file: String,
+    pub(super) ordinal: usize,
+    pub(super) name: String,
+    pub(super) package_name: String,
+    pub(super) dep_type: Option<&'static str>,
+    pub(super) datasource: String,
+    pub(super) current_value: Option<String>,
+    pub(super) current_digest: Option<String>,
+    pub(super) locked: Option<String>,
+    pub(super) versioning: Option<String>,
+    pub(super) extraction_skip: Option<&'static str>,
+    pub(super) skip_stage: Option<&'static str>,
+    pub(super) extract_version: Option<String>,
+    pub(super) replace_string: Option<String>,
+    pub(super) file_replace_position: Option<usize>,
+    pub(super) native_literal_offset: Option<usize>,
+    pub(super) lookup_eligible: bool,
+    pub(super) candidate_boundary: &'static str,
+    pub(super) executable: bool,
 }
 
 impl Entry {
@@ -151,7 +151,7 @@ pub struct Report {
     captured_file_count: usize,
     manager_matches: Vec<ManagerMatch>,
     unmatched_uncaptured_paths: Vec<String>,
-    inventory: Vec<Entry>,
+    pub(super) inventory: Vec<Entry>,
     package_files: Vec<PackageFile>,
     source_declaration_count: usize,
     source_lookup_eligible_count: usize,

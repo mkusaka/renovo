@@ -271,7 +271,7 @@ impl Catalog {
         self.evaluate_stage(
             dep,
             local_name,
-            section,
+            Some(section),
             Some(kind),
             source,
             EvaluationStage {
@@ -295,7 +295,7 @@ impl Catalog {
         self.evaluate_stage(
             dep,
             local_name,
-            section,
+            Some(section),
             kind,
             source,
             EvaluationStage {
@@ -319,7 +319,7 @@ impl Catalog {
         self.evaluate_stage(
             dep,
             local_name,
-            section,
+            Some(section),
             Some(kind),
             source,
             EvaluationStage {
@@ -329,11 +329,34 @@ impl Catalog {
         )
     }
 
+    /// Full-tree occurrence source may have no depType (nodenv/custom
+    /// regex). That is an absent matcher field, not an empty string.
+    pub(super) fn evaluate_occurrence(
+        &self,
+        dep: &Dependency,
+        local_name: &str,
+        section: Option<&str>,
+        kind: Option<&str>,
+        source: Source<'_>,
+    ) -> Result<Coverage, String> {
+        self.evaluate_stage(
+            dep,
+            local_name,
+            section,
+            kind,
+            source,
+            EvaluationStage {
+                raw_pin: false,
+                is_bump: false,
+            },
+        )
+    }
+
     fn evaluate_stage(
         &self,
         dep: &Dependency,
         local_name: &str,
-        section: &str,
+        section: Option<&str>,
         kind: Option<&str>,
         source: Source<'_>,
         stage: EvaluationStage,
@@ -374,7 +397,7 @@ impl Catalog {
                     continue;
                 };
                 let predicate = &self.selectors[compiled];
-                if !predicate.matches(dep, source.url(), local_name, Some(section))
+                if !predicate.matches(dep, source.url(), local_name, section)
                     || predicate.match_update_types.as_ref().is_some_and(|set| {
                         kind.is_none_or(|kind| {
                             !(set.matches(kind) || stage.is_bump && set.matches("bump"))
@@ -408,7 +431,7 @@ impl Catalog {
                     && dep.datasource == "npm"
                     && dep.name == "@types/node"
                     && local_name == "@types/node"
-                    && section == "devDependencies";
+                    && section == Some("devDependencies");
                 if candidate_component(key) || exact_node_versioning {
                     if applied == Applicability::Unknown {
                         candidate_uncertain = true;
@@ -470,6 +493,35 @@ pub(super) struct Coverage {
 }
 
 impl Coverage {
+    /// Exact original Pi regex replacement rule, independently observed
+    /// with its original ordered rule and literal template. Other unknown
+    /// candidate selectors/effects remain held.
+    pub(super) fn known_jactionlint_replacement(&self) -> bool {
+        self.candidate_hold_rules == [648]
+            && self.matched_rules.contains(&648)
+            && !self.conditional_rules.iter().any(|r| r.index == 648)
+            && self.unsupported_candidate_effects.len() == 2
+            && self
+                .unsupported_candidate_effects
+                .contains("replacementNameTemplate")
+            && self
+                .unsupported_candidate_effects
+                .contains("replacementVersion")
+            && self
+                .effective
+                .get("replacementNameTemplate")
+                .and_then(Value::as_str)
+                == Some(
+                    "{{{replace '^aqua:' 'github:' (replace 'jactionlint' 'arbitre' depName)}}}",
+                )
+            && self
+                .effective
+                .get("replacementVersion")
+                .and_then(Value::as_str)
+                == Some("v3.0.0")
+            && !self.unknown_operations.contains("abandonmentThreshold")
+    }
+
     pub(super) fn metadata_stage_supported(&self) -> bool {
         // Source version/identity transitions and unknown threshold rules
         // cannot be resolved by the timestamp fold. Unrelated known separate

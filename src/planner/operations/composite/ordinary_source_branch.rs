@@ -806,3 +806,27 @@ impl Report {
         }
     }
 }
+
+impl Report {
+    pub(super) fn full_tree_facts(&self) -> Vec<super::complete_tree_candidate::RootFact> {
+        self.declarations
+            .iter()
+            .map(|row| super::complete_tree_candidate::RootFact {
+                dep_type: row.key.dep_type,
+                name: row.key.dep_name.clone(),
+                source_current: row
+                    .raw_pin_review
+                    .as_ref()
+                    .and_then(|r| r.lookup_current())
+                    .or_else(|| {
+                        row.source_metadata_review
+                            .as_ref()
+                            .and_then(|r| r.lookup_current())
+                    })
+                    .map(str::to_owned),
+                source_skip_reason: None,
+                complete: row.status == "reviewed",
+            })
+            .collect()
+    }
+}

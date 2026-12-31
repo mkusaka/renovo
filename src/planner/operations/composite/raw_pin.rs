@@ -476,6 +476,9 @@ pub(super) struct SourceMember {
     pub(super) pin_age_exempt: bool,
 }
 impl DeclarationReport {
+    pub(super) fn lookup_current(&self) -> Option<&str> {
+        self.lookup_current.as_deref()
+    }
     pub(super) fn source_members(&self) -> Option<Vec<SourceMember>> {
         if self.stage_status != Status::CompleteSourceStageReview {
             return None;

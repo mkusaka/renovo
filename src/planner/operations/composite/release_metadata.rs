@@ -289,10 +289,14 @@ fn source_versioning(key: &DependencyKey, coverage: &Coverage) -> Option<Version
     }
 }
 
-fn source_defaults(coverage: &Coverage, configured: ranges::Strategy) -> bool {
+pub(super) fn source_defaults(coverage: &Coverage, configured: ranges::Strategy) -> bool {
+    coverage.metadata_stage_supported() && source_default_values(coverage, configured)
+}
+/// Field equality only; caller must establish its own candidate effect
+/// completeness, including any separate explicitly reviewed replacement.
+pub(super) fn source_default_values(coverage: &Coverage, configured: ranges::Strategy) -> bool {
     let get = |key| coverage.effective.get(key);
-    coverage.metadata_stage_supported()
-        && get("enabled").is_none_or(|v| v.as_bool() == Some(true))
+    get("enabled").is_none_or(|v| v.as_bool() == Some(true))
         && get("rangeStrategy").is_none_or(|v| *v == json!(configured))
         && get("respectLatest").is_none_or(|v| v.as_bool() == Some(true))
         && get("ignoreDeprecated").is_none_or(|v| v.as_bool() == Some(true))
@@ -363,6 +367,10 @@ pub(super) struct Review {
 }
 
 impl Review {
+    pub(super) fn lookup_current(&self) -> Option<&str> {
+        self.raw_lookup_current.as_deref()
+    }
+
     pub(super) fn admits(&self, version: &str) -> bool {
         self.admitted.contains(version)
     }
@@ -683,4 +691,56 @@ mod tests {
         assert!(Versioning::Npm.stable(&Version::new(2, 0, 0), None, 100));
         assert!(!Versioning::Npm.stable(&Version::new(2, 0, 0), Some(false), 100));
     }
+}
+
+/// Same source Node rank and filter used by the raw metadata review; the
+/// distinct nodenv exact-file lane has a known observed current and no latest.
+pub(super) fn node_rank(label: &str) -> Option<Version> {
+    rank(label.strip_prefix('v')?)
+}
+pub(super) fn node_exact_admitted(
+    current: &Version,
+    target: &Version,
+    current_row: &Release,
+    target_row: &Release,
+    now: u64,
+) -> bool {
+    condition::filter(condition::Facts {
+        target_newer: target > current,
+        current_present: true,
+        current_deprecated: current_row.deprecated == Some(true),
+        candidate_deprecated: target_row.deprecated == Some(true),
+        current_major: current.major,
+        candidate_major: target.major,
+        max_major_increment: MAX_MAJOR_INCREMENT,
+        latest_cap_applies: false,
+        candidate_above_latest: false,
+        current_stable: Versioning::Node.stable(current, current_row.source_stable, now),
+        candidate_stable: Versioning::Node.stable(target, target_row.source_stable, now),
+        same_minor_patch: current.major == target.major && current.minor == target.minor,
+        allow_unstable_same_major: true,
+    }) == condition::Filter::Admitted
+}
+
+pub(super) fn stable_exact_admitted(
+    current: &Version,
+    target: &Version,
+    current_row: &Release,
+    target_row: &Release,
+) -> bool {
+    condition::filter(condition::Facts {
+        target_newer: target > current,
+        current_present: true,
+        current_deprecated: current_row.deprecated == Some(true),
+        candidate_deprecated: target_row.deprecated == Some(true),
+        current_major: current.major,
+        candidate_major: target.major,
+        max_major_increment: MAX_MAJOR_INCREMENT,
+        latest_cap_applies: false,
+        candidate_above_latest: false,
+        current_stable: current.pre.is_empty() && current_row.source_stable != Some(false),
+        candidate_stable: target.pre.is_empty() && target_row.source_stable != Some(false),
+        same_minor_patch: current.major == target.major && current.minor == target.minor,
+        allow_unstable_same_major: false,
+    }) == condition::Filter::Admitted
 }

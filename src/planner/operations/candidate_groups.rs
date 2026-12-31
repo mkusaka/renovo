@@ -109,14 +109,26 @@ pub(super) fn assign(
     kind: &str,
     source: Option<&str>,
 ) -> Result<Assignment, String> {
-    let render_name = |name: &GroupName| name.render_named(dep, kind, dep_name, Some(dep_type));
-    let render_slug = |slug: &GroupSlug| slug.render_named(dep, kind, dep_name, Some(dep_type));
+    assign_occurrence(base, local, dep, dep_name, Some(dep_type), kind, source)
+}
+/// Use source absent depType as absent, not a synthetic empty selector.
+pub(super) fn assign_occurrence(
+    base: &Config,
+    local: &Config,
+    dep: &Dependency,
+    dep_name: &str,
+    dep_type: Option<&str>,
+    kind: &str,
+    source: Option<&str>,
+) -> Result<Assignment, String> {
+    let render_name = |name: &GroupName| name.render_named(dep, kind, dep_name, dep_type);
+    let render_slug = |slug: &GroupSlug| slug.render_named(dep, kind, dep_name, dep_type);
     let mut assigned = Assignment {
         name: local.group_name.as_ref().map(render_name).transpose()?,
         slug: local.group_slug.as_ref().map(render_slug).transpose()?,
     };
     for rule in base.package_rules.iter().chain(&local.package_rules) {
-        if !rule.matches(dep, source, dep_name, Some(dep_type))
+        if !rule.matches(dep, source, dep_name, dep_type)
             || rule
                 .match_update_types
                 .as_ref()

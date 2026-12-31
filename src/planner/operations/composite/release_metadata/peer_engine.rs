@@ -831,3 +831,20 @@ impl Report {
         }
     }
 }
+
+impl Report {
+    pub(in crate::planner::operations::composite) fn full_tree_facts(
+        &self,
+    ) -> Vec<super::super::complete_tree_candidate::RootFact> {
+        self.rows
+            .iter()
+            .map(|row| super::super::complete_tree_candidate::RootFact {
+                dep_type: row.dep_type,
+                name: row.dep_name.into(),
+                source_current: row.source_lookup_current.clone(),
+                source_skip_reason: row.source_skip_reason,
+                complete: matches!(row.status, "reviewed" | "reviewed_source_skip"),
+            })
+            .collect()
+    }
+}
