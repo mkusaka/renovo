@@ -123,6 +123,15 @@ or predict eligibility for an actual release. The top-level age alone
 cannot establish the effective wait. The pinned npm preset can override
 it, then a matching local rule can change it again.
 
+For these queries the npm and GitHub Actions manager settings override
+the repository age and buffer independently before the preset and local
+package rules apply. A value from this layer reports `manager` as its
+source. For example, npm can retain its one-hour manager buffer while
+the preset sets a three-day age. An explicit null GitHub Actions buffer
+clears the inherited wait margin. The npm block does not set a buffer
+for custom regex updates that happen to use the npm datasource.
+Per-update-type age blocks remain outside the inspection contract.
+
 `renovo inspect-best-practices-groups` uses the same fixed probes to
 report whether a group name applies and the values of `automerge` and
 `platformAutomerge`. The command never returns group names. It accepts

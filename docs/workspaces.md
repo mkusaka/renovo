@@ -282,6 +282,23 @@ has a separate pnpm 12 tool document as well. All three select just
 the root package. The tool importer cannot stand in for a missing
 project importer.
 
+### Nested standalone pnpm age control
+
+Run the optional synthetic scale check with a trusted Renovo executable.
+
+```sh
+python3 -B scripts/nested_age_scale.py --binary target/release/renovo
+```
+
+The replay starts with 512 nested standalone pnpm projects. Each has a
+sibling v9 lock with one verified direct range. All 512 updates land in
+the same installed-age group. Adding 32 unrelated npm workspaces with
+256 total members preserves that group exactly and leaves those owners
+without affected-group records. The third run adds one update to a member
+of workspace 17. Only that owner gains an affected group and the
+`shared_resolution_disabled` hold. The standalone group remains identical.
+The script reports each run's elapsed time without applying a timing gate.
+
 ### npm shrinkwrap precedence
 
 The plan folds ASCII case when detecting conflicting lock basenames

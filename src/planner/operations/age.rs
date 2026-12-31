@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 pub enum Source {
     Default,
     Repository,
+    Manager,
     NpmPreset,
     PackageRule,
 }
@@ -56,8 +57,9 @@ pub(super) fn supports(rule: &Map<String, Value>) -> bool {
 fn validated(review: &super::Review) -> Result<&Config, String> {
     let cfg = &review.settings;
     if !review.age_probes_supported
-        || cfg.managers.values().any(|opts| {
-            opts.minimum_release_age.is_some() || opts.minimum_release_age_buffer.is_some()
+        || cfg.managers.iter().any(|(manager, opts)| {
+            !matches!(*manager, "npm" | "github-actions")
+                && (opts.minimum_release_age.is_some() || opts.minimum_release_age_buffer.is_some())
         })
         || [
             &cfg.major,
@@ -75,9 +77,8 @@ fn validated(review: &super::Review) -> Result<&Config, String> {
 }
 
 /// Return twenty policy observations for the fixed 'tool' 1.2.3 fixture.
-/// Only direct root and ordered rule overrides of the pinned age policy
-/// participate. Additional manager and per-kind age layers fail instead of guessing
-/// how a full Renovate run would apply them.
+/// Merge root and scoped npm or GitHub Actions values before package rules.
+/// Per-kind overrides remain outside the policy probe.
 pub fn inspect(source: &str) -> Result<Report, String> {
     let review = checked(source).ok_or(INVALID)?;
     let cfg = validated(&review)?;
@@ -239,6 +240,16 @@ impl Decision {
             self.buffer_seconds = buffer.0;
             self.buffer_source = Source::Repository;
         }
+        if let Some(options) = cfg.managers.get(self.manager) {
+            if let Some(age) = options.minimum_release_age {
+                self.age_seconds = age.0;
+                self.age_source = Source::Manager;
+            }
+            if let Some(buffer) = options.minimum_release_age_buffer {
+                self.buffer_seconds = buffer.0;
+                self.buffer_source = Source::Manager;
+            }
+        }
         // security:minimumReleaseAgeNpm adds a datasource rule after root
         // settings. This also applies to npm-backed custom regex managers.
         // A later preset rule clears the age for six update types, before local rules.
@@ -286,6 +297,46 @@ impl Decision {
 #[cfg(test)]
 mod tests {
     use super::{Source, inspect, inspect_npm_checks};
+
+    #[test]
+    fn manager_ages_precede_preset_and_local_rules() -> Result<(), String> {
+        let raw = r#"{
+            extends:['config:best-practices'],
+            minimumReleaseAge:'7 days', minimumReleaseAgeBuffer:'2 hours',
+            npm:{minimumReleaseAge:'9 days',minimumReleaseAgeBuffer:'1 hour'},
+            'github-actions':{minimumReleaseAge:'4 days',minimumReleaseAgeBuffer:null},
+            packageRules:[{matchManagers:['npm'],matchUpdateTypes:['patch'],
+                           minimumReleaseAge:'1 day'}]
+        }"#;
+        let report = inspect(raw)?;
+        for row in report.decisions {
+            let expected = match (row.manager, row.update_type) {
+                ("npm", "patch") => (Source::PackageRule, Source::Manager, 90000),
+                ("npm", _) => (Source::NpmPreset, Source::Manager, 262800),
+                ("github-actions", _) => (Source::Manager, Source::Manager, 345600),
+                ("custom.regex", _) => (Source::NpmPreset, Source::Repository, 266400),
+                _ => panic!("unexpected probe"),
+            };
+            assert_eq!(
+                (row.age_source, row.buffer_source, row.effective_seconds),
+                expected
+            );
+        }
+        let checks = inspect_npm_checks(raw)?;
+        assert_eq!(checks.decisions[2].effective_seconds, 90000);
+        assert!(
+            checks
+                .decisions
+                .iter()
+                .skip(4)
+                .all(|d| d.effective_seconds == 0)
+        );
+        assert!(
+            inspect("{extends:['config:best-practices'],cargo:{minimumReleaseAge:'1 day'}}")
+                .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn preset_overrides_root_then_local_rules_override_preset() -> Result<(), String> {

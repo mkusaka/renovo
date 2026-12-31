@@ -41,6 +41,31 @@ class BestPracticesFixtures(unittest.TestCase):
                           root_overrides=0, rule_overrides=0, custom_managers=0)
         self.facts = dict(inspection=inspection, ages=ages, decisions=rows)
 
+    def test_manager_buffer_stays_scoped_and_preset_exemptions_remain_clear(self):
+        for i, (age, row) in enumerate(zip(self.facts["ages"], self.facts["decisions"], strict=True)):
+            row[3] = False
+            if i < 10:
+                age.update(buffer_source="manager", buffer_seconds=3600)
+                if i in (2, 7):
+                    age.update(age_source="package_rule", age_seconds=86400)
+            elif i < 15:
+                age.update(age_source="manager", age_seconds=345600, buffer_source="manager", buffer_seconds=0)
+            else:
+                age.update(buffer_source="repository", buffer_seconds=7200)
+            row[-1] = age["effective_seconds"] = age["age_seconds"] + age["buffer_seconds"]
+        self.facts["checks"] = [
+            dict(effective_seconds=value, missing_timestamp_pending=value > 0)
+            for value in [262800, 262800, 90000, 262800] + [0] * 6
+        ]
+        check_fixture("manager_age", self.facts)
+        self.facts["checks"][-1]["missing_timestamp_pending"] = True
+        with self.assertRaises(ValueError):
+            check_fixture("manager_age", self.facts)
+        self.facts["checks"][-1]["missing_timestamp_pending"] = False
+        self.facts["ages"][-1]["buffer_source"] = "manager"
+        with self.assertRaises(ValueError):
+            check_fixture("manager_age", self.facts)
+
     def test_zero_age_preserves_buffer_without_applying_it(self):
         check_fixture("mixed.json", self.facts)
         self.facts["ages"][10]["buffer_seconds"] = 0

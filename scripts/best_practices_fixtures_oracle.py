@@ -1,4 +1,4 @@
-"""Replay eleven fixture policies and four fixed override regressions."""
+"""Replay eleven fixture policies and five fixed override regressions."""
 import argparse
 import hashlib
 import json
@@ -29,6 +29,14 @@ POLICIES_SHA256 = "fadcd214c69401ac4863ee254e2bf1293797948a5a7661a8ae2eb32ea0330
 # The empty group, an explicit null, whitespace and an unexpanded template
 # have different meanings before branch naming. Probe each on the same matrix.
 REGRESSIONS = {
+    "manager_age": {
+        "extends": ["config:best-practices"],
+        "minimumReleaseAge": "7 days", "minimumReleaseAgeBuffer": "2 hours",
+        "npm": {"minimumReleaseAge": "9 days", "minimumReleaseAgeBuffer": "1 hour"},
+        "github-actions": {"minimumReleaseAge": "4 days", "minimumReleaseAgeBuffer": None},
+        "packageRules": [{"matchManagers": ["npm"], "matchUpdateTypes": ["patch"],
+                          "minimumReleaseAge": "1 day"}],
+    },
     "group_reset": {
         "extends": ["config:best-practices", "group:allNonMajor"],
         "groupName": "",
@@ -87,6 +95,14 @@ def expected(name, i):
     # Order follows the twenty pinned probes: npm runtime, npm development,
     # GitHub Actions and custom regex, with five update types per manager.
     actions = 10 <= i < 15
+    if name == "manager_age":
+        if actions:
+            return False, "manager", 345600, "manager", 0
+        if i >= 15:
+            return False, "npm_preset", 259200, "repository", 7200
+        if i in (2, 7):
+            return False, "package_rule", 86400, "manager", 3600
+        return False, "npm_preset", 259200, "manager", 3600
     if name == "age_reset":
         if i < 10:
             return False, "package_rule", 0, "package_rule", 0
@@ -111,6 +127,11 @@ def expected(name, i):
 def check_fixture(name, facts):
     equal(facts["inspection"], dict(schema=1, full_config_supported=False, holds=["best_practices"],
                                     root_overrides=0, rule_overrides=0, custom_managers=0))
+    if name == "manager_age":
+        checks = facts["checks"]
+        equal([row["effective_seconds"] for row in checks],
+              [262800, 262800, 90000, 262800] + [0] * 6)
+        equal([row["missing_timestamp_pending"] for row in checks], [True] * 4 + [False] * 6)
     ages = facts["ages"]
     rows = facts["decisions"]
     require(len(ages) == len(rows) == 20)

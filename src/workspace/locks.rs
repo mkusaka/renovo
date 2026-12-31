@@ -77,6 +77,7 @@ fn pnpm_roots(files: &Files) -> BTreeSet<&str> {
 pub(crate) struct PnpmAgeInputs<'a> {
     markers: BTreeMap<&'a str, Vec<&'a str>>,
     node_locks: BTreeMap<&'a str, Vec<&'a str>>,
+    manifest_aliases: BTreeSet<&'a str>,
 }
 
 impl<'a> PnpmAgeInputs<'a> {
@@ -84,6 +85,7 @@ impl<'a> PnpmAgeInputs<'a> {
         let mut inputs = Self {
             markers: BTreeMap::new(),
             node_locks: BTreeMap::new(),
+            manifest_aliases: BTreeSet::new(),
         };
         for path in files.keys() {
             let name = path.rsplit('/').next().unwrap_or_default();
@@ -99,6 +101,8 @@ impl<'a> PnpmAgeInputs<'a> {
                     .entry(directory(path))
                     .or_default()
                     .push(path);
+            } else if name != "package.json" && name.eq_ignore_ascii_case("package.json") {
+                inputs.manifest_aliases.insert(directory(path));
             }
         }
         inputs
@@ -125,6 +129,19 @@ impl<'a> PnpmAgeInputs<'a> {
                         .get(dir)
                         .is_none_or(|locks| locks.as_slice() == [owner.lockfile.as_str()])
                 })
+            })
+    }
+
+    pub(crate) fn nested_standalone_inputs(&self, manifest: &str, lockfile: &str) -> bool {
+        let directory = directory(manifest);
+        self.root(manifest).is_none()
+            && self
+                .node_locks
+                .get(directory)
+                .is_some_and(|locks| locks.as_slice() == [lockfile])
+            && ancestors(manifest).all(|dir| {
+                !self.manifest_aliases.contains(dir)
+                    && (dir == directory || !self.node_locks.contains_key(dir))
             })
     }
 }

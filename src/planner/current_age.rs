@@ -68,6 +68,19 @@ fn stable_tag(raw: &str, prefixed: bool) -> bool {
 
 type WorkspaceRanges = BTreeMap<String, DirectRanges>;
 
+fn owned_npm_paths<'a>(
+    graph: &workspace::Graph,
+    files: &'a BTreeMap<String, String>,
+) -> BTreeSet<&'a str> {
+    graph
+        .workspaces
+        .iter()
+        .filter(|owner| owner.manager != "cargo")
+        .flat_map(|owner| std::iter::once(&owner.manifest).chain(&owner.members))
+        .filter_map(|path| files.get_key_value(path).map(|(path, _)| path.as_str()))
+        .collect()
+}
+
 // Each cache is scoped to a single immutable planning snapshot.
 #[derive(Default)]
 pub(super) struct Index<'a> {
@@ -76,6 +89,7 @@ pub(super) struct Index<'a> {
     pnpm_inputs: Option<workspace::PnpmAgeInputs<'a>>,
     pnpm_graph: Option<Result<workspace::Graph, String>>,
     pnpm_ranges: BTreeMap<&'a str, Option<WorkspaceRanges>>,
+    npm_workspace_paths: Option<BTreeSet<&'a str>>,
 }
 impl<'a> Index<'a> {
     fn npm_label(
@@ -128,16 +142,33 @@ impl<'a> Index<'a> {
                     return None;
                 }
                 let manifest = files.get(&dep.file)?;
+                let pnpm_lock = format!("{dir}pnpm-lock.yaml");
                 let labels = match (
                     files.get(&format!("{dir}package-lock.json")),
                     files.get(&format!("{dir}yarn.lock")),
-                    files.get(&format!("{dir}pnpm-lock.yaml")),
+                    files.get(&pnpm_lock),
                 ) {
                     (Some(lock), None, None) => DirectRanges::checked(manifest, lock)?,
                     (None, Some(lock), None) if dir.is_empty() => {
                         DirectRanges::yarn(manifest, lock)?
                     }
-                    (None, None, Some(lock)) if dir.is_empty() => {
+                    (None, None, Some(lock)) => {
+                        if !dir.is_empty() {
+                            let graph = self
+                                .pnpm_graph
+                                .get_or_insert_with(|| workspace::discover(files))
+                                .as_ref()
+                                .ok()?;
+                            if !graph.warnings.is_empty()
+                                || !inputs.nested_standalone_inputs(&dep.file, &pnpm_lock)
+                                || self
+                                    .npm_workspace_paths
+                                    .get_or_insert_with(|| owned_npm_paths(graph, files))
+                                    .contains(dep.file.as_str())
+                            {
+                                return None;
+                            }
+                        }
                         DirectRanges::pnpm(manifest, lock)?
                     }
                     _ => return None,

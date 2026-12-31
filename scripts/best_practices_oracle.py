@@ -112,7 +112,9 @@ for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync
     for (const updateType of ['major','minor','patch','digest','pinDigest']) {
       const probe = {manager,datasource,depType,updateType,
         depName:'tool',packageName:'tool',currentValue:'1.2.3'};
-      const p = await applyPackageRules({...full,...probe});
+      const scoped = original[manager] ?? {};
+      const policy = Object.keys(scoped).length ? getManagerConfig(full,manager) : full;
+      const p = await applyPackageRules({...policy,...probe});
       // Reapply only explicit rules to distinguish repository and rule ages
       // even when the two have equal durations.
       const explicit = await applyPackageRules({...probe,packageRules:original.packageRules ?? []});
@@ -120,8 +122,10 @@ for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync
       // Match by presence so an explicit null or an equal duration retains its source.
       const age_source = Object.hasOwn(explicit,'minimumReleaseAge') ? 'package_rule' :
         datasource === 'npm' ? 'npm_preset' :
+        Object.hasOwn(scoped,'minimumReleaseAge') ? 'manager' :
         Object.hasOwn(original,'minimumReleaseAge') ? 'repository' : 'default';
       const buffer_source = Object.hasOwn(explicit,'minimumReleaseAgeBuffer') ? 'package_rule' :
+        Object.hasOwn(scoped,'minimumReleaseAgeBuffer') ? 'manager' :
         Object.hasOwn(original,'minimumReleaseAgeBuffer') ? 'repository' : 'default';
       const effective_seconds = calculateMinimumReleaseAgeMs(p)/1000;
       const age_seconds = calculateMinimumReleaseAgeMs({...p,minimumReleaseAgeBuffer:null})/1000;
@@ -136,6 +140,9 @@ for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync
   }
   output[project] = {inspection, decisions, ages, groups:groups.size,
     resolved_rules:config.packageRules.length, resolved_managers:config.customManagers.length};
+  if (!manifest && Object.hasOwn(original,'npm')) {
+    output[project].checks = await npmChecks(getManagerConfig(full,'npm'));
+  }
   if (manifest) {
     // Resolve presets on the other copy. Only the hash-pinned public
     // configurations need an independent, unexpanded migration baseline.
@@ -318,6 +325,9 @@ def compare_inspections(binary, case, facts):
     groups = group_decisions(facts)
     equal(inspect("inspect-best-practices-groups"),
           dict(schema=1, full_config_supported=False, decisions=groups))
+    if "manifest" not in case and "checks" in facts:
+        equal(inspect("inspect-best-practices-ages", "--npm-checks"),
+              dict(schema=1, full_config_supported=False, decisions=facts["checks"]))
     if "manifest" in case:
         check_npm_checks(case["project"], facts["checks"])
         equal(inspect("inspect-best-practices-ages", "--npm-checks"),

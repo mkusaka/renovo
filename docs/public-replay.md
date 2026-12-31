@@ -67,6 +67,26 @@ cutoff using synthetic candidate and timestamp inputs. Renovo retains
 `shared_resolution_disabled` for those groups. These decisions cover only the
 reduced graph and grant no shared lock write authority.
 
+### Standalone pnpm age guards
+
+The staged `pi-speed-mode` and `mcp-shell-server` locks exercise installed
+age grouping and candidate age holds together. Pi uses the final project
+document of a two-document v9 lock. Its declaration starts at 1.8.0, while
+the exact installed version is 1.11.0. The comparison gives the earlier
+floor its own timestamp so it cannot stand in for the installed release.
+
+```sh
+python3 -B scripts/public_pnpm_age_guards.py "$SNAPSHOTS" \
+  --root "$RENOVATE" --binary target/release/renovo
+```
+
+The sixteen decisions use the original hash-checked manifests and locks with
+synthetic candidates and timestamps. Each pair runs at the snapshot root and
+under a synthetic standalone subdirectory without changes to its bytes.
+Pinned Renovate and Renovo agree one second below and exactly at the two-day
+installed-age threshold and the one-day candidate threshold. A candidate
+below its threshold produces no Renovo group in either installed-age state.
+
 ## Full offline replay
 
 The reference workflow passes the action history helper as the third

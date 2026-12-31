@@ -541,3 +541,83 @@ fn pnpm_workspace_age_uses_each_verified_importer_and_preserves_the_shared_hold(
     }
     Ok(())
 }
+
+#[test]
+fn nested_standalone_pnpm_age_requires_one_sibling_lock_and_no_claimed_owner() -> Result<(), String>
+{
+    let manifest = "tools/example/package.json";
+    let lock = "tools/example/pnpm-lock.yaml";
+    let body = r#"{"name":"example","devDependencies":{"demo":"^1.0.0"}}"#;
+    let integrity = format!("sha512-{}==", "A".repeat(86));
+    let graph = format!(
+        "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n    devDependencies:\n      demo:\n        specifier: ^1.0.0\n        version: 1.1.0\n\npackages:\n\n  demo@1.1.0:\n    resolution: {{integrity: {integrity}}}\n\nsnapshots:\n\n  demo@1.1.0: {{}}\n"
+    );
+    let files = BTreeMap::from([(manifest.into(), body.into()), (lock.into(), graph.clone())]);
+    let deps = providers::extract(manifest, body)?;
+    let releases = BTreeMap::from([("npm:demo".into(), vec!["1.2.0".into()])]);
+    let clock = TimeContext {
+        now: NOW,
+        published: BTreeMap::from([(
+            "npm:demo".into(),
+            BTreeMap::from([("1.0.0".into(), NOW - 86399), ("1.1.0".into(), NOW - 86400)]),
+        )]),
+    };
+    let config = RULE.replace(
+        "groupName:'recent'",
+        "rangeStrategy:'bump',groupName:'recent'",
+    );
+    let check = |files: &BTreeMap<String, String>| {
+        plan_with_files(
+            &[&config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&clock),
+            None,
+            Some(files),
+        )
+    };
+    let (groups, warnings) = check(&files)?;
+    assert!(warnings.is_empty());
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "old");
+    assert_eq!(groups[0].updates[0].next, "^1.2.0");
+    assert!(
+        renovo::workspace::discover_for_plan(&files, &groups)?
+            .workspaces
+            .is_empty()
+    );
+
+    let mut unrelated = files.clone();
+    unrelated.insert("tools/other/pnpm-lock.yaml".into(), graph.clone());
+    unrelated.insert(
+        "package.json".into(),
+        r#"{"workspaces":["tools/other"]}"#.into(),
+    );
+    unrelated.insert(
+        "tools/other/package.json".into(),
+        r#"{"name":"other"}"#.into(),
+    );
+    assert_eq!(check(&unrelated)?, (groups, vec![]));
+    let hold = "current age requires a verified direct npm range";
+    for (path, data) in [
+        ("tools/example/PNPM-LOCK.YAML", graph.as_str()),
+        ("tools/example/Yarn.lock", ""),
+        ("tools/example/Package.json", "{}"),
+        ("tools/Package.json", "{}"),
+        ("tools/pnpm-lock.yaml", graph.as_str()),
+        ("package-lock.json", "{}"),
+        ("pnpm-workspace.yml", "packages: ['tools/*']\n"),
+        ("package.json", r#"{"workspaces":["tools/*"]}"#),
+        ("package.json", r#"{"workspaces":["missing"]}"#),
+    ] {
+        let mut invalid = files.clone();
+        invalid.insert(path.into(), data.into());
+        assert_eq!(check(&invalid).unwrap_err(), hold, "input {path}");
+    }
+    let mut wrong_directory = files;
+    wrong_directory.remove(lock);
+    wrong_directory.insert("tools/other/pnpm-lock.yaml".into(), graph);
+    assert_eq!(check(&wrong_directory).unwrap_err(), hold);
+    Ok(())
+}
