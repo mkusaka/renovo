@@ -18,6 +18,8 @@ from original_complete_tree_source_oracle import capture as tree_capture, SUPPLI
 from original_complete_tree_native_oracle import native as tree_native, SOURCE_SHA
 from original_complete_tree_candidates_native_oracle import native as tree_candidates
 from original_complete_tree_literals_native_oracle import native as tree_literals, SOURCE_SHA as LITERAL_SHA
+from original_tree_pin_lifecycle_oracle import actual as tree_pin_lifecycle
+from original_pi_lifecycle_operations import observe as original_pi_operations
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -60,6 +62,10 @@ def main():
             print(json.dumps({"complete_tree_candidates":candidates},sort_keys=True),flush=True)
             literals=tree_literals(a.root,tree,a.public,prior,a.binary)
             print(json.dumps({"complete_tree_literals":literals},sort_keys=True),flush=True)
+            operation=tree_pin_lifecycle(a.root,tree,a.public,prior,a.binary,
+                observe=lambda repo,approved,exact,target_tree:original_pi_operations(
+                    a.binary.resolve(),repo,approved,exact,target_tree))
+            print(json.dumps({"original_tree_pin_lifecycle":operation},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()
