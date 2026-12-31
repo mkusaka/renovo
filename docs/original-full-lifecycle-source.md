@@ -114,3 +114,70 @@ separate. Existing native isolated reviews, raw pin scope and exact source
 candidate stage checks are useful evidence but are not yet full joint
 native execution or authority. Actual archive/provider/runtime/lock
 graph regeneration and worker/SCM operations remain separately unverified.
+
+### Source member precedence and pending pruning follow-up
+
+The follow-up retains actual source flattened branch name, candidate group
+name/slug, file replace position, merge flags and minimum group size. It
+independently replicates the fixed source member projection against the
+actual `branchifyUpgrades` result: branch insertion order is the flattened
+first occurrence; preserve the first nonempty new value for identical
+`(packageFile, depName, currentValue)` and drop a later differing value;
+then, if any member of a branch is ready, remove pending members of that
+branch; preserve all members of an all-pending branch. Final ordering
+uses the pinned source's dependency/position ordering, singleton display
+group removal and first sorted member's platform/type flags, with
+source automerge folded across retained members. All original actual
+branches conformed, including the independently selected ordinary lane.
+This is a finite comparison, not authority to silently collapse arbitrary
+name collisions or a policy for other extraction scopes.
+
+Of the **26** flattened candidate members absent from the actual final
+branches, the source first-value collision filter explains **19** and the
+pending-member filter **7**. Specifically, ESLint has **7 raw pin before
+ordinary collisions** on `@types/eslint` and/or `@types/estree` in the
+`renovate/definitelytyped` branch and five pending-member removals; Pi
+has **12 ordinary Action before digest collisions** and two pending
+removals (one npm Node-types member, one Action member). First-value
+collision precedes pending filtering, even if the later proposal's age
+status differs. A cross-lane branch collision is still a separate hold.
+
+The isolated ordinary npm lane's actual full source subset (maintenance
+excluded) is **166 flattened proposals, 68 branches, 153 retained
+members**, including exactly seven raw pin/ordinary collisions and six
+pending removals. Its five scenario totals per profile are:
+
+| Profile | Scenario | Flattened | Branches | Retained |
+|---|---|---:|---:|---:|
+| ESLint | current only | 11 | 2 | 11 |
+| ESLint | all ready | 31 | 14 | 29 |
+| ESLint | mixed | 31 | 14 | 24 |
+| ESLint | all pending | 31 | 14 | 29 |
+| ESLint | latest/deprecation | 15 | 3 | 14 |
+| Pi | current only | 3 | 1 | 3 |
+| Pi | all ready | 12 | 6 | 12 |
+| Pi | mixed | 12 | 6 | 11 |
+| Pi | all pending | 12 | 6 | 12 |
+| Pi | latest/deprecation | 8 | 2 | 8 |
+
+Extended actual source evidence file SHA-256
+`f1fb343513f9996a0491a48cefd4783e7e0df449999d1ac8e53e07a6d1fe61e6`
+(1,213,869 bytes in the recorded serialization before the extra derived
+ordinary-lane drop list). The fixed drop counts and ordinary subset
+metrics were checked on that same completed actual source replay. This
+proves neither the native combined planner nor an actionable pin merge;
+the source pin release-age exemption is accompanied by a manual age
+validation note and is not independent authorization.
+
+An additional independent in-memory byte expectation has also been
+checked against the actual source preview hashes of **all 68 ordinary
+branches** (47 ESLint, 21 Pi), all changing the original manifest. For
+these fixed exact source files, each retained member's JSON package key
+and old literal matched once; replacing only that literal with the
+source's new value reproduced the actual source bytes, and parsing each
+intermediate result verified exactly its original dependency section/key
+changed. Raw caret removal for pin and source floor values, as well as
+pending-only branch previews, were included. This is finite source
+artifact-preview evidence, not a native editor or authorization; the
+existing generic version-preserving editor must not silently turn a raw
+pin into a caret-preserving edit.

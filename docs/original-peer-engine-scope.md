@@ -148,3 +148,11 @@ source runtime constraint evidence remained exact. Immutable checked
 binary SHA-256 `92d47e06d6543bf9b1b3ba7591749c9a5a6df09315a3ca6f9428d0b3cbc38a6f`.
 The actual old/target runtime and artifact/worker authority boundaries
 remain explicitly unverified.
+
+The same immutable combined peer/engine + workflow binary also passed all
+ten prior cached source/native replays: ordinary patch/mixed/major, raw
+pin, maintenance, replacement, Actions, raw metadata, explicit ordinary
+release catalog (247/428/35+1 hold/87 and 6 legacy exact bytes), and
+packageManager (19 scenarios/28 proposals/28 negative controls). A
+benchmark-quiet interruption of the final two comparisons was not counted
+as success; both were rerun on the same immutable binary and passed.

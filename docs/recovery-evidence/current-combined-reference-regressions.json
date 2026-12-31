@@ -1,0 +1,103 @@
+{
+  "actual_combined_fixed_tool_regressions": {
+    "helm_file": {
+      "builds": 2,
+      "native_actual_https_complete_solver": false,
+      "native_consistent": 1,
+      "native_stale_and_local_holds": 2,
+      "updates": 2
+    },
+    "helm_private_https": {
+      "cluster_actions": 0,
+      "exact_archive_sets": 4,
+      "external_registry_requests": 0,
+      "locked_builds": 2,
+      "native_explicit_port_holds": 2,
+      "negative_independent_archive_holds": 3,
+      "private_fixture_requests": 14,
+      "stale_network_requests": 0,
+      "updates": 2
+    },
+    "uv": {
+      "locked_repeats": 2,
+      "native_holds": 3,
+      "native_matches": 2,
+      "stale_hold": 1
+    },
+    "yarn_classic": {
+      "committed_candidates": 4,
+      "exact_frozen": 16,
+      "negative_controls": 2
+    },
+    "yarn_deduplicate": {
+      "byte_matches": 5,
+      "held": 2,
+      "repeat": 5,
+      "unchanged": 5
+    }
+  },
+  "actual_combined_native_comparisons": {
+    "package_manager": {
+      "actual_target_graph_verified": false,
+      "actual_target_runtime_verified": false,
+      "artifact_complete": false,
+      "distinct_observations": 19,
+      "executable": false,
+      "native_package_manager_proposals": 28,
+      "negative_or_identity_controls": 28,
+      "old_tool_and_application_graph_checked": true,
+      "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+      "source_native_differences": 0,
+      "source_scenarios": 19
+    },
+    "peer_engine": {
+      "actual_runtime_verified": false,
+      "artifact_complete": false,
+      "distinct_observations": 26,
+      "executable": false,
+      "native_engine_proposals": 5,
+      "negative_or_identity_controls": 33,
+      "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+      "source_filtered_candidates": 50,
+      "source_invalid_skips": 5,
+      "source_lookup_rows": 43,
+      "source_native_differences": 0
+    },
+    "workflow_inventory": {
+      "actual_target_runtime_verified": false,
+      "actual_workflow_inventory_rows": 5,
+      "executable": false,
+      "legacy_exact_byte_controls": 22,
+      "native_compared_skip_rows": 22,
+      "negative_controls": 3,
+      "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+      "scenarios": 11,
+      "source_explicit_skips": 2,
+      "source_native_differences": 0
+    }
+  },
+  "actual_combined_rust_toolchain_source_native": {
+    "age_freshness_order_controls": 5,
+    "host_specific_holds": 2,
+    "native_exact_previews": 25,
+    "native_profiles": 20,
+    "negative_controls": 27,
+    "result": "success",
+    "source_channel_controls": 18,
+    "source_extraction_holds": 4,
+    "source_profiles": 24,
+    "source_release_rows": 11,
+    "source_updates": 25
+  },
+  "actual_target_runtime_or_artifact_or_remote_publication_verified": false,
+  "binary_sha256": "0ee421809d17295d7e50872cd7c84e37b3601fc5493034f6c53a36c05bb018b0",
+  "cached_actual_source_sha256": {
+    "action": "fe2539abd5038a469dbf6319b02d58e76e7ad2c5b95319656c10776c82157663",
+    "peer_engine": "7ef2e00952d935a772fd871f1a314240c2ec1b1df4ffbf44a88e67833ae2e73f",
+    "pm": "9557569ae80a8950d170fd2ac84fe89206feaa187e3b2e7f3f8b46d6ad653c37",
+    "workflow_inventory": "fa3a99c9771b2f951bb7011bc9e22d9d20df461933f1d96599adf41a230d7d9e"
+  },
+  "fixed_upstream_revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "tested_source_tree": "44ae12f7fc8e39bacf1096f3ce242f670369d7eb2ca28d8e00fcf0ef2dcc7cd0"
+}

@@ -217,3 +217,78 @@ snapshots passed for each of SHA-1 and SHA-256; 32 pending stage/restore holds
 per format, plus the four independent MCP Shell Server workflow branches and
 three Go toolchain branches with successful local stage/restore. Focused
 Python tests 15/15 passed; full Reference was not rerun in this local repair.
+
+### Actual repaired-chain hosted gates (subsequent source snapshots)
+
+Following the exact matcher repair and concurrency change, independent
+reparented candidate workflows were observed terminal success, not
+credited from the older pre-repair branches. The long workflow
+retention and pending coalescing observations remain separately in
+[long CI concurrency](long-ci-concurrency.md).
+
+| Exact feature SHA prefix | Actual candidate CI | Rust passed/skipped | Python |
+|---|---|---:|---:|
+| cf04390 artifact recovery | [#248](https://github.com/mkusaka/renovo/actions/runs/53008721668) | 1763/34 | 856 |
+| 77bfc97 replacement | [#249](https://github.com/mkusaka/renovo/actions/runs/53008790339) | 1765/34 | 856 |
+| 60e4e25 Julia | [#251](https://github.com/mkusaka/renovo/actions/runs/53010545019) | 1769/34 | 856 |
+| b3a6300 proof/evidence | [#253](https://github.com/mkusaka/renovo/actions/runs/53010804369) | 1769/34 | 867 |
+| dbcb594 Pip/Terraform | [#255](https://github.com/mkusaka/renovo/actions/runs/53012180947) | 1778/34 | 867 |
+| 65cb890 Pi Action | [#257](https://github.com/mkusaka/renovo/actions/runs/53012734052) | 1779/34 | 867 |
+| 75930f9 PVP | [#259](https://github.com/mkusaka/renovo/actions/runs/53013806825) | 1781/34 | 867 |
+
+Each actual branch CI job also reported real x86-64 preview package
+identity (archive/binary/SBOM full SHA-256 in raw evidence), interrupted
+exit72, refused wrong digest, restored previous installation, original
+source unchanged, no retry rename. GitHub branch SCM condition was
+skipped as designed; this is not an actual remote publication.
+Julia [native #90](https://github.com/mkusaka/renovo/actions/runs/53012168451)
+then actual x64/ARM both 1769/34 +856 Python with packaged recovery;
+Pip/Terraform [native #91](https://github.com/mkusaka/renovo/actions/runs/53013803302)
+actual both 1778/34 +867 Python with same recovery invariants.
+Architecture-specific archive/binary identities are recorded separately
+(not compared between unlike arch); common SBOM recorded by each.
+
+The exact repaired b3a actual [Reference #96](https://github.com/mkusaka/renovo/actions/runs/53012720890)
+retained through dbcb and Action main updates to terminal full success.
+Compare job164148002827 completed 18:15:51.9450992 UTC, final 27/27
+public stages, failures={}, optimized binary
+`3934df13f384846f0678ae1bebf8bdc4286e9cc170c4923c654eb1000c44296f`,
+helper `67573d00a8cada1104be5f4a9a176eaf7060eb3c015396c4bf7700703bf1c18b`,
+actual repaired matcher702 +2 and Maven54/POM3/native104.
+Verify actual 25 independent models (344 UNSAT proved,190 SAT
+controls), 29 successful Kani harnesses, Verus14/0, Miri3x3.
+Coverage lines57142/63758 (89.62%), functions5347/5857 (91.29%),
+regions71269/81646 (87.29%); fuzz310028/895273/365146 iterations,
+each 91s. These are exact-snapshot bounded observations, not proof of
+all features or newer proof registrations. No signature/attestation
+or production deployment inferred. Newer main/candidates require their
+own applicable gates; cancelled/pending are not passes.
+
+[Selected exact terminal job lines with full commits/runs/artifact digests](recovery-evidence/repaired-chain-hosted-gates.json).
+
+The later exact Action main `65cb8901009508420e6532cb794f5ee217162ef0f48ac9a208532e48140f2d54`
+[Reference #98](https://github.com/mkusaka/renovo/actions/runs/53014703417)
+also reached terminal compare/verify/fuzz/coverage **success** despite
+multiple intermediate main updates. Its actual final public report
+at 18:35:11.2533278 UTC has 27/27 stages, failures={}, binary
+`1927c9c4838ee01f7b78353c8a73feb19d8f8b4cc561ddcb1afcdc877a20c66b`,
+helper `6abef90393ac5a01a850ec242f4c00147d83a979d70d7da1593ad28ec56d80f8`.
+Verify again reports 25 independent models (344 proof obligations and
+190 witness controls), 29 successful Kani harnesses, Verus14/0 and
+Miri3x3. Coverage lines57616/64755 (88.98%), functions5397/5963
+(90.51%), regions71866/82839 (86.75%), each above its mandatory minimum.
+Fuzz314983/968806/376419 iterations, each bounded to 91s. This result
+precedes later direct source proof registrations and is not transferred
+to them.
+
+The exact PVP main
+`75930f90b216d586ed0038eae3f32b1f25dd15e056b6fa1991faf5f564f325a5`
+[native #93](https://github.com/mkusaka/renovo/actions/runs/53015382665)
+was observed both architectures terminal successful by 18:35:35 UTC,
+each 1781 Rust tests +34 skips, Python867, real packaged recovery with
+interrupt exit72, refused wrong digest, restored prior installation,
+without renaming an idempotent retry or modifying source. Both actual
+architecture-specific archive/binary identities, common SBOM and
+mixed-report digests are in the linked raw evidence. Protected
+attest/review/verify/pair were conditionally skipped; no published
+or signed release asserted.

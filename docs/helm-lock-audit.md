@@ -247,3 +247,67 @@ without artifact verification or writes. Python 3.12 and 3.13 each passed
 9/9 Helm fixture/extraction/runtime tests. Complete HTTPS solver parity
 and typed local or remote artifact publication remain outside this
 verified result.
+
+### Private HTTPS solver witness (separate actual inert mirror)
+
+A new isolated-runtime witness is possible without external networking.
+A fresh user/network namespace preflight verified a distinct network
+namespace with only loopback and no external IPv4 route. A private
+loopback-only local socket roundtrip succeeded after enabling only lo in
+that namespace. The subsequent bwrap sandbox drops all capabilities,
+disables nested user namespaces, checks no-new-privileges and exact
+loopback-only interfaces, mounts only the fixed Helm/Node/runtime files
+read-only, an exact fixture-only hosts file and generated short-lived
+synthetic TLS certificate/key read-only, an inert chart mirror read-only,
+and a writable private fixture. Host workspace, credentials, host
+network, other host configuration and cluster config are absent.
+
+The initial no-capability TLS bind to low port 443 was denied. No host
+sysctl, no retained network capability, and no external fallback was
+used. The successful actual mirror used **private unprivileged
+127.0.0.1:18443** in the same isolated namespace, with the exact fixture
+name charts.example.invalid mapped only in that private hosts file and
+a freshly generated synthetic CA. The TLS client preflight authenticated
+that synthetic CA and exact index response; Helm's own repo initialization
+also validated the fixture CA.
+
+```sh
+python3 -B scripts/helm_https_mirror_reference.py --archive VERIFIED_OFFICIAL_TGZ \
+  --node PINNED_NODE_24_22_3 --binary RENOVO
+```
+
+The verified fixed Helm 3.19.0 binary SHA
+`e4722a77de9df824214aaf19d43687c49f7cbcf3b107905acea002173777d486`
+performed one synthetic HTTPS repo initialization, two exact dependency
+updates (one selected stable pin changes from 1.0.0 to 1.1.0) and two
+subsequent locked builds. Four downloaded archive sets matched the exact
+independent synthetic archive SHA-256 bytes and expected filenames.
+The old/new ordered lock digests matched the independent Go JSON/SHA-256
+calculation. The locked repeat preserved exact Chart.lock bytes. A stale
+manifest with old lock was held before **any private network request**.
+All fourteen actual Helm HTTP requests were allowlisted paths within
+the isolated synthetic mirror; external registry requests and cluster
+actions were zero.
+
+Separate negative fixtures received a deliberately missing archive, a
+different valid inert same-version archive with an unapproved SHA-256, and
+a wrong-version inert archive under the selected URL. The exact results:
+
+| Negative | Actual Helm exit | Independent complete archive comparison |
+| --- | ---: | --- |
+| missing selected archive | 1 | held |
+| wrong archive hash | 0 | held |
+| wrong archive version | 0 | held |
+
+This is a bounded observation of the fixed tool and inert fixture, not
+general security-vulnerability or registry-authenticity evidence. It
+illustrates why a solver exit code and dependency lock digest are not
+independent chart-archive provenance. No negative archive was ever
+authorized as a native artifact or publication candidate. The existing
+native no-explicit-port inspector (exact verified binary
+`5a142efe01aeb91f274d5ee488b2be15f8c9a1ccd452a089afd9a26293252319`)
+held both actual high-port lock pairs as outside its stricter source
+scope; no native write or registry authority changed. A future explicit
+literal-port read-only scope and receipt-bound artifact verification
+would be independent, bounded extensions. No general remote registry
+solver, full Helm manager parity or release authorization is claimed.

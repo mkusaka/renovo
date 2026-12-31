@@ -1,0 +1,21 @@
+{
+  "all_four_historical_report_and_input_pins_match": true,
+  "files": {
+    "npm-range-batch-broad-guard.meta": {
+      "sha256": "5674cbd4149305824cccff868c65e9293469d3535c223abb8195fbd4370e640d"
+    },
+    "npm-range-batch-broad-guard.sampled.json.gz": {
+      "decompressed_sha256": "6d18946f4161493ddf32475ea92f64cfdde9653786a2d9289928a5259a3d7110",
+      "gzip_bytes": 1206,
+      "raw_bytes": 3882
+    },
+    "npm-range-batch-broad-guard.unsampled.json.gz": {
+      "decompressed_sha256": "0f141ec74e748ff501125f4bf076a6c7e0d78dc7df617fbb2550033dd3e44056",
+      "gzip_bytes": 5624,
+      "raw_bytes": 45821
+    }
+  },
+  "pairs_sampled": 2,
+  "pairs_unsampled": 12,
+  "schema": 1
+}

@@ -2802,7 +2802,7 @@ Register only the two successful fixed C harnesses and concrete replay;
 CI action pins unchanged. Production feature source is an earlier
 required integration input, not duplicated here.
 
-### Same-operator npm range batch independent algebraic model (local evidence)
+### Same-operator npm range batch independent algebraic model
 
 The measured exact source candidate b5e8b2ee uses the canonical same
 exact/caret/tilde operator predicate over stable numeric3 old/new labels
@@ -2826,10 +2826,125 @@ program theorem is inferred.
 The fixed final model independently ran actual local Z3 5.5.0 and the
 Verus-bundled Z3 4.16.0: **10 UNSAT proof obligations, 9 SAT controls**
 per solver, rc0. An initial model syntax typo was corrected before the
-recorded successful result. The current attached environment lacks the
-older CI-default 4.8.12 binary; this model is preserved but deliberately
-not added to the mandatory CI verification registry until independently
-confirmed in the older solver/hosted gate. Existing model totals are
-not incremented by an unregistered model. Concrete production batch
-verification remains 642/642 +13 documented skips and Clippy exact, and
-paired 32/128/512 output-identical measurements are recorded separately.
+recorded successful result. A separate local run then obtained the
+[pinned official PyPI 4.8.12.0 distribution](https://pypi.org/project/z3-solver/4.8.12.0/),
+Linux x86_64 wheel SHA-256
+`ffdbb89bc30befcef9b5cfb118d690b452320dccd44a6ae2f7b81caa369de042`,
+and extracted only its declared Z3 ELF (no installation or build
+lifecycle). That executable SHA-256
+`5e07d54b632292a7bcc8528a82903323f7d74bd98844dea459ecaaebc4291b3a`
+reported Z3 4.8.12, ran the same fixed model, and returned the exact
+ordered 10 UNSAT and 9 SAT results, rc0. This verifies the older **same
+solver version**, not the separate distribution-specific hosted
+installation. The model is now registered in `models.sh`. Actual
+complete runners on Z3 4.8.12 and 5.5.0 passed all **27 models,
+370 obligations and 209 controls**, with byte-identical output SHA-256
+`ee050070fa5a08ef8a204b3b0cfe1ed12ca11998abaaf2514158ccae22b14bd0`
+(individual local runner wall times 6.727s and 16.939s, respectively;
+not a performance comparison). The hosted exact-tree mandatory run is
+independent and not represented as having passed by this local result.
+Concrete production batch verification remains 642/642 +13 documented
+skips and Clippy exact, and paired 32/128/512 output-identical
+measurements are recorded separately.
+
+### Verus arbitrary-set immutable memo and reviewed-stage finite progress
+
+The same pinned official Verus release `0.2026.12.27.fb52791` /
+Rust1.100.1 previously verified the 14-method executable specification.
+Three independent mathematical memo theorems are now added for arbitrary
+exact identities in the one immutable snapshot model: membership-based
+cached decision equals uncached admission under the cache-subset
+invariant; a new call starts empty even for changing snapshots; the
+root-only guard does not extend cached permission to a different scope.
+Separately, three arbitrary finite-set reviewed raw-stage theorems
+establish row insertion only for an expected unseen identity and valid
+header, subset and monotonicity invariant, repeated identity rejection
+and other-member preservation; accepted insertion increases cardinality
+exactly one, rejected row leaves cardinality unchanged, and the seen
+set's size is bounded by expected; final exact equality transfers only
+the selected set membership. The pinned Verus Set model is finite by
+definition and the explicit vstd `lemma_len_subset` establishes the
+cardinality upper bound. Production extraction, Rust BTreeMap identity,
+raw header/parser, actual Git bytes/OIDs/CAS, cryptographic verification,
+I/O, concurrency and authorization are separate trusted inputs or
+production-test obligations, not conclusions of these abstract proofs.
+
+The independent memo source temporary SHA-256
+`92bfa56475d06ee2d94fdf9ebbce81a6273856d63d9558be2bf572f401b42a4f`
+actually verified17/0; the corrected stage-only source SHA-256
+`4f69bde0e723fc55493f3bbdc358c5805797839339c79681e15fd2a90e4fb603`
+actually verified4/0 including its own main. The first attempt using a
+filename with a dot was rejected before verification, and an earlier
+stage draft had one unproved subset-cardinality postcondition; these
+failed attempts were not counted. Renaming the identical memo bytes
+and explicitly using the proved vstd set length lemma (removing redundant
+deprecated finite premises) resolved both. Exact final combined
+[verus_logic.rs](verus_logic.rs) SHA-256
+`93c34f2ce548cc5591f6b8c251e986a8df81059fa3436412448ef8b64090e0cb`
+is the actual rerun combined source with existing main once, **20
+verified / 0 errors, rc0 in 1.782s**. This is a demonstrated combined
+count, not adding standalone counts 17+4 and double counting main.
+The existing CI wrapper expectation changes14→20 only because the
+exact combined source locally produced that success. No reduction of
+old obligations, and hosted rerun still needs its own exact result.
+
+Original local success console bytes are preserved as deterministic
+gzip: [combined](evidence/verus-memo-stage-combined.log.gz) decompressed
+SHA-256 `226338aece202809cbe84d088bcc294bffe93ca25e43f9f9deac395eef49b93e`,
+[memo](evidence/verus-memo-stage-memo.log.gz) SHA-256
+`38e4c7c3d8ba66dff599f18fd71e8d9a61e4a9d5f0f4968e6b8cc4dc26e2df87`,
+[stage](evidence/verus-memo-stage-stage.log.gz) SHA-256
+`a32296e39073276952714a3e294ebce6bf5773133856e075abfab0af05d53ae0`.
+Earlier non-success log hashes retained separately locally (memo
+58b62870b8ef5715f4d3463813b2d9d05c56d08465e9187b1aeace78028e7930;
+stage56569243f0d5520b553f3a36d31a5b8409c39423ea4358a91b98f953520f0e0a).
+
+### Direct package-manager pending alternative and peer/engine singleton current
+
+Fixed independently native-verified C production files included directly:
+
+| Production source / final source evidence | SHA-256 |
+|---|---|
+| `composite/release_metadata/package_manager/selection.rs`, fixed source cd8f602… / docs `889aa03859067c7a626335fdfeb3659e7cde11d6e068033ad48158783b81eda2` | `d0a917c367f2711d0f742ab7297c6c7950819e4ce491d6dbf5dd2e0b95769a0e` |
+| `composite/release_metadata/peer_engine/current.rs`, fixed `946cb935c48301d621de8155eeb217cf06c4753f9a61dbea80d89bcb701e54eb` | `f84a608827770bd4a8cd2269ea26948bc38ef03c4f09ba06efd81e3c404b45e1` |
+| [PM selection harness](composite_package_manager_selection.rs) | `dbdeb7237a5385af1b60817077cfead98fa9396890040e93cdf9a0d0106ab8cf` |
+| [Peer current harness](composite_peer_engine_current.rs) | `a7de8e597237495cdb95931676014f17e82541d445f9552eab6acfa9d7c0e247` |
+
+PM actual independent native 605/605 +13 documented skips and Clippy,
+fixed source/native19 /28 proposed /28 negative decisions exact.
+Peer/engine independent native606/606 +13/Clippy, actual source/native
+43/50/5 engine/5 invalid/33 controls exact. Official Rust1.101 direct
+standalone2/2 PM and2/2 peer current, including exhaustive small
+pending flags, full-width index controls and one/two-row boundary
+rank checks; separate release bounded-current standalone3/3 also
+succeeded. These concrete tests do not establish symbolic results for
+any unexecuted or timeout harnesses.
+
+Pinned official SHA-checked Kani0.69.0/CBMC6.11.0 actual successes:
+
+- `composite_package_manager_pending_alternative`, unwind2,
+  **0/5 failed**, solver0.15261881s: arbitrary full-width selected/index
+  usize and boolean flags; true only if a ready winner exists, a
+  pending candidate index is strictly greater than the selected index.
+  Positive distance cannot overflow; the predicate does not establish
+  source selection or any executable update authority.
+- `composite_peer_engine_single_no_lock`, unwind4,
+  **0/381 failed** (six unreachable), solver3.2341807s: actual generic
+  source instantiated with arbitrary u64 rank and optional cap, any
+  matches/deprecation flags, one row and both Min/Max choices. A lone
+  matching release wins before cap; absent range match produces no
+  current. No installed or sibling fallback is synthesized. Arbitrary
+  many-row selection, parsed versions/ranges and provenance remain
+  outside this proof.
+
+The combined wrapper reached `composite_release_metadata_current_single_fullwidth`
+then exited124 under its outer32s limit; no proof result for that
+harness. PM selection of up to four flags, peer/engine two bounded
+ranks and prior release metadata bounded u8 two-row harnesses were
+not reached. They remain unregistered/unproved. The new CI names
+register only the two independently completed successes and concrete
+replay (unchanged action pins). Fixed C native production sources are
+required integration inputs, not duplicated here.
+[Exact combined console](evidence/composite-pm-peer-current-kani.log.gz)
+is deterministic gzip of original bytes, decompressed SHA-256
+`c2ed07573cb24e6bb379f5fe61e303567158cceb8c789263aa2193a91a203f1d`.

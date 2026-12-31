@@ -141,3 +141,14 @@ stale rejection 1/1 passed with unchanged old bytes. Python 3.12 and
 hash omission, external mirror path and the distinction between supplied
 receipt digest and actual source verification remain explicit; no solver
 or local/remote branch authority follows from the read-only report.
+
+
+The fixed official x86_64 uv wheel already used by the reference wrapper
+was independently fetched at its exact published length 18,220,893 and
+SHA-256 `58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28`.
+Read-only ZIP member inspection of the unique
+`uv-0.13.15.data/scripts/uv` (39,869,752 bytes) gives the exact same
+executable SHA-256 `47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4`
+as the actual host uv used above. No fetched-wheel installation or
+lifecycle execution was needed for that verification. The existing fixed
+wheel reference gate therefore explicitly checks that executable hash.

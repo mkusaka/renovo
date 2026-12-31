@@ -292,6 +292,138 @@ pub proof fn quota_intersection_preserves_the_smaller_remaining(
     }
 }
 
+// Memoized admission is modeled on arbitrary exact path identities in one
+// deterministic immutable snapshot. Parser, Rust borrowing and allocation
+// are not part of this mathematical specification.
+pub open spec fn memo_accept(checked: Set<int>, admitted: Set<int>, key: int) -> bool {
+    checked.contains(key) || admitted.contains(key)
+}
+
+pub open spec fn memo_next(checked: Set<int>, admitted: Set<int>, key: int) -> Set<int> {
+    if memo_accept(checked, admitted, key) { checked.insert(key) } else { checked }
+}
+
+pub proof fn memo_step_equivalent(checked: Set<int>, admitted: Set<int>, key: int)
+    requires
+        checked.subset_of(admitted),
+    ensures
+        memo_accept(checked, admitted, key) == admitted.contains(key),
+        memo_next(checked, admitted, key).subset_of(admitted),
+        !admitted.contains(key) ==> memo_next(checked, admitted, key) == checked,
+        forall |other: int| other != key ==>
+            memo_next(checked, admitted, key).contains(other) == checked.contains(other),
+{
+    if checked.contains(key) {
+        assert(admitted.contains(key));
+    }
+    if memo_accept(checked, admitted, key) {
+        assert(admitted.contains(key));
+        assert forall |other: int| #[trigger] checked.insert(key).contains(other)
+            implies admitted.contains(other) by {
+            if other == key {
+            } else {
+                assert(checked.contains(other));
+                assert(admitted.contains(other));
+            }
+        }
+        assert(checked.insert(key).subset_of(admitted));
+    }
+}
+
+// Each new planning call starts empty, even when another snapshot has a
+// different answer for the same logical path.
+pub proof fn memo_fresh_snapshot(admitted: Set<int>, key: int)
+    ensures
+        Set::<int>::empty().subset_of(admitted),
+        memo_accept(Set::<int>::empty(), admitted, key) == admitted.contains(key),
+{
+}
+
+// Cargo's root-only flag is checked after the exact path predicate, not
+// treated as a reusable approval for another manifest or manager.
+pub proof fn memo_exact_root(root: bool, checked: bool, admitted: bool)
+    requires
+        checked ==> admitted,
+    ensures
+        (root && (checked || admitted)) == (root && admitted),
+        ((checked || (root && (checked || admitted))) ==> admitted),
+        !root ==> !(root && (checked || admitted)),
+{
+}
+
+pub open spec fn stage_row_accept(expected: Set<int>, seen: Set<int>, key: int, header_ok: bool) -> bool {
+    header_ok && expected.contains(key) && !seen.contains(key)
+}
+
+pub open spec fn stage_row_next(expected: Set<int>, seen: Set<int>, key: int, header_ok: bool) -> Set<int> {
+    if stage_row_accept(expected, seen, key, header_ok) { seen.insert(key) } else { seen }
+}
+
+pub proof fn stage_row_invariant(expected: Set<int>, seen: Set<int>, key: int, header_ok: bool)
+    requires
+        seen.subset_of(expected),
+    ensures
+        stage_row_next(expected, seen, key, header_ok).subset_of(expected),
+        seen.subset_of(stage_row_next(expected, seen, key, header_ok)),
+        stage_row_accept(expected, seen, key, header_ok) ==>
+            stage_row_next(expected, seen, key, header_ok).contains(key),
+        stage_row_accept(expected, seen, key, header_ok) ==>
+            !stage_row_accept(expected, stage_row_next(expected, seen, key, header_ok), key, header_ok),
+        !stage_row_accept(expected, seen, key, header_ok) ==>
+            stage_row_next(expected, seen, key, header_ok) == seen,
+        forall |other: int| other != key ==>
+            #[trigger] stage_row_next(expected, seen, key, header_ok).contains(other) == seen.contains(other),
+{
+    if stage_row_accept(expected, seen, key, header_ok) {
+        assert(expected.contains(key));
+        assert forall |other: int| #[trigger] seen.insert(key).contains(other)
+            implies expected.contains(other) by {
+            if other != key {
+                assert(seen.contains(other));
+            }
+        }
+        assert(seen.insert(key).subset_of(expected));
+        assert forall |other: int| #[trigger] seen.contains(other)
+            implies seen.insert(key).contains(other) by {};
+        assert(seen.subset_of(seen.insert(key)));
+    }
+}
+
+// Independent finite mathematical cardinality; exact canonical path
+// identities and complete source roster are input premises. No Rust map,
+// parser, Git/OID, receipt byte or authorization consequence is asserted.
+pub proof fn stage_finite_progress(expected: Set<int>, seen: Set<int>, key: int, header_ok: bool)
+    requires
+        seen.subset_of(expected),
+    ensures
+        stage_row_next(expected, seen, key, header_ok).len() <= expected.len(),
+        stage_row_accept(expected, seen, key, header_ok) ==>
+            stage_row_next(expected, seen, key, header_ok).len() == seen.len() + 1,
+        !stage_row_accept(expected, seen, key, header_ok) ==>
+            stage_row_next(expected, seen, key, header_ok).len() == seen.len(),
+{
+    stage_row_invariant(expected, seen, key, header_ok);
+    if stage_row_accept(expected, seen, key, header_ok) {
+        assert(!seen.contains(key));
+        assert(seen.insert(key).len() == seen.len() + 1);
+    }
+    assert(stage_row_next(expected, seen, key, header_ok).subset_of(expected));
+    vstd::set_lib::lemma_len_subset(stage_row_next(expected, seen, key, header_ok), expected);
+}
+
+// A completed raw parser must check equality, not just subset. Actual
+// complete Git diff semantics and candidate bytes are separate boundaries.
+pub proof fn stage_exact_final(expected: Set<int>, seen: Set<int>, selected: Set<int>, key: int)
+    requires
+        expected == selected,
+        seen == expected,
+    ensures
+        seen.contains(key) == selected.contains(key),
+        seen.subset_of(selected),
+        selected.subset_of(seen),
+{
+}
+
 fn main() {}
 
 }

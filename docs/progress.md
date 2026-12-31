@@ -3212,3 +3212,45 @@ client, identity/cluster runtime, custom file, install or artifact authority.
 This is full local code/test gate of the exact combined candidate,
 not a promotion of the 18 broader acceptance criteria, hosted latest
 Reference/full architecture package and actual production readiness.
+
+
+Exact combined executable 0ee42180… independently rechecked the same
+pinned actual source capture (hash-verified plus expected fixture
+validators) after integration: PM19/28/28, peer/engine43/50/5/5/33,
+workflow11/22 skip rows/22 legacy bytes/3 negatives, all source/native
+difference0. On that same immutable binary, fixed Helm file/digest,
+full private HTTPS actual solver, UV, Yarn standalone and Classic frozen
+reviewed candidates all repeated successfully. The Helm unprivileged
+18443 fixture has four actual exact update/build archive sets; stale
+digest rejects before network, missing target Helm rejects, and wrong
+hash/version Helm itself returns success but independent exact receipt
+comparison rejects them. Native still holds explicit-port authority;
+no actual external registry/cluster and no broader artifact/write grant.
+Exact local wheel executable hash matches the verified official wheel
+member. See [combined regression record](recovery-evidence/current-combined-reference-regressions.json).
+
+The whole original source branch priority follow-up retains all 103
+actual joint branches and independently distinguishes 19 source
+same-declaration first-key collision drops (seven ESLint pin before
+ordinary, twelve Pi ordinary Action before digest) and seven pending
+prunes; ordinary npm alone166 flattened/68 branches/153 retained, seven
+collision and six pending drops. These exact finite source observations
+are not a completed combined native branch planner. Go module directive
+source-only now independently validated20/23/20/16/16 and explicitly
+records two unsafe source hypothetical major rewrites, CRLF normalization,
+and separate floor/toolchain constraints; no automatic floor edit
+authority. Both actual source comparisons remain mandatory pinned checks.
+
+Formal extensions: fixed local dual complete Z3 4.8.12/5.5.0 actual
+27 models370 unsat/209 sat, including the previously unregistered npm
+batch algebraic model now verified in the older version and registered.
+Verus exact combined20/0, only from actual result. Two new direct Kani
+PM/peer conditions0/5 and0/381 (six unreachable) passed, with bounded
+current-selection and other timed-out/unexecuted source predicates
+still explicitly not proven. Host exact latest D/Reference gates remain
+independent. Broad same-source four-plan native pre/post guard retained
+all four exact input/report SHA and 48 plans per build: aggregate
+throughput+2.89%, CPU−7.41%, p50+0.82%; one mixed-colocated CPU+4.48%
+and adverse tail sample remain recorded, no universal improvement
+claim. Separate sampled observed memory and timing limitations in
+[benchmark evidence](benchmark.md).

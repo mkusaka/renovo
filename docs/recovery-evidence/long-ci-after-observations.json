@@ -199,6 +199,57 @@
         "164140179242": "in_progress"
       },
       "notes": "Old retained native BOTH terminal green after replacement main update. Latest native transitioned pending/jobs0 to x64 actual checkout, ARM queued. Latest Reference had actual assigned verify success, compare/coverage/fuzz active."
+    },
+    {
+      "observed_utc": "2026-12-31T17:57:42Z",
+      "main_readback_utc": "2026-12-31T17:54:04Z",
+      "main": "60e4e25095ce81f853405ebba58b7aef3840be1d2388e5a49e672d6969d92aa6",
+      "run_status": {
+        "53010780930": "in_progress",
+        "53010781035": "in_progress",
+        "53012168440": "pending",
+        "53012168451": "pending",
+        "53010780893": "cancelled",
+        "53012168475": "in_progress"
+      },
+      "notes": "Old replacement long Reference/native retained, new Julia pending. Quiet slot avoided local or connector D polls until complete."
+    },
+    {
+      "observed_utc": "2026-12-31T18:01:36Z",
+      "main_readback_utc": "2026-12-31T17:58:06Z",
+      "main": "b3a63008810dc4547eeda249178d6284d54101343135e786744585154e505cc5",
+      "run_status": {
+        "53010780930": "in_progress",
+        "53010781035": "success",
+        "53012168440": "cancelled",
+        "53012168451": "in_progress",
+        "53012720890": "pending",
+        "53012720855": "in_progress",
+        "53012168475": "cancelled"
+      },
+      "notes": "Another intermediate Reference pending replaced; old replacement native already terminal, Julia native running; b3a docs/proof-only no native trigger."
+    },
+    {
+      "observed_utc": "2026-12-31T18:04:01Z",
+      "run_status": {
+        "53010780930": "success",
+        "53012720890": "in_progress",
+        "53010781035": "success",
+        "53012168451": "in_progress"
+      },
+      "job_status": {
+        "164140178358": "success",
+        "164140178899": "success",
+        "164140179036": "success",
+        "164140179242": "success",
+        "164148002827": "in_progress",
+        "164148003033": "in_progress",
+        "164148003037": "in_progress",
+        "164148003183": "in_progress",
+        "164146266214": "in_progress",
+        "164146266755": "success"
+      },
+      "notes": "Previously pending replacement Reference exact actual all green, b3a Reference assigned all actual running; Julia ARM green and x64 still active."
     }
   ],
   "new_branches": [
@@ -378,6 +429,49 @@
         "2026-12-31T17:46:24.4939054Z      Summary [  25.666s] 1763 tests run: 1763 passed, 34 skipped",
         "2026-12-31T17:49:38.1314980Z {\"arch\": \"aarch64\", \"archive_sha256\": \"93ab1075dc23ad9fb84f05be781e1216810fa6b475905c0c77bc1bf6611401eb\", \"binary_sha256\": \"2ed2d882ef00ecce602fb4dbd11f64ba2cd22250554755447dad83d24a4044eb\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
         "2026-12-31T17:49:45.0018685Z {\"archive_sha256\": \"93ab1075dc23ad9fb84f05be781e1216810fa6b475905c0c77bc1bf6611401eb\", \"binary_sha256\": \"2ed2d882ef00ecce602fb4dbd11f64ba2cd22250554755447dad83d24a4044eb\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "main": "77bfc97aaf6eaece863a7f08e0ff23d6e013e40aead7436c9fce07b947a7955a",
+      "job_id": 164140178899,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:48:12.5821465Z",
+      "last_log_utc": "2026-12-31T18:01:42.9390839Z",
+      "wait_proxy_seconds": 233.582,
+      "active_log_seconds": 810.357,
+      "selected_actual_lines": [
+        "2026-12-31T17:53:05.4132984Z {\"revision\": \"f9ee0f07010bbb1d12c10a3119d24c4d916ff114\", \"upstream\": 54, \"maven_pom_controls\": 3, \"native\": 104}",
+        "2026-12-31T17:56:17.3659665Z 702 scoped manager decisions match",
+        "2026-12-31T17:56:17.3660195Z 2 Elm local/registry ignoreDeps identity controls match",
+        "2026-12-31T18:01:41.1981836Z {\"binary_sha256\": \"07978f8e92486d98b198965df83153af14e0c9a4af1e1cc44db9447680d91696\", \"failures\": {}, \"helper_sha256\": \"8290b7305858bb811be063eb663954cf1e67039aacc8ebb1c16592d09e65bec5\", \"passed\": 27, \"schema\": 1, \"stages\": {\"actions\": \"passed\", \"best_practices\": \"passed\", \"branches_sha1\": \"passed\", \"branches_sha256\": \"passed\", \"cargo_graph\": \"passed\", \"custom_manager\": \"passed\", \"go_sums\": \"passed\", \"homebrew_replay\": \"passed\", \"lifecycle\": \"passed\", \"npm_both\": \"passed\", \"npm_graph\": \"passed\", \"npm_installed\": \"passed\", \"performance\": \"passed\", \"pnpm_pins\": \"passed\", \"public_bun_graph\": \"passed\", \"public_cargo_locks\": \"passed\", \"public_corpus\": \"passed\", \"public_custom\": \"passed\", \"public_docker_history\": \"passed\", \"public_grouping\": \"passed\", \"public_history\": \"passed\", \"public_history_npm\": \"passed\", \"public_npm_locks\": \"passed\", \"public_ruby_lock\": \"passed\", \"public_yarn_graph\": \"passed\", \"shadow\": \"passed\", \"yarn_pins\": \"passed\"}}"
+      ]
+    },
+    {
+      "main": "77bfc97aaf6eaece863a7f08e0ff23d6e013e40aead7436c9fce07b947a7955a",
+      "job_id": 164142618862,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:50:21.4406155Z",
+      "last_log_utc": "2026-12-31T17:58:03.9674010Z",
+      "wait_proxy_seconds": 362.44,
+      "active_log_seconds": 462.527,
+      "selected_actual_lines": [
+        "2026-12-31T17:54:33.8271728Z      Summary [  32.830s] 1765 tests run: 1765 passed, 34 skipped",
+        "2026-12-31T17:57:56.9794858Z {\"arch\": \"x86_64\", \"archive_sha256\": \"bf102cefe44b93dc8cb3ee3efc67d9942d4bec9b857ebd7753cf013967a18812\", \"binary_sha256\": \"2c505a27535ce48dbb7efbf844b5622a97bdbf818c1cc8ce5c6a4561079ce0e4\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:58:03.5906162Z {\"archive_sha256\": \"bf102cefe44b93dc8cb3ee3efc67d9942d4bec9b857ebd7753cf013967a18812\", \"binary_sha256\": \"2c505a27535ce48dbb7efbf844b5622a97bdbf818c1cc8ce5c6a4561079ce0e4\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "main": "77bfc97aaf6eaece863a7f08e0ff23d6e013e40aead7436c9fce07b947a7955a",
+      "job_id": 164142619268,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:50:40.1004642Z",
+      "last_log_utc": "2026-12-31T17:55:56.3904397Z",
+      "wait_proxy_seconds": 381.1,
+      "active_log_seconds": 316.29,
+      "selected_actual_lines": [
+        "2026-12-31T17:53:32.9497651Z      Summary [  18.790s] 1765 tests run: 1765 passed, 34 skipped",
+        "2026-12-31T17:55:50.2555319Z {\"arch\": \"aarch64\", \"archive_sha256\": \"2310d20dff87ab059e1f356767894fcbb06ff7e8c7250faf23e656d70c81a85b\", \"binary_sha256\": \"e14d929e9243d223162be646ad18cd40678576672de9d61c2ec118d852cdb2c5\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:55:56.0003417Z {\"archive_sha256\": \"2310d20dff87ab059e1f356767894fcbb06ff7e8c7250faf23e656d70c81a85b\", \"binary_sha256\": \"e14d929e9243d223162be646ad18cd40678576672de9d61c2ec118d852cdb2c5\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
       ]
     }
   ]

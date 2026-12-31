@@ -1,8 +1,11 @@
 """Whole original public extraction and joint source branch planning; finite, read-only."""
 import argparse
 import hashlib
+from functools import cmp_to_key
+from collections import Counter
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +21,8 @@ from public_pi_digest import ACTIONS
 NOW=1798761600
 SCENARIOS=('current_only','all_ready','mixed_ready_pending','all_pending','latest_deprecation')
 # Actual pinned-source metrics, not generated from the native implementation.
+EXPECTED_DROPS={ESLINT:((0,0),(2,0),(2,5),(2,0),(1,0)),PI:((0,0),(3,0),(3,2),(3,0),(3,0))}
+EXPECTED_ORDINARY={ESLINT:((11,2,11),(31,14,29),(31,14,24),(31,14,29),(15,3,14)),PI:((3,1,3),(12,6,12),(12,6,11),(12,6,12),(8,2,8))}
 EXPECTED={ESLINT:((12,3,12,2),(32,15,30,14),(32,15,25,14),(32,15,30,14),(16,4,15,3)),PI:((4,2,4,1),(24,13,21,8),(25,14,20,9),(25,14,22,9),(19,8,16,3))}
 PROBE=r"""
 import {readFileSync} from 'node:fs';
@@ -111,9 +116,10 @@ function makeCatalogs(scenario){
  }
 }
 const update=(u)=>({manager:u.manager??null,file:u.packageFile??null,dep_type:u.depType??null,name:u.depName??null,type:u.updateType,bucket:u.bucket??null,current_value:u.currentValue??null,current_version:u.currentVersion??null,current_digest:u.currentDigest??null,release:u.newVersion??null,value:u.newValue??null,digest:u.newDigest??null,pending:u.pendingChecks??false,pending_versions:u.pendingVersions??[],lockfile_update:u.isLockfileUpdate??false});
+const flattened=(u)=>({...update(u),source_branch_name:u.branchName,source_group_name:u.groupName??null,source_group_slug:u.groupSlug??null,source_file_replace_position:u.fileReplacePosition??null,source_automerge:u.automerge,source_platform_automerge:u.platformAutomerge,source_automerge_type:u.automergeType,source_minimum_group_size:u.minimumGroupSize});
 const branch=(b)=>({name:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,auto:b.automerge,platform:b.platformAutomerge,mode:b.automergeType,minimum_group_size:b.minimumGroupSize,pending:b.pendingChecks??false,members:b.upgrades.map(update),node_runtime_constraint:getNodeUpdate(b.upgrades)??null});
 const packageFiles=(npm,actions)=>({npm:[{...npmFile,packageFile:'package.json',deps:npm}],...(actionFile?{'github-actions':[{...actionFile,packageFile:workflowPath,deps:actions}]}:{})});
-async function plan(npm,actions){const packages=packageFiles(npm,actions);const flat=await flattenUpdates(full,structuredClone(packages));const out=await branchifyUpgrades(full,structuredClone(packages));if(out.errors.length||out.warnings.length)throw Error('source branchify failure '+JSON.stringify([out.errors,out.warnings]));return {flat:flat.map(update),branches:out.branches.map(branch),rawBranches:out.branches};}
+async function plan(npm,actions){const packages=packageFiles(npm,actions);const flat=await flattenUpdates(full,structuredClone(packages));const out=await branchifyUpgrades(full,structuredClone(packages));if(out.errors.length||out.warnings.length)throw Error('source branchify failure '+JSON.stringify([out.errors,out.warnings]));return {flat:flat.map(flattened),branches:out.branches.map(branch),rawBranches:out.branches};}
 const reports=[];
 try{
  for(const scenario of scenarios){
@@ -163,17 +169,76 @@ def capture(root,public,sources):
             inp=d/'probe.json';inp.write_text(json.dumps(dict(project=project,dir=dirname,raw=files['renovate.json5'],manifest=files['package.json'],workflow=files.get(WORKFLOW),workflowPath=WORKFLOW,sourceRows=source_rows,actions=ACTIONS if project==PI else {},now=NOW,scenarios=SCENARIOS)))
             p=subprocess.run(['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}','--input-type=module','-e',PROBE],cwd=root,env={'PATH':os.environ['PATH'],'TZ':'UTC','LOG_LEVEL':'fatal','RENOVATE_X_IGNORE_RE2':'true','FULL_LIFECYCLE_INPUT':str(inp)},capture_output=True,check=False,timeout=180)
             if p.returncode:raise ValueError(f'{project}: source process failed {p.stderr.decode(errors="replace")[-2000:]}')
-        result=load(p.stdout);expected_count=793 if project==ESLINT else 796;equal(result['catalog_count'],expected_count);equal(result['catalog_digest'],profile['catalog_sha256']);equal(digest(result['raw_rules_text']),result['catalog_digest']);result['basis']=dict(config_sha256=digest(files['renovate.json5']),manifest_sha256=digest(files['package.json']),lock_sha256=digest(files[lock]),workflow_sha256=None if WORKFLOW not in files else digest(files[WORKFLOW]),source_sha256=SOURCES_SHA);results[project]=result;validate(project,result)
+        result=load(p.stdout);expected_count=793 if project==ESLINT else 796;equal(result['catalog_count'],expected_count);equal(result['catalog_digest'],profile['catalog_sha256']);equal(digest(result['raw_rules_text']),result['catalog_digest']);result['basis']=dict(config_sha256=digest(files['renovate.json5']),manifest_sha256=digest(files['package.json']),lock_sha256=digest(files[lock]),workflow_sha256=None if WORKFLOW not in files else digest(files[WORKFLOW]),source_sha256=SOURCES_SHA);results[project]=result;validate(project,result,files['package.json'])
     return dict(revision=REVISION,source_only=True,native_checked=False,synthetic_release_catalog=True,actual_registry_or_runtime_verified=False,artifact_complete=False,executable=False,results=results)
 
 
 def member_key(u):return tuple(u[k] for k in ('manager','file','dep_type','name','type','release','value','digest'))
 
 
-def validate(project,result):
+def source_member_order(a,b):
+    # Exact finite source generateBranchConfig ordering for this fixture's
+    # non-types-special branch. Position-bearing entries go last, highest
+    # offset first; otherwise UTF-16 lexical depName order (all actual ASCII).
+    pa,pb=a['source_file_replace_position'],b['source_file_replace_position']
+    if pa and pb:return -1 if pa>pb else 1
+    if pa:return 1
+    if pb:return -1
+    if a['name'] is None or b['name'] is None:return 0
+    return (a['name']>b['name'])-(a['name']<b['name'])
+
+
+def replay_source_branch_membership(plan):
+    by_name={}
+    for u in plan['flat']:
+        require(isinstance(u['source_branch_name'],str));by_name.setdefault(u['source_branch_name'],[]).append(u)
+    equal(list(by_name),[b['name'] for b in plan['branches']]);dropped=[]
+    for branch in plan['branches']:
+        name=branch['name'];rows=by_name[name];seen={};kept=[]
+        # Source branchify reverses its initial unshifted collection back
+        # into flattened order before collision checking. Later differing
+        # truthy values for the same file/name/current are ignored.
+        for u in rows:
+            identity=(u['file'],u['name'],u['current_value']);previous=seen.get(identity)
+            if previous is not None and previous['value'] and previous['value']!=u['value']:
+                dropped.append(dict(branch=name,reason='first_declaration_value_collision',winner=list(member_key(previous)),discard=list(member_key(u))));continue
+            seen[identity]=u;kept.append(u)
+        require(kept)
+        if any(not u['pending'] for u in kept):
+            for u in kept:
+                if u['pending']:dropped.append(dict(branch=name,reason='pending_member_in_ready_branch',winner=None,discard=list(member_key(u))))
+            kept=[u for u in kept if not u['pending']]
+        # Source reverses retained members again before generateBranchConfig.
+        ordered=sorted(reversed(kept),key=cmp_to_key(source_member_order));require(ordered)
+        require(len(ordered)==1 or all(u['source_group_name'] is not None for u in ordered))
+        equal([list(member_key(u)) for u in ordered],[list(member_key(u)) for u in branch['members']]);first=ordered[0]
+        group_eligible=len({u['name'] for u in ordered})>1 or len({u['release'] for u in ordered})>1
+        equal([branch['group'],branch['slug'],branch['pending'],branch['auto'],branch['platform'],branch['mode'],branch['minimum_group_size']],[first['source_group_name'] if group_eligible else None,first['source_group_slug'],all(u['pending'] for u in ordered),all(u['source_automerge'] for u in ordered),first['source_platform_automerge'],first['source_automerge_type'],first['source_minimum_group_size']])
+    return dropped
+
+
+def replay_ordinary_manifest_previews(result,manifest):
+    # Independent finite source-byte expectation, not a generic editor. The
+    # original manifest hash was checked. Match each exact member key+old
+    # literal uniquely, replace only its literal, and independently require
+    # semantic changes to the member's original section and key.
+    equal(digest(manifest),result['basis']['manifest_sha256']);checked=changed=0
+    for case in result['reports']:
+        previews={p['branch']:p for p in case['previews']}
+        for branch in case['isolated']['ordinary']['branches']:
+            if branch['name']=='renovate/lock-file-maintenance':continue
+            text=manifest;expected=json.loads(manifest)
+            for member in branch['members']:
+                key=json.dumps(member['name']);old=json.dumps(member['current_value']);new=json.dumps(member['value']);matches=list(re.finditer(re.escape(key)+r'\s*:\s*'+re.escape(old),text));equal(len(matches),1)
+                match=matches[0];start=match.end()-len(old);text=text[:start]+new+text[match.end():];equal(expected[member['dep_type']][member['name']],member['current_value']);expected[member['dep_type']][member['name']]=member['value'];equal(json.loads(text),expected)
+            source=previews[branch['name']];equal(digest(text),source['manifest_preview_sha256']);equal(text!=manifest,source['manifest_changed']);checked+=1;changed+=text!=manifest
+    equal(checked,changed);return checked
+
+
+def validate(project,result,manifest=None):
     inventory=result['inventory'];expected={'ordinary':14,'peer_engine':3} if project==ESLINT else {'ordinary':5,'package_manager':1,'peer_engine':2,'actions':5};equal({k:sum(d['lane']==k for d in inventory) for k in expected},expected);equal(len(inventory),sum(expected.values()));equal(result['actual_custom_regex_matches'],0);equal(result['mocked_release_calls'],sum(r['count'] for c in result['reports'] for r in c['mocked_response_calls']));equal(result['unbound_digest_calls'],0);equal(result['unexpected_runner_lookup_calls'],0);equal(result['unexpected_setup_node_lookup_calls'],0);equal(result['mocked_release_calls'],70 if project==ESLINT else 50);equal([x['scenario'] for x in result['reports']],list(SCENARIOS))
     ids={(d['manager'],d['file'],d['dep_type'],d['name']) for d in inventory};equal(len(ids),len(inventory))
-    for case,metrics in zip(result['reports'],EXPECTED[project],strict=True):
+    for case,metrics,drop_counts,ordinary_counts in zip(result['reports'],EXPECTED[project],EXPECTED_DROPS[project],EXPECTED_ORDINARY[project],strict=True):
         equal(case['now'],NOW);lookups=case['lookups'];require({(d['manager'],d['file'],d['dep_type'],d['name']) for d in lookups}==ids);equal(len(lookups),len(ids));catalogs={r['key']:r for r in case['response_catalogs']};equal(len(catalogs),len(case['response_catalogs']))
         for r in catalogs.values():equal(r['sha256'],digest(json.dumps(r['response'],sort_keys=True,separators=(',',':'),ensure_ascii=False)))
         require({r['key'] for r in case['mocked_response_calls']}==set(catalogs));equal(len(case['mocked_response_calls']),len(catalogs));require(all(r['count']>=1 for r in case['mocked_response_calls']))
@@ -193,14 +258,16 @@ def validate(project,result):
         for key in sorted(set(full)|set(isolated)):
             entries=isolated.get(key,[]);entry=full.get(key)
             if len(entries)!=1 or entry!=entries[0][1]:deltas.append(dict(branch=key,lanes=[lane for lane,_ in entries],joint=entry is not None,isolated_count=len(entries)))
-        case['isolated_vs_joint_differences']=deltas;case['cross_lane_branch_name_collisions']=[key for key,entries in isolated.items() if len(entries)>1]
+        case['isolated_vs_joint_differences']=deltas;case['cross_lane_branch_name_collisions']=[key for key,entries in isolated.items() if len(entries)>1];case['source_branch_membership_drops']=replay_source_branch_membership(joint)
         # Reproduce the observed finite relation, not a general disjointness claim.
-        equal(deltas,[]);equal(case['cross_lane_branch_name_collisions'],[])
+        equal(deltas,[]);equal(case['cross_lane_branch_name_collisions'],[]);equal(len(case['source_branch_membership_drops']),len(joint['flat'])-sum(len(b['members']) for b in joint['branches']));drop_types=Counter(d['reason'] for d in case['source_branch_membership_drops']);equal([drop_types['first_declaration_value_collision'],drop_types['pending_member_in_ready_branch']],list(drop_counts))
+        ordinary=case['isolated']['ordinary'];ordinary_flat=[u for u in ordinary['flat'] if u['type']!='lockFileMaintenance'];ordinary_branches=[b for b in ordinary['branches'] if b['name']!='renovate/lock-file-maintenance'];equal([len(ordinary_flat),len(ordinary_branches),sum(len(b['members']) for b in ordinary_branches)],list(ordinary_counts));case['ordinary_membership_drops']=replay_source_branch_membership(ordinary);equal(len(case['ordinary_membership_drops']),len(ordinary_flat)-sum(len(b['members']) for b in ordinary_branches))
         equal([len(joint['flat']),len(joint['branches']),sum(len(b['members']) for b in joint['branches']),sum(x['manifest_changed'] for x in case['previews'])],list(metrics));equal(sum(u['lockfile_update'] for u in joint['flat']),0)
         if case['scenario']=='current_only':
             equal(names,['renovate/definitelytyped','renovate/pin-dependencies','renovate/lock-file-maintenance'] if project==ESLINT else ['renovate/pin-dependencies','renovate/lock-file-maintenance']);equal(sum(u['type']=='pin' for u in joint['flat']),11 if project==ESLINT else 3)
         require({x['branch'] for x in case['previews']}==set(names));equal(len(case['previews']),len(names))
         for preview in case['previews']:require(len(preview['manifest_preview_sha256'])==64)
+    if manifest is not None:equal(replay_ordinary_manifest_previews(result,manifest),47 if project==ESLINT else 21)
 
 
 def main():
@@ -208,7 +275,7 @@ def main():
     try:
         r=capture(a.root,a.public,a.sources)
         if not a.show_rows:
-            profiles=r.pop('results');r['profiles']={project:dict(identities=len(x['inventory']),source_lookups=x['mocked_release_calls'],scenarios=len(x['reports']),flattened=sum(len(c['joint']['flat']) for c in x['reports']),joint_branches=sum(len(c['joint']['branches']) for c in x['reports']),joint_members=sum(len(b['members']) for c in x['reports'] for b in c['joint']['branches']),isolated_vs_joint_differences=sum(len(c['isolated_vs_joint_differences']) for c in x['reports']),cross_lane_collisions=sum(len(c['cross_lane_branch_name_collisions']) for c in x['reports'])) for project,x in profiles.items()}
+            profiles=r.pop('results');r['profiles']={project:dict(identities=len(x['inventory']),source_lookups=x['mocked_release_calls'],scenarios=len(x['reports']),flattened=sum(len(c['joint']['flat']) for c in x['reports']),joint_branches=sum(len(c['joint']['branches']) for c in x['reports']),joint_members=sum(len(b['members']) for c in x['reports'] for b in c['joint']['branches']),isolated_vs_joint_differences=sum(len(c['isolated_vs_joint_differences']) for c in x['reports']),cross_lane_collisions=sum(len(c['cross_lane_branch_name_collisions']) for c in x['reports']),branch_member_drops=sum(len(c['source_branch_membership_drops']) for c in x['reports'])) for project,x in profiles.items()}
         print(json.dumps(r,sort_keys=True))
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:sys.exit(f'original full lifecycle source comparison failed: {e}')
 

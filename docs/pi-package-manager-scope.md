@@ -151,3 +151,10 @@ review binary SHA-256
 `dcd87ad9ce92a5e18cbe8fe883831ac98bc011c1fe4d6004355aea57c4621671`.
 Actual target runtime, tool/application graph and artifact/authority
 remain separate incomplete boundaries.
+
+The same immutable actual PM binary also passed the nine prior native
+replays: ordinary patch/mixed/major branches, raw pin, maintenance,
+replacement, Actions, raw timestamps/abandonment and explicit ordinary
+release metadata (247/428/35 current-drift + 1 prerelease hold / 87 member
+rows, 28 negative controls and 6 legacy exact-byte controls). No earlier
+review boundary was weakened.

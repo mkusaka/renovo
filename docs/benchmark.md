@@ -3094,3 +3094,77 @@ byte-identical paired result are separate. Thus all four reviewed
 512-case modes now have actual equivalent correctness evidence, not
 just preflights; the three no-op modes were **not** measured for
 performance and no latency/resource claim follows from them.
+
+#### Broader frozen large-four regression guard for the same batch change
+
+To check the narrow caret optimization against the pre-existing broad
+4096-declaration fixtures rather than infer from the 512 synthetic npm
+result, a separate brief coordinated quiet run (actual 18:24:53–18:25:01
+UTC, unsampled and sampled both rc0) compared the **same** two immutable
+native optimized artifacts 0ab144… / 2395b2… from 6fc215d2 / b5e8b2ee.
+The old historical wave2→5 mixed aggregate difference is separately
+pinned and not compared as a causal sample here. Existing fixed
+`paired_planner_performance.py` SHA-256
+`fe05ece83b8f97d164e08560289061faf14e3f201209c615d67d936af632326e`
+and current integrated `parallel_memory.py` SHA-256
+`77cc260f0cc7e5b6a6b00052b2245a6df45c1468e292fa20f2e51579686ea697`
+were unchanged from exact pre source and used without new production
+or driver changes (50ms sample-gap cap retained). A/C/E confirmed idle.
+Each of twelve unsampled balanced AB/BA rounds profiled four simultaneous
+actual `plan` child processes on sparse, dense, mixed-colocated,
+mixed-separated; independent preflight audits and all actual raw
+report hashes matched before/after **and the prior historical fixture
+input/report pins**. Each side ran48 plans, exact combined report bytes
+80,725,260 and input bytes11,619,360, zero block I/O operations.
+
+| Aggregate four-way plans | Before | After |
+|---|---:|---:|
+| Plans/s (48, twelve batch spans) | 45.658 | 46.978 |
+| Total CPU s | 3.278570 | 3.035646 |
+| Median child latency ms | 55.521 | 55.976 |
+| p95 child latency ms | 191.407 | 112.648 |
+| Max individual wait4 RSS KiB | 13,364 | 13,436 |
+| Max sum individual peak KiB (not concurrent RSS) | 51,852 | 51,856 |
+
+Observed throughput +2.89%, total CPU −7.41%, median latency +0.82%
+and unusually noisy p95 lower in this sample, not a guarantee. Aggregate
+risk check: **no broad four-way aggregate regression observed** for the
+batch-only source change, not proof for all workloads. Per-case CPU
+and medians are retained rather than hiding contrary cases:
+
+| Fixture (12 child measurements each) | Median ms before/after | p95 ms before/after | CPU s before/after |
+|---|---:|---:|---:|
+| Sparse | 56.233 / 58.803 | 239.650 / 118.795 | .844526 / .800242 |
+| Dense | 45.252 / 41.673 | 191.407 / 104.496 | .636933 / .569197 |
+| Mixed-colocated | 63.053 / 60.572 | 166.523 / 206.821 | .837421 / .874928 |
+| Mixed-separated | 56.082 / 58.443 | 314.409 / 98.094 | .959690 / .791279 |
+
+Mixed-colocated per-case CPU increases ~4.48%, p95 is max in each
+12-sample case, even when median improves; sparse/separated median
+slightly increases. No monotonic per-case improvement is claimed.
+Earlier historical residual remains open as a different source/build
+comparison and cannot be labeled fixed by this guard.
+
+Separate sampled two balanced pairs used the existing actual
+`observe_integral` and `summarize_area` on the same child identities
+and exact audited output hashes; no sample included in unsampled
+throughput. Full-four simultaneous swept peak RSS51,320→51,060KiB,
+PSS26,160→25,948KiB; valid observed child seconds.637654→.471590,
+sampled RSS area .00649370→.00493215 and PSS area .00325867→.00256506
+GiB-seconds. Mean sampled child resident RSS/PSS10,678/5,359→10,967/5,703
+KiB (slightly higher, disclose). Complete four-worker sweeps35→28,
+valid samples150→135, max gap11.14→10.01ms under50ms cap. These values
+cover only observed child intervals, not full process-tree memory,
+unobserved intervals or billing/cgroup cost. Same-live-set full width
+sweep and per-child interval area are different metrics.
+
+[Exact twelve paired raw per-case report](benchmark-evidence/npm-range-batch-broad-guard.unsampled.json.gz),
+[separate two sampled raw per-round evidence](benchmark-evidence/npm-range-batch-broad-guard.sampled.json.gz),
+[run identity](benchmark-evidence/npm-range-batch-broad-guard.meta) and
+[decompressed hashes](benchmark-evidence/npm-range-batch-broad-guard-evidence.json).
+The first reuses established `--focus-large-four --rounds 12`; the
+second calls the same fixed `large_cases`, `observe_integral` and
+`summarize_area` on identical audited frozen cases in AB/BA order. Both
+executables reverified after every relevant run. This supports narrow
+batch integration but does not replace current-main full compatibility,
+coverage/proof, synthetic/release safety or performance gates.

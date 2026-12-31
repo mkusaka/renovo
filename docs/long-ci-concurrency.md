@@ -248,3 +248,83 @@ availability and external human operations are separate; no deployed
 or signed release asserted. Latest 77bfc native and Reference still
 require their own independent terminal success; old evidence is not
 transferred.
+
+### Repeated retention and previously pending replacement completes itself
+
+The latest pending 77bfc Reference/native were independently assigned
+and completed; they did not borrow the older ab47/cf043 successes.
+Julia main `60e4e25095ce81f853405ebba58b7aef3840be1d2388e5a49e672d6969d92aa6`
+read back at 17:54:04 UTC. After quiet work ended, the 17:57:42 check
+showed replacement Reference/native still running and Julia
+Reference #95/native #90 pending. The next proof/evidence-only main
+`b3a63008810dc4547eeda249178d6284d54101343135e786744585154e505cc5`
+read back 17:58:06 UTC. At 18:01:36 old replacement Reference still
+in-progress, intermediate Julia Reference now cancelled, new b3a
+Reference #96 pending; replacement native terminal success and Julia
+native running. b3a only affected the Reference/fast-CI path filters
+and did not trigger a native matrix. At 18:04:01 replacement Reference
+#94 all four actual success, b3a all four assigned/running, Julia
+native ARM success/x64 actual running. This is additional direct
+retention and coalescing evidence, not a claim every intermediate SHA
+receives every hosted gate.
+
+Actual 77bfc previously pending job execution, same readback/first-last
+proxy definition:
+
+| Workflow | Job ID | State | First log | Last log | Wait proxy (s) | Active log span (s) |
+|---|---|---|---|---|---:|---:|
+| Reference #94 | 164140178899 | compare success | 17:48:12.582 | 18:01:42.939 | 233.582 | 810.357 |
+| native #89 | 164142618862 | x64 success | 17:50:21.440 | 17:58:03.967 | 362.440 | 462.527 |
+| native #89 | 164142619268 | ARM success | 17:50:40.100 | 17:55:56.390 | 381.100 | 316.290 |
+
+Aggregate this limited same three-job after sample 1,589.174 active
+job-seconds. The wait proxies are observably longer for the latest
+pending SHA, which is the expected possible tradeoff of retaining
+running evidence; exact scheduler queue delay/cost/invoice remain
+unavailable. This source also has additional actual reviewed features
+compared with prior ab47, so active-time differences cannot isolate
+policy effect. The full previously pending Reference ultimately passed
+all compare/verify/coverage/fuzz gates. Actual compare public stages
+27/27, failures={}, optimized binary07978f8e… and exact helper8290b730…
+(full hashes in raw evidence), repaired matcher and Maven controls
+also executed. The two native jobs each passed1765/1765+34 skipped and
+actual packaged exit72/refused wrong pin/restored/source unchanged/no
+retry rename. The evidence is exact to 77bfc, not any newer SHA.
+
+### Additional exact retained action Reference and PVP native success
+
+The Action main `65cb8901009508420e6532cb794f5ee217162ef0f48ac9a208532e48140f2d54`
+read back at 18:12:32 UTC; PVP `75930f90b216d586ed0038eae3f32b1f25dd15e056b6fa1991faf5f564f325a5`
+at 18:17:50, reviewed-stage `fd24d06a621906640134eca0c6cfbb6e5526959e1ec51f745e218d3ce71a5fea`
+at 18:24:22, and workspace/Pip recovery
+`5811ee6acfe5928f85415a4faae87a53e0bb3ef2251654d6005ca35a11868b12`
+at 18:29:08 UTC. At 18:31:11, the old Action Reference #98 compare
+was still active (verify, coverage and fuzz successful), PVP native
+#93 x64 still executing (ARM successful), while intermediate PVP
+Reference #99 and reviewed-stage Reference #100/native #94 were
+pending-cancelled without assigned jobs. New workspace/Pip Reference
+#101/native #95 were pending. At 18:35:35 both older retained groups
+actually reached terminal success while the new main long workflows
+were queued. Actual status and jobs identify the exact older SHA;
+the latest source still requires separate applicable results.
+
+Selected first/last-log proxies (not scheduler or billed compute
+time), using each original exact main readback:
+
+| Workflow | Job ID | First log | Last log | Wait proxy (s) | Active log span (s) |
+|---|---|---|---|---:|---:|
+| Action Reference #98 | 164154877197 compare | 18:15:59.634 | 18:35:12.666 | 207.633 | 1153.032 |
+| Action Reference #98 | 164154876702 verify | 18:15:58.880 | 18:19:30.478 | 206.880 | 211.598 |
+| Action Reference #98 | 164154877548 coverage | 18:15:58.869 | 18:20:20.776 | 206.869 | 261.907 |
+| Action Reference #98 | 164154877437 fuzz | 18:15:59.431 | 18:25:17.800 | 207.430 | 558.370 |
+| PVP native #93 | 164157802493 x64 | 18:22:12.343 | 18:31:15.825 | 262.342 | 543.482 |
+| PVP native #93 | 164157802847 ARM | 18:22:22.256 | 18:29:20.644 | 272.256 | 418.388 |
+
+The full retained Action Reference comprises roughly 2184.907 active
+job-seconds and PVP both architecture jobs 961.870. The limited
+three-job (compare + two architecture jobs, from different source
+SHAs) sample 2114.902s is not a causal cost comparison and is not
+used to claim savings. Additional features and current-run queue
+conditions differ from earlier samples; no invoice or runner capacity
+measurement is available. Raw actual public/formal/coverage/fuzz/native
+evidence with exact source SHA is [retained here](recovery-evidence/repaired-chain-hosted-gates.json).
