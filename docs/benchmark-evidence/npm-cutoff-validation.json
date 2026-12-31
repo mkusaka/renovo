@@ -1,0 +1,70 @@
+{
+  "build_env": {
+    "CARGO_BUILD_JOBS": "3",
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "RUSTFLAGS": "-C link-arg=-fuse-ld=mold",
+    "RUSTUP_TOOLCHAIN": "stable"
+  },
+  "commands": [
+    "cargo fmt --all -- --check",
+    "/usr/bin/python3 -B -m unittest discover -s scripts -p test_paired_npm_multifile.py -v",
+    "cargo nextest run --locked --offline --all-features --lib --test npm_batch --test npm_alias --test npm_package_manager --test cli --test provider_matrix -E 'test(/^providers::npm_batch::/) | test(/^publish::tests::(observed_npm_updates_|small_npm_groups_and_short_runs_|sorted_npm_replay_|interleaved_npm_files_|multi_manifest_errors_|accepts_complete_group_only)/) | test(=mixed_snapshot_is_deterministic) | test(=dense_mixed_width_edits_match_sequential_bytes_in_both_orders) | test(=yarn_major_transition_can_change_later_package_identity) | binary(=npm_alias) | test(=nested_versions_preserve_surrounding_fields_and_unrelated_values) | test(=yarn_major_line_controls_registry_without_changing_local_name) | binary(=provider_matrix)'",
+    "cargo clippy --offline --locked --workspace --all-targets --all-features -- -D warnings",
+    "cargo build --release --locked --offline --bin renovo --example group_benchmark --example provider_action_history --example provider_memory"
+  ],
+  "nextest": "cargo-nextest 0.9.155 (2c82cc5b3 2026-12-29)",
+  "released_binary_bytes": 21879128,
+  "released_binary_sha256": "fcd4473300700be046d931f054d35537aea5d0ee2b683074d36ad96e126be746",
+  "schema": 1,
+  "source": "f51e17abb5c5c5aeb5af81524cad4da5cfb580e7942cc9315bdd6b279d953391",
+  "toolchain": {
+    "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "mold": "mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)",
+    "python3": "Python 3.13.5",
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+  },
+  "validation": {
+    "clippy": {
+      "exit": 0,
+      "log_sha256": "63d654189f874fd5dc2982b5fe0cedd95a7a8d74ec46f940c0a1e7abadee0b70",
+      "selected_exact_lines": [
+        "    Finished `dev` profile [unoptimized] target(s) in 58.12s"
+      ]
+    },
+    "fmt": {
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "selected_exact_lines": []
+    },
+    "nextest": {
+      "exit": 0,
+      "log_sha256": "6978361b61e9e9b27fe3dd03d60cd7cd77cf0fe5b25bb5b607ee4f19561d0981",
+      "selected_exact_lines": [
+        "        PASS [   0.012s] ( 1/24) renovo publish::tests::multi_manifest_errors_retain_sequential_diagnosis",
+        "        PASS [   0.017s] ( 5/24) renovo publish::tests::interleaved_npm_files_keep_order_and_repeated_visits",
+        "        PASS [   0.014s] (10/24) renovo publish::tests::sorted_npm_replay_batches_each_manifest_without_skipping_observers",
+        "        PASS [   0.027s] (15/24) renovo publish::tests::small_npm_groups_and_short_runs_keep_the_original_loop",
+        "     Summary [   0.455s] 24 tests run: 24 passed, 628 skipped"
+      ]
+    },
+    "python": {
+      "exit": 0,
+      "log_sha256": "04ddf3b40c28cd96503ac65f450afec7dc53ce572bb8aab090acd1118bb1473e",
+      "selected_exact_lines": [
+        "Ran 2 tests in 0.012s",
+        "",
+        "OK"
+      ]
+    },
+    "release": {
+      "exit": 0,
+      "log_sha256": "f38ef0904aaa96b414cbe84232388fab18f792910b8b166970ba85926bb25c43",
+      "selected_exact_lines": [
+        "    Finished `release` profile [optimized] target(s) in 3m 27s"
+      ]
+    }
+  }
+}
