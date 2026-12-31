@@ -10,6 +10,7 @@ mod intent;
 pub mod maintenance_branch;
 pub mod metadata_stage;
 pub mod raw_pin;
+mod release_metadata;
 pub mod replacement_stage;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{
@@ -71,6 +72,8 @@ pub struct Request {
     profile: Profile,
     observed: Observed,
     trusted: intent::Trusted,
+    #[serde(default)]
+    source_catalog: Option<release_metadata::Mode>,
 }
 
 /// The original patch-only behavior remains the default. Non-major scope
@@ -337,6 +340,8 @@ enum DeclarationStatus {
     HeldMissingFiniteCatalog,
     HeldCurrentReleaseUnobserved,
     HeldRawCurrentMayDiffer,
+    HeldMissingSourceCatalog,
+    HeldSourceCatalogMetadata,
     SelectedInFinitePatchScope,
     SelectedInFiniteNonMajorScope,
     SelectedInFiniteMajorScope,
@@ -355,6 +360,8 @@ struct DeclarationReport {
     locked_version: Option<String>,
     status: DeclarationStatus,
     candidates: Vec<CandidateReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_catalog: Option<release_metadata::Review>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -390,6 +397,8 @@ pub struct Report {
     outside_review: BTreeSet<&'static str>,
     declarations: Vec<DeclarationReport>,
     groups: Vec<intent::GroupReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_catalog: Option<release_metadata::Summary>,
 }
 
 fn stable(value: &str) -> Option<Version> {
@@ -798,13 +807,34 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         return Err(INVALID.into());
     }
     request.observed.normalize()?;
+    if let Some(catalog) = &mut request.source_catalog {
+        catalog.normalize(&profile.basis)?;
+    }
     let lock = profile.lock_index()?;
     request.trusted.normalize(profile)?;
     let observed = &request.observed;
     let trusted = &request.trusted;
     let policy = Policy::new(profile, request.scope)?;
-    let observation_sha256 = fingerprint(observed)?;
-    let trusted_sha256 = fingerprint(trusted)?;
+    // The existing mode's exact serialized observations, hashes and
+    // contracts remain unchanged; an explicit source catalog binds its full
+    // observed response and independent freshness policy to group identities.
+    let observation_sha256 = match &request.source_catalog {
+        Some(catalog) => catalog.observation_hash(observed)?,
+        None => fingerprint(observed)?,
+    };
+    let trusted_sha256 = match &request.source_catalog {
+        Some(catalog) => catalog.trusted_hash(trusted)?,
+        None => fingerprint(trusted)?,
+    };
+    let mut source_catalog_wanted = request
+        .source_catalog
+        .as_ref()
+        .map(release_metadata::Mode::declarations);
+    let catalog_summary = request
+        .source_catalog
+        .as_ref()
+        .map(release_metadata::Mode::summary)
+        .transpose()?;
     let root_policy = intent::quota(profile, trusted)?;
     let Strict(manifest) = serde_json::from_str(&profile.manifest).map_err(|_| INVALID)?;
     let mut wanted: BTreeMap<_, _> = observed
@@ -851,12 +881,16 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             locked_version: None,
             status: DeclarationStatus::OutsideOrdinaryDirectScope,
             candidates: Vec::new(),
+            source_catalog: None,
         };
         let observation = wanted.remove(&(dep_type.to_owned(), name.to_owned()));
+        let source_evidence = source_catalog_wanted
+            .as_mut()
+            .and_then(|catalog| catalog.remove(&(dep_type.to_owned(), name.to_owned())));
         if !matches!(dep_type, "dependencies" | "devDependencies") {
             // These declarations are represented but not included in the
             // finite ordinary direct patch completeness claim.
-            if observation.is_some() {
+            if observation.is_some() || source_evidence.is_some() {
                 return Err(INVALID.into());
             }
             declarations.push(row);
@@ -868,7 +902,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             || manifest[dep_type][name].as_str() != Some(requirement)
             || seen.get(&(package.into(), requirement.into())) != Some(&1)
         {
-            if observation.is_some() {
+            if observation.is_some() || source_evidence.is_some() {
                 return Err(INVALID.into());
             }
             scope_complete = false;
@@ -885,7 +919,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             lock.label(package, requirement)
         };
         let Some(locked) = locked.filter(|value| stable(value).is_some()) else {
-            if observation.is_some() {
+            if observation.is_some() || source_evidence.is_some() {
                 return Err(INVALID.into());
             }
             scope_complete = false;
@@ -905,38 +939,73 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
             // lower bound and an untrusted replacement current version.
             return Err(INVALID.into());
         }
-        if !observation
-            .releases
-            .iter()
-            .any(|release| release.version == locked)
-        {
-            scope_complete = false;
-            row.status = DeclarationStatus::HeldCurrentReleaseUnobserved;
-            declarations.push(row);
-            return Ok(());
-        }
-        // The source bump resolver takes the lowest satisfying reviewed
-        // release, which must agree with the actual direct lock in this slice.
-        // A lower satisfying release is outside the verified lock-current
-        // interpretation; do not silently relabel the candidate's current.
-        if !operator.is_empty()
-            && observation.releases.iter().any(|release| {
-                match (stable(&release.version), stable(locked)) {
-                    (Some(candidate), Some(current)) if candidate < current => {
-                        crate::lockfile::npm::range(requirement, Some(&candidate)) == Some(true)
+        if let Some(catalog) = &request.source_catalog {
+            let Some(evidence) = source_evidence else {
+                row.status = DeclarationStatus::HeldMissingSourceCatalog;
+                scope_complete = false;
+                declarations.push(row);
+                return Ok(());
+            };
+            let reviewed = release_metadata::inspect(
+                &policy,
+                &row.key,
+                locked,
+                observation,
+                evidence,
+                observed.now,
+                catalog.max_age(),
+            )?;
+            let source_complete = reviewed.status == release_metadata::Status::Reviewed;
+            row.source_catalog = Some(reviewed);
+            if !source_complete {
+                row.status = DeclarationStatus::HeldSourceCatalogMetadata;
+                scope_complete = false;
+                declarations.push(row);
+                return Ok(());
+            }
+        } else {
+            if !observation
+                .releases
+                .iter()
+                .any(|release| release.version == locked)
+            {
+                scope_complete = false;
+                row.status = DeclarationStatus::HeldCurrentReleaseUnobserved;
+                declarations.push(row);
+                return Ok(());
+            }
+            // The source bump resolver takes the lowest satisfying reviewed
+            // release, which must agree with the actual direct lock in this slice.
+            // A lower satisfying release is outside the verified lock-current
+            // interpretation; do not silently relabel the candidate's current.
+            if !operator.is_empty()
+                && observation.releases.iter().any(|release| {
+                    match (stable(&release.version), stable(locked)) {
+                        (Some(candidate), Some(current)) if candidate < current => {
+                            crate::lockfile::npm::range(requirement, Some(&candidate)) == Some(true)
+                        }
+                        _ => false,
                     }
-                    _ => false,
-                }
-            })
-        {
-            row.status = DeclarationStatus::HeldRawCurrentMayDiffer;
-            scope_complete = false;
-            declarations.push(row);
-            return Ok(());
+                })
+            {
+                row.status = DeclarationStatus::HeldRawCurrentMayDiffer;
+                scope_complete = false;
+                declarations.push(row);
+                return Ok(());
+            }
         }
         let mut winners =
             BTreeMap::<branch_scope::BranchBucket, (bucket::Core, usize, Chosen)>::new();
         for release in &observation.releases {
+            if row
+                .source_catalog
+                .as_ref()
+                .is_some_and(|review| !review.admits(&release.version))
+            {
+                // The source metadata report preserves excluded raw rows;
+                // they cannot enter ordinary candidate, age or group logic.
+                continue;
+            }
             let (candidate, chosen) = evaluate(
                 &policy,
                 &row.key,
@@ -1003,7 +1072,12 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         declarations.push(row);
         Ok(())
     })?;
-    if !wanted.is_empty() || declarations.len() > MAX_DECLARATIONS {
+    if !wanted.is_empty()
+        || source_catalog_wanted
+            .as_ref()
+            .is_some_and(|catalog| !catalog.is_empty())
+        || declarations.len() > MAX_DECLARATIONS
+    {
         return Err(INVALID.into());
     }
     let mut names = BTreeSet::new();
@@ -1112,6 +1186,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         ]),
         declarations,
         groups: reviewed_groups,
+        source_catalog: catalog_summary,
     })
 }
 

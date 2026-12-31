@@ -3010,3 +3010,20 @@ native and independent tool bytes and graph semantics and repeated as exact
 no-ops. Two broader tool-accepted cases remain deliberately held by native.
 This is actual tool comparison, not general Yarn install/solver or remote
 publication. See [standalone tool record](yarn-deduplicate-tool-reference.md).
+
+Independent explicit ordinary release metadata extension: fresh Ohm
+Nextest604/604 selected (13 environment skips), Clippy and the fixed
+source/native comparison matched 19 original identities × 13 profiles =
+247, 428 admitted labels, 35 actual-lock/source-current conflicts
+held, one admitted prerelease outside ordinary stable scope held, 87
+selected ordinary rows, 28 negative/freshness/identity controls and six
+old-mode exact-byte controls. Immutable CLI SHA-256
+`2329892407db3eae8bff2cff6ede90cb8613e12b551e9d712a9594fa51849747`.
+Source catalog explicitly binds ordered latest/deprecation/stability/current
+presence metadata instead of assuming all supplied labels prefiltered; raw
+current drift cannot silently replace the verified installed lock. Previous
+scopes and their older input/hash contract also re-compared unchanged.
+The separate raw abandonment observation does not imply its response is
+the same unless an independently bound identity proves it. Synthetic source
+responses grant no registry, artifact or execution authority. See
+[explicit source metadata](ordinary-release-metadata-source.md).
