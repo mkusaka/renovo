@@ -36,7 +36,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | bun-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | rubygems | [offline Bundler worker and selected leaf checks](lockfile.md) |
 | cake | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
-| cargo | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | crate | crate | [offline Cargo worker and selected graph checks](lockfile.md) |
+| cargo | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | crate | crate | [offline Cargo worker, selected graph checks and reviewed standalone default-caret lock-only local lifecycle](lockfile.md) |
 | cdnurl | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | circleci | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker, orb | None recorded | Unclassified |
 | cloudbuild | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |

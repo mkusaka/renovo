@@ -355,6 +355,61 @@ pub(crate) fn check_npm_lock_only_stage(
     )
 }
 
+fn check_cargo_lock_only(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
+) -> Result<(), String> {
+    fn reserved(name: &str) -> bool {
+        matches!(
+            name,
+            "cargo.toml"
+                | "cargo.lock"
+                | ".cargo"
+                | "rust-toolchain"
+                | "rust-toolchain.toml"
+                | "vendor"
+                | "target"
+                | "build.rs"
+                | ".gitmodules"
+                | ".cargo-checksum.json"
+        ) || name.ends_with(".crate")
+    }
+    yarn_dedupe::check_pair_for(
+        base,
+        proposal.originals(),
+        proposal.changes(),
+        "Cargo.toml",
+        "Cargo.lock",
+        reserved,
+        "unsupported reviewed Cargo lock-only branch layout",
+    )
+}
+pub(crate) fn create_cargo_lock_only_branch(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
+) -> Result<Published, String> {
+    check_cargo_lock_only(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed Cargo lock resolutions\n",
+    )
+}
+pub(crate) fn check_cargo_lock_only_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::CargoLockOnly(proposal),
+    )
+}
+
 fn create_checked_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
@@ -1253,6 +1308,7 @@ enum CandidateMove<'a> {
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
     ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
+    ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
     ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
     ReviewedYarnDedupeRestore(&'a crate::lockfile::yarn::dedupe::DedupeProposal),
 }
@@ -1397,6 +1453,20 @@ pub(crate) fn restore_npm_lock_only(
     )
 }
 
+pub(crate) fn restore_cargo_lock_only(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedCargoLockOnlyRestore(proposal),
+    )
+}
+
 fn move_candidate_checked(
     base: &str,
     tree: &str,
@@ -1512,6 +1582,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedGradleRestore(proposal) => {
             gradle_companion::check_reviewed(base, proposal)?;
             reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedCargoLockOnlyRestore(proposal) => {
+            check_cargo_lock_only(base, proposal)?;
+            reviewed_stage::check_cargo_lock_only_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedNpmLockOnlyRestore(proposal) => {
             check_npm_lock_only(base, proposal)?;

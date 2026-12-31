@@ -1,6 +1,7 @@
 //! Single-root Cargo v4 graphs, including target-specific direct declarations.
 //! Approval of a non-leaf release requires independently attested resolved edges.
 mod inspection;
+pub mod lock_only;
 mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
 use crate::lockfile::{graph::rewrite_bounded, review as wire};

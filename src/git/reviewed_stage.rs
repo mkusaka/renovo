@@ -1,6 +1,7 @@
 //! Read-only local reviewed pair inspection. No GitHub approval, token,
 //! remote calls, ref mutations or generic stage-policy exceptions.
 use crate::lockfile::{
+    cargo::graph::lock_only::Proposal as CargoLockOnlyProposal,
     go_sums::leaf::GoLeafProposal,
     gradle::GradleProposal,
     npm::LockOnlyProposal,
@@ -30,6 +31,7 @@ pub(super) enum Pair<'a> {
     Gradle(&'a GradleProposal),
     YarnDedupe(&'a DedupeProposal),
     NpmLockOnly(&'a LockOnlyProposal),
+    CargoLockOnly(&'a CargoLockOnlyProposal),
 }
 
 impl Pair<'_> {
@@ -53,6 +55,10 @@ impl Pair<'_> {
             }
             Pair::Gradle(proposal) => {
                 super::gradle_companion::check_reviewed(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::CargoLockOnly(proposal) => {
+                super::check_cargo_lock_only(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::NpmLockOnly(proposal) => {
@@ -396,6 +402,22 @@ pub(super) fn check_npm_lock_only_candidate(
     base: &str,
     commit: &str,
     proposal: &LockOnlyProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 1).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_cargo_lock_only_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &CargoLockOnlyProposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,

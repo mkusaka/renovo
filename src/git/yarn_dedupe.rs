@@ -73,7 +73,13 @@ fn portable(part: &str) -> bool {
             .is_some_and(|value| value.len() == 1 && value.as_bytes()[0].is_ascii_digit())
 }
 
-fn eligible(path: &str, mode: &str, lock_name: &str) -> bool {
+fn eligible(
+    path: &str,
+    mode: &str,
+    manifest_name: &str,
+    lock_name: &str,
+    reserved: fn(&str) -> bool,
+) -> bool {
     if !matches!(mode, "100644" | "100755")
         || path.len() > 512
         || !super::valid_path(path)
@@ -82,7 +88,8 @@ fn eligible(path: &str, mode: &str, lock_name: &str) -> bool {
     {
         return false;
     }
-    (path == MANIFEST || path == lock_name) || !path.to_ascii_lowercase().split('/').any(reserved)
+    (path == manifest_name || path == lock_name)
+        || !path.to_ascii_lowercase().split('/').any(reserved)
 }
 
 #[derive(Default)]
@@ -96,11 +103,19 @@ struct Roster {
 impl Roster {
     #[cfg(test)]
     fn admit(&mut self, path: &str, mode: &str) -> bool {
-        self.admit_for(path, mode, LOCK)
+        self.admit_for(path, mode, MANIFEST, LOCK, reserved)
     }
 
-    fn admit_for(&mut self, path: &str, mode: &str, lock_name: &str) -> bool {
-        if self.tracked >= MAX_TRACKED || !eligible(path, mode, lock_name) {
+    fn admit_for(
+        &mut self,
+        path: &str,
+        mode: &str,
+        manifest_name: &str,
+        lock_name: &str,
+        reserved: fn(&str) -> bool,
+    ) -> bool {
+        if self.tracked >= MAX_TRACKED || !eligible(path, mode, manifest_name, lock_name, reserved)
+        {
             return false;
         }
         let folded = path.to_ascii_lowercase();
@@ -129,7 +144,7 @@ impl Roster {
             }
         }
         self.tracked += 1;
-        if path == MANIFEST || path == lock_name {
+        if path == manifest_name || path == lock_name {
             self.reviewed += 1;
         }
         true
@@ -149,10 +164,22 @@ pub(super) fn check_pair(
     lock_name: &str,
     bad: &'static str,
 ) -> Result<(), String> {
+    check_pair_for(base, originals, changes, MANIFEST, lock_name, reserved, bad)
+}
+
+pub(super) fn check_pair_for(
+    base: &str,
+    originals: &BTreeMap<String, String>,
+    changes: &BTreeMap<String, String>,
+    manifest_name: &str,
+    lock_name: &str,
+    reserved: fn(&str) -> bool,
+    bad: &'static str,
+) -> Result<(), String> {
     if originals.len() != 2
         || changes.len() != 2
-        || !originals.contains_key(MANIFEST)
-        || originals.get(MANIFEST) != changes.get(MANIFEST)
+        || !originals.contains_key(manifest_name)
+        || originals.get(manifest_name) != changes.get(manifest_name)
         || !originals.contains_key(lock_name)
         || changes
             .get(lock_name)
@@ -167,7 +194,7 @@ pub(super) fn check_pair(
     }
     let mut roster = Roster::default();
     super::check_tree(base, |path, _, mode| {
-        roster.admit_for(path, mode, lock_name)
+        roster.admit_for(path, mode, manifest_name, lock_name, reserved)
     })?;
     if roster.reviewed != 2 {
         return Err(bad.into());

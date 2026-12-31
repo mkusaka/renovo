@@ -899,6 +899,38 @@ tree inventory is streamed with limits of 8 MiB for the listing and
 without modifying HEAD, the checkout or the user's index. A retry returns
 the same commit if the branch still matches the approved tree and parent.
 
+### Separate standalone default-caret lock-only review
+
+`verify-cargo-lock-only GROUP BASE_SHA` accepts the precise standalone v4
+Cargo pair and returns only the modified `Cargo.lock` bytes. The actual
+original `Cargo.toml` remains byte-identical. The selected dependency must
+be a stable bare three-component literal (Cargo's default caret range),
+the old lock must match that literal, and the strictly greater stable
+target must satisfy the current range. Exact `=` pins cannot move. An
+original edition-2021 package with exactly name, version, edition and a
+normal scalar dependency table is admitted; workspace, source aliases,
+target/features, overrides and unsupported package layouts hold. See the
+[observed envelope](../tests/support/cargo_lock_only_caret_review.json).
+Every selected old and target archive is bound by SHA-256 of supplied
+bytes and the existing whole graph and unchanged-edge checks. A virtual
+target manifest is solely an intermediate verification projection; its
+bytes are never emitted or written. The archive prefix/hash checks do not
+certify archive contents, registry authority, runtime invocation, or a
+general Cargo solver.
+
+`branch-cargo-lock-only GROUP BASE_SHA`,
+`stage-check-cargo-lock-only GROUP BASE TREE COMMIT` and
+`restore-cargo-lock-only GROUP BASE TREE COMMIT` take the same sealed
+receipt. The complete committed standalone roster must be portable,
+regular, bounded, and free of hidden nested Cargo projects, configuration,
+toolchain and vendor controls, symlinks, submodules or path aliases.
+The only changed tracked path must be `Cargo.lock`; both old manifest and
+lock and both resulting blobs are rechecked at local publication and
+recovery. Read-only typed stage inspection never authorizes remote
+publication. Generic stage/recovery behavior is unchanged by this separate
+typed route; broader authority policy is tracked independently.
+
+
 For a virtual workspace, include Cargo.toml, Cargo.lock and every member's
 Cargo.toml in `files`. Supply 1–64 non-overlapping relative member directories.
 A literal member or a terminal one-level wildcard such as `apps/*` must
@@ -2392,3 +2424,42 @@ wrong receipt holds 6, exact typed withdrawal/recovery/idempotent
 retry. No external registry, real repository publication, credentials
 or package code execution. This remains bounded independent reviewed
 layer coverage, not unrestricted npm graph or remote authority.
+
+#### Actual standalone Cargo default-caret lock-only witness
+
+A bare Cargo three-component version such as `"1.0.0"` denotes
+Cargo's default caret range, unlike exact `"=1.0.0"`. The existing
+flat/graph direct edit verifier requires the selected old locked
+version to equal the declared version and reconstructs a changed
+manifest as well as the lock; it is not a lock-only authority.
+
+The independent fixed Cargo 1.101.0 and rustc 1.101.0 tool binaries
+(SHA-256
+`94932ba64f36893d35c9045b92e0e2412dd99f2d088af9398e5e44bbb347278b`
+and `f7e796f38a878f4be6f05a8cea03f77e5eee535c0a0746589d6f93d1a534526b`)
+were exercised in new user/network namespaces with only an inactive
+loopback and no external route. An independently generated metadata-only
+local Cargo directory source first contained only the inert leaf
+1.0.0; then the 1.1.0 fixture was added. Official
+`cargo update --offline -p fixture-leaf --precise 1.1.0` changed
+the exact lock bytes with the bare manifest byte-identical. Both
+old/new `metadata --offline --locked` checks accepted, and a repeated
+update preserved exact bytes. No build or registry request occurred.
+
+With exact `=1.0.0` the same precise command returned success/no-op,
+preserving the original locked 1.0.0 bytes; putting the independently
+generated 1.1.0 lock at that exact declaration instead caused
+`metadata --offline --locked` to reject without changing the lock.
+The exact flag therefore cannot be inferred from a successful Cargo
+exit code. Two independent raw source/lock/receipt captures were
+identical, SHA-256
+`c579b55fccecb9a2f24ec27bc14d103ba83b50d397189a67af4f726d9f0f5d57`.
+
+```sh
+python3 -B scripts/cargo_lock_only_caret_reference.py --cargo FIXED_CARGO \
+  --rustc FIXED_RUSTC --check-capture tests/support/cargo_lock_only_caret.json
+```
+
+This is a bounded actual solver/source observation, not existing native
+lock-only publication, unrelated workspace/control authority, general
+Cargo range parity, or remote staging.

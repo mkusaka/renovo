@@ -587,6 +587,8 @@ fn run() -> Result<(), String> {
                     | "branch-pip-hash-set"
                     | "branch-pip-hashes"
                     | "branch-cargo-update"
+                    | "verify-cargo-lock-only"
+                    | "branch-cargo-lock-only"
                     | "verify-cargo-update"
                     | "verify-bun"
                     | "branch-bun"
@@ -663,6 +665,12 @@ fn run() -> Result<(), String> {
                     command == Some("branch-pip-hashes"),
                 )?)
             }
+            Some("verify-cargo-lock-only") => output(
+                &renovo::lockfile::cargo::graph::lock_only::review(&bytes, name, base)?,
+            ),
+            Some("branch-cargo-lock-only") => output(
+                &renovo::lockfile::cargo::graph::lock_only::branch(&bytes, name, base)?,
+            ),
             Some("branch-cargo-update") => {
                 output(&renovo::publish::branch_cargo_update(&bytes, name, base)?)
             }
@@ -806,6 +814,8 @@ fn run() -> Result<(), String> {
                 | "restore-terraform-provider-lock"
                 | "stage-check-pnpm-workspace"
                 | "stage-check-npm-lock-only"
+                | "stage-check-cargo-lock-only"
+                | "restore-cargo-lock-only"
                 | "restore-npm-lock-only"
                 | "restore-pnpm-workspace"
                 | "stage-check-gradle"
@@ -861,6 +871,14 @@ fn run() -> Result<(), String> {
             }
             Some("restore-terraform-provider-lock") => {
                 renovo::lockfile::terraform::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-cargo-lock-only") => {
+                renovo::lockfile::cargo::graph::lock_only::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("restore-cargo-lock-only") => {
+                renovo::lockfile::cargo::graph::lock_only::restore(&bytes, name, base, tree, commit)
             }
             Some("stage-check-npm-lock-only") => {
                 renovo::lockfile::npm::stage_check_lock_only(&bytes, name, base, tree, commit)

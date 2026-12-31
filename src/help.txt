@@ -159,6 +159,10 @@ Local Git writes
   branch GROUP BASE_SHA
   branch-bun GROUP BASE_SHA
   branch-cargo-update GROUP BASE_SHA
+  verify-cargo-lock-only GROUP BASE_SHA
+  branch-cargo-lock-only GROUP BASE_SHA
+  stage-check-cargo-lock-only GROUP BASE TREE COMMIT
+  restore-cargo-lock-only GROUP BASE TREE COMMIT
   branch-gitlink BASE_SHA
   branch-gradle GROUP BASE_SHA
   branch-homebrew GROUP BASE_SHA
