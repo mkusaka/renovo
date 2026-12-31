@@ -386,3 +386,39 @@ lock-bound artifact hashes and is not admitted through this boundary.
 The typed candidate needs official native tests and actual fixed private
 TLS source plus local Git lifecycle replay (optional `--typed-binary`
 on the existing isolated reference wrapper).
+
+## Fixed private HTTPS leaf typed local lifecycle actual verification
+
+Exact production `58e970fcde8e03e48602f7a5aad73b7cdb5eb6c58628a7e56e724b4743c41868`,
+official Rust 1.101.0 isolated fresh E target: targeted library and four
+UV test suites plus companion guard **628/628, 13 pre-existing skips**;
+same targeted Clippy with `-D warnings` passed. Native binary SHA256
+`7db5a3b4be947be6cda5890f06dcf5d92cf29aa66eda0a9cfb27da1d1286f327`.
+
+Actual uv 0.13.15 binary hash
+`47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4`,
+Python 3.12.16 and existing fixed Node reference reproduced the exact
+previously captured private synthetic HTTPS solver, receipt and lock
+bytes with `--check-capture`. The independent native and read-only
+pair checks and newly sealed typed local lifecycle ran using that
+exact native binary. Raw bounded synthetic
+[actual result](../tests/support/uv_https_typed_actual.reference.json)
+SHA256 `ecb8fd57666660e6f3bf03311e5f7852ee55c98672820018d05cc07d2cd53540`.
+
+- Two source updates, two frozen identical repeats, one stale hold; no
+  package installations, builds or external registry requests.
+- Private fixture TLS preflight; nine fixture requests (three range
+  requests), missing private CA held without HTTP requests.
+- Existing ordinary inspector held both HTTPS entries. Separate strict
+  reviewed read-only pair checked six lock hashes, zero lock sizes;
+  stale, missing receipt, independent index hash and substituted archive
+  controls held.
+- Type-bound local actual two branches, two stage checks, two restores;
+  six incomplete receipt controls and four generic stage/restore holds.
+  This does not authorize a remote stage or claim actual public registry
+  provenance or installed execution.
+
+This bounded private synthetic solver/typed fixture passes locally. The
+separate hosted Reference local find-links UV schema replay is currently
+red at its namespace preflight; its diagnostic and host support remain
+open. Local success does not override that hosted result.
