@@ -434,6 +434,8 @@ fn run() -> Result<(), String> {
                     | "verify-terraform-provider-lock"
                     | "verify-nuget-graph"
                     | "verify-go-leaf-sums"
+                    | "branch-go-leaf-sums"
+                    | "verify-swift-lock"
                     | "branch-pnpm"
                     | "verify-workspace"
                     | "branch-workspace"
@@ -514,6 +516,12 @@ fn run() -> Result<(), String> {
             Some("verify-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::verify(
                 &bytes, name, base,
             )?),
+            Some("branch-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::branch(
+                &bytes, name, base,
+            )?),
+            Some("verify-swift-lock") => {
+                output(&renovo::lockfile::swift::verify(&bytes, name, base)?)
+            }
             Some("verify-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::verify(&bytes, name, base)?)
             }

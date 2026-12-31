@@ -2725,3 +2725,18 @@ The production composite files and reference scripts were byte-identical
 after independent integration. Additional most-recent timestamp
 and maintenance source evidence is source-only, not a native
 implementation, artifact, full config, registry or execution grant.
+
+The next independent artifact slice preserves the exact E Swift/Go
+production review sources after integration. Fresh official 60/60
+focused tests and Clippy passed on its separately fixed native CLI
+`cc1406a608cabece2ea767537626ac31bf7552c8ba02ad9e032021234feab475`.
+Actual Swift source nine pin cases (four exact byte previews, five
+holds), 20 actual constraint comparisons and separate bounded source
+behavior are preserved; SwiftPM and actual branch execution remain held.
+The fixed Go SDK 1.27.5 generated all four approved exact local
+branch pairs; fresh locked restores/retries, one unchanged sum case,
+withdrawals and generic stage/restore holds passed. The named existing
+Go Reference gate now explicitly replays the local branch cases;
+Swift source/native and separate Conan source-only evidence are added
+to fixed reference comparison. External write authority and broad
+resolver/registry semantics remain open.

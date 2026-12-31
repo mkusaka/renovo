@@ -381,10 +381,31 @@ fn review(receipt: &Receipt, maximum: &Version, remaining: &mut usize) -> Result
     Ok(())
 }
 
-/// Independent snapshot proposal only. The supervisor must establish
-/// complete source imports, module archive inventory and absence of
-/// workspace/vendor/alternate modfile influences at the fixed revision.
-pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+/// Only the independently checked original and replacement pair can
+/// enter the explicit local Git publisher. Raw file maps are not authority.
+pub(crate) struct GoLeafProposal {
+    manifest: String,
+    lock: String,
+    originals: Files,
+    changes: Files,
+}
+
+impl GoLeafProposal {
+    pub(crate) fn manifest(&self) -> &str {
+        &self.manifest
+    }
+    pub(crate) fn lock(&self) -> &str {
+        &self.lock
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked(input: &[u8], name: &str, base: &str) -> Result<GoLeafProposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -475,5 +496,29 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     {
         return Err(BAD);
     }
-    serde_json::to_value(Files::from([(file.clone(), edited), (lock_file, sum)])).map_err(|_| BAD)
+    let manifest = file.clone();
+    let changes = Files::from([(manifest.clone(), edited), (lock_file.clone(), sum)]);
+    Ok(GoLeafProposal {
+        manifest,
+        lock: lock_file,
+        originals: request.files,
+        changes,
+    })
+}
+
+/// Independent snapshot proposal only. The supervisor must establish
+/// complete source imports, module archive inventory and absence of
+/// workspace/vendor/alternate modfile influences at the fixed revision.
+pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+    serde_json::to_value(checked(input, name, base)?.changes).map_err(|_| BAD)
+}
+
+/// The same sealed receipt is necessary but not sufficient for a local
+/// branch. The committed layout is checked, and no generic staging or
+/// recovery authority is granted.
+pub fn branch(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Go leaf branch publication failed";
+    let proposal = checked(input, name, base)?;
+    let published = crate::git::create_go_leaf_branch(base, &proposal).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
 }

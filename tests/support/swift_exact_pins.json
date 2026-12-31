@@ -1,0 +1,622 @@
+{
+  "cases": [
+    {
+      "name": "v2-one-of-two",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"1111111111111111111111111111111111111111\",\n        \"version\": \"1.2.3\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "Package.swift": "717ca2fb56866185eae4a066df578b083a8100f4e64e353b16760a83dce5eef7",
+          "Package.resolved": "1102d0558075e0ec3ac19df700adb4ef717d5bc5eb8ab8f007357a8571f2cdbb"
+        },
+        "replacement_sha256": {
+          "Package.swift": "faffadddba07a4d7d044a997259ddf88394465173daab357ac5cd3abf31f95d6",
+          "Package.resolved": "6578340f2be32b69ff944c97576fb0fe1cc9f02f2bb0df09a3ac6a1dd71ca1be"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"5555555555555555555555555555555555555555\",\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+      },
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"5555555555555555555555555555555555555555\",\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "v3-two-reviewed",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "app/Package.swift"
+              },
+              "next": "2.3.4"
+            },
+            {
+              "dep": {
+                "name": "org/helper",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "app/Package.swift"
+              },
+              "next": "1.9.8"
+            }
+          ]
+        },
+        "files": {
+          "app/Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "app/Package.resolved": "{\n  \"originHash\" : \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"pins\" : [\n    {\n      \"identity\" : \"helper\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/ORG/helper.git\",\n      \"state\" : {\n        \"revision\" : \"2222222222222222222222222222222222222222\",\n        \"version\" : \"1.2.3\"\n      }\n    },\n    {\n      \"identity\" : \"widget\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/org/widget\",\n      \"state\" : {\n        \"revision\" : \"1111111111111111111111111111111111111111\",\n        \"version\" : \"1.2.3\"\n      }\n    }\n  ],\n  \"version\" : 3\n}\n"
+        },
+        "tracked_paths": [
+          "app/Package.swift",
+          "app/Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "app/Package.swift": "717ca2fb56866185eae4a066df578b083a8100f4e64e353b16760a83dce5eef7",
+          "app/Package.resolved": "7dfba8b6f13bc62bd504ba5c38f1c3e16bacf5e692c88fb256721758ef38e3a9"
+        },
+        "replacement_sha256": {
+          "app/Package.swift": "bf58e093aa0f597abad6458b3bff3ebeb01c607e395a3c9e850ff9812e78e21b",
+          "app/Package.resolved": "aef6a2d87a48f85ec59028558d6563847f85198b97278007b30838492c417209"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          },
+          {
+            "package": "org/helper",
+            "source": "https://github.com/org/helper",
+            "old_version": "1.2.3",
+            "new_version": "1.9.8",
+            "old_revision": "2222222222222222222222222222222222222222",
+            "new_revision": "6666666666666666666666666666666666666666"
+          }
+        ]
+      },
+      "expected": {
+        "app/Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.9.8\"),\n    ]\n)\n",
+        "app/Package.resolved": "{\n  \"originHash\" : \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"pins\" : [\n    {\n      \"identity\" : \"helper\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/ORG/helper.git\",\n      \"state\" : {\n        \"revision\" : \"6666666666666666666666666666666666666666\",\n        \"version\" : \"1.9.8\"\n      }\n    },\n    {\n      \"identity\" : \"widget\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/org/widget\",\n      \"state\" : {\n        \"revision\" : \"5555555555555555555555555555555555555555\",\n        \"version\" : \"2.3.4\"\n      }\n    }\n  ],\n  \"version\" : 3\n}\n"
+      },
+      "reference": {
+        "app/Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.9.8\"),\n    ]\n)\n",
+        "app/Package.resolved": "{\n  \"originHash\" : \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"pins\" : [\n    {\n      \"identity\" : \"helper\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/ORG/helper.git\",\n      \"state\" : {\n        \"revision\" : \"6666666666666666666666666666666666666666\",\n        \"version\" : \"1.9.8\"\n      }\n    },\n    {\n      \"identity\" : \"widget\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/org/widget\",\n      \"state\" : {\n        \"revision\" : \"5555555555555555555555555555555555555555\",\n        \"version\" : \"2.3.4\"\n      }\n    }\n  ],\n  \"version\" : 3\n}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "v2-compact-crlf",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "nested/app/Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "nested/app/Package.swift": "// swift-tools-version: 6.0\r\nimport PackageDescription\r\n\r\nlet package = Package(\r\n    name: \"Fixture\",\r\n    dependencies: [\r\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\r\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\r\n    ]\r\n)\r\n",
+          "nested/app/Package.resolved": "{\"pins\":[{\"identity\":\"helper\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/ORG/helper.git\",\"state\":{\"revision\":\"2222222222222222222222222222222222222222\",\"version\":\"1.2.3\"}},{\"identity\":\"widget\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/org/widget\",\"state\":{\"revision\":\"1111111111111111111111111111111111111111\",\"version\":\"1.2.3\"}}],\"version\":2}\n"
+        },
+        "tracked_paths": [
+          "nested/app/Package.swift",
+          "nested/app/Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "nested/app/Package.swift": "5a2921a0dde8a022ff8ba04c4ccd28e997657ad53f283d759eb93232a1e81de6",
+          "nested/app/Package.resolved": "3c0502d8407cb06921d34d5c0cae0f73c6b980bf34141f766280fff8e7962f23"
+        },
+        "replacement_sha256": {
+          "nested/app/Package.swift": "b6743d42645bb00df0bb089c390db97c99509d8f7c8e3580588b4fe03a3f8292",
+          "nested/app/Package.resolved": "00da026c65c065fdc2a27b94f65a251c1538dc0cb378e675b23c73745cbf49de"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": {
+        "nested/app/Package.swift": "// swift-tools-version: 6.0\r\nimport PackageDescription\r\n\r\nlet package = Package(\r\n    name: \"Fixture\",\r\n    dependencies: [\r\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\r\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\r\n    ]\r\n)\r\n",
+        "nested/app/Package.resolved": "{\"pins\":[{\"identity\":\"helper\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/ORG/helper.git\",\"state\":{\"revision\":\"2222222222222222222222222222222222222222\",\"version\":\"1.2.3\"}},{\"identity\":\"widget\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/org/widget\",\"state\":{\"revision\":\"5555555555555555555555555555555555555555\",\"version\":\"2.3.4\"}}],\"version\":2}\n"
+      },
+      "reference": {
+        "nested/app/Package.swift": "// swift-tools-version: 6.0\r\nimport PackageDescription\r\n\r\nlet package = Package(\r\n    name: \"Fixture\",\r\n    dependencies: [\r\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\r\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\r\n    ]\r\n)\r\n",
+        "nested/app/Package.resolved": "{\"pins\":[{\"identity\":\"helper\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/ORG/helper.git\",\"state\":{\"revision\":\"2222222222222222222222222222222222222222\",\"version\":\"1.2.3\"}},{\"identity\":\"widget\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/org/widget\",\"state\":{\"revision\":\"5555555555555555555555555555555555555555\",\"version\":\"2.3.4\"}}],\"version\":2}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "v3-one-of-two",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"originHash\" : \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"pins\" : [\n    {\n      \"identity\" : \"helper\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/ORG/helper.git\",\n      \"state\" : {\n        \"revision\" : \"2222222222222222222222222222222222222222\",\n        \"version\" : \"1.2.3\"\n      }\n    },\n    {\n      \"identity\" : \"widget\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/org/widget\",\n      \"state\" : {\n        \"revision\" : \"1111111111111111111111111111111111111111\",\n        \"version\" : \"1.2.3\"\n      }\n    }\n  ],\n  \"version\" : 3\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "Package.swift": "717ca2fb56866185eae4a066df578b083a8100f4e64e353b16760a83dce5eef7",
+          "Package.resolved": "7dfba8b6f13bc62bd504ba5c38f1c3e16bacf5e692c88fb256721758ef38e3a9"
+        },
+        "replacement_sha256": {
+          "Package.swift": "faffadddba07a4d7d044a997259ddf88394465173daab357ac5cd3abf31f95d6",
+          "Package.resolved": "f10820ccb29f05b1496b3a05140d9e623d98190a072e35d39dde9ebb51dbf7a5"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"originHash\" : \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"pins\" : [\n    {\n      \"identity\" : \"helper\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/ORG/helper.git\",\n      \"state\" : {\n        \"revision\" : \"2222222222222222222222222222222222222222\",\n        \"version\" : \"1.2.3\"\n      }\n    },\n    {\n      \"identity\" : \"widget\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/org/widget\",\n      \"state\" : {\n        \"revision\" : \"5555555555555555555555555555555555555555\",\n        \"version\" : \"2.3.4\"\n      }\n    }\n  ],\n  \"version\" : 3\n}\n"
+      },
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"originHash\" : \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"pins\" : [\n    {\n      \"identity\" : \"helper\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/ORG/helper.git\",\n      \"state\" : {\n        \"revision\" : \"2222222222222222222222222222222222222222\",\n        \"version\" : \"1.2.3\"\n      }\n    },\n    {\n      \"identity\" : \"widget\",\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : \"https://github.com/org/widget\",\n      \"state\" : {\n        \"revision\" : \"5555555555555555555555555555555555555555\",\n        \"version\" : \"2.3.4\"\n      }\n    }\n  ],\n  \"version\" : 3\n}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "stale-exact-from",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"1111111111111111111111111111111111111111\",\n        \"version\": \"1.2.2\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "Package.swift": "717ca2fb56866185eae4a066df578b083a8100f4e64e353b16760a83dce5eef7",
+          "Package.resolved": "33b8fff9d439e305147872ca20b6588d30f3d817897518fa50592080ceae49d0"
+        },
+        "replacement_sha256": {
+          "Package.swift": "faffadddba07a4d7d044a997259ddf88394465173daab357ac5cd3abf31f95d6",
+          "Package.resolved": "33b8fff9d439e305147872ca20b6588d30f3d817897518fa50592080ceae49d0"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": null,
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "multiple-tracked-locks",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"1111111111111111111111111111111111111111\",\n        \"version\": \"1.2.3\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n",
+          "Other.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"1111111111111111111111111111111111111111\",\n        \"version\": \"1.2.3\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml",
+          "Other.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+        ],
+        "source_sha256": {
+          "Package.swift": "717ca2fb56866185eae4a066df578b083a8100f4e64e353b16760a83dce5eef7",
+          "Package.resolved": "1102d0558075e0ec3ac19df700adb4ef717d5bc5eb8ab8f007357a8571f2cdbb",
+          "Other.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "1102d0558075e0ec3ac19df700adb4ef717d5bc5eb8ab8f007357a8571f2cdbb"
+        },
+        "replacement_sha256": {
+          "Package.swift": "faffadddba07a4d7d044a997259ddf88394465173daab357ac5cd3abf31f95d6",
+          "Package.resolved": "6578340f2be32b69ff944c97576fb0fe1cc9f02f2bb0df09a3ac6a1dd71ca1be"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": null,
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"5555555555555555555555555555555555555555\",\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n",
+        "Other.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"5555555555555555555555555555555555555555\",\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "range-different-pin",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", from: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"1111111111111111111111111111111111111111\",\n        \"version\": \"1.2.2\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "Package.swift": "58c8359e3d89c1d8dd5f9cc7db7d542f516b5f0cf6a73eab00695bb49535a6d7",
+          "Package.resolved": "33b8fff9d439e305147872ca20b6588d30f3d817897518fa50592080ceae49d0"
+        },
+        "replacement_sha256": {
+          "Package.swift": "d2f296fb8e81941ccda162ea7bc4542e53504428f47488b8b60e76aac28414b3",
+          "Package.resolved": "6578340f2be32b69ff944c97576fb0fe1cc9f02f2bb0df09a3ac6a1dd71ca1be"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": null,
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", from: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/org/widget\",\n      \"state\": {\n        \"revision\": \"5555555555555555555555555555555555555555\",\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "from: \"1.2.3\""
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "registry-no-revision",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "scope.widget",
+                "manager": "swift",
+                "datasource": "swift-package-registry",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(id: \"scope.widget\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"scope.widget\",\n      \"kind\": \"registry\",\n      \"location\": \"scope.widget\",\n      \"state\": {\n        \"version\": \"1.2.3\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "Package.swift": "8525639f1174c9b909982f29bcb5d1e2176a78e2b2c710ea0efc6b6bf7787200",
+          "Package.resolved": "18ad16bbac82b729468b2204743fd786eb336bc194109293003370f420b12392"
+        },
+        "replacement_sha256": {
+          "Package.swift": "639183568cce40728a4fb5c34062d4a6190db879291905719ee69a2c00be221f",
+          "Package.resolved": "ae10c1aa882fe1417bbcbef2532de56c649766b25ae9cb8ceea8b9bd2bb72431"
+        },
+        "trusted": [
+          {
+            "package": "scope.widget",
+            "source": "https://registry.invalid",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": null,
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(id: \"scope.widget\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"scope.widget\",\n      \"kind\": \"registry\",\n      \"location\": \"scope.widget\",\n      \"state\": {\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+      },
+      "declared": [
+        [
+          "scope.widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    },
+    {
+      "name": "cross-protocol-lock",
+      "request": {
+        "schema": 1,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "weekly",
+          "updates": [
+            {
+              "dep": {
+                "name": "Org/Widget",
+                "manager": "swift",
+                "datasource": "github-tags",
+                "current": "1.2.3",
+                "file": "Package.swift"
+              },
+              "next": "2.3.4"
+            }
+          ]
+        },
+        "files": {
+          "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"1.2.3\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+          "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"git@github.com:Org/Widget.git\",\n      \"state\": {\n        \"revision\": \"1111111111111111111111111111111111111111\",\n        \"version\": \"1.2.3\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+        },
+        "tracked_paths": [
+          "Package.swift",
+          "Package.resolved",
+          "README.md",
+          ".github/workflows/check.yml"
+        ],
+        "source_sha256": {
+          "Package.swift": "717ca2fb56866185eae4a066df578b083a8100f4e64e353b16760a83dce5eef7",
+          "Package.resolved": "c75479ed175351a3ee254d9d8fdb5816d8a0c56a04dead346e57d7dbb242a92c"
+        },
+        "replacement_sha256": {
+          "Package.swift": "faffadddba07a4d7d044a997259ddf88394465173daab357ac5cd3abf31f95d6",
+          "Package.resolved": "73c790a9ac83080a6747501b03d9c132f20adebb704b99d7bcf5b563392c41e7"
+        },
+        "trusted": [
+          {
+            "package": "Org/Widget",
+            "source": "https://github.com/org/widget",
+            "old_version": "1.2.3",
+            "new_version": "2.3.4",
+            "old_revision": "1111111111111111111111111111111111111111",
+            "new_revision": "5555555555555555555555555555555555555555"
+          }
+        ]
+      },
+      "expected": null,
+      "reference": {
+        "Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fixture\",\n    dependencies: [\n        .package(url: \"https://github.com/Org/Widget.git\", exact: \"2.3.4\"),\n        .package(url: \"https://github.com/org/helper\", exact: \"1.2.3\"),\n    ]\n)\n",
+        "Package.resolved": "{\n  \"pins\": [\n    {\n      \"identity\": \"helper\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"https://github.com/ORG/helper.git\",\n      \"state\": {\n        \"revision\": \"2222222222222222222222222222222222222222\",\n        \"version\": \"1.2.3\"\n      }\n    },\n    {\n      \"identity\": \"widget\",\n      \"kind\": \"remoteSourceControl\",\n      \"location\": \"git@github.com:Org/Widget.git\",\n      \"state\": {\n        \"revision\": \"5555555555555555555555555555555555555555\",\n        \"version\": \"2.3.4\"\n      }\n    }\n  ],\n  \"version\": 2\n}\n"
+      },
+      "declared": [
+        [
+          "Org/Widget",
+          "1.2.3"
+        ],
+        [
+          "org/helper",
+          "1.2.3"
+        ]
+      ]
+    }
+  ]
+}

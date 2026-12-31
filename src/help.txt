@@ -80,6 +80,7 @@ Preview and verification
   verify-cargo-graph
   verify-cargo-update GROUP BASE_SHA
   verify-go-leaf-sums GROUP BASE_SHA
+  branch-go-leaf-sums GROUP BASE_SHA
   verify-gradle GROUP BASE_SHA
   verify-homebrew GROUP BASE_SHA
   verify-homebrew-platforms GROUP BASE_SHA
@@ -96,6 +97,7 @@ Preview and verification
   verify-pnpm-dev-pins [--head BASE_SHA] [--selected]
   verify-pnpm-workspace GROUP BASE_SHA
   verify-terraform-provider-lock GROUP BASE_SHA
+  verify-swift-lock GROUP BASE_SHA
   verify-workspace GROUP BASE_SHA
   verify-yarn GROUP BASE_SHA
   verify-yarn-dev-pins [--head BASE_SHA] [--selected]

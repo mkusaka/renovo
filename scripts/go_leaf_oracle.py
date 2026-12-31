@@ -5,6 +5,7 @@ from copy import deepcopy
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -172,7 +173,84 @@ def observe(root, go, proxy, label, manifest, sums=None, tidy=False):
     return result
 
 
-def replay(root, go, binary=None):
+def branch_replay(root, go, proxy, binary, case, index):
+    """Create only a local disposable candidate; generic stage/restore remain held."""
+    repo = root / ("branch-" + case["name"])
+    repo.mkdir()
+    git_env = dict(PATH=os.environ["PATH"], GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+
+    def git(*args):
+        run = subprocess.run(["git", "-c", "user.name=Fixture", "-c",
+                              "user.email=fixture@example.invalid", "-c",
+                              "commit.gpgSign=false", "-c", "core.hooksPath="+os.devnull, *args],
+                             cwd=repo, env=git_env, capture_output=True, check=True, timeout=30)
+        return run.stdout
+
+    def write(path, raw):
+        target=repo/path
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes(raw.encode())
+
+    def native(args, request=None, hold=None):
+        run=subprocess.run([binary,*args],cwd=repo,env={"PATH":os.environ["PATH"]},
+                           input=json.dumps(request if request is not None else {}).encode(),
+                           capture_output=True,timeout=30)
+        if hold:
+            require(run.returncode==1 and run.stderr==hold and not run.stdout)
+            return None
+        require(not run.returncode and not run.stderr)
+        return load(run.stdout)
+
+    git("init","-q","-b","main","--object-format="+("sha1" if index%2==0 else "sha256"))
+    request=deepcopy(case["payload"])
+    manifest,lock=case["manifest"],case["lock"]
+    source=manifest.removesuffix("go.mod")+"project.go"
+    for path,raw in request["files"].items():
+        write(path,raw)
+    write(source,APP)
+    write("README.md","base\n")
+    write("notes.txt","base\n")
+    git("add",".")
+    git("commit","-qm","base")
+    base=git("rev-parse","HEAD").decode().strip()
+    request["revision"]=base
+    write(manifest,"dirty manifest\n")
+    write(lock,"dirty sum\n")
+    write("README.md","dirty readme\n")
+    write("notes.txt","staged note\n")
+    git("add","notes.txt")
+    status=git("status","--porcelain")
+    index_tree=git("write-tree")
+    published=native(["branch-go-leaf-sums","go-leaf",base],request)
+    commit=published["commit"]
+    tree=git("show","-s","--format=%T",commit).decode().strip()
+    require(published["created"] is True and published["branch"]==f"renovo/{base}/{tree}")
+    require(git("show","-s","--format=%P",commit).decode().strip()==base)
+    candidate={path:git("show",f"{commit}:{path}").decode() for path in (manifest,lock)}
+    require(candidate==case["expected"] and git("show",f"{commit}:{source}").decode()==APP)
+    changed={manifest}
+    if request["files"][lock]!=candidate[lock]:
+        changed.add(lock)
+    require(set(git("diff","--name-only",base,commit).decode().splitlines())==changed)
+    repeated=native(["branch-go-leaf-sums","go-leaf",base],request)
+    require(repeated["created"] is False and repeated["commit"]==commit)
+    # Re-run the actual SDK on the candidate's exact committed bytes in a
+    # fresh local-only cache. No Git checkout of proposed code occurs.
+    frozen=observe(root,go,proxy,"branch-frozen-"+case["name"],candidate[manifest],candidate[lock])
+    require(frozen==dict(mod=candidate[manifest],sums=candidate[lock]))
+    native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+    withdrawn=native(["withdraw-local",base,tree,commit])
+    require(withdrawn["restored"] is False)
+    native(["restore-local",base,tree,commit],hold=b"renovo: Go module artifact verification required\n")
+    require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}").decode().strip()==commit)
+    native(["branch-go-leaf-sums","go-leaf",base],request,hold=b"renovo: Go leaf branch publication failed\n")
+    require(git("status","--porcelain")==status and git("write-tree")==index_tree
+            and git("rev-parse","HEAD").decode().strip()==base)
+    return len(changed)==1
+
+
+def replay(root, go, binary=None, *, branch=False):
     version = subprocess.run([go, "version"], cwd=root, env={"GOTOOLCHAIN": "local"},
                              check=True, capture_output=True, timeout=20)
     require(version.stdout.decode().split()[2] == SDK)
@@ -221,6 +299,14 @@ def replay(root, go, binary=None):
         require(coverage["complete"] is True)
     metrics.update(native_byte_matches=4, native_verified_repeats=4, ordinary_holds=4,
                    empty_replans=4, stale_holds=4, complete_sums=4)
+    if branch:
+        unchanged_sums=sum(branch_replay(root,go,proxy,binary,case,index)
+                           for index,case in enumerate(fixtures))
+        require(unchanged_sums==1)
+        metrics.update(reviewed_local_branches=4, branch_exact_pairs=4, same_commit_retries=4,
+                       branch_frozen_repeats=4, unchanged_sum_branches=unchanged_sums,
+                       generic_stage_holds=4, withdrawals=4, generic_restore_holds=4,
+                       withdrawn_republish_holds=4)
     return metrics
 
 
@@ -228,12 +314,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--go", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--branch", action="store_true", help="also compare explicit reviewed local Git branches")
     args = parser.parse_args()
+    if args.branch and args.binary is None:
+        parser.error("--branch requires --binary")
     try:
         require(load(CAPTURE.read_bytes()) == fixture_document())
         with tempfile.TemporaryDirectory() as directory:
             result = replay(Path(directory), args.go.resolve(strict=True),
-                            args.binary.resolve(strict=True) if args.binary else None)
+                            args.binary.resolve(strict=True) if args.binary else None, branch=args.branch)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Go leaf checksum replay failed\n")

@@ -67,7 +67,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
-| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [reviewed Go checksum history and direct leaf controls; workspace and ordinary stale sum holds](providers.md) |
+| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [verified Go checksum history and exact reviewed local leaf branch; generic stage/restore and workspace held](go-leaf-local-branch.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
 | haskell-cabal | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hackage | None recorded | Unclassified |
@@ -125,7 +125,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | setup-cfg | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | smithy | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | sveltos | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| swift | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
+| swift | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | [read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held](swift-exact-pin.md) |
 | tekton | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal and direct lock guard; registry and additional module scopes held](providers.md) |
 | terraform-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |

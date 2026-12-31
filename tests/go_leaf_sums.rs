@@ -17,6 +17,7 @@ fn invoke(root: &Path, args: &[&str], input: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(root)
         .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
         .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .args(args)
         .stdin(Stdio::piped())
@@ -31,6 +32,20 @@ fn invoke(root: &Path, args: &[&str], input: &Value) -> Output {
         .write_all(&serde_json::to_vec(input).unwrap())
         .unwrap();
     child.wait_with_output().unwrap()
+}
+
+fn invoke_no_input(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap()
 }
 
 fn verify(root: &Path, input: &Value) -> Output {
@@ -167,4 +182,294 @@ fn receipt_binding_and_unsupported_module_shapes_fail_closed() {
         .into();
     held(dir.path(), &conflict);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+const BRANCH_HOLD: &[u8] = b"renovo: Go leaf branch publication failed\n";
+const ARTIFACT_HOLD: &[u8] = b"renovo: Go module artifact verification required\n";
+const APP: &str = "package project\nimport (\"example.invalid/leaf\";\"example.invalid/keep\")\nvar _ = leaf.Value\nvar _ = keep.Value\n";
+
+fn git_bytes(root: &Path, args: &[&str]) -> Vec<u8> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgSign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}");
+    output.stdout
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    String::from_utf8(git_bytes(root, args))
+        .unwrap()
+        .trim()
+        .to_owned()
+}
+
+fn write(root: &Path, path: &str, source: &str) {
+    let dest = root.join(path);
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    fs::write(dest, source).unwrap();
+}
+
+fn init(root: &Path, case: &Value, object: &str) -> Value {
+    git(
+        root,
+        &[
+            "init",
+            "-q",
+            "-b",
+            "main",
+            &format!("--object-format={object}"),
+        ],
+    );
+    let mut request = case["payload"].clone();
+    for (path, source) in request["files"].as_object().unwrap() {
+        write(root, path, source.as_str().unwrap());
+    }
+    let manifest = case["manifest"].as_str().unwrap();
+    let project = format!("{}project.go", manifest.strip_suffix("go.mod").unwrap());
+    write(root, &project, APP);
+    write(root, "README.md", "fixture\n");
+    write(root, "notes.txt", "fixture\n");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "base"]);
+    request["revision"] = git(root, &["rev-parse", "HEAD"]).into();
+    request
+}
+
+fn branch(root: &Path, request: &Value, base: &str) -> Output {
+    invoke(root, &["branch-go-leaf-sums", "go-leaf", base], request)
+}
+
+fn branch_held(root: &Path, request: &Value, base: &str, diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let result = branch(root, request, base);
+    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(result.stderr, diagnostic);
+    assert!(result.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+}
+
+#[test]
+fn sealed_go_branch_exact_pair_and_history_preserve_unrelated_state() {
+    let document = fixture();
+    for (index, case) in document["cases"].as_array().unwrap().iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let request = init(
+            root,
+            case,
+            if index.is_multiple_of(2) {
+                "sha1"
+            } else {
+                "sha256"
+            },
+        );
+        let base = request["revision"].as_str().unwrap();
+        let manifest = case["manifest"].as_str().unwrap();
+        let lock = case["lock"].as_str().unwrap();
+        // Neither dirty reviewed files nor unrelated staged changes can
+        // be silently used or mutated by the private index publisher.
+        write(root, manifest, "dirty manifest only\n");
+        write(root, lock, "dirty sum only\n");
+        write(root, "README.md", "dirty readme\n");
+        write(root, "notes.txt", "staged note\n");
+        git(root, &["add", "notes.txt"]);
+        let index_tree = git(root, &["write-tree"]);
+        let status = git(root, &["status", "--porcelain"]);
+        let expected = accepted(invoke(
+            root,
+            &["verify-go-leaf-sums", "go-leaf", base],
+            &request,
+        ));
+        assert_eq!(expected, case["expected"]);
+        let result = accepted(branch(root, &request, base));
+        assert_eq!(result["created"], true);
+        let commit = result["commit"].as_str().unwrap();
+        let tree = git(root, &["show", "-s", "--format=%T", commit]);
+        assert_eq!(git(root, &["show", "-s", "--format=%P", commit]), base);
+        assert_eq!(result["branch"], format!("renovo/{base}/{tree}"));
+        for path in [manifest, lock] {
+            assert_eq!(
+                git_bytes(root, &["show", &format!("{commit}:{path}")]),
+                expected[path].as_str().unwrap().as_bytes()
+            );
+        }
+        let mut expected_paths = vec![manifest];
+        if request["files"][lock] != expected[lock] {
+            expected_paths.push(lock);
+        }
+        expected_paths.sort_unstable();
+        let changed = git(root, &["diff", "--name-only", base, commit]);
+        assert_eq!(changed.lines().collect::<Vec<_>>(), expected_paths);
+        let retry = accepted(branch(root, &request, base));
+        assert_eq!(retry["created"], false);
+        assert_eq!(retry["commit"], commit);
+        let stage = invoke_no_input(root, &["stage-check", base, &tree, commit]);
+        assert_eq!(stage.status.code(), Some(1));
+        assert_eq!(
+            stage.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        assert!(stage.stdout.is_empty());
+        let withdrawn = accepted(invoke_no_input(
+            root,
+            &["withdraw-local", base, &tree, commit],
+        ));
+        assert_eq!(withdrawn["restored"], false);
+        let restore = invoke_no_input(root, &["restore-local", base, &tree, commit]);
+        assert_eq!(restore.status.code(), Some(1));
+        assert_eq!(restore.stderr, ARTIFACT_HOLD);
+        assert!(restore.stdout.is_empty());
+        assert_eq!(
+            git(
+                root,
+                &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")]
+            ),
+            commit
+        );
+        branch_held(root, &request, base, BRANCH_HOLD);
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
+        assert_eq!(git(root, &["status", "--porcelain"]), status);
+        assert_eq!(git(root, &["write-tree"]), index_tree);
+    }
+}
+
+#[test]
+fn hidden_go_controls_aliases_and_other_module_rosters_do_not_authorize_local_branch() {
+    let document = fixture();
+    // Nested module makes ancestor/sibling and directory aliases observable.
+    let case = &document["cases"][1];
+    for extra in [
+        "go.work",
+        "go.work.sum",
+        "other/go.mod",
+        "other/go.sum",
+        "apps/go/vendor/modules.txt",
+        "vendor/modules.txt",
+        "apps/go/custom.mod",
+        "apps/go/custom.sum",
+        ".goenv",
+        "go.env",
+        ".go-version",
+        ".tool-versions",
+        "apps/go/.mise.toml",
+        "other/foreign.go",
+        "APPS/go/notes.txt",
+        "apps/go/GO.MOD",
+        "README.MD",
+        "apps/go/aux.txt",
+        ".gitmodules",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut request = init(root, case, "sha1");
+        // A selected alias that cannot coexist on a case-folding filesystem
+        // is still rejected by the pure roster test. Skip only the physical
+        // fixture if the host refuses to create distinct names.
+        if root.join(extra).exists()
+            || (extra.starts_with("APPS/") && root.join("APPS").is_dir())
+            || (cfg!(windows) && extra.ends_with("/aux.txt"))
+        {
+            continue;
+        }
+        let source = if extra == ".gitmodules" {
+            "[submodule \"fixture\"]\n\tpath = hidden\n\turl = https://example.invalid/none\n"
+        } else {
+            "unreviewed tracked fixture\n"
+        };
+        write(root, extra, source);
+        git(root, &["add", "--", extra]);
+        git(root, &["commit", "-qm", "hidden"]);
+        let base = git(root, &["rev-parse", "HEAD"]);
+        request["revision"] = base.clone().into();
+        fs::remove_file(root.join(extra)).unwrap();
+        // Read-only verification is still useful when the caller supplies
+        // the narrow snapshot. The actual Git branch cannot trust omission.
+        assert_eq!(
+            accepted(invoke(
+                root,
+                &["verify-go-leaf-sums", "go-leaf", &base],
+                &request
+            )),
+            case["expected"]
+        );
+        branch_held(root, &request, &base, BRANCH_HOLD);
+    }
+}
+
+#[test]
+fn stale_go_leaf_inputs_head_and_nonregular_tree_entries_hold() {
+    let document = fixture();
+    let case = &document["cases"][0];
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut request = init(root, case, "sha1");
+    let base = request["revision"].as_str().unwrap().to_owned();
+    let mut stale = request.clone();
+    stale["files"]["go.sum"] = document["cases"][2]["payload"]["files"]["go.sum"].clone();
+    // Another valid history inventory can be independently compared, but
+    // it cannot be substituted for the selected committed base bytes.
+    accepted(invoke(
+        root,
+        &["verify-go-leaf-sums", "go-leaf", &base],
+        &stale,
+    ));
+    branch_held(root, &stale, &base, BRANCH_HOLD);
+    let mut wrong = request.clone();
+    wrong["trusted"][0]["leaf"] = false.into();
+    branch_held(root, &wrong, &base, BAD);
+    write(root, "README.md", "new baseline\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "changed"]);
+    branch_held(root, &request, &base, BRANCH_HOLD);
+    let changed = git(root, &["rev-parse", "HEAD"]);
+    request["revision"] = changed.clone().into();
+    let gitlink = git(root, &["rev-parse", "HEAD"]);
+    git(
+        root,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{gitlink},hidden-module"),
+        ],
+    );
+    git(root, &["commit", "-qm", "gitlink"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    request["revision"] = base.clone().into();
+    branch_held(root, &request, &base, BRANCH_HOLD);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_anywhere_in_the_selected_go_tree_is_held() {
+    let document = fixture();
+    let case = &document["cases"][0];
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut request = init(root, case, "sha1");
+    std::os::unix::fs::symlink("README.md", root.join("linked-doc")).unwrap();
+    git(root, &["add", "linked-doc"]);
+    git(root, &["commit", "-qm", "link"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    request["revision"] = base.clone().into();
+    fs::remove_file(root.join("linked-doc")).unwrap();
+    branch_held(root, &request, &base, BRANCH_HOLD);
 }

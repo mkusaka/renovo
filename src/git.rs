@@ -1,5 +1,6 @@
 //! Local publisher for a trusted Git repository. Never check out proposed content.
 mod go_companion;
+mod go_leaf;
 mod gradle_companion;
 mod nuget;
 mod nuget_leaf;
@@ -128,6 +129,22 @@ pub(crate) fn create_nuget_leaf_branch(
         proposal.changes(),
         proposal.originals(),
         b"Update verified NuGet leaf dependencies\n",
+    )
+}
+
+/// Separate local-only branch for an independently reviewed standalone Go
+/// module. The generic artifact guards are not weakened or bypassable by
+/// a raw file map; the sealed checksum proposal and immutable roster agree.
+pub(crate) fn create_go_leaf_branch(
+    base: &str,
+    proposal: &crate::lockfile::go_sums::leaf::GoLeafProposal,
+) -> Result<Published, String> {
+    go_leaf::check(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified Go leaf dependencies\n",
     )
 }
 
