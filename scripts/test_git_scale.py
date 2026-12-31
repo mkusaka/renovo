@@ -38,6 +38,41 @@ class GitScale(unittest.TestCase):
         paths = scale.workspace_entries(256, scale.MAX_WORKSPACES)
         self.assertLess(sum(len(path.encode()) + 1 for path, _ in paths) + 256 * 32, 8 << 20)
 
+    def test_workspace_modes_distinguish_known_owner_and_actual_pair(self):
+        fixture = dict(scale.workspace_entries(2, 3, known_owner=False))
+        self.assertEqual(len(fixture), 20)
+        self.assertNotIn("tree/0001/app/package-lock.json", fixture)
+        self.assertIn("tree/0001-extra/pnpm-lock.yaml", fixture)
+        old, new = scale.paired_fixture()
+        self.assertNotEqual(old["package.json"], new["package.json"])
+        self.assertNotEqual(old["package-lock.json"], new["package-lock.json"])
+        known = dict(scale.workspace_entries(2, 3, lock=old["package-lock.json"].encode()))
+        self.assertEqual(known["tree/0001/app/package-lock.json"], old["package-lock.json"].encode())
+        for kwargs in ({"workspaces": 0, "workspace_mode": "pending"},
+                       {"workspaces": 0, "workspace_mode": "paired"},
+                       {"workspaces": 1, "workspace_mode": "unknown"}):
+            with self.assertRaises(ValueError):
+                scale.trial({}, "sha1", 1, 1, **kwargs)
+        with self.assertRaises(ValueError):
+            scale.trial({}, "sha1", 129, 1, workspaces=1, workspace_mode="paired")
+
+    def test_pending_hold_exact_diagnostic_and_balanced_timing(self):
+        status = Mock(returncode=1, stdout=b"", stderr=scale.PENDING_NODE_LOCK)
+        invoke = Mock(return_value=status)
+        ticks = [0, 900, 0, 800, 0, 1, 0, 3, 0, 5, 0, 3]
+        with patch.object(scale, "perf_counter_ns", side_effect=[x * 1000000 for x in ticks]):
+            report = scale.measure_hold(invoke, {"baseline": "a", "candidate": "b"},
+                                        ["stage-check"], 2)
+        self.assertEqual(report["returncode"], 1)
+        self.assertEqual(report["median_ms"], {"baseline": 2, "candidate": 4})
+        self.assertEqual([c.args[0] for c in invoke.call_args_list], list("ababba"))
+        for result in (Mock(returncode=0, stdout=b"", stderr=scale.PENDING_NODE_LOCK),
+                       Mock(returncode=1, stdout=b"unexpected", stderr=scale.PENDING_NODE_LOCK),
+                       Mock(returncode=1, stdout=b"", stderr=b"other"),
+                       Mock(returncode=2, stdout=b"", stderr=scale.PENDING_NODE_LOCK)):
+            with self.assertRaises(ValueError):
+                scale.measure_hold(Mock(return_value=result), {"candidate": "b"}, ["stage-check"], 1)
+
     def test_companions_use_one_index_write_and_deduplicated_objects(self):
         invoke = Mock(return_value=b"a" * 64 + b"\n")
         scale.add_companions(invoke, 2, 4)

@@ -1,0 +1,25 @@
+{
+  "binary_sha256": "3da449530275d70590e54586c268c7320f00410cddd740dbaca2fb11334f8c10",
+  "driver_commit": "70e0f31b2d9f58904ab4c4b04f885f34708bd8be6cabd39efe6ad909f569c1f9",
+  "driver_sha256": "bee4e7766cb4cfcbd58a22288565839620f5621d4eace5cc3b7b82afba8692eb",
+  "files": {
+    "git-scale-small-paired.json": {
+      "bytes": 656,
+      "exit": 0,
+      "sha256": "290934d5c57d47fd648766a92e36fe948f4d26bc85ff28f79ca72a6cacc641c8"
+    },
+    "git-scale-small-pending.json": {
+      "bytes": 884,
+      "exit": 0,
+      "sha256": "bace4ffa038bc9a227bee5bf2561153e2811d856f7391d1acf228de538b89182"
+    },
+    "git-scale-small-unowned.json": {
+      "bytes": 657,
+      "exit": 0,
+      "sha256": "874bb8c82b7f29d7f59b668ef1efbf6618a22903611414d5ed9b5b7e74188595"
+    }
+  },
+  "schema": 1,
+  "scope": "Small actual nonquiet correctness only, one timed repetition plus warmup, no comparative performance claim.",
+  "source_commit": "1a8441e2420c9300f6831faf98da997ec1ff3fb440c397d78c7e80f18881c3e4"
+}

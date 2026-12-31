@@ -971,17 +971,50 @@ lockfiles in the tracked Git tree. The default workload stays unchanged.
 python3 -IB scripts/git_scale.py --binary "$CANDIDATE" --baseline "$BASELINE" --files 256 --workspaces 8192 --runs 3
 ```
 
-This mode stages one nested `package.json` per target. Each target has a
-tracked parent manifest and a package lock. Each neighboring tree contains
-six tracked paths with a punctuation-prefixed suffix on the directory
-name. The parent and companion files are present only in the Git index
-and commits. The command must inspect the approved tree and use the
-checkout for neither membership nor lock selection. The largest case has
-49,920 tracked paths, 256 parent manifests, and 256 changed files. The
-driver writes the additional Git entries in one batch using a handful of
-shared synthetic blobs. It prints counts, digests, and timings only.
+The default neighboring-workspace mode now stages one nested
+`package.json` per target **without a known same-directory lock owner**.
+Each target has a tracked parent manifest, and each neighboring tree
+contains six tracked paths with a punctuation-prefixed directory suffix.
+The additional tracked files are index/commit-only. At the largest input
+this is 49,664 tracked paths, 256 parent manifests and 256 changed files.
 
-A separate local comparison isolated the Rust selectors that inspect a
+The earlier optional benchmark staged the same nested manifests while
+leaving known same-directory locks unchanged. That shape must now be held
+by the pending-stage guard. Do not compare old successful stage timings
+with newer rejection timings or claim equivalent progress. To retain the
+old input explicitly and measure the new deterministic hold, run:
+
+```sh
+python3 -IB scripts/git_scale.py --binary "$CANDIDATE" --files 256 --workspaces 8192 --workspace-stage pending --runs 3
+```
+
+This is the historical 49,920 tracked-path fixture (256 changed
+manifests, unchanged tracked locks). The timed `stage-check-hold` must
+return exact exit1, no stdout and only the constant pending diagnostic;
+a success, different diagnostic or changed repository state is a failure.
+The baseline option is valid only if both builds implement that same
+hold contract; it cannot be used to compare old positive semantics.
+
+An independent positive **paired** workload uses the checked-in
+old/new npm graph fixture bytes and stages exact nested manifests
+plus their same-directory lock changes (locks remain index-only).
+The number of target manifests is limited to128 to preserve the existing
+maximum 256 changed paths:
+
+```sh
+python3 -IB scripts/git_scale.py --binary "$CANDIDATE" --files 128 --workspaces 8192 --workspace-stage paired --runs 3
+```
+
+This has 49,536 tracked paths and 256 changed files at the maximum.
+The fixture is a pre-recorded old/new pair, not a new solver/registry run,
+nor an attestation of artifact provenance. Both positive modes still
+require exact receipt bytes and unchanged HEAD/refs/index/worktree;
+the driver writes all additional Git entries in a batch using shared
+synthetic/frozen blobs. The default no-workspaces mandatory benchmark
+is unchanged. A subsequent actual run is required before assigning any
+current performance numbers to these new mode boundaries.
+
+A **historical pre-guard** local comparison isolated the Rust selectors that inspect a
 stream of those 49,920 paths. It excluded Git and subprocess startup.
 The same 256 targets and unchanged parent and rejection results were
 checked on both versions. For each version, 11 timed samples followed
@@ -3262,3 +3295,31 @@ identifies **d6070d72b0873e5ac07811d01e764362ec414a85934a5ec0d958346f9c77d569**
 exactly (compared via `git show` with unchanged bytes). The original
 raw label remains preserved and explicitly corrected in the evidence,
 not silently rewritten.
+
+#### Small actual post-guard workspace mode validation (not a benchmark claim)
+
+The exact urgent known-owner source
+`1a8441e2420c9300f6831faf98da997ec1ff3fb440c397d78c7e80f18881c3e4`
+binary SHA
+`3da449530275d70590e54586c268c7320f00410cddd740dbaca2fb11334f8c10`
+actually ran each new mode separately on disposable Git repositories,
+2 targets/2 neighboring workspaces, SHA-1 and SHA-256, one warmup
+and one timed repeat per operation. All three drivers exited0:
+
+| Separate fixture | Tracked paths | Actual stage outcome both object formats |
+|---|---:|---|
+| unowned | 16 | positive receipt, 2 changed manifests |
+| pending | 18 | exact exit1, empty stdout, constant diagnostic |
+| paired | 18 | positive receipt, 2 manifests + 2 paired locks |
+
+All snapshot comparisons and unchanged HEAD/refs/index/worktree
+checks passed per driver. This was a **nonquiet correctness check**;
+incidental wall measurements in raw JSON are not comparable between
+different scopes and do not establish speed or regression at the
+historical maximum. New driver 8/8 mocked tests also pass. [Raw small
+unowned](benchmark-evidence/git-scale-small-unowned.json),
+[pending](benchmark-evidence/git-scale-small-pending.json),
+[paired](benchmark-evidence/git-scale-small-paired.json) and
+[exact binary/driver/result identities](benchmark-evidence/git-scale-small-evidence.json).
+The paired bytes are frozen input/candidate fixtures, not a new
+package solver or publication run.
