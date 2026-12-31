@@ -78,6 +78,7 @@ fn eligible(
     mode: &str,
     manifest_name: &str,
     lock_name: &str,
+    extra_root: Option<&str>,
     reserved: fn(&str) -> bool,
 ) -> bool {
     if !matches!(mode, "100644" | "100755")
@@ -88,7 +89,7 @@ fn eligible(
     {
         return false;
     }
-    (path == manifest_name || path == lock_name)
+    (path == manifest_name || path == lock_name || extra_root == Some(path))
         || !path.to_ascii_lowercase().split('/').any(reserved)
 }
 
@@ -103,7 +104,7 @@ struct Roster {
 impl Roster {
     #[cfg(test)]
     fn admit(&mut self, path: &str, mode: &str) -> bool {
-        self.admit_for(path, mode, MANIFEST, LOCK, reserved)
+        self.admit_for(path, mode, MANIFEST, LOCK, None, reserved)
     }
 
     fn admit_for(
@@ -112,9 +113,11 @@ impl Roster {
         mode: &str,
         manifest_name: &str,
         lock_name: &str,
+        extra_root: Option<&str>,
         reserved: fn(&str) -> bool,
     ) -> bool {
-        if self.tracked >= MAX_TRACKED || !eligible(path, mode, manifest_name, lock_name, reserved)
+        if self.tracked >= MAX_TRACKED
+            || !eligible(path, mode, manifest_name, lock_name, extra_root, reserved)
         {
             return false;
         }
@@ -144,7 +147,7 @@ impl Roster {
             }
         }
         self.tracked += 1;
-        if path == manifest_name || path == lock_name {
+        if path == manifest_name || path == lock_name || extra_root == Some(path) {
             self.reviewed += 1;
         }
         true
@@ -194,10 +197,49 @@ pub(super) fn check_pair_for(
     }
     let mut roster = Roster::default();
     super::check_tree(base, |path, _, mode| {
-        roster.admit_for(path, mode, manifest_name, lock_name, reserved)
+        roster.admit_for(path, mode, manifest_name, lock_name, None, reserved)
     })?;
     if roster.reviewed != 2 {
         return Err(bad.into());
+    }
+    Ok(())
+}
+
+/// Bun's explicit committed private registry control is an additional
+/// unchanged original blob, not an allowed ordinary path or a permission
+/// to inspect any other registry. Its exact bytes were already validated.
+pub(super) fn check_bun_mirror(
+    base: &str,
+    originals: &BTreeMap<String, String>,
+    changes: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    const MANIFEST: &str = "package.json";
+    const LOCK: &str = "bun.lock";
+    const CONTROL: &str = "bunfig.toml";
+    const BAD: &str = "unsupported reviewed Bun mirror branch layout";
+    if originals.len() != 3
+        || changes.len() != 2
+        || !originals.contains_key(MANIFEST)
+        || !changes.contains_key(MANIFEST)
+        || !originals.contains_key(LOCK)
+        || !originals.contains_key(CONTROL)
+        || changes
+            .get(LOCK)
+            .is_none_or(|lock| originals.get(LOCK) == Some(lock))
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = super::capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err(BAD.into());
+    }
+    let mut roster = Roster::default();
+    super::check_tree(base, |path, _, mode| {
+        roster.admit_for(path, mode, MANIFEST, LOCK, Some(CONTROL), reserved)
+    })?;
+    if roster.reviewed != 3 {
+        return Err(BAD.into());
     }
     Ok(())
 }

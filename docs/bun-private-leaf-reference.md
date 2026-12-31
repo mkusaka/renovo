@@ -46,3 +46,36 @@ integrity values and retained bytes, then independently establish typed
 local publication/stage/recovery before calling this lifecycle closed.
 Unsupported authorities, workspace/transitive layouts, broader solver
 operations and remote publication remain separate.
+
+## Pending explicit mirror-typed candidate
+
+The separately implemented `verify-bun-mirror GROUP BASE_SHA`,
+`branch-bun-mirror GROUP BASE_SHA`, `stage-check-bun-mirror GROUP BASE
+TREE COMMIT`, and `restore-bun-mirror GROUP BASE TREE COMMIT` operate on
+the [complete receipt envelope](../tests/support/bun_1_5_0_private_review.json).
+The only mode choices are paired exact stable literal update and
+maintenance with stable bare caret range. The root must be a standalone
+Bun 1.5.0 package with a normal scalar dependency table, exact text v2
+lock config version 1, unique direct leaf records, no edges or scripts,
+and exactly the committed literal `bunfig.toml` private registry control.
+The private registry must be a canonical literal
+`http://127.0.0.1:<port>/` on a nonprivileged numeric port; it is treated
+as a checked string only. No connection is attempted by native review.
+Every row is bound to its exact old and new supplied compressed archive
+integrity and URI; retained identities must have the same full receipt,
+and a digest cannot bind two different package/version identities. The
+supervisor's script-free/leaf status is attestation, not native archive
+unpacking, execution or registry provenance proof.
+
+Only selected parent declaration and package tuple rows may change in
+paired mode; maintenance never changes the manifest, and the unchanged
+mirror control remains bound in the committed original. Native review
+reconstructs exact raw lock bytes and reparses the entire expected graph
+without normalizing explicit private URIs. Receipt-bound local branch,
+stage and recovery recheck the complete portable regular three-file
+committed roster and candidate's exact changed paths and blobs. Hidden
+managers/config/aliases, malformed controls, inconsistent retained rows
+and wider graph layouts hold. The existing default-registry and generic
+paths remain unchanged; broader stage authority is a separate problem.
+The source candidate needs official native tests and the isolated actual
+source/typed Git replay before this bounded acceptance can be recorded.

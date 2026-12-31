@@ -604,6 +604,8 @@ fn run() -> Result<(), String> {
                     | "verify-cargo-update"
                     | "verify-bun"
                     | "branch-bun"
+                    | "verify-bun-mirror"
+                    | "branch-bun-mirror"
                     | "verify-yarn"
                     | "branch-yarn"
                     | "verify-pnpm"
@@ -688,6 +690,12 @@ fn run() -> Result<(), String> {
             }
             Some("verify-cargo-update") => {
                 output(&renovo::lockfile::cargo::graph::review(&bytes, name, base)?)
+            }
+            Some("verify-bun-mirror") => {
+                output(&renovo::lockfile::bun::mirror::review(&bytes, name, base)?)
+            }
+            Some("branch-bun-mirror") => {
+                output(&renovo::lockfile::bun::mirror::branch(&bytes, name, base)?)
             }
             Some("verify-bun" | "branch-bun") => output(&renovo::publish::bun(
                 &bytes,
@@ -828,6 +836,8 @@ fn run() -> Result<(), String> {
                 | "stage-check-npm-lock-only"
                 | "stage-check-cargo-lock-only"
                 | "restore-cargo-lock-only"
+                | "stage-check-bun-mirror"
+                | "restore-bun-mirror"
                 | "restore-npm-lock-only"
                 | "restore-pnpm-workspace"
                 | "stage-check-gradle"
@@ -883,6 +893,12 @@ fn run() -> Result<(), String> {
             }
             Some("restore-terraform-provider-lock") => {
                 renovo::lockfile::terraform::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-bun-mirror") => {
+                renovo::lockfile::bun::mirror::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("restore-bun-mirror") => {
+                renovo::lockfile::bun::mirror::restore(&bytes, name, base, tree, commit)
             }
             Some("stage-check-cargo-lock-only") => {
                 renovo::lockfile::cargo::graph::lock_only::stage_check(

@@ -23,7 +23,7 @@ MEMBERS = {"package/bin/bun":159201928,"package/package.json":415,"package/READM
 PRECHECK = r"""
 import errno,os,sys
 from pathlib import Path
-assert all(os.readlink('/proc/self/ns/'+name)!=host for name,host in zip(('net','mnt','pid'),sys.argv[1:],strict=True))
+assert all(os.readlink('/proc/self/ns/'+name)!=host for name,host in zip(('net','mnt','pid'),sys.argv[1:4],strict=True))
 status=Path('/proc/self/status').read_text()
 assert next(line.split(':',1)[1].strip() for line in status.splitlines() if line.startswith('CapEff:')).strip('0')==''
 assert next(line.split(':',1)[1].strip() for line in status.splitlines() if line.startswith('NoNewPrivs:'))=='1'
@@ -31,12 +31,16 @@ interfaces=[line.split(':',1)[0].strip() for line in Path('/proc/net/dev').read_
 assert interfaces==['lo'] and len(Path('/proc/net/route').read_text().splitlines())==1
 assert all(not Path(path).exists() for path in ('/workspace','/home','/root','/var','/etc'))
 assert not list(Path('/python/lib/python3.12/site-packages').iterdir())
-for path in ('/runtime/bun','/python/bin/python3.12','/scripts/bun_leaf_runtime.py','/native/renovo'):
+for path in ('/runtime/bun','/python/bin/python3.12','/scripts/bun_leaf_runtime.py','/native/renovo','/usr/bin/git'):
     try:
         fd=os.open(path,os.O_RDWR); os.close(fd); raise AssertionError('writable trusted mount')
     except OSError as error:
         assert error.errno in (errno.EROFS,errno.EACCES,errno.EPERM,errno.ETXTBSY)
-os.execv('/python/bin/python3.12',['/python/bin/python3.12','-B','/scripts/bun_leaf_runtime.py','--binary','/native/renovo'])
+assert sys.argv[4] in ('typed','source')
+argv=['/python/bin/python3.12','-B','/scripts/bun_leaf_runtime.py','--binary','/native/renovo']
+if sys.argv[4]=='typed':
+    argv.append('--typed')
+os.execv(argv[0],argv)
 """
 
 
@@ -71,6 +75,7 @@ def main():
     parser.add_argument("--bun",type=Path,required=True)
     parser.add_argument("--python",type=Path,required=True)
     parser.add_argument("--binary",type=Path,required=True)
+    parser.add_argument("--typed",action="store_true",help="also replay actual solver receipts through typed repository lifecycle")
     parser.add_argument("--capture",type=Path)
     parser.add_argument("--check-source",type=Path,help="check exact frozen raw source pairs; native result is a separate gate")
     args=parser.parse_args()
@@ -92,7 +97,8 @@ def main():
              "--ro-bind",str(python),"/python/bin/python3.12",
              "--ro-bind",str(stdlib),"/python/lib/python3.12",
              "--ro-bind",str(empty),"/python/lib/python3.12/site-packages",
-             "--ro-bind",str(binary),"/native/renovo"]
+             "--ro-bind",str(binary),"/native/renovo","--ro-bind","/usr/bin/git","/usr/bin/git",
+             "--ro-bind","/usr/bin/env","/usr/bin/env"]
         # The shared mirror fixture helpers are source only, no npm runtime.
         for script in ("bun_leaf_runtime.py","npm_lock_only_artifacts.py","compare.py","upstream.py"):
             cmd.extend(("--ro-bind",str(scripts/script),"/scripts/"+script))
@@ -101,7 +107,7 @@ def main():
         for key,value in {"PATH":"/runtime:/usr/bin:/bin","TMPDIR":"/tmp",
                           "PYTHONNOUSERSITE":"1","PYTHONDONTWRITEBYTECODE":"1"}.items():
             cmd.extend(("--setenv",key,value))
-        cmd.extend(("--remount-ro","/","--chdir","/tmp","/python/bin/python3.12","-B","-S","-c",PRECHECK,*host))
+        cmd.extend(("--remount-ro","/","--chdir","/tmp","/python/bin/python3.12","-B","-S","-c",PRECHECK,*host,"typed" if args.typed else "source"))
         result=subprocess.run(cmd,cwd=tmp,env={},input=b"",capture_output=True,timeout=180)
         if result.returncode:
             raise RuntimeError(("isolated Bun",result.stderr.decode(errors="replace")[:6000]))
