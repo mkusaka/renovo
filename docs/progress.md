@@ -3466,3 +3466,21 @@ and A replayed the same exact local branch with seven scoped ordinary
 lifecycle observations and no remote operations. A optimized baseline
 build for normal npm performance is ongoing; final exact whole-suite
 revalidation remains required.
+
+The optimized ordinary source `2de7f553fc4a44432563c6cd8ca38e213b2e1dc4546db38fe6743505cbf7c725`
+built with the official 1.101.0 toolchain, locked/offline and the same
+mold flags as the ordinary npm performance candidate (no path remap);
+actual release build 3m50s. Immutable native SHA-256
+`b5e3f14c930a5838dbf6bde44619295e6424d64c4e9de95796aea01920c9f3da`;
+helpers group benchmark `e1cb2ef8416841bd9189a20ea7848aa6faf1b8b23c0a14712939ed8d432bf610`,
+provider action history `a3a6b6957be7a330fbf8236b91f6334f9945e96ce58ee07e943c0df1cf2b78de`,
+provider memory `270fe1aa952170f28177ece27e3d8110c6a38f53610ef4d9f8c5eff3bec101fe`.
+This establishes the frozen pre-change baseline, not an unmeasured
+performance improvement. The independent ordinary npm candidate will
+be built from this exact parent and measured only after all host
+work explicitly stops.
+
+The failing hosted ordinary Bundler fixture now emits a bounded fixed
+same-run stage/status diagnostic; its root cause is not yet established
+and it remains unverified until the next exact candidate CI. No new
+solver invocation, runner setting or stopped independent task is added.
