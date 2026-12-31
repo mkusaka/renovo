@@ -147,3 +147,26 @@ class Publication(unittest.TestCase):
             for invalid in (recovered[:-1], [*prefix, target, head, ("/git/refs", {}, None)]):
                 with self.assertRaises(ValueError):
                     list(rehearsal.stale_retries(invalid, moved_head, moved_base))
+
+
+    def test_paired_fixture_is_exact_and_complete(self):
+        raw = (Path(rehearsal.__file__).resolve().parents[1] / "tests/support/npm_graph.json").read_bytes()
+        fixture = rehearsal.paired_fixture(raw)
+        self.assertEqual(set(fixture["request"]["files"]), {"package.json", "package-lock.json"})
+        self.assertEqual(set(fixture["expected"]), {"package.json", "package-lock.json"})
+        for changed in (raw+b"\n", raw.replace(b"weekly",b"other!"), b"{}", b"a"*16385):
+            with self.assertRaises(ValueError):
+                rehearsal.paired_fixture(changed)
+
+    def test_paired_summary_cannot_be_substituted_with_manifest_only(self):
+        writes = {key:1 for key in ("/git/trees", "/git/commits", "/git/refs", "/pulls")}
+        ordinary = dict(simulated=True, object_format="sha1", clients=7, requests=66,
+                        posts=writes, lost_responses=2, recovered=True,
+                        acknowledged=dict(clients=2, requests=30, posts=writes),
+                        held=dict(clients=79, requests=364, posts={"/pulls":8}))
+        paired = dict(ordinary, paired_artifact=dict(files=2, fixture_sha256=rehearsal.PAIR_SHA256))
+        self.assertEqual(rehearsal.checked_summary(json.dumps(paired).encode(),"sha1",paired=True),paired)
+        for data,expect_pair in ((ordinary,True),(paired,False),
+                                (dict(paired,paired_artifact=dict(files=1,fixture_sha256=rehearsal.PAIR_SHA256)),True)):
+            with self.assertRaises(ValueError):
+                rehearsal.checked_summary(json.dumps(data).encode(),"sha1",paired=expect_pair)

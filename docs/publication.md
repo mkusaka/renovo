@@ -446,3 +446,40 @@ repository owners, user identities and branch tips also require named
 fields in GitHub replies. A list of positional values cannot stand in for
 an object. Collection endpoints still require arrays of records. Extra
 display metadata remains outside the projection.
+
+### Reviewed paired artifact rehearsal
+
+In addition to the original manifest-only rehearsal, the fixed paired
+npm graph can follow the same isolated publication path. This uses the
+checked-in `npm_graph.json` receipt fixture (SHA-256
+`15e1d7e38bbff1c221f0f0312a52c2db54937ea1c46097197982ca304fecaa9d`),
+independently checked by `npm_graph_oracle.py`. The local CLI must
+accept the paired artifact review, create the exact new package.json
+and package-lock.json as one commit, and return a two-file stage check.
+The synthetic GitHub tree request is checked against **both complete
+file contents**. The ordinary manifest-only transcript remains mandatory.
+
+The exact optimized executable SHA-256
+`c5628edbf92aa0283f203334a21a131f5ecf59f5b2db03ceb7dd511cd4c10c39`
+(local source `0db511b94dfb25358bcdb0ee65ab2c68f0b4397b1ca0ad89491e6864721e6a26`)
+passed the paired transcript in both SHA-1 and SHA-256 Git repositories:
+each 7 client processes / 66 exchanges for lost-response recovery (one
+tree, commit, ref and draft POST each), 2 additional acknowledged clients
+/ 30 exchanges, and 79 held clients / 364 exchanges. The latter includes
+the existing eight deliberately inconsistent creation responses. HEAD,
+committed originals, worktree status and candidate bytes were checked.
+The 76 local rehearsal unit tests passed.
+
+Reference CI now also runs the paired transcript with its existing
+rootless Podman backend. Locally, the ordinary Bubblewrap startup was
+blocked by the kernel's NETLINK_ROUTE restriction, so
+`python3 -B scripts/rehearse_paired_publication_private.py --binary BINARY`
+was used successfully: a freshly created private user/network namespace,
+an independently distinct mount and PID namespace, only loopback and
+zero route entries, no capabilities, no-new-privileges, a read-only mock
+curl and binary, no host workspace or credentials. No network fallback,
+real GitHub request, workflow execution or external publication occurred.
+
+This is a synthetic receipt-to-local-Git-to-publication recovery witness,
+not an assertion that every original full-tree branch has an approved
+artifact, a real remote, or permission to publish.

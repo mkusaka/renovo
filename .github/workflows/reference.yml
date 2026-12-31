@@ -82,6 +82,7 @@ jobs:
           python3 -IB scripts/rehearse_private.py --binary target/release/renovo
           for format in sha1 sha256; do
             python3 -IB scripts/rehearse_publication.py --binary target/release/renovo --object-format "$format"
+            python3 -IB scripts/rehearse_publication.py --binary target/release/renovo --object-format "$format" --paired-npm
           done
       - run: cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
       - name: Plan a public dependency from a reviewed permit
