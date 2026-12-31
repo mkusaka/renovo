@@ -152,3 +152,207 @@ executable SHA-256 `47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d
 as the actual host uv used above. No fetched-wheel installation or
 lifecycle execution was needed for that verification. The existing fixed
 wheel reference gate therefore explicitly checks that executable hash.
+## Separate fixed actual synthetic private HTTPS index witness
+
+The local find-links lock above does **not** contain wheel hashes. A new
+independent actual UV witness uses a PEP503 HTTPS simple index, bound to a
+fresh private loopback-only user/network namespace with no external
+routes. The bwrap mount/PID/user sandbox drops all capabilities and
+checks no-new-privileges, distinct namespace identities, only loopback,
+and that no host trust stores, external hostname configuration,
+credentials or unrelated workspace are mounted. The fixed UV 0.13.15
+binary SHA-256 remains
+`47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4`.
+CPython 3.12.16 in this witness had exact executable SHA-256
+`ffa91f4fb142089dcfe1b2b874ce8641ef1a6f55c2505b8a81ca687ed7b8e796`;
+only its interpreter and read-only standard library are mounted, with
+a separate empty read-only site-packages overlay. The fixed Node
+24.22.3 runner serves only the known inert fixture.
+
+The synthetic HTTPS authority is
+`https://wheels.example.invalid:18443/simple`. The first synthetic
+certificate attempt was correctly rejected by Rustls's
+`CaUsedAsEndEntity` policy. The successful witness creates a separate
+short-lived synthetic root CA and CA:false signed SAN leaf, mounting
+only root certificate, leaf certificate and leaf server key. The root
+signing key remains outside the sandbox. No insecure-host exception
+or host trust store is used. A fresh locked project without the
+synthetic CA was rejected *before* any server HTTP request.
+
+The fixed local index serves only exact index/wheel allowlist paths and
+GET/HEAD/bounded single-range responses. It advertises SHA-256 fragments
+for exactly six independently checked metadata-only wheels (three per
+version); no source distributions or package code are available. Its
+raw HTML SHA-256 is
+`b136751a5b5e8e474b1e4dbfb3e435d9d03a20122cd9a29d7a78d979703f2dba`.
+Actual UV `lock` updates 1.0.0 → 1.1.0 in a private synthetic project
+using explicit single default index, fixed Python, no config/sources,
+no build, no managed Python/downloads, no cache and synthetic root
+trust. Two isolated runs each observed:
+
+- Two actual updates and two locked byte-identical repeats.
+- A stale locked operation rejected and preserved the old lock bytes
+  (three **private** fixture HTTP requests before rejection, not zero).
+- Both raw format-1/revision-5 locks contain two package records, exact
+  ordered root metadata and the HTTPS registry source, plus three
+  wheel records with `url` and `hash = "sha256:..."` only. All six lock
+  hashes matched independently supplied exact fixture wheel bytes; **zero
+  size fields** were emitted in these PEP503 locks.
+- Nine private fixture HTTP requests, including three range requests.
+  Actual UV requested only the Linux-tagged wheel for each of the two
+  versions. Windows and universal-wheel hashes are lock/index metadata
+  matched independently to supplied bytes, not claims those archives were
+  fetched by the runtime. No package install/build/import, external
+  registry request or credentialed worker.
+- The existing native local-only inspector correctly held both actual
+  HTTPS shapes. This is a separate source/format observation; it does not
+  expand the existing local mirror authority, ordinary or reviewed
+  artifact writing or remote publication.
+
+The exact raw fixture capture is
+[`tests/support/uv_https_leaf_lock.json`](../tests/support/uv_https_leaf_lock.json)
+SHA-256 `336f012ee86b94d6ea7045d078a3a703fb1fe22c88c739ca3a34d35412379420`.
+Reproduce the raw source/lock/index and receipt payload with the
+fixed tools (Linux x86_64):
+
+```sh
+python3 -B scripts/uv_https_mirror_reference.py --uv FIXED_UV_0_13_15 \
+  --node PINNED_NODE_24_22_3 --python FIXED_PYTHON_3_12_16 \
+  --binary RENOVO --check-capture
+```
+
+The capture comparison checks exact raw manifest/lock/index/receipt
+payloads and tool version/hash. Actual request counts and interpreter
+executable hash are separately reported per run. The observation
+supports a new *strict read-only* hash-bound before/after pair gate, not
+a general UV solver, remote registry authorization, artifact metadata
+authenticity or package execution.
+
+### Separate strict HTTPS leaf pair review
+
+A distinct read-only command `review-uv-https-leaf-lock-pair` consumes
+one bounded named schema-1 object. It is deliberately not the existing
+`inspect-uv-leaf-lock` local source mode:
+
+- `authority` is one canonical literal HTTPS origin and exact /simple
+  path, without query, fragments, credentials or aliases. The separate
+  `index` receipt includes the exact package URL `AUTHORITY/PACKAGE/`,
+  raw HTML and SHA-256. Only the exact observed PEP503 inert HTML subset
+  with one canonical adjacent /packages wheel URL and SHA-256 fragment
+  per stable literal release is admitted. Unknown, extra, duplicate,
+  reordered or omitted index rows hold.
+- `tool` identifies fixed UV 0.13.15 wheel archive, binary SHA-256 and
+  Python 3.12.16. It is caller-supplied receipt identity, not proof of
+  actual runtime invocation or interpreter authenticity.
+- `original` and `candidate` contain raw manifest and uv.lock bytes,
+  independently stated SHA-256 for each, and complete independent
+  `trusted` wheel byte receipts (filename, SHA-256, size, base64 encoded
+  compressed bytes). Each virtual-root, one-leaf schema v1/revision5
+  lock's exact URL/hash-only ordered wheel roster must agree with the
+  supplied index and each freshly recomputed archive digest. All
+  distinct release receipt digests must be distinct; non-targeted record
+  changes hold. This specific PEP503 shape contains **no wheel size in
+  the lock**; receipt sizes are independently checked, not lock-bound.
+- `package`, `current`, `next` designate one matching strictly
+  forward stable literal pin. The platform wheel tag sequence must be
+  identical. Parser-bound literal spans reconstruct the candidate from
+  the original raw manifest at the selected pin and the original lock
+  at the existing requires-dist specifier, leaf version and corresponding
+  wheel URL/hash fields. Unrelated byte/metadata/format changes hold.
+  Both original and candidate are fully parsed separately.
+
+Inputs are bounded to 256 KiB per source text, up to 32 wheels and 64
+KiB per compressed independent receipt per side, and 8 MiB total wire
+input. The native review hashes and checks ZIP magic of independently
+supplied archive bytes, but does not inflate, parse package metadata,
+fetch the repository, invoke UV, verify registry provenance or authorize
+any write. Success distinguishes `lock_hash_bound: true` and counts
+of exactly matched supplied wheel hashes from `lock_sizes_bound: 0`.
+`runtime_verified`, `source_verified`, `archive_metadata_verified`,
+`artifact_verified`, `portable`, `publication_authorized` remain
+false. The existing no-hash local mirror inspector, generic companion
+ownership and remote staging guards are unchanged.
+
+The frozen actual capture above can be consumed by the independent
+actual witness and native comparison:
+
+```sh
+python3 -B scripts/uv_https_mirror_reference.py --uv FIXED_UV_0_13_15 \
+  --node PINNED_NODE_24_22_3 --python FIXED_PYTHON_3_12_16 \
+  --binary RENOVO --review-binary RENOVO --check-capture
+```
+
+### Separate strict local external-mirror before/after pair review
+
+`review-uv-leaf-lock-pair` accepts the same bounded named tool and
+original/candidate source/receipt snapshot shapes as the HTTPS pair
+above, but **authority must be exactly `../mirror` and no index field is
+allowed**. Both input snapshots must independently meet the original
+strict virtual-root leaf schema and exact path-only ordered wheel roster.
+The complete independently supplied old/new compressed wheel receipts
+are checked, including digest uniqueness across the selected release
+versions. The selected stable pin must move strictly forward and the
+wheel tag identity sequence must remain identical. Shared pure
+parser-bound raw literal span reconstruction verifies the candidate
+changes only the selected manifest dependency, lock requires-dist and
+leaf version, and corresponding wheel filename paths. Unchanged
+comments/other bytes are preserved; alternate authorities, unrelated
+bytes and changed wheel tag rosters hold.
+
+This mode reports `supplied_receipts_sha256_verified` but
+`lock_hash_bound: false`, `lock_hashes_bound: 0` and
+`lock_sizes_bound: 0`: the actual local find-links lock has neither
+wheel digest nor size, cannot authenticate any mirror file and is not
+portable. All source/metadata/runtime/artifact/portable/publication
+flags remain false. Neither existing single-snapshot local inspection
+nor the distinct hash-bound HTTPS pair or generic artifact/write
+authority is broadened.
+
+The independent fixed actual local fixture and candidate wire comparison
+can be replayed using the already pinned UV wheel executable and
+Python 3.12.16:
+
+```sh
+python3 -B scripts/uv_leaf_schema_reference.py --uv FIXED_UV_0_13_15 \
+  --python FIXED_PYTHON_3_12_16 --check-capture \
+  --uv-sha256 47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4 \
+  --binary RENOVO --review-binary RENOVO
+```
+
+Final combined exact native evidence: official Rust 1.101.0 targeted
+Nextest **588/588 pass**, 13 skipped across ten binaries, including
+both distinct pair CLI contracts, the previous local inspector, Helm
+and Yarn/companion regressions. Targeted Clippy `-D warnings`, fmt and
+diff checks passed. Immutable linked executable SHA-256:
+`c22318eadb98440127006ea9c6629ea2b72eb7ec8412fe12252149eb209c779e`.
+Actual linked source SHA-256s: HTTPS pair
+`d0879e54f8c4e38e8b271f45cd5e9a0e1fdd91bd57cbd89e97074e991f4af1bb`,
+local pair
+`46a60f079bc87bd4491fdfd91602b37093012a3ec85792ff76b2e463006a637b`,
+shared exact raw-span checks
+`f0e0b06bbff63f102449160b30e4dfd1d37b777a46a21ce416a6502ad8287891`.
+Both actual independent fixed runtime comparators ran against that
+exact executable.
+
+- Actual relative local mirror raw fixture matched the frozen capture;
+  old/new locked repeats 2, stale held 1. Existing native observation
+  matches 2 and holds 3. New local pair matched 1 before/after, six
+  independent receipt byte identities, **zero lock hash/size binding**;
+  stale, missing receipt, cross-release digest reuse, alternate source
+  held 4.
+- Actual private HTTPS PEP503 fixture again matched the frozen capture;
+  two actual updates, two locked repeats and stale hold 1 preserving old
+  bytes, nine private fixture requests including three ranges, two Linux
+  artifact paths only, no-CA held before HTTP 0. Existing old local-only
+  inspector held both HTTPS scopes. New HTTPS pair matched 1, exact
+  separate index/lock/supplied wheel digest binding 6, **zero lock size
+  binding**; stale, missing receipt, substituted independent archive and
+  conflicting independent index digest held 4.
+- All actual install/build/external-registry counts remained zero,
+  and metadata/source/runtime authenticity, portability, artifact and
+  publication flags intentionally remain false.
+
+Static Python 3.12 and 3.13 UV fixture checks each passed 5/5. The
+separate runtime tests and raw-span/receipt checks do not imply general
+solver equivalence, archive content metadata authentication, or any
+registry, Git branch or publication authority.

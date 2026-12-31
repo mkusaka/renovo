@@ -101,7 +101,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | paket | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
-| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [strict read-only uv relative external-mirror leaf shape and independent receipts; lock hash binding, portability, artifact and solver authority absent](uv-leaf-lock-reference.md) |
+| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [strict read-only uv local relative-mirror and separate actual private HTTPS pair; distinguish absent/present lock hashes and independent receipts, no artifact/solver or publication authority](uv-leaf-lock-reference.md) |
 | pep723 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip-compile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held](lockfile.md) |

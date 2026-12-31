@@ -2,6 +2,9 @@
 //! Actual local find-links wheel records omit hashes; supplied receipts
 //! can establish their own byte identity, not the lock's artifact source.
 //! No package resolution, archive inflation, file reads, writes or worker.
+pub mod https_pair;
+pub mod local_pair;
+mod pair_common;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -224,7 +227,7 @@ fn leaf<'a>(entry: &'a Table, project: &Project<'_>) -> Option<Vec<&'a str>> {
     Some(order)
 }
 
-fn lock<'a>(document: &'a Table, project: &Project<'_>) -> Option<Vec<&'a str>> {
+fn entries<'a>(document: &'a Table, project: &Project<'_>) -> Option<(&'a Table, &'a Table)> {
     if document.len() != 4
         || document.get("version")?.as_integer()? != 1
         || document.get("revision")?.as_integer()? != 5
@@ -254,6 +257,11 @@ fn lock<'a>(document: &'a Table, project: &Project<'_>) -> Option<Vec<&'a str>> 
             return None;
         };
     root(root_entry, project)?;
+    Some((root_entry, leaf_entry))
+}
+
+fn lock<'a>(document: &'a Table, project: &Project<'_>) -> Option<Vec<&'a str>> {
+    let (_, leaf_entry) = entries(document, project)?;
     leaf(leaf_entry, project)
 }
 
@@ -265,8 +273,9 @@ fn receipts(order: &[&str], trusted: &[Receipt]) -> Option<usize> {
     let mut budget = MAX_WHEEL * MAX_WHEELS;
     let mut encoded_budget = budget.div_ceil(3) * 4 + 4 * MAX_WHEELS;
     // No other path or filename can be smuggled beside an approved row.
-    // The bytes identify only the independently provided receipt, *not*
-    // the actual local mirror file: no lock hash can bind those together.
+    // Verify independently provided receipt bytes only; any external lock
+    // hash/source binding must be performed separately by the caller. The
+    // local mirror format has no such hash binding.
     let mut hashes = BTreeSet::new();
     for approval in trusted {
         if !pending.remove(approval.filename.as_str())

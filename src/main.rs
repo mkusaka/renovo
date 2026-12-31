@@ -337,6 +337,16 @@ fn run() -> Result<(), String> {
     if command == Some("inspect-docker-order") && args.len() == 1 {
         return output(&planner::docker_order::inspect(io::stdin().lock())?);
     }
+    if command == Some("review-uv-leaf-lock-pair") && args.len() == 1 {
+        return output(&renovo::lockfile::uv::local_pair::review(
+            io::stdin().lock(),
+        )?);
+    }
+    if command == Some("review-uv-https-leaf-lock-pair") && args.len() == 1 {
+        return output(&renovo::lockfile::uv::https_pair::review(
+            io::stdin().lock(),
+        )?);
+    }
     if command == Some("inspect-uv-leaf-lock") && args.len() == 1 {
         return output(&renovo::lockfile::uv::inspect(io::stdin().lock())?);
     }

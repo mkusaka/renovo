@@ -156,6 +156,58 @@ def native(binary,captured,fixture):
     run(substituted,held=True)
     return {"matches":2,"stale_hold":1,"missing_receipt_hold":1,"alternate_source_hold":1}
 
+
+def native_pair(binary, captured, fixture):
+    """Explicit before/after local pair. Receipts remain hash-unbound to lock."""
+    from copy import deepcopy
+    sample=load(fixture.read_bytes())["request"]["trusted"][0]
+    snapshots=[]
+    order=[]
+    for case in captured["cases"]:
+        by_name={row["filename"]:row for row in sample[case["side"]]}
+        trusted=[{**row,"data_base64":by_name[row["filename"]]["data_base64"]}
+                 for row in case["wheel_receipts"]]
+        snapshots.append({"manifest":case["manifest"],"lock":case["lock"],
+                          "manifest_sha256":sha(case["manifest"].encode()),
+                          "lock_sha256":sha(case["lock"].encode()),"trusted":trusted})
+        parsed=tomllib.loads(case["lock"])
+        leaf,=[row for row in parsed["package"] if row["name"]==PACKAGE]
+        order.append([row["path"] for row in leaf["wheels"]])
+    request={"schema":1,"authority":"../mirror","package":PACKAGE,"current":"1.0.0","next":"1.1.0",
+             "tool":{"version":"0.13.15","python_version":"3.12.16",
+                     "archive_sha256":"58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28",
+                     "binary_sha256":"47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4"},
+             "original":snapshots[0],"candidate":snapshots[1]}
+    def run(value,held=False):
+        result=subprocess.run([binary,"review-uv-leaf-lock-pair"],env={},
+                              input=json.dumps(value).encode(),capture_output=True,timeout=10)
+        if held:
+            require(result.returncode==1 and not result.stdout)
+            return None
+        require(result.returncode==0 and not result.stderr)
+        return load(result.stdout)
+    require(run(request)=={"schema":1,"authority":"../mirror","root":"fixture-root","package":PACKAGE,
+        "current":"1.0.0","next":"1.1.0","original_manifest_sha256":snapshots[0]["manifest_sha256"],
+        "original_lock_sha256":snapshots[0]["lock_sha256"],"candidate_manifest_sha256":snapshots[1]["manifest_sha256"],
+        "candidate_lock_sha256":snapshots[1]["lock_sha256"],"original_wheel_order":order[0],
+        "candidate_wheel_order":order[1],"supplied_receipts_sha256_verified":6,"lock_hashes_bound":0,
+        "lock_sizes_bound":0,"consistent":True,"tool_receipt_bound":True,"lock_hash_bound":False,
+        "runtime_verified":False,"portable":False,"source_verified":False,"archive_metadata_verified":False,
+        "artifact_verified":False,"publication_authorized":False})
+    stale=deepcopy(request)
+    stale["candidate"]["lock"]=stale["original"]["lock"]
+    stale["candidate"]["lock_sha256"]=stale["original"]["lock_sha256"]
+    run(stale,held=True)
+    missing=deepcopy(request);missing["candidate"]["trusted"].pop();run(missing,held=True)
+    reused=deepcopy(request)
+    for field in ("data_base64","sha256","size"):
+        reused["candidate"]["trusted"][0][field]=reused["original"]["trusted"][0][field]
+    run(reused,held=True)
+    alternate=deepcopy(request);alternate["authority"]="../other";run(alternate,held=True)
+    return {"read_only_pair":1,"supplied_receipts":6,"lock_hashes_bound":0,"lock_sizes_bound":0,
+            "stale_hold":1,"missing_receipt_hold":1,"cross_release_reuse_hold":1,
+            "alternate_authority_hold":1,"publication_authorized":False}
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--uv",type=Path,required=True)
@@ -164,6 +216,7 @@ def main():
     parser.add_argument("--check-capture",action="store_true",
                         help="compare actual raw synthetic lock bytes to the checked-in capture")
     parser.add_argument("--binary",type=Path,help="also compare the exact native strict read-only inspector")
+    parser.add_argument("--review-binary",type=Path,help="also compare the distinct read-only local before/after pair")
     parser.add_argument("--uv-sha256",
                         help="optional complete executable hash for an explicitly fixed local tool")
     args=parser.parse_args()
@@ -178,6 +231,12 @@ def main():
         require(sha(raw)==CAPTURE_SHA and load(raw)==result)
     if args.binary:
         result["native"]=native(args.binary.resolve(strict=True),result,args.fixture.resolve(strict=True))
+    if args.review_binary:
+        require(sha(uv.read_bytes())=="47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4")
+        interpreter=subprocess.run(["/usr/bin/unshare","-Urn","--",str(python),"-I","-B","-S","-c",
+            "import sys; print('.'.join(map(str,sys.version_info[:3])))"],env={},input=b"",capture_output=True,timeout=10,check=True)
+        require(interpreter.stdout.strip()==b"3.12.16")
+        result["pair_review"]=native_pair(args.review_binary.resolve(strict=True),result,args.fixture.resolve(strict=True))
     print(json.dumps(result,sort_keys=True,indent=2))
 
 

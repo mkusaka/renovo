@@ -37,7 +37,7 @@ LOCK = {
     "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
     "helmv3": ("helm-lock-audit.md", "read-only exact ordered HTTPS digest and explicit authority-bound lock pair with independent archive bytes; artifact and publication authority held"),
-    "pep621": ("uv-leaf-lock-reference.md", "strict read-only uv relative external-mirror leaf shape and independent receipts; lock hash binding, portability, artifact and solver authority absent"),
+    "pep621": ("uv-leaf-lock-reference.md", "strict read-only uv local relative-mirror and separate actual private HTTPS pair; distinguish absent/present lock hashes and independent receipts, no artifact/solver or publication authority"),
     "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held"),
     "nuget": ("nuget.md", "explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held"),

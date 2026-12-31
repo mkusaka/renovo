@@ -50,4 +50,17 @@ case "${RENOVO_PIP_HASH_SET_REVIEWED:-0}" in
 esac
 python3 -B scripts/pip_hash_set_oracle.py --pip-python "$python" "$@" "${pip_args[@]}"
 python3 -B scripts/uv_lock_boundary_oracle.py --uv "$work/venv/bin/uv" --python "$python" "$@"
-python3 -B scripts/uv_leaf_schema_reference.py --uv "$work/venv/bin/uv" --python "$python" --uv-sha256 47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4 --check-capture "$@"
+# The same independent native CLI can review the distinct old/new pair.
+uv_review_args=()
+if [[ $# == 2 && $1 == --binary ]]; then
+    uv_review_args+=(--review-binary "$2")
+fi
+python3 -B scripts/uv_leaf_schema_reference.py --uv "$work/venv/bin/uv" --python "$python" --uv-sha256 47c768c92ed361f861eb2dad29f78737499b32cb5c4580cbac094fcba02d68b4 --check-capture "$@" "${uv_review_args[@]}"
+# Private HTTPS fixture requires explicit provisioned isolated runtime tools.
+if [[ -n ${RENOVO_UV_HTTPS_REFERENCE_NODE:-}${RENOVO_UV_HTTPS_REFERENCE_PYTHON:-} ]]; then
+    if [[ -z ${RENOVO_UV_HTTPS_REFERENCE_NODE:-} || -z ${RENOVO_UV_HTTPS_REFERENCE_PYTHON:-} ]]; then
+        echo 'Incomplete fixed UV HTTPS reference tool inputs' >&2
+        exit 1
+    fi
+    python3 -B scripts/uv_https_mirror_reference.py --uv "$work/venv/bin/uv" --node "$RENOVO_UV_HTTPS_REFERENCE_NODE" --python "$RENOVO_UV_HTTPS_REFERENCE_PYTHON" --check-capture "$@" "${uv_review_args[@]}"
+fi
