@@ -1,7 +1,10 @@
 //! Dedicated original Pi and ESLint current-locked pin components and local fixture routes.
 //! It never weakens generic root pin/workspace guards, interprets synthetic
 //! release metadata as package authority, or publishes a real remote branch.
-use super::{INVALID, complete_tree_artifact, complete_tree_candidate, digest};
+use super::{
+    INVALID, complete_tree_artifact, complete_tree_candidate, digest,
+    original_historical_range::ApprovedHistoricalLocal,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -136,14 +139,19 @@ enum PreparedScope {
     Pi(Prepared),
     Eslint(PreparedEslint),
     EslintMixed(PreparedEslintMixed),
+    Historical(Box<ApprovedHistoricalLocal>),
 }
 pub(crate) struct ReviewedOriginalPins(PreparedScope);
 impl ReviewedOriginalPins {
+    pub(super) fn from_historical(proof: ApprovedHistoricalLocal) -> Self {
+        Self(PreparedScope::Historical(Box::new(proof)))
+    }
     pub(crate) fn base(&self) -> &str {
         match &self.0 {
             PreparedScope::Pi(p) => p.receipt.local_base,
             PreparedScope::Eslint(p) => p.receipt.local_base,
             PreparedScope::EslintMixed(p) => p.receipt.local_base,
+            PreparedScope::Historical(p) => p.base(),
         }
     }
     pub(crate) fn source_tree(&self) -> &str {
@@ -151,6 +159,7 @@ impl ReviewedOriginalPins {
             PreparedScope::Pi(p) => p.receipt.source_tree,
             PreparedScope::Eslint(p) => p.receipt.source_tree,
             PreparedScope::EslintMixed(p) => p.receipt.source_tree,
+            PreparedScope::Historical(p) => p.source_tree(),
         }
     }
     pub(crate) fn originals(&self) -> &Files {
@@ -158,6 +167,7 @@ impl ReviewedOriginalPins {
             PreparedScope::Pi(p) => &p.originals,
             PreparedScope::Eslint(p) => &p.originals,
             PreparedScope::EslintMixed(p) => &p.originals,
+            PreparedScope::Historical(p) => p.originals(),
         }
     }
     pub(crate) fn changes(&self) -> &Files {
@@ -165,6 +175,7 @@ impl ReviewedOriginalPins {
             PreparedScope::Pi(p) => &p.changes,
             PreparedScope::Eslint(p) => &p.changes,
             PreparedScope::EslintMixed(p) => &p.changes,
+            PreparedScope::Historical(p) => p.changes(),
         }
     }
     pub(crate) fn is_mixed(&self) -> bool {
@@ -180,6 +191,9 @@ impl ReviewedOriginalPins {
             }
             PreparedScope::EslintMixed(_) => {
                 b"Pin original ESLint development dependencies and observed checkout digest\n"
+            }
+            PreparedScope::Historical(_) => {
+                b"Update original ESLint compare-versions range to historical verified target\n"
             }
         }
     }

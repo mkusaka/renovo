@@ -238,6 +238,48 @@ fn run() -> Result<(), String> {
         );
     }
     if let Some(
+        mode @ ("verify-original-eslint-historical-tree-range"
+        | "branch-original-eslint-historical-tree-range"
+        | "stage-check-original-eslint-historical-tree-range"
+        | "withdraw-original-eslint-historical-tree-range"
+        | "restore-original-eslint-historical-tree-range"),
+    ) = command
+    {
+        use planner::operations::composite::original_historical_range as historical;
+        let error = "invalid original historical ESLint local tree range component request";
+        let wanted = match mode {
+            "verify-original-eslint-historical-tree-range" => 1,
+            "branch-original-eslint-historical-tree-range" => 2,
+            _ => 4,
+        };
+        if args.len() != wanted {
+            return Err(error.into());
+        }
+        let request = snapshot(io::stdin().lock(), error)?;
+        if mode == "verify-original-eslint-historical-tree-range" {
+            return output(&historical::verify_local(request)?);
+        }
+        let expected = args[1].to_str().ok_or(error)?;
+        if mode == "branch-original-eslint-historical-tree-range" {
+            return output(&historical::branch_local(request, expected)?);
+        }
+        let tree = args[2].to_str().ok_or(error)?;
+        let commit = args[3].to_str().ok_or(error)?;
+        return if mode == "stage-check-original-eslint-historical-tree-range" {
+            output(&historical::stage_check_local(
+                request, expected, tree, commit,
+            )?)
+        } else {
+            output(&historical::move_local(
+                request,
+                expected,
+                tree,
+                commit,
+                mode == "restore-original-eslint-historical-tree-range",
+            )?)
+        };
+    }
+    if let Some(
         mode @ ("verify-original-tree-pins"
         | "branch-original-tree-pins"
         | "stage-check-original-tree-pins"

@@ -1,6 +1,7 @@
 //! Exact original historical ESLint ordinary range leaf source candidate
-//! → literal → independent archive-bound graph component. This
-//! is read-only; no local or external branch, runtime or worker authority.
+//! → literal → independent archive-bound read-only graph component. A
+//! separate sealed local fixture review never grants runtime, worker,
+//! whole repository artifact or external authority.
 use super::{INVALID, complete_tree_artifact, complete_tree_candidate, digest, groups};
 use crate::lockfile::yarn::{self, original_range::ReviewedHistoricalRangeLeaf};
 use serde::{Deserialize, Serialize};
