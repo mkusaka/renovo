@@ -336,3 +336,15 @@ separate. Independent full 33-model dual-solver actual result is now
 registration and integrated test follow. All 18 acceptance rows remain
 Open overall; the seven condition classes and external-person-required
 exclusions are unchanged.
+
+### Criterion-level local verification and final revalidation queue (20:09 UTC)
+
+15 AC remain Open, and AC-02, AC-06, AC-12 now have explicit local
+criterion-level verified evidence and a final main integration/revalidation
+obligation, documented in [the register](acceptance.md#local-ac-closure-evidence-checkpoint-2026-12-31-2009-utc).
+No criterion is yet recorded as finally accepted, and no external human
+operation is represented as complete. This supersedes the earlier status
+count only at local evidence level. The full repaired source test, optimized
+release/three helpers, actual contract/refresh and migration checks passed;
+full original repository lifecycle, isolated artifacts/SCM, current proof
+and performance requirements remain separate.

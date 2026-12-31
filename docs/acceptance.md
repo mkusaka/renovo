@@ -35,17 +35,17 @@ final integrated revision satisfies every engineering gate.
 | --- | --- | --- | --- |
 | AC-00 | P0 | Locked independent Rust workspace, no first-party unsafe, formatting, all-target Clippy with warnings denied, nextest, dependency review and maintained coverage floors. | Open |
 | AC-01 | P1 | Reproduce the pinned Renovate and real public policy corpus. Run every required oracle, including default-policy behavior and explicit migration separately; document intentional differences. | Open |
-| AC-02 | P2 | Reproducible, versioned provider contracts and plan serialization; exercise independent client implementations and invalid version/identity cases. | Open |
+| AC-02 | P2 | Reproducible, versioned provider contracts and plan serialization; exercise independent client implementations and invalid version/identity cases. | Local verified; final main revalidation pending |
 | AC-03 | P3 | Enforce SEC-01/02/03/04/06/07/08/09/10 at trusted boundaries; independent per-job grants, scoped proxy/authentication, cancellation and expiry, no private cache cross-scope reuse. Use test registries and no production credentials. | Open |
 | AC-04 | P4 | Actual isolated execution, separate workspaces, enforced resource and egress limits, safe cleanup under concurrency and cancellation; never silently bypass isolation. | Open |
 | AC-05 | P5 | Real configuration semantics: precedence, inheritance, presets, templates, custom managers, ranges, migration and explicit unsupported behavior. Compare both original pinned public JSON5 files without substituting another policy. | Open |
-| AC-06 | P6 | Independent provider registration and compatibility harness with documented protocol and contributor path; no Renovate runtime dependency. | Open |
+| AC-06 | P6 | Independent provider registration and compatibility harness with documented protocol and contributor path; no Renovate runtime dependency. | Local verified; final main revalidation pending |
 | AC-07 | P7 | Reproduce version choices, scheduling/timezone, minimum age, grouping and workspace ownership without losing or duplicating declarations or unioning authority. | Open |
 | AC-08 | P8 | End-to-end extraction, controlled resolver, independently verified artifact changes and publication/reconciliation in an authorized disposable test target. Replay failures and lost responses without unintended duplicate operations. | Open |
 | AC-09 | P9 | Priority ecosystems: Actions, Docker, npm, Bun, Terraform, NuGet, custom regex, pnpm, Yarn, Cargo, Bundler, Python, Go, JSONata, custom datasource and GitHub. Real manifest updates and native/isolated lock regeneration for applicable managers with unrelated files unchanged and idempotent replan. | Open |
 | AC-10 | P10 | Cover 124 managers, 86 datasources, 58 versioning modules and 11 platform modules at the current pin by capability, not merely names or fixture counts. Maintain the [capability-to-test ledger](provider-capabilities.md) with explicit supported, held and unimplemented slices. | Open |
 | AC-11 | P11 | Branch/PR lifecycle, limits, maintenance, dashboard, approvals, rebase, recreation, cleanup, automerge metadata, review/labels/body, and policy-controlled post-update behavior. End-to-end conformance for major use cases with no duplicate PRs or unauthorized writes. | Open |
-| AC-12 | P12 | Repeatable inventory diff and automated affected-provider/contract detection with validated upstream inputs; migration/replay tests and update/revert guidance. | Open |
+| AC-12 | P12 | Repeatable inventory diff and automated affected-provider/contract detection with validated upstream inputs; migration/replay tests and update/revert guidance. | Local verified; final main revalidation pending |
 | AC-13 | P13 | Sustained fuzzing, property and mutation coverage on key input paths; explain surviving important mutations and retain regressions. | Open |
 | AC-14 | P14 | Map SEC-01 through SEC-10 to production code, proofs and runtime evidence. Separate Verus logic, bounded Kani checks, concurrent histories/Loom, Miri and OS-dependent integration; document assumptions and proof bounds. | Open |
 | AC-15 | P15 | Same-input baseline/candidate/reference performance measurements with output equality. Retain grouping worker 65,536 KiB and 25% of upstream peak gates. Include RSS/PSS, child/cgroup memory, GiB-seconds and throughput, CPU, latency, I/O and cold/warm/mixed/contention cases; investigate reproducible regressions. | Open |
@@ -1060,3 +1060,41 @@ five complete cycles (240 fresh planners, 80 identical upgrade and
 FD count unchanged at four, no remaining children or scratch files).
 This independently documented local unsigned artifact test is not a
 hosted or signed deployment; see [recovery](recovery.md).
+
+## Local AC closure evidence checkpoint (2026-12-31 20:09 UTC)
+
+Overall remains no-go. **15 rows remain Open; three have exact local
+criterion-level evidence and await the final integrated main revalidation.
+No row is represented as finally accepted or production-authorized.**
+A later source or contract change invalidates the affected local evidence
+until its gate is replayed.
+
+| AC | Local exact acceptance evidence | Required remaining integration gate |
+| --- | --- | --- |
+| AC-02 | [Actual independent provider/plan contract replay](provider-interop.md#ac-02ac-06-independent-contract-checkpoint), source gate commit `09b288da84bcb65cf09950062cbab1d2f47e217af85d6b1d3a1f830867825992`: schema1 plan exact repeat bytes, two identity-bound edits and empty replan, strict18/boundary16 wire exchanges, six invalid version/identity rejects, two opposite independent peers, drift and unsupported provider config hold. Actual corrected full Rust 1863/34 covers native/Rust client/process tests. | Checked normal FF of this source and its exact final main Reference/CI success; repeat upon any contract change. |
+| AC-06 | Same exact provider replay, independent contributor peer/registration path, `provider_inventory.py` and capability ledger matched without changes, locked dependency review95/98 and native CLI with cleared environment. Contributor guide and mandatory reference replay connected by the same commit. Scope completeness of each upstream provider is still AC-10. | Exact final main reference/CI and contributor replay; no unapproved executable discovery. |
+| AC-12 | [Actual fixed upstream inventory and disposable pin revert](upstream-review.md#reproducible-inventory-refresh-and-exact-local-revert-gate-ac-12), gate commit `26e30a4f614f86c0a51b56f5f58577dbbe72e813cfa19bd580c18191259ba05c`: pinned4865/candidate4869 complete tree projections; exact ten changed module/shared roots and three inputs, 12 affected routes; actual two-file disposable pin update and normal revert restored exact original tree; 14 upstream, four route, seven drift tests including corruption controls. Actual final optimized public migration43/63, two unchanged held original policies, and age migration69 decisions zero unexpected differences with four explicit skips. | Exact final main CI/Python, migration/reference replay and unchanged production pin. |
+
+Latest observed current main `f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9`
+was one normal ahead3 fast-forward at 20:07:35.229 UTC after all three
+exact branch CI gates, with no intermediate main. The previous actual
+Reference failures at urgent and PM were retained: obsolete public branch
+expected successes contradicted the intentional Node known-owner stage/restore
+hold. The repair was observed locally nine public fixtures per SHA-1/SHA-256,
+32 expected holds and seven stageable workflow/Go branches per format, and
+the exact repair candidate CI passed 1815/34, Python888 and actual package
+recovery. Latest repaired main Reference/native/CI remain independently
+monitored and not assumed successful. All 29 later candidate trees were
+locally and remotely reparented without dropping commits; old/new complete
+tree differences comprise only the four repair files.
+
+Integrated local repair-preserving source `0db511b94dfb25358bcdb0ee65ab2c68f0b4397b1ca0ad89491e6864721e6a26`
+(optimized binary `c5628edbf92aa0283f203334a21a131f5ecf59f5b2db03ceb7dd511cd4c10c39`)
+passed official 1863/1863 +34 skips, all-target/all-feature Clippy,
+fmt, doc target zero, exact source production equivalence across its repair
+reparent, and full repaired Python912/912. The first full attempt passed the
+Rust tests but hit a single items-after-test-module style lint in the
+maintenance joint adapter; moving only items before tests and repeating
+the complete gate succeeded. The three optimized example helpers were
+built separately. New local AC scripts were actually executed after that
+full Python gate and are registered for subsequent revalidation.
