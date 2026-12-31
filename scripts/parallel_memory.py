@@ -208,7 +208,35 @@ def observe_usage(binary, cases, *, output_limit=OUTPUT_LIMIT):
     return _observe(binary, cases, output_limit, include_tail=True, sample_cost=True)
 
 
-def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
+def integrate_sweep(previous, samples):
+    """Integrate only consecutive complete, live samples of the same child."""
+    current = {}
+    rss_twice = pss_twice = observed_ns = max_gap = 0
+    for pid, stamp, rss, pss in samples:
+        if pid in current or stamp <= 0 or not 0 < pss <= rss:
+            raise ValueError("invalid memory interval sample")
+        if pid in previous:
+            start, prior_rss, prior_pss = previous[pid]
+            elapsed = stamp - start
+            if elapsed <= 0:
+                raise ValueError("nonmonotonic memory sample")
+            max_gap = max(max_gap, elapsed)
+            # A long scheduling gap is not an observed sample interval.
+            # The current row can seed the next short, valid interval.
+            if elapsed <= MAX_SAMPLE_GAP_NS:
+                rss_twice += elapsed * (prior_rss + rss)
+                pss_twice += elapsed * (prior_pss + pss)
+                observed_ns += elapsed
+        current[pid] = stamp, rss, pss
+    return current, rss_twice, pss_twice, observed_ns, max_gap
+
+
+def observe_integral(binary, cases, *, output_limit=OUTPUT_LIMIT):
+    """Sample the actual planner lifetimes; never extrapolate unobserved time."""
+    return _observe(binary, cases, output_limit, include_tail=True, integrate=True)
+
+
+def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False, integrate=False):
     if len(cases) != 4:
         raise ValueError("expected four audited plans")
     if type(output_limit) is not int or output_limit <= 0:
@@ -237,6 +265,8 @@ def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
             children.append(child)
             captures.append(capture)
         widths = {}
+        previous = {}
+        rss_twice = pss_twice = observed_ns = valid_samples = max_sample_gap = 0
         # Do not reap during a sweep. Discard any sweep spanning a child exit.
         while time.monotonic() < deadline:
             if include_tail:
@@ -246,12 +276,16 @@ def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
             if not active:
                 break
             rows = []
+            timestamps = []
             try:
                 for child in active:
+                    started = time.monotonic_ns() if integrate else 0
                     proc = Path("/proc") / str(child.pid)
                     if not (proc / "exe").samefile(binary):
                         raise ValueError("unexpected process image")
                     rows.append(rollup((proc / "smaps_rollup").read_text()))
+                    if integrate:
+                        timestamps.append((started + time.monotonic_ns()) // 2)
             except (FileNotFoundError, ProcessLookupError) as error:
                 if cost is not None:
                     cost.gap()
@@ -270,6 +304,7 @@ def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
                 time.sleep(max(0, sweep_end - time.monotonic()))
                 if child.poll() is None:
                     raise
+                previous = {}
                 continue
             except (OSError, ValueError):
                 if cost is not None:
@@ -288,9 +323,20 @@ def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
                 widths[width] = (samples + 1, max(peak_rss, rss), max(peak_pss, pss))
                 if cost is not None:
                     cost.sample(time.monotonic_ns(), tuple(child.pid for child in active), rss, pss)
+                if integrate:
+                    previous, r, p, elapsed, gap = integrate_sweep(previous, [
+                        (child.pid, stamp, rss, pss)
+                        for child, stamp, (rss, pss) in zip(active, timestamps, rows, strict=True)
+                    ])
+                    rss_twice += r
+                    pss_twice += p
+                    observed_ns += elapsed
+                    valid_samples += width
+                    max_sample_gap = max(max_sample_gap, gap)
             else:
                 if cost is not None:
                     cost.gap()
+                previous = {}
                 if not include_tail:
                     break
             sweep_end = min(deadline, time.monotonic() + 0.002)
@@ -314,6 +360,12 @@ def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
             }}
             if cost is not None:
                 result["sampled_cost"] = cost.report(time.monotonic_ns() - started_ns, len(children))
+            if integrate:
+                denominator = 2 * (1 << 20) * 1_000_000_000
+                result.update(valid_child_samples=valid_samples, observed_child_ns=observed_ns,
+                              max_sample_gap_ns=max_sample_gap,
+                              sampled_rss_gib_seconds=rss_twice / denominator if observed_ns else None,
+                              sampled_pss_gib_seconds=pss_twice / denominator if observed_ns else None)
             return result
         samples, peak_rss, peak_pss = widths[4]
         return dict(simultaneous_plans=4, complete_sweeps=samples,

@@ -97,6 +97,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `verify-nuget-lock GROUP BASE_SHA` returns a [reviewed NuGet leaf proposal](docs/nuget.md) for one explicit project and lock. It never runs MSBuild or creates a branch.
 - `verify-nuget-graph GROUP BASE_SHA` checks an [explicit graph-preserving NuGet proposal](docs/nuget.md#explicit-graph-preserving-proposal) without executing a resolver or creating a branch.
 - `verify-go-leaf-sums GROUP BASE_SHA` returns a [reviewed Go direct leaf checksum proposal](docs/lockfile.md#reviewed-direct-go-leaf-checksum-proposal) preserving existing sum history. It never runs Go or creates a branch.
+- `verify-terraform-provider-lock GROUP BASE_SHA` returns a [reviewed Terraform mirror provider lock proposal](docs/lockfile.md#reviewed-terraform-mirror-provider-lock-proposal) for a complete explicit h1 platform roster. It never executes a provider.
 - `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).
 - `branch-npm-verified GROUP BASE_SHA` also checks npm archive bytes. `branch-verified GROUP BASE_SHA` requires byte evidence for every supplied npm, Cargo and Bundler lock update.

@@ -1232,6 +1232,14 @@ fn plan_eligible(
                 ("helmv3", "helm") => Versioning::Helm,
                 ("terraform", "terraform-provider") => Versioning::Hashicorp,
                 ("nuget", "nuget") => Versioning::Nuget,
+                ("cargo", "crate") => Versioning::Cargo,
+                ("bundler", "rubygems") => Versioning::Ruby,
+                ("pip_requirements", "pypi") => Versioning::Pep440,
+                ("maven", "maven") => Versioning::Maven,
+                ("gradle", "maven") => Versioning::Gradle,
+                ("github-actions", "github-tags") => Versioning::GithubActions,
+                // The pinned ordinary Go datasource defaults to SemVer.
+                // The distinct gomod profile requires an explicit choice.
                 _ => cfg.versioning,
             }
         } else {
@@ -1271,7 +1279,7 @@ fn plan_eligible(
         if literal_ecosystem.is_some_and(|(manager, datasource)| {
             dep.manager != manager
                 || dep.datasource != datasource
-                || !prefix.is_empty()
+                || !mode.literal_prefix(prefix)
                 || mode.current(raw).is_none()
         }) {
             return Err(
@@ -1284,6 +1292,28 @@ fn plan_eligible(
             })
         {
             return Err("unsupported literal ecosystem current-version selector".into());
+        }
+        let cargo_literal = matches!(mode, Versioning::Cargo);
+        if cargo_literal {
+            // Compatible releases in an existing Cargo lock are not
+            // represented by a manifest update. Hold unexplored workspace
+            // and lock cases rather than call their artifact plan complete.
+            let files = files
+                .ok_or("Cargo literal profile requires the original unlocked root manifest")?;
+            if dep.file != "Cargo.toml"
+                || files.keys().any(|path| {
+                    path.rsplit('/').next() == Some("Cargo.lock")
+                        || (path != "Cargo.toml" && path.ends_with("/Cargo.toml"))
+                })
+                || files.get("Cargo.toml").is_none_or(|body| {
+                    body.parse::<toml_edit::DocumentMut>()
+                        .map_or(true, |doc| doc.contains_key("workspace"))
+                })
+            {
+                return Err(
+                    "Cargo literal profile requires the original unlocked root manifest".into(),
+                );
+            }
         }
         let nuget_default = matches!(mode, Versioning::Nuget);
         if nuget_default {
@@ -1796,6 +1826,17 @@ fn plan_eligible(
                 // The fixture-backed bare NuGet default can match newer
                 // resolved versions without advancing the manifest minimum.
                 false
+            } else if cargo_literal && prefix.is_empty() {
+                // A canonical bare Cargo declaration is an implicit caret.
+                // In-range releases can update a lock but not this manifest.
+                next > *current
+                    && if current.major != 0 {
+                        next.major > current.major
+                    } else if current.minor != 0 {
+                        next.major != 0 || next.minor > current.minor
+                    } else {
+                        true
+                    }
             } else if same_major {
                 // The pinned comparator treats major zero as lacking a
                 // strictly greater version, and otherwise advances only a

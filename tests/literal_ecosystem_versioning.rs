@@ -129,7 +129,17 @@ fn raw_projection_adopts_only_unconfigured_ecosystem_defaults() {
         let report: Value = serde_json::from_slice(&result.stdout).unwrap();
         assert_eq!(
             report["additional_supported_default_versionings"],
-            json!(["helm", "hashicorp", "nuget"])
+            json!([
+                "helm",
+                "hashicorp",
+                "nuget",
+                "cargo",
+                "ruby",
+                "pep440",
+                "maven",
+                "gradle",
+                "github-actions"
+            ])
         );
         assert_eq!(updates(&report).is_empty(), config == "{}");
     }

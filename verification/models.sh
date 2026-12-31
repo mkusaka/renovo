@@ -35,3 +35,5 @@ verify_model leaf_binding 12 8
 verify_model merge_intent 10 8
 verify_model graph_topology 10 7
 verify_model go_history 17 10
+verify_model npm_lock_only 15 7
+verify_model terraform_platforms 17 6

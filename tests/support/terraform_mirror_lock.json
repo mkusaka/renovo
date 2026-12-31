@@ -1,0 +1,465 @@
+{
+  "cases": [
+    {
+      "name": "two-linux-platforms",
+      "manifest": "main.tf",
+      "lock": ".terraform.lock.hcl",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "mirror",
+          "updates": [
+            {
+              "dep": {
+                "manager": "terraform",
+                "datasource": "terraform-provider",
+                "file": "main.tf",
+                "name": "fixture/alpha",
+                "current": "1.0.0"
+              },
+              "next": "1.1.0"
+            }
+          ]
+        },
+        "files": {
+          "main.tf": "terraform {\n  required_providers {\n    alpha = {\n      source  = \"fixture/alpha\"\n      version = \"1.0.0\"\n    }\n    beta = {\n      source  = \"fixture/beta\"\n      version = \"2.0.0\"\n    }\n  }\n}\n",
+          ".terraform.lock.hcl": "# This file is maintained automatically by \"terraform init\".\n# Manual edits may be lost in future updates.\n\nprovider \"registry.terraform.io/fixture/alpha\" {\n  version     = \"1.0.0\"\n  constraints = \"1.0.0\"\n  hashes = [\n    \"h1:Ohx3dtHr2O142fKrZ3VWiwbXiaXOEKUpvYG347TFT6o=\",\n    \"h1:uQsi9VrJaRBow9bjFznBdmBnwdd87va1r1WYkNLIjaQ=\",\n  ]\n}\n\nprovider \"registry.terraform.io/fixture/beta\" {\n  version     = \"2.0.0\"\n  constraints = \"2.0.0\"\n  hashes = [\n    \"h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=\",\n    \"h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=\",\n  ]\n}\n"
+        },
+        "platforms": [
+          "linux_amd64",
+          "linux_arm64"
+        ],
+        "trusted": [
+          {
+            "package": "fixture/alpha",
+            "version": "1.0.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:Ohx3dtHr2O142fKrZ3VWiwbXiaXOEKUpvYG347TFT6o=",
+            "zip_sha256": "a7883363bf52cecfd1d0e40a4902a85851ff00a62025c25f59cd7d5d3f4fac1e",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUCs7ehUmAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMC4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hbWQ2NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQKzt6FSYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjAuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.0.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hbWQ2NAo="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.0.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:uQsi9VrJaRBow9bjFznBdmBnwdd87va1r1WYkNLIjaQ=",
+            "zip_sha256": "0e9fba43f41755a2a3f9aad173236dd71466f147c0d9b5bfd9267c4aabb9db71",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUPJ0woomAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMC4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hcm02NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQ8nTCiiYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjAuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.0.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hcm02NAo="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=",
+            "zip_sha256": "79b3dbec8f90b1ce1e549ac18dc555a63ca4996528ebd303eccb88f20677723b",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUD0z7IglAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4wLjAgbGludXhfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUD0z7IglAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIGxpbnV4X2FtZDY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=",
+            "zip_sha256": "4fa0cc72537480431e401cb49b0baae010fbdb79f7f6ebb143a66afe31ae9daa",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUOR8VBclAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4wLjAgbGludXhfYXJtNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUOR8VBclAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIGxpbnV4X2FybTY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.1.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:frqDqy0PafHJ8PymJyPOS33gdPIFacKmAb1WAmeO1lU=",
+            "zip_sha256": "df23fc74e3d9b40f1e83c4b8037ac0222d3d24d270944dc5355b8a2e6880c813",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhULqqErsmAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMS4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hbWQ2NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQuqoSuyYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.1.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hbWQ2NAo="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.1.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:eWhUgeNAb8TEg3AZ+zJX8F7stPdzWP4yRH4z0anymco=",
+            "zip_sha256": "97e371d842932890a830263d92344256b6dcd65aec159a657526b94786cfef3c",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUGPlqiQmAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMS4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hcm02NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQY+WqJCYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.1.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hcm02NAo="
+            }
+          }
+        ]
+      },
+      "expected": {
+        "main.tf": "terraform {\n  required_providers {\n    alpha = {\n      source  = \"fixture/alpha\"\n      version = \"1.1.0\"\n    }\n    beta = {\n      source  = \"fixture/beta\"\n      version = \"2.0.0\"\n    }\n  }\n}\n",
+        ".terraform.lock.hcl": "# This file is maintained automatically by \"terraform init\".\n# Manual edits may be lost in future updates.\n\nprovider \"registry.terraform.io/fixture/alpha\" {\n  version     = \"1.1.0\"\n  constraints = \"1.1.0\"\n  hashes = [\n    \"h1:eWhUgeNAb8TEg3AZ+zJX8F7stPdzWP4yRH4z0anymco=\",\n    \"h1:frqDqy0PafHJ8PymJyPOS33gdPIFacKmAb1WAmeO1lU=\",\n  ]\n}\n\nprovider \"registry.terraform.io/fixture/beta\" {\n  version     = \"2.0.0\"\n  constraints = \"2.0.0\"\n  hashes = [\n    \"h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=\",\n    \"h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=\",\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "nested-qualified-both",
+      "manifest": "service/main.tf",
+      "lock": "service/.terraform.lock.hcl",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "mirror",
+          "updates": [
+            {
+              "dep": {
+                "manager": "terraform",
+                "datasource": "terraform-provider",
+                "file": "service/main.tf",
+                "name": "fixture/alpha",
+                "current": "1.0.0"
+              },
+              "next": "1.1.0"
+            },
+            {
+              "dep": {
+                "manager": "terraform",
+                "datasource": "terraform-provider",
+                "file": "service/main.tf",
+                "name": "fixture/beta",
+                "current": "2.0.0"
+              },
+              "next": "2.1.0"
+            }
+          ]
+        },
+        "files": {
+          "service/main.tf": "terraform {\n  required_version = \"1.17.3\"\n  required_providers {\n    alpha = {\n      source  = \"registry.terraform.io/fixture/alpha\"\n      version = \"1.0.0\"\n    }\n    beta = {\n      source  = \"registry.terraform.io/fixture/beta\"\n      version = \"2.0.0\"\n    }\n  }\n}\n",
+          "service/.terraform.lock.hcl": "# This file is maintained automatically by \"terraform init\".\n# Manual edits may be lost in future updates.\n\nprovider \"registry.terraform.io/fixture/alpha\" {\n  version     = \"1.0.0\"\n  constraints = \"1.0.0\"\n  hashes = [\n    \"h1:Ohx3dtHr2O142fKrZ3VWiwbXiaXOEKUpvYG347TFT6o=\",\n    \"h1:RlJnT3YJsCrnIOTZBpyDuwahMJ/y0bnFR1y++IwQIds=\",\n    \"h1:uQsi9VrJaRBow9bjFznBdmBnwdd87va1r1WYkNLIjaQ=\",\n  ]\n}\n\nprovider \"registry.terraform.io/fixture/beta\" {\n  version     = \"2.0.0\"\n  constraints = \"2.0.0\"\n  hashes = [\n    \"h1:ALEuHy5pGYCaBxn0UjnWEHZeoAuRk5h6YYm5QUJKrng=\",\n    \"h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=\",\n    \"h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=\",\n  ]\n}\n"
+        },
+        "platforms": [
+          "linux_amd64",
+          "linux_arm64",
+          "windows_amd64"
+        ],
+        "trusted": [
+          {
+            "package": "fixture/alpha",
+            "version": "1.0.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:Ohx3dtHr2O142fKrZ3VWiwbXiaXOEKUpvYG347TFT6o=",
+            "zip_sha256": "a7883363bf52cecfd1d0e40a4902a85851ff00a62025c25f59cd7d5d3f4fac1e",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUCs7ehUmAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMC4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hbWQ2NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQKzt6FSYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjAuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.0.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hbWQ2NAo="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.0.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:uQsi9VrJaRBow9bjFznBdmBnwdd87va1r1WYkNLIjaQ=",
+            "zip_sha256": "0e9fba43f41755a2a3f9aad173236dd71466f147c0d9b5bfd9267c4aabb9db71",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUPJ0woomAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMC4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hcm02NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQ8nTCiiYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjAuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.0.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCBsaW51eF9hcm02NAo="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.0.0",
+            "platform": "windows_amd64",
+            "content_hash": "h1:RlJnT3YJsCrnIOTZBpyDuwahMJ/y0bnFR1y++IwQIds=",
+            "zip_sha256": "8f1974823c01d2ffc6ced75b231cb37e28b9e04196f95d5bd89f9bd20dfdfb94",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUJNR5J8oAAAAKAAAACYAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMC4wX3g1LmV4ZUlORVJUIGZpeHR1cmUgYWxwaGEgMS4wLjAgd2luZG93c19hbWQ2NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQk1HknygAAAAoAAAAJgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjAuMF94NS5leGVQSwUGAAAAAAIAAgCNAAAApwAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.0.0_x5.exe": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjAuMCB3aW5kb3dzX2FtZDY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=",
+            "zip_sha256": "79b3dbec8f90b1ce1e549ac18dc555a63ca4996528ebd303eccb88f20677723b",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUD0z7IglAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4wLjAgbGludXhfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUD0z7IglAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIGxpbnV4X2FtZDY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=",
+            "zip_sha256": "4fa0cc72537480431e401cb49b0baae010fbdb79f7f6ebb143a66afe31ae9daa",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUOR8VBclAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4wLjAgbGludXhfYXJtNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUOR8VBclAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIGxpbnV4X2FybTY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "windows_amd64",
+            "content_hash": "h1:ALEuHy5pGYCaBxn0UjnWEHZeoAuRk5h6YYm5QUJKrng=",
+            "zip_sha256": "650339c36c3b06aa1308468ce28111721bc82b974bf8ed9e586f7d3aac39e71e",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUODxp40nAAAAJwAAACUAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDUuZXhlSU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIHdpbmRvd3NfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUODxp40nAAAAJwAAACUAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NS5leGVQSwUGAAAAAAIAAgCMAAAApQAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5.exe": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIHdpbmRvd3NfYW1kNjQK"
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.1.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:frqDqy0PafHJ8PymJyPOS33gdPIFacKmAb1WAmeO1lU=",
+            "zip_sha256": "df23fc74e3d9b40f1e83c4b8037ac0222d3d24d270944dc5355b8a2e6880c813",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhULqqErsmAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMS4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hbWQ2NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQuqoSuyYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.1.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hbWQ2NAo="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.1.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:eWhUgeNAb8TEg3AZ+zJX8F7stPdzWP4yRH4z0anymco=",
+            "zip_sha256": "97e371d842932890a830263d92344256b6dcd65aec159a657526b94786cfef3c",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUGPlqiQmAAAAJgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMS4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hcm02NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQY+WqJCYAAAAmAAAAIgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NVBLBQYAAAAAAgACAIkAAAChAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.1.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hcm02NAo="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.1.0",
+            "platform": "windows_amd64",
+            "content_hash": "h1:WBXT45gi5V+VWUL6dAKTcP11Oiu3l/0qrQyLmD7zSbY=",
+            "zip_sha256": "6eb118d76667eadcb05d6a6dc8a8a168e1dadb9836530c95ba9fdb99cc17be20",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUHLntnAoAAAAKAAAACYAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMS4wX3g1LmV4ZUlORVJUIGZpeHR1cmUgYWxwaGEgMS4xLjAgd2luZG93c19hbWQ2NApQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQcue2cCgAAAAoAAAAJgAAAAAAAAAAAAAApIE7AAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NS5leGVQSwUGAAAAAAIAAgCNAAAApwAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.1.0_x5.exe": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCB3aW5kb3dzX2FtZDY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.1.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:pD6oQPosNEkOfUfStygfovyIVe/NbQP/2ke+ssLx/Ac=",
+            "zip_sha256": "0f5b9de45bb5654e48e41da40aff4a0780671d7149803fe6ec687f6d8c93f426",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUKyihCYlAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4xLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4xLjAgbGludXhfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUKyihCYlAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjEuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.1.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMS4wIGxpbnV4X2FtZDY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.1.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:6X64CocKyUMjARLNhXvQ7ftz7nqD67/6sduBCvMIReQ=",
+            "zip_sha256": "5e302011beb28f0e1edd85b700b0acd89d684f747c5ac6a9e2e000cada8169e6",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUHXtPLklAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4xLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4xLjAgbGludXhfYXJtNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUHXtPLklAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjEuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.1.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMS4wIGxpbnV4X2FybTY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.1.0",
+            "platform": "windows_amd64",
+            "content_hash": "h1:bEDA80nN68yWie/3vzsT1tIb6OE0Q/kvJAF+CNTsbcA=",
+            "zip_sha256": "26991d591c752e4e105e24363bd9ad8378f498e65faaf9ba33f5084f73929364",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUAFH9WInAAAAJwAAACUAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4xLjBfeDUuZXhlSU5FUlQgZml4dHVyZSBiZXRhIDIuMS4wIHdpbmRvd3NfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUAFH9WInAAAAJwAAACUAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjEuMF94NS5leGVQSwUGAAAAAAIAAgCMAAAApQAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.1.0_x5.exe": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMS4wIHdpbmRvd3NfYW1kNjQK"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "service/main.tf": "terraform {\n  required_version = \"1.17.3\"\n  required_providers {\n    alpha = {\n      source  = \"registry.terraform.io/fixture/alpha\"\n      version = \"1.1.0\"\n    }\n    beta = {\n      source  = \"registry.terraform.io/fixture/beta\"\n      version = \"2.1.0\"\n    }\n  }\n}\n",
+        "service/.terraform.lock.hcl": "# This file is maintained automatically by \"terraform init\".\n# Manual edits may be lost in future updates.\n\nprovider \"registry.terraform.io/fixture/alpha\" {\n  version     = \"1.1.0\"\n  constraints = \"1.1.0\"\n  hashes = [\n    \"h1:WBXT45gi5V+VWUL6dAKTcP11Oiu3l/0qrQyLmD7zSbY=\",\n    \"h1:eWhUgeNAb8TEg3AZ+zJX8F7stPdzWP4yRH4z0anymco=\",\n    \"h1:frqDqy0PafHJ8PymJyPOS33gdPIFacKmAb1WAmeO1lU=\",\n  ]\n}\n\nprovider \"registry.terraform.io/fixture/beta\" {\n  version     = \"2.1.0\"\n  constraints = \"2.1.0\"\n  hashes = [\n    \"h1:6X64CocKyUMjARLNhXvQ7ftz7nqD67/6sduBCvMIReQ=\",\n    \"h1:bEDA80nN68yWie/3vzsT1tIb6OE0Q/kvJAF+CNTsbcA=\",\n    \"h1:pD6oQPosNEkOfUfStygfovyIVe/NbQP/2ke+ssLx/Ac=\",\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "deduplicated-h1",
+      "manifest": "main.tf",
+      "lock": ".terraform.lock.hcl",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "group": {
+          "name": "mirror",
+          "updates": [
+            {
+              "dep": {
+                "manager": "terraform",
+                "datasource": "terraform-provider",
+                "file": "main.tf",
+                "name": "fixture/alpha",
+                "current": "1.2.0"
+              },
+              "next": "1.3.0"
+            }
+          ]
+        },
+        "files": {
+          "main.tf": "terraform {\n  required_providers {\n    alpha = {\n      source  = \"fixture/alpha\"\n      version = \"1.2.0\"\n    }\n    beta = {\n      source  = \"fixture/beta\"\n      version = \"2.0.0\"\n    }\n  }\n}\n",
+          ".terraform.lock.hcl": "# This file is maintained automatically by \"terraform init\".\n# Manual edits may be lost in future updates.\n\nprovider \"registry.terraform.io/fixture/alpha\" {\n  version     = \"1.2.0\"\n  constraints = \"1.2.0\"\n  hashes = [\n    \"h1:Ga6SjwvWMFEAF98jmsxzdV5F8Xek+8dN8b1WAO+08lA=\",\n  ]\n}\n\nprovider \"registry.terraform.io/fixture/beta\" {\n  version     = \"2.0.0\"\n  constraints = \"2.0.0\"\n  hashes = [\n    \"h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=\",\n    \"h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=\",\n  ]\n}\n"
+        },
+        "platforms": [
+          "linux_amd64",
+          "linux_arm64"
+        ],
+        "trusted": [
+          {
+            "package": "fixture/alpha",
+            "version": "1.2.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:Ga6SjwvWMFEAF98jmsxzdV5F8Xek+8dN8b1WAO+08lA=",
+            "zip_sha256": "e86be3825794bf19baf81a8b395fe8d099cc35191e7bed59774462721ef15e73",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUFo73qokAAAAJAAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMi4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjIuMCBpZGVudGljYWwKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUFo73qokAAAAJAAAACIAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1hbHBoYV92MS4yLjBfeDVQSwUGAAAAAAIAAgCJAAAAnwAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.2.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjIuMCBpZGVudGljYWwK"
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.2.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:Ga6SjwvWMFEAF98jmsxzdV5F8Xek+8dN8b1WAO+08lA=",
+            "zip_sha256": "e86be3825794bf19baf81a8b395fe8d099cc35191e7bed59774462721ef15e73",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUFo73qokAAAAJAAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMi4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjIuMCBpZGVudGljYWwKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUFo73qokAAAAJAAAACIAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1hbHBoYV92MS4yLjBfeDVQSwUGAAAAAAIAAgCJAAAAnwAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.2.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjIuMCBpZGVudGljYWwK"
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=",
+            "zip_sha256": "79b3dbec8f90b1ce1e549ac18dc555a63ca4996528ebd303eccb88f20677723b",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUD0z7IglAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4wLjAgbGludXhfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUD0z7IglAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIGxpbnV4X2FtZDY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/beta",
+            "version": "2.0.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=",
+            "zip_sha256": "4fa0cc72537480431e401cb49b0baae010fbdb79f7f6ebb143a66afe31ae9daa",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUOR8VBclAAAAJQAAACEAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYmV0YV92Mi4wLjBfeDVJTkVSVCBmaXh0dXJlIGJldGEgMi4wLjAgbGludXhfYXJtNjQKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUOR8VBclAAAAJQAAACEAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1iZXRhX3YyLjAuMF94NVBLBQYAAAAAAgACAIgAAACfAAAAAAA=",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-beta_v2.0.0_x5": "SU5FUlQgZml4dHVyZSBiZXRhIDIuMC4wIGxpbnV4X2FybTY0Cg=="
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.3.0",
+            "platform": "linux_amd64",
+            "content_hash": "h1:xPN3zAem7fEilSeZPraMP031sd6Uj+EYQ2ow6ZLHW1c=",
+            "zip_sha256": "185e1c5d7b595fe73e6bdf9cdd6e4af9ec54b13c93996250f0f42d1307cd039e",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUCza0TckAAAAJAAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMy4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjMuMCBpZGVudGljYWwKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUCza0TckAAAAJAAAACIAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1hbHBoYV92MS4zLjBfeDVQSwUGAAAAAAIAAgCJAAAAnwAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.3.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjMuMCBpZGVudGljYWwK"
+            }
+          },
+          {
+            "package": "fixture/alpha",
+            "version": "1.3.0",
+            "platform": "linux_arm64",
+            "content_hash": "h1:xPN3zAem7fEilSeZPraMP031sd6Uj+EYQ2ow6ZLHW1c=",
+            "zip_sha256": "185e1c5d7b595fe73e6bdf9cdd6e4af9ec54b13c93996250f0f42d1307cd039e",
+            "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUCza0TckAAAAJAAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMy4wX3g1SU5FUlQgZml4dHVyZSBhbHBoYSAxLjMuMCBpZGVudGljYWwKUEsBAhQDFAAAAAAAAAAhUFss+twSAAAAEgAAAAsAAAAAAAAAAAAAAKSBAAAAAExJQ0VOU0UudHh0UEsBAhQDFAAAAAAAAAAhUCza0TckAAAAJAAAACIAAAAAAAAAAAAAAKSBOwAAAHRlcnJhZm9ybS1wcm92aWRlci1hbHBoYV92MS4zLjBfeDVQSwUGAAAAAAIAAgCJAAAAnwAAAAAA",
+            "files_base64": {
+              "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+              "terraform-provider-alpha_v1.3.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjMuMCBpZGVudGljYWwK"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "main.tf": "terraform {\n  required_providers {\n    alpha = {\n      source  = \"fixture/alpha\"\n      version = \"1.3.0\"\n    }\n    beta = {\n      source  = \"fixture/beta\"\n      version = \"2.0.0\"\n    }\n  }\n}\n",
+        ".terraform.lock.hcl": "# This file is maintained automatically by \"terraform init\".\n# Manual edits may be lost in future updates.\n\nprovider \"registry.terraform.io/fixture/alpha\" {\n  version     = \"1.3.0\"\n  constraints = \"1.3.0\"\n  hashes = [\n    \"h1:xPN3zAem7fEilSeZPraMP031sd6Uj+EYQ2ow6ZLHW1c=\",\n  ]\n}\n\nprovider \"registry.terraform.io/fixture/beta\" {\n  version     = \"2.0.0\"\n  constraints = \"2.0.0\"\n  hashes = [\n    \"h1:IhSHaPYBK3bf9DxNaynZWGHhzdV50GlT3ma9fOCQ50Y=\",\n    \"h1:mz8aa+wRg8lavE8IFs06lw2zyQ7c7VfP4uZjPtYujRM=\",\n  ]\n}\n"
+      }
+    }
+  ],
+  "bad_evidence": [
+    {
+      "package": "fixture/alpha",
+      "version": "1.1.0",
+      "platform": "linux_amd64",
+      "content_hash": "h1:6oUG0363f/4l4skQqwHpdfjus0vtFgUN7amzZUFghbE=",
+      "zip_sha256": "f0ea9ad47498e83690a93296aa55a27e28147286ef3f8a0e66193bd327097e8d",
+      "zip_base64": "UEsDBBQAAAAAAAAAIVBXAsRBCQAAAAkAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWNQSwMEFAAAAAAAAAAhUM1MqGIOAAAADgAAACIAAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMC4wX3g1d3JvbmcgaWRlbnRpdHlQSwECFAMUAAAAAAAAACFQVwLEQQkAAAAJAAAACwAAAAAAAAAAAAAApIEAAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQzUyoYg4AAAAOAAAAIgAAAAAAAAAAAAAApIEyAAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjAuMF94NVBLBQYAAAAAAgACAIkAAACAAAAAAAA=",
+      "files_base64": {
+        "LICENSE.txt": "c3ludGhldGlj",
+        "terraform-provider-alpha_v1.0.0_x5": "d3JvbmcgaWRlbnRpdHk="
+      }
+    },
+    {
+      "package": "fixture/alpha",
+      "version": "1.1.0",
+      "platform": "linux_amd64",
+      "content_hash": "h1:n4ytdczKgESKEZAdYZ/QowHfyUT6jBrQ0jyBnF2XB1k=",
+      "zip_sha256": "1bc1e779758a49fa07b799797820d88c7e4cba19dede700f46e604e8fb88a5c3",
+      "zip_base64": "UEsDBBQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAATElDRU5TRS50eHRzeW50aGV0aWMgZml4dHVyZQpQSwMEFAAAAAAAAAAhUKbtEXoJAAAACQAAAAsAAABsaWNlbnNlLnR4dGFtYmlndW91c1BLAwQUAAAAAAAAACFQuqoSuyYAAAAmAAAAIgAAAHRlcnJhZm9ybS1wcm92aWRlci1hbHBoYV92MS4xLjBfeDVJTkVSVCBmaXh0dXJlIGFscGhhIDEuMS4wIGxpbnV4X2FtZDY0ClBLAQIUAxQAAAAAAAAAIVBbLPrcEgAAABIAAAALAAAAAAAAAAAAAACkgQAAAABMSUNFTlNFLnR4dFBLAQIUAxQAAAAAAAAAIVCm7RF6CQAAAAkAAAALAAAAAAAAAAAAAACkgTsAAABsaWNlbnNlLnR4dFBLAQIUAxQAAAAAAAAAIVC6qhK7JgAAACYAAAAiAAAAAAAAAAAAAACkgW0AAAB0ZXJyYWZvcm0tcHJvdmlkZXItYWxwaGFfdjEuMS4wX3g1UEsFBgAAAAADAAMAwgAAANMAAAAAAA==",
+      "files_base64": {
+        "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+        "license.txt": "YW1iaWd1b3Vz",
+        "terraform-provider-alpha_v1.1.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hbWQ2NAo="
+      }
+    },
+    {
+      "package": "fixture/alpha",
+      "version": "1.1.0",
+      "platform": "linux_amd64",
+      "content_hash": "h1:i6LEaZyx05T1lvxYtkt4MblW+/jBwk4ImsVn9XfvDXk=",
+      "zip_sha256": "d8a1d204bea679554c997a2d79c0b66a2006c9fae4ee0f564ace882c8dce127e",
+      "zip_base64": "UEsDBBQAAAAAAAAAIVBuA8/yBgAAAAYAAAAKAAAALi4vb3V0c2lkZXVuc2FmZVBLAwQUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAExJQ0VOU0UudHh0c3ludGhldGljIGZpeHR1cmUKUEsDBBQAAAAAAAAAIVC6qhK7JgAAACYAAAAiAAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NUlORVJUIGZpeHR1cmUgYWxwaGEgMS4xLjAgbGludXhfYW1kNjQKUEsBAhQDFAAAAAAAAAAhUG4Dz/IGAAAABgAAAAoAAAAAAAAAAAAAAKSBAAAAAC4uL291dHNpZGVQSwECFAMUAAAAAAAAACFQWyz63BIAAAASAAAACwAAAAAAAAAAAAAApIEuAAAATElDRU5TRS50eHRQSwECFAMUAAAAAAAAACFQuqoSuyYAAAAmAAAAIgAAAAAAAAAAAAAApIFpAAAAdGVycmFmb3JtLXByb3ZpZGVyLWFscGhhX3YxLjEuMF94NVBLBQYAAAAAAwADAMEAAADPAAAAAAA=",
+      "files_base64": {
+        "../outside": "dW5zYWZl",
+        "LICENSE.txt": "c3ludGhldGljIGZpeHR1cmUK",
+        "terraform-provider-alpha_v1.1.0_x5": "SU5FUlQgZml4dHVyZSBhbHBoYSAxLjEuMCBsaW51eF9hbWQ2NAo="
+      }
+    },
+    {
+      "package": "fixture/alpha",
+      "version": "1.1.0",
+      "platform": "linux_amd64",
+      "content_hash": "h1:J9nQtNqfc6gAjugUe5A4HfS3+xnhfuGNHfO7BxXID78=",
+      "zip_sha256": "aab0039238aec199530860b07bcf10fad790f642a00e707ca982d55895af4a5c",
+      "zip_base64": "UEsDBBQAAAAAAAAAIVB5fd48CwAAAAsAAAALAAAATElDRU5TRS50eHRubyBwcm92aWRlclBLAQIUAxQAAAAAAAAAIVB5fd48CwAAAAsAAAALAAAAAAAAAAAAAACkgQAAAABMSUNFTlNFLnR4dFBLBQYAAAAAAQABADkAAAA0AAAAAAA=",
+      "files_base64": {
+        "LICENSE.txt": "bm8gcHJvdmlkZXI="
+      }
+    }
+  ]
+}

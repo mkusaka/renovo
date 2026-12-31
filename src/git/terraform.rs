@@ -6,6 +6,9 @@ use std::collections::BTreeSet;
 const LIMIT: usize = 8 * 1024 * 1024;
 
 pub(super) fn check(base: &str, changes: &BTreeMap<String, String>) -> Result<(), String> {
+    if changes.keys().any(|path| owner(path).is_some()) {
+        return Err(HOLD.into());
+    }
     let mut pending = changes
         .keys()
         .map(String::as_str)
@@ -48,11 +51,16 @@ pub(super) fn restore<'a>(
     paths: impl Iterator<Item = &'a str>,
 ) -> Result<(), String> {
     let mut selected = Vec::new();
-    for path in paths.filter(|path| manifest(path)) {
-        if !super::valid_path(path) || path.len() > 4096 || selected.len() >= 256 {
+    for path in paths {
+        if owner(path).is_some() {
             return Err(HOLD.into());
         }
-        selected.push(path.to_owned());
+        if manifest(path) {
+            if !super::valid_path(path) || path.len() > 4096 || selected.len() >= 256 {
+                return Err(HOLD.into());
+            }
+            selected.push(path.to_owned());
+        }
     }
     if selected.is_empty() {
         return Ok(());

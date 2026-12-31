@@ -31,6 +31,10 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/merge_intent.
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/repository_policy.rs -o "$work/repository_policy"
 "$work/repository_policy" --exact concrete_lifecycle_policy_restriction
 
+# Check the exact strict elapsed-time boundary and future-date condition.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/abandonment_condition.rs -o "$work/abandonment"
+"$work/abandonment" --exact concrete_abandonment_measurement
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

@@ -1,6 +1,7 @@
 //! Inspect explicit operating policy without producing an executable config.
 //! The leading bundle remains unresolved. Counts are local declarations,
 //! never effective settings, permissions, or a request to publish anything.
+pub mod abandonment;
 pub mod age;
 pub mod candidate_groups;
 pub mod candidates;
@@ -96,6 +97,11 @@ fn operations(
                 "automerge",
             ),
             "commitBodyTable" => (value.is_boolean(), "commit_body"),
+            "abandonmentThreshold" => (abandonment::duration(value).is_some(), "abandonment"),
+            "replacementApproach" => (
+                root && matches!(value.as_str(), Some("replace" | "alias")),
+                "replacement",
+            ),
             "prConcurrentLimit" | "prHourlyLimit" => (
                 value.as_u64().is_some_and(|n| u32::try_from(n).is_ok()),
                 "pr_limits",
@@ -293,6 +299,8 @@ mod tests {
             "platformAutomerge:'true'",
             "automergeType:'private-marker'",
             "commitBodyTable:[]",
+            "replacementApproach:'unknown'",
+            "packageRules:[{matchManagers:['npm'],replacementApproach:'alias'}]",
             "prHourlyLimit:-1",
             "prConcurrentLimit:1.5",
             "prConcurrentLimit:4294967296",

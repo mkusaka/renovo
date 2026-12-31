@@ -1231,8 +1231,31 @@ Unrelated components, comments and layout are preserved. Trust overrides,
 multiple accepted digests, classifiers on updated components, inherited POM
 coordinates and signature policies are unsupported. Never weaken verification
 settings to fit this subset. A tracked secondary catalog, secondary verification
-file or `*.lockfile` blocks the branch. Ordinary catalog branch creation also
-checks for verification metadata omitted from the submitted snapshot.
+file, `*.lockfile` or `versions.lock` blocks the verified local branch. Ordinary
+read-only dependency planning remains available. Ordinary direct updates of
+these artifact names are held, even through a custom manager. An ordinary
+Gradle manifest edit also requires artifact verification if the supplied
+files or committed base contains any recognized artifact. Until the Gradle
+project/ownership graph is modeled, this is a conservative whole-tree check,
+not a claim that unrelated subprojects share a lock.
+
+The explicit reviewed catalog/XML local branch remains available on the
+supported layout, with exact input and output receipts as above. Generic
+`stage-check` and `restore-local` do not carry these receipts and therefore
+refuse artifact changes, including that explicit pair, or manifest-only
+changes with a committed Gradle artifact. Local withdrawal remains available.
+A future publication path must bind the independent receipts to the exact
+base, candidate and expected tree; the Git commit alone does not prove the
+artifact checks.
+
+Regression evidence: the previous native candidate accepted ordinary
+`plan` and `patch` for synthetic custom updates of `gradle.lockfile`,
+`sub/versions.lock` and `sub/gradle/verification-metadata.xml`; all now hold
+while `extract` still succeeds. The root XML's existing paired-evidence
+rejection is unchanged. Native CLI tests exercise direct, omitted-snapshot,
+local-pair, generic staging/recovery and artifact-free positive boundaries
+using disposable SHA-1 and SHA-256 Git objects. These are guard tests, not
+Gradle solver or external artifact publication evidence.
 
 Limits are 16 MiB per request, 12 MiB of encoded evidence, 1 MiB per POM
 and catalog, 4 MiB for verification XML, 8,192 components, 64 artifacts per
@@ -1562,6 +1585,122 @@ The planner uses a satisfying release from the supplied catalog without
 inventing a missing floor release. The comparison checks manifest edits
 only. The two stale project identities still block lock transactions.
 
+## Reviewed Terraform mirror provider lock proposal
+
+`renovo verify-terraform-provider-lock GROUP BASE_SHA` is a separate
+read-only proposal for one complete reviewed Terraform root. The
+ordinary provider-lock guard still holds plans and manifest-only
+patches when a sibling or owning ancestor lock exists, and local
+branch, staging and restoration retain their independent Git-tree
+checks. This explicit mode never contacts a registry, installs or
+executes a provider, runs Terraform, writes a repository or authorizes
+publication.
+
+The supervisor must authenticate the exact original revision, the full
+root configuration and provider requirements, the provider registry and
+the complete intended platform roster. This mode accepts only one
+literal `.tf` manifest with a root `terraform` block containing
+`required_providers` and optionally one exact stable `required_version`
+literal. Each provider has an unambiguous local alias, one public
+registry namespace/name (optionally qualified with the exact
+`registry.terraform.io/` prefix), and one exact stable version.
+The sibling `.terraform.lock.hcl` must describe exactly those providers
+with matching version and constraint fields, canonical block order
+and only the sorted unique h1 hashes produced by a reviewed filesystem
+mirror. Provider constraints, nested modules, arbitrary resource or
+provider configuration, OpenTofu-specific forms, legacy or private
+registries, signed registry zh entries and additional inputs are held.
+
+The request has `revision`, `group`, `files` (the manifest and
+lockfile), `platforms` (a sorted unique explicit roster) and the complete
+`trusted` list. There is exactly one receipt for each existing
+provider/platform pair and each selected target/provider/platform pair.
+Each receipt contains `package`, `version`, `platform`,
+`content_hash` (canonical Base64 h1), `zip_sha256`,
+`zip_base64`, and `files_base64` (a complete regular top-level
+file inventory of the same reviewed ZIP). The native verifier
+independently checks the compressed ZIP's SHA-256 and computes h1
+using sorted SHA-256 file digests and unprefixed file names in
+Go's dirhash Hash1 representation. Each inventory has one supported
+provider executable filename bound to that provider, version and
+platform; case aliases, traversal, missing binaries and unknown names
+are refused. The actual archive is not unpacked or executed. The
+supervisor must independently establish that the inventory corresponds
+to the reviewed ZIP and authenticate the origin. Neither a SHA-256 nor
+an h1 hash establishes authenticity, trust or runtime behavior alone.
+
+All original h1 sets must match the complete original platform receipt
+sets. Terraform may collapse identical h1 values across two platforms;
+the deduplicated lock rows cannot establish platform coverage by
+themselves, so every roster member still needs a receipt. Only approved
+increasing stable provider versions can change. The version and
+constraint fields and full selected hash set for the updated provider
+are replaced together, preserving every unselected provider record and
+the original manifest bytes outside approved provider version literals.
+
+The input envelope is limited to 16 MiB, manifest to 256 KiB and lock
+to 1 MiB. At most 64 providers, eight explicit platform labels, 256
+receipts and 32 inventory files per receipt are accepted. The raw
+compressed archive is limited to 8 MiB, each decoded inventory file
+to 1 MiB and their combined encoded budget to 12 MiB. This is a small,
+complete reviewed mirror transaction, not a general Terraform
+dependency solver or registry package verifier.
+
+`scripts/terraform_lock_oracle.py` uses official Terraform 1.17.3
+with a CLI configuration permitting only the generated local filesystem
+mirror. It invokes only `providers lock -fs-mirror=...` with explicit
+platforms, not init, plan, apply or provider execution. Each package
+contains only a non-executable inert fixture and license text. Seven
+independent locks and repeat locks cover two Linux platforms, a
+nested qualified three-platform project including Windows, two
+identical platform content hashes, and omission of a requested
+platform. The reference's mirror packages are explicitly unauthenticated;
+these comparisons establish formatting and hash semantics, not
+registry signatures.
+
+```sh
+python3 -B scripts/terraform_lock_oracle.py --terraform /trusted/terraform \
+  --binary target/release/renovo
+```
+
+### Terraform mirror and direct-lock verification record
+
+Official Terraform 1.17.3 Linux x86-64 was checked against its
+[official signed SHA256SUMS](https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_SHA256SUMS).
+The archive SHA-256 was
+`c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510`.
+The signature matched the official published HashiCorp primary key
+`C874011F0AB405110D02105534365D9472D7468F` and signing subkey
+`374EC75B485913604A831CC7C820C6D5CD27AB87` in an isolated keyring.
+The fixed native code candidate `a87e57d` produced debug executable
+SHA-256
+`7f0302c62d5ea77181b97dadc06ae79dfeac0eafc7ba4a82dc4b01ce277c4aaf`.
+
+The seven independent reference locks and seven identical repeat
+locks passed. Three new native proposals matched the independently
+generated complete manifest and lock bytes, including the deduplicated
+two-platform h1 case and a nested three-platform two-provider update.
+All three were accepted unchanged in a fresh mirror lock command and
+repeat, without a provider executable. Three ordinary plans and three
+stale explicit requests were held, three replans were empty, and an
+independent one-platform lock held against the reviewed two-platform
+roster. The two focused mirror native tests and two Python fixture
+tests passed.
+
+The same official stable Rust 1.101.0 candidate passed 47 of 47
+ordinary focused Terraform/NuGet/Git cases across eight binaries,
+including direct custom lock basename, stage and restoration holds.
+The only ignored case required a provisioned offline Cargo image and
+rootless Podman; it was not counted as passed. Focused library, binary
+and integration Clippy with all features and warnings denied passed.
+The earlier manifest-only implementation had allowed a synthetic
+custom manager to replace the reserved Terraform lock's version text
+without provider evidence. The new direct lock guards cover root and
+nested case-folded basenames in disposable SHA-1/SHA-256 repositories,
+while keeping read-only extraction and local withdrawal available.
+No registry, real provider execution or external publication was
+tested.
+
 ## Go module companion ownership
 
 Ordinary read-only `plan` and `extract` retain Go dependency
@@ -1757,3 +1896,20 @@ check a checksum database proof, verify import paths in source code or
 select the final module graph. It authorizes no writes. Run
 `python3 -B scripts/public_go_sums.py CORPUS --binary BINARY` to compare
 with the independent reader for three hash-pinned public snapshots.
+
+### Ordinary declaration and solver-artifact boundaries
+
+The generic manifest patch path refuses direct text replacement in
+recognized npm/shrinkwrap, pnpm, Yarn, Bun, Cargo, Bundler, Pipfile,
+Poetry, uv and Composer lock artifact names, including case variants.
+Read-only custom extraction remains available for independent inspection,
+but it does not turn a solver artifact into an ordinary editable
+manifest. A custom rule cannot update a hash-protected Python
+requirements/constraints file while retaining unrelated old hash
+material. The explicit verified artifact paths still perform their
+own complete input/output and receipt checks; they do not use the
+ordinary artifact-edit path. The existing local verified Cargo/npm/Go
+graph and provider matrix regressions remain separate from actual
+registry or production-write authorization. Arbitrary custom lock
+locations, general legacy candidate-stage provenance and unsupported
+provider resolution remain separate open cases.

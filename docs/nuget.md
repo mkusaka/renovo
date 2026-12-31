@@ -15,6 +15,33 @@ leaf for the complete supported framework. A matching NUPKG hash binds
 the approved bytes. It does not inspect the contents for build tasks,
 validate the package's publisher, or confer installation permission.
 
+Read-only extraction may observe a configured custom manager's
+declaration in the reserved NuGet lock basenames `packages.lock.json`
+and `packages.<project>.lock.json` (ASCII case-insensitive). Ordinary
+plan, patch, branch, staged edits and restoration cannot edit those
+lock files directly. A shared declaration earlier in a group cannot
+hide a later direct lock edit. Restoring a stale manifest candidate
+also rechecks the original committed NuGet lock scope. Withdrawal
+remains available. Direct ownership of every arbitrary custom
+`NuGetLockFilePath` JSON filename requires additional independent
+repository evidence and is not established by basename checks.
+
+### Reserved lock basename guard evidence
+
+The preceding fixed CLI allowed a synthetic custom regex manager
+to change only a `packages.lock.json` resolved version while leaving
+its requested value and checksum stale. At verified code revision
+`a87e57d`, the focused official Rust 1.101.0 run passed all 47
+ordinary cases across eight Terraform, NuGet and Git integration
+binaries. This includes root default and nested named-lock basename
+custom edits, a group where a shared declaration precedes a direct
+lock edit, and a stale manifest candidate whose committed lock was
+deleted only from the working tree. Read-only extraction remains
+available, while a direct lock edit and stale manifest restoration
+are refused. Withdrawal of the unreviewed local candidate remains
+possible. One separate offline Cargo/Podman integration was skipped;
+focused Clippy with warnings denied passed.
+
 ## Supported input
 
 - Exactly one repository-relative `.csproj` using `Microsoft.NET.Sdk`,

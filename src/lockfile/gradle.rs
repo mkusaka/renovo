@@ -1,5 +1,6 @@
 //! Paired version-catalog and Gradle verification metadata review.
 //! This code never starts a wrapper, contacts a repository or executes a JAR.
+pub(crate) mod guard;
 use super::review;
 use crate::{Group, providers, publish};
 use base64::{Engine, engine::general_purpose::STANDARD};

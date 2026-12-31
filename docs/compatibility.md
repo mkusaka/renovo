@@ -343,3 +343,23 @@ the two selected versions advance within their original ranges. Only the
 synthetic registry origin in the emitted locks is normalized to the canonical
 locator required by the verifier. The independent frozen installation
 uses the local origin again and never contacts an external registry.
+
+Additional explicit stable literal versioning profiles use the pinned
+reference for canonical declarations in Cargo, Bundler, pip requirements,
+Maven, Gradle, GitHub Actions and Go modules. The bounded Cargo profile
+distinguishes implicit caret requirements from exact equals-prefixed
+requirements, including zero-major boundaries. In-range resolution
+changes do not produce a manifest advance. An unsupported workspace or
+existing Cargo lock is held, rather than declaring its artifact plan
+complete. The GitHub Actions and explicit Go module profiles accept only
+fully versioned, stable v-prefixed labels, with the existing Go module-path
+major check still enforced. The ordinary Go datasource's pinned default
+is SemVer, not the explicit `gomod` profile.
+
+The read-only raw-default projection uses the reviewed Cargo, Ruby,
+PEP 440, Maven, Gradle and Actions profiles only when no explicit root or
+matching rule comparator overrides them. Unsupported ranges, coercions,
+qualifier grammars, and partially known catalog labels are refused rather
+than discarded. These canonical slices are not full implementations of the
+seven upstream versioning modules, and no new artifact or publication
+authority is implied.

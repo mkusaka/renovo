@@ -55,6 +55,8 @@ jobs:
         run: bash scripts/npm_lock_only_reference.sh --binary target/release/renovo
       - name: Compare reviewed Go leaf checksums with the fixed Go SDK
         run: bash scripts/go_leaf_reference.sh --binary target/release/renovo
+      - name: Compare reviewed Terraform mirror locks with the fixed Terraform CLI
+        run: bash scripts/terraform_lock_reference.sh --binary target/release/renovo
       - name: Measure accepted and rejected provider inventories
         run: |
           for pass in 1 2 3; do
@@ -139,7 +141,7 @@ jobs:
       - name: Verify scheduler and permit accounting
         run: >-
           bash verification/kani.sh single_permit_restoration full_width_single_restoration
-          merge_intent_members lifecycle_policy_restriction held_pair_restoration
+          merge_intent_members lifecycle_policy_restriction abandonment_measurement held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit
           refund_during_cancellation

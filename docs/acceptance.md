@@ -551,3 +551,118 @@ header. The corrected tree then passed **809/809** Python 3.13.5 tests
 with zero failures or skips. The tested Rust production, tests and lock
 objects are unchanged. A fresh hosted CI run of this corrected revision
 is still required to evaluate the previously skipped downstream gates.
+
+### Fourth continuation engineering evidence
+
+The integrated official stable production source and Rust tests were
+verified at these immutable object identities:
+
+- `src`: `53881f037644ead34a0cb05a965f53dff0e3bfb5ce0843e432c89d00baa53ed3`
+- `tests`: `05ebad4dfb373291d74d5b06adadf3a12e709064b3dfb0c3421f1642f244dcc1`
+- `Cargo.lock`: `2fc91ddeb690cbdcfc79cb0c2e45b711d1265f7c5dd56077e23163667efed37b`
+
+All formatting and all-target/all-feature Clippy checks passed. The
+full Nextest suite passed **1,641 tests across 177 binaries**, with 34
+environment-specific skips kept separately. Doc tests had zero cases.
+The system Python 3.13.5 suite passed **823 of 823 tests**; the provider
+inventory and dependency review remained valid. Subsequent registered
+proof and metric evidence changed no production/Rust test object.
+The exact development executable SHA-256 was
+`07d9ecfccb9c5cbf0a8bce2479f3c010d37e5250dde7865e0725e2172ad5f67d`.
+
+Eight independently exercised comparison drivers on this exact
+executable all completed:
+
+- 54 pinned-source / 104 native explicit or raw-default stable literal
+  comparisons across Cargo, Ruby, PEP 440, Maven, Gradle, fully versioned
+  GitHub Actions and explicit Go module comparator modes. The preceding
+  21/42 Helm, Terraform and NuGet comparisons also remained exact.
+  The capability ledger currently lists 16 separate explicit modes out
+  of the 58 pinned versioning identifiers; each is a bounded grammar
+  slice, not full comparator coverage.
+- Ten original/changed synthetic Maven and Gradle release metadata
+  scenarios, 30 candidate age decisions and 40 decoder/plan views were
+  identical to the fixed reference, including the time boundary on
+  both sides, missing/future date and older response content. No
+  external HTTP requests were made by the fixture. Release timestamp,
+  response observation/freshness and real hosted service behavior are
+  distinct; no untested cache freshness claim follows.
+- 28 independently compared replacement manifest previews with 14
+  deliberate holds and no writes; 580 abandonment metadata decisions
+  across two original public and seven synthetic configurations, with
+  zero differences and no dashboard writes. The original full
+  configurations are not promoted to globally executable.
+- Fixed official Terraform 1.17.3 independent filesystem-mirror locks:
+  seven generated and seven repeated, three exact native proposals
+  with three repeated verifications, three stale and three ordinary
+  holds, three empty replans, and the incomplete-platform refusal.
+  The comparison uses inert generated provider archives only.
+  Registry-origin metadata, general multi-module restoration and
+  actual provider execution remain outside this verified scope.
+- NuGet SDK 10.0.405 leaf regression: eight independent locks, four
+  exact byte/frozen restores and eight deliberate holds.
+- Pinned npm 11.21.3 lock-only regression: two native advisory selections,
+  exact proposed normalized lock bytes with unchanged third record,
+  frozen synthetic installation, stale receipt refusal and two empty
+  advisory replans.
+
+The ordinary write boundary now holds direct known solver artifacts
+and custom hashed requirements edits, without widening any specific
+verified artifact path. Terraform and standard/named NuGet lock
+custom edits and unexamined restored candidates are held. Gradle
+keeps the explicit independent paired local branch transaction while
+holding generic staging/recovery where its receipt cannot be verified.
+The stable target regression for Gradle covered 28 tests and the
+Terraform/NuGet guard and legacy regression 47 tests, each with its
+known environment skip; the full integration above retained all
+existing verified behavior. General arbitrary custom lock locations,
+additional manifest-companion guards, and genuine resolver
+transactions remain open.
+
+The new direct production abandonment arithmetic proof verified one
+full-width bounded Kani harness with 85 checks and zero failed checks;
+the existing stable compiler remained unchanged during the separately
+verified optional exact Kani archive/cache use. The independent
+npm receipt/span and Terraform platform coverage models were checked
+with both Z3 4.8.12 and 5.5.0: 17 models, 155 unsatisfiable
+counterexample queries and 106 satisfiable controls per solver. They
+are abstract proofs of the documented preconditions and invariants,
+not proofs of all Rust parsing, archive bytes, network authorization
+or operating-system isolation.
+
+The paired performance record is between Renovo builds b5a8606 and
+1778052, not against Renovate. Initial identical-input four-way mixed
+throughput fell from 107,827 to 83,103 updates/s, while serial
+performance improved. The separately balanced eight-round retest
+did not reproduce that aggregate regression (183,607 to 192,509
+updates/s), and a twelve-round isolated same-case four-way retest
+also improved aggregate throughput (90,825 to 114,130 updates/s).
+The latter paired batch wins were six of twelve and CPU was lower
+in five of twelve; a uniform optimization was not demonstrated.
+Peak memory stayed 12,800 KiB per child and 51,200 KiB summed peaks
+in the isolated test. See [paired raw evidence](benchmark.md) for
+the exact input/report/binary digests, wall/CPU, memory/observed
+child-time and scheduling caveats. The initial signal and its
+counterexamples remain visible. AC-15 remains open pending the
+representative final product and reference-environment gates.
+
+The wave-three corrected branch
+`e655d34ea7800e1e4cbc9ab065bb2478751e18311cffd92222aaf9b5f588e1d1`
+passed [CI #215](https://github.com/mkusaka/renovo/actions/runs/52978874512)
+including the earlier red Python test and subsequent real hosted
+worker checks; the correction was advanced to main by a verified
+fast-forward from the previous main. Its new main-only SCM, Reference
+and native preview runs remain separate exact-revision checks.
+
+Continue the four implementation lanes. Next ready work includes the
+already independently proven Gradle flags and source-bound typed
+reviewed projection, real offline complete-wheel Pip hash-set
+proposal, GitHub Actions observed floating-label versioning
+compatibility, and additional Python/Composer/Helm artifact ownership
+guards. The pinned original best-practices applicability audit covers
+the actual locked declarations and workflow observations; conditional
+source URL rules and unresolved applicable effects must be explicitly
+accounted for before any full-policy claim. The full P0–P17 scope
+remains no-go, including general feature parity, exact production
+isolation and representative performance. External human-only
+publication/signing/deployment is excluded rather than performed.

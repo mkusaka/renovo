@@ -85,6 +85,14 @@ pub(super) enum Versioning {
     Helm,
     Hashicorp,
     Nuget,
+    Cargo,
+    Ruby,
+    Pep440,
+    Maven,
+    Gradle,
+    #[serde(rename = "github-actions")]
+    GithubActions,
+    Gomod,
     Loose,
     Docker,
     #[serde(rename = "docker-rounded")]
@@ -108,15 +116,39 @@ impl Versioning {
             Self::Helm => Some(("helmv3", "helm")),
             Self::Hashicorp => Some(("terraform", "terraform-provider")),
             Self::Nuget => Some(("nuget", "nuget")),
+            Self::Cargo => Some(("cargo", "crate")),
+            Self::Ruby => Some(("bundler", "rubygems")),
+            Self::Pep440 => Some(("pip_requirements", "pypi")),
+            Self::Maven => Some(("maven", "maven")),
+            Self::Gradle => Some(("gradle", "maven")),
+            Self::GithubActions => Some(("github-actions", "github-tags")),
+            Self::Gomod => Some(("gomod", "go")),
             _ => None,
+        }
+    }
+
+    pub(super) fn literal_prefix(self, prefix: &str) -> bool {
+        match self {
+            Self::Cargo => matches!(prefix, "" | "="),
+            Self::GithubActions | Self::Gomod => prefix == "v",
+            _ => prefix.is_empty(),
         }
     }
 
     pub fn current(self, raw: &str) -> Option<(Version, usize)> {
         match self {
-            Self::Npm | Self::SameMajor | Self::Helm | Self::Hashicorp | Self::Nuget => {
-                npm_pin(raw).map(|v| (v, 3))
-            }
+            Self::Npm
+            | Self::SameMajor
+            | Self::Helm
+            | Self::Hashicorp
+            | Self::Nuget
+            | Self::Cargo
+            | Self::Ruby
+            | Self::Pep440
+            | Self::Maven
+            | Self::Gradle
+            | Self::GithubActions
+            | Self::Gomod => npm_pin(raw).map(|v| (v, 3)),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
@@ -128,7 +160,16 @@ impl Versioning {
     pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
         match self {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
-            Self::Npm | Self::Helm | Self::Hashicorp | Self::Nuget => npm_pin(raw),
+            Self::Npm
+            | Self::Helm
+            | Self::Hashicorp
+            | Self::Nuget
+            | Self::Cargo
+            | Self::Ruby
+            | Self::Pep440
+            | Self::Maven
+            | Self::Gradle => npm_pin(raw),
+            Self::GithubActions | Self::Gomod => npm_pin(raw.strip_prefix('v')?),
             Self::Exact => None,
             Self::SameMajor => {
                 let raw = match prefix {

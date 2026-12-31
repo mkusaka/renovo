@@ -546,6 +546,8 @@ manifest-only provider changes until a lock update can be verified.
 A sibling directory cannot claim the file. Both supplied files and
 the Git base tree are checked, even if the caller omits a tracked lock.
 
+Read-only extraction may still observe a configured custom manager's direct lock-file declaration. An ordinary plan, patch, branch, staged candidate or restoration cannot edit that reserved lock basename directly; direct custom text replacement is not reviewed lock verification.
+
 The provider lock does not directly pin the CLI or module declarations.
 For a locked file in a proposed commit, every byte outside recognized
 CLI and module version spans must remain identical. A combined update
@@ -553,6 +555,7 @@ that also changes the provider or another field stays held. Staging and
 restoration repeat this check, and withdrawal remains available.
 The comparison is bounded to 256 independent literals per locked file.
 It does not verify a transitive module graph or execute Terraform.
+The separate [reviewed filesystem-mirror provider lock proposal](lockfile.md#reviewed-terraform-mirror-provider-lock-proposal) reconstructs a bounded h1-only lock from a complete independently reviewed platform roster without lifting those ordinary writing holds.
 
 ### Offline Terraform CLI version
 

@@ -1817,3 +1817,289 @@ same executable to itself, verified all report digests but left most
 memory-cost estimates null because the workloads exited rapidly. The
 shared machine was compiling other work at the time. These results check
 measurement behavior and missing-data handling, not a performance gain.
+
+### Paired exact native previews: public and large mixed workloads
+
+Compare the independently verified, path-remapped official stable
+1.101.0/mold Linux release builds:
+
+- Baseline source `b5a8606639f71fc2a9128f0027e60c13f8df3eb93e3d8fd7571db0b1c3d90fd4`,
+  executable SHA-256
+  `ea0fd17cb5b71465dfcf6720718034375909803e9d8f7c128293d414f2d4aeca`.
+- Candidate source `177805206f4c9b088996e841ef131ea7fb9c8d9ab115a99d8ab120df5fde4cac`,
+  executable SHA-256
+  `ab12d8336c02486d3b7168bc71f252793e46b296c0a4442836e9022d1e8e767e`.
+
+The [paired driver](../scripts/paired_planner_performance.py) used the
+exact 16 audited public npm snapshot/reference pairs (commitment
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`)
+and four audited synthetic 4,096-update inputs: sparse npm, dense npm,
+colocated mixed managers and separated mixed managers. Both builds
+consumed identical frozen bytes, and each of the twenty fixtures
+produced identical checked report bytes. Subsequent measurements
+required matching digests and did not include reference/fixture
+validation in measured child times.
+
+```sh
+python3 -B scripts/paired_planner_performance.py "$PUBLIC_SHADOW" \\
+  --baseline "$BASE" --candidate "$CANDIDATE" \\
+  --baseline-digest "$BASE_SHA256" --candidate-digest "$CANDIDATE_SHA256" \\
+  --rounds 4 --sample-rounds 2
+```
+
+A 36-second coordinated local quiet slot (13:56:59–13:57:35 UTC,
+2026-12-31) paused the other development lanes, but cannot eliminate
+opaque shared-host scheduling, load or frequency variation. The
+environment was Linux 6.18.64 x86-64, Python 3.12.16, AMD EPYC 9V74
+with nine visible CPUs and 10,206,448 KiB total memory. No cgroup
+directory was available. Both builds were measured in four alternating
+baseline-first/candidate-first paired rounds using fresh child
+processes and a lightweight launcher. The first validation runs and
+normal page-cache warming happened before measured rounds; this is
+not a cold-host or cleared-filesystem-cache benchmark.
+
+Each build completed 160 unsampled plans: 64 public serial, 64
+public four-way, 16 large serial and 16 large four-way. All limits
+(65,536 KiB individual RSS, 196,608 KiB sum of four individual peaks
+and 5,000 ms child wall time) passed. CPU is wait4 user plus system
+time. The sum of individual high-water RSS is not a simultaneous
+memory measurement. Throughput uses completed plans/updates divided
+by observed batch span, not the sum of overlapping child latencies.
+
+| Unsampled workload | Baseline → Candidate median child ms | Baseline → Candidate p95 child ms | Baseline → Candidate throughput | Baseline → Candidate total child CPU s | Peak child RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Public serial | 6.656 → 5.556 | 23.701 → 30.926 | 108.08 → 117.26 plans/s | 0.551 → 0.524 | 12,288 → 12,288 |
+| Public four-way | 7.032 → 8.835 | 25.377 → 24.730 | 282.45 → 281.86 plans/s | 0.546 → 0.559 | 12,800 → 12,800 |
+| Large serial | 66.628 → 59.070 | 135.711 → 108.141 | 55,998 → 59,396 updates/s | 1.128 → 1.066 | 12,560 → 12,528 |
+| Large four-way | 84.393 → 127.629 | 330.953 → 397.449 | 107,827 → 83,103 updates/s | 1.654 → 2.247 | 12,800 → 12,800 |
+
+The maximum four-child sum of individual RSS peaks was 51,200 KiB
+for both concurrent workload families and builds. Linux wait4 block
+input/output operation counts were zero in all phases; this does not
+establish zero logical I/O or cold-storage behavior. Each baseline
+and candidate measurement matched the same snapshot and report byte
+counts (for example, large four-way 3,873,120 and 26,908,420 total
+bytes respectively). The small launcher's no-op child peak was
+9,728–9,856 KiB, recorded separately and never subtracted.
+
+### Separate sampled memory observation
+
+Two additional alternating four-way runs of the large fixtures per
+build sampled the actual live planner children via Linux
+`smaps_rollup`. Aggregate peaks require a complete four-live-child
+sweep. The observed memory-time integral uses the trapezoid between
+adjacent valid samples of the same child only; missing intervals and
+unobserved start/exit lifetimes are excluded, not extrapolated. The
+timings above are from the separate unsampled phase.
+
+| Sampled four-way large observation | Baseline | Candidate |
+| --- | ---: | ---: |
+| Complete four-child sweeps | 15 | 30 |
+| All valid per-child samples | 143 | 146 |
+| Observed child seconds (aggregate) | 0.655640 | 0.588619 |
+| Maximum adjacent sample gap ms | 26.110 | 12.636 |
+| Observed average per-child RSS KiB | 10,414 | 10,151 |
+| Observed average per-child PSS KiB | 5,636 | 5,517 |
+| Sampled simultaneous peak sum RSS KiB | 44,456 | 46,736 |
+| Sampled simultaneous peak sum PSS KiB | 22,597 | 24,597 |
+| Observed RSS GiB-seconds | 0.006512 | 0.005698 |
+| Observed PSS GiB-seconds | 0.003524 | 0.003097 |
+
+The observed intervals and sample gaps differ, so these memory-time
+values are partial sampled integrals, not a comparative full-lifetime
+GiB-second or production-service resource-cost claim. Neither
+cgroup-wide memory nor worker subprocess memory is established here.
+
+### Large four-way regression remains open
+
+The first measured round already showed the same direction:
+large four-way median 56.999→68.023 ms, throughput 63.11→50.07
+plans/s and total CPU 0.201→0.266 s. Across all four paired rounds,
+the candidate's large-four median increased 51.23%, throughput fell
+22.93%, and CPU rose 35.87%, despite improved large serial latency.
+Public four-way aggregate throughput was essentially unchanged.
+This is an observed regression to investigate, not a performance
+completion claim. Tail variation on the shared host was substantial.
+
+Between the two production revisions, the ordinary planner's relevant
+source differences are in `src/planner.rs` and
+`src/planner/versioning.rs`: new `same-major` validation/selection branches
+and a separate omitted-npm-strategy projection option. In these
+existing `plan` fixtures those optional behaviors should be inactive.
+The additional branches and changed compiled code/layout might affect
+ordinary hot paths, but no specific cause has been established.
+The other major changes concern optional lifecycle/SCM/lockfile
+operations not invoked by the measured offline plan command.
+The executable grew from 14,173,248 to 14,362,080 bytes; this alone
+does not explain the observed difference.
+
+The next focused retest uses the identical four audited large cases,
+eight alternating A/B and B/A rounds and a per-case/raw per-round
+report with separate user and system CPU accounting. It must retain
+the same artifact and fixture digests, omit the memory sampler from
+timing, and investigate concentration or environmental noise rather
+than dropping an unfavorable case.
+
+### Focused repeat of the large four-way comparison
+
+After the first contention signal, a second coordinated quiet slot
+(14:01:02–14:01:06 UTC) reran the same four audited large workloads,
+same two executable SHA-256 pins and exact report bytes. No memory
+sampler was active. Eight balanced pairs alternated the starting
+build; each build completed 32 plans with independent wait4 user and
+system CPU accounting:
+
+```sh
+python3 -B scripts/paired_planner_performance.py "$PUBLIC_SHADOW" \\
+  --baseline "$BASE" --candidate "$CANDIDATE" \\
+  --baseline-digest "$BASE_SHA256" --candidate-digest "$CANDIDATE_SHA256" \\
+  --rounds 8 --focus-large-four
+```
+
+| Focused large four-way | Baseline | Candidate |
+| --- | ---: | ---: |
+| Aggregate plans/s | 44.826 | 46.999 |
+| Aggregate updates/s | 183,607 | 192,509 |
+| Median full batch ms | 78.123 | 84.420 |
+| Median / p95 child ms | 63.888 / 151.462 | 72.742 / 100.052 |
+| Total child CPU s | 2.160424 | 2.089472 |
+| User / system CPU s | 1.709759 / 0.450665 | 1.680939 / 0.408533 |
+| Peak individual RSS / sum of individual peaks KiB | 12,800 / 51,200 | 12,800 / 51,200 |
+| Maximum no-op launcher RSS KiB | 9,856 | 9,856 |
+| Input/output block operations | 0 / 0 | 0 / 0 |
+
+| Round | First build | Baseline batch ms | Candidate batch ms | Baseline CPU s | Candidate CPU s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Baseline | 113.38 | 86.31 | 0.365 | 0.281 |
+| 2 | Candidate | 70.82 | 77.33 | 0.216 | 0.218 |
+| 3 | Baseline | 82.77 | 82.53 | 0.248 | 0.278 |
+| 4 | Candidate | 77.21 | 102.50 | 0.244 | 0.310 |
+| 5 | Baseline | 52.87 | 88.27 | 0.181 | 0.287 |
+| 6 | Candidate | 59.59 | 77.38 | 0.192 | 0.239 |
+| 7 | Baseline | 79.03 | 53.35 | 0.233 | 0.186 |
+| 8 | Candidate | 178.20 | 113.19 | 0.481 | 0.292 |
+
+Each build won four batch comparisons. In the baseline-first subset,
+the cumulative batch time was 328.053→310.462 ms; in the
+candidate-first subset, 385.820→370.398 ms. The previous 22.93%
+aggregate throughput regression and 35.87% total CPU increase did
+not reproduce in this focused aggregate: throughput improved 4.85%
+and CPU decreased 3.28%. However median batch and child latencies
+still increased, and the aggregate throughput improvement reflects
+substantial tail variability. These outcomes must not be summarized
+as a proven universal speedup or closure of the P15 gate.
+
+| Concurrent case | Median child ms before → after | Total CPU s before → after | User CPU s before → after | System CPU s before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Sparse npm | 71.005 → 79.105 | 0.556046 → 0.569908 | 0.425120 → 0.466871 | 0.130926 → 0.103037 |
+| Dense npm | 49.820 → 56.518 | 0.426033 → 0.403033 | 0.334301 → 0.296175 | 0.091732 → 0.106858 |
+| Mixed colocated | 72.558 → 74.936 | 0.621994 → 0.518301 | 0.523972 → 0.446291 | 0.098022 → 0.072010 |
+| Mixed separated | 60.768 → 77.967 | 0.556351 → 0.598230 | 0.426366 → 0.471602 | 0.129985 → 0.126628 |
+
+The remaining candidate for investigation is particularly the separated
+mixed-manager case: total user CPU was 10.61% higher, with six of
+eight paired observations higher and a median paired increment of
+10.325 ms user CPU (9.968 ms wall time). This finite sample does
+not establish causality or significance. Dense and colocated mixed
+total CPU decreased, and sparse npm user CPU increased while system
+CPU decreased. A uniform planner slowdown therefore is not
+established.
+
+The ordinary planner changes described above are guarded by
+`same_major` or `default_npm_auto`, both inactive for this fixed
+legacy `plan` configuration. New per-dependency conditionals and
+enum/code layout remain a plausible source of instruction/cache
+effects, but host scheduling, CPU frequency and mixed-job overlap
+are also plausible. This host did not provide a `perf` executable
+for a hardware-cycle or instruction-count comparison. A useful
+next isolation test is the exact separated mixed workload alone
+in fresh serial and four-identical-child batches, with the same
+balanced ordering, followed by profiling/fast-path changes only
+if the residual user-CPU regression reproduces.
+
+Raw captured metrics are retained as
+[initial paired run](benchmark-evidence/b5a8606-1778052-paired.json)
+and [focused large four-way run](benchmark-evidence/b5a8606-1778052-large-four-focus.json).
+The focused artifact includes every round's order, batch span,
+per-case child wall time, user/system CPU, peak RSS, output digest
+and block operation counts. Both artifacts include only fixture
+and report hashes and numerical benchmark measurements, not
+repository contents.
+
+The two opt-in memory integrations have different denominators. The
+whole-live-set `observe_usage` samples a verified common process set;
+`observe_integral` accumulates each child's adjacent complete
+observations and reports observed child-seconds. Neither reports an
+unobserved lifetime as zero resident memory. The per-child integration
+now also excludes scheduling gaps over 50 ms, preserving the largest
+observed gap as a diagnostic and using the next valid sample as a new
+anchor. The two previous measured maximum gaps were below that bound,
+so the preserved raw measurements are unchanged. Do not substitute
+observed child time for elapsed batch duration or actual instrumented
+memory occupation when their sample coverage differs.
+
+### Isolated separated mixed-manager follow-up
+
+A third coordinated quiet window (14:09:14–14:09:26 UTC) isolated the
+remaining suspect workload. The earlier mixed-separated snapshot
+SHA-256 `d78d47a09d0151371b5c8e122b9be3a3161374ef6398a81f6f80dd46840809c8`
+and report SHA-256
+`017d22ae9b3fdaa7efe780f577dde212e212ca53388ecd81b7ce273b88a67896`
+were independently supplied and revalidated against both unchanged
+native executable pins. Each fresh serial run and four-identical-
+children batch consumed those exact 4,096-update snapshot bytes.
+Twelve paired rounds balanced both build order (AB/BA) and phase
+order (serial/four-way); all four combinations occurred three times.
+This was entirely unsampled timing/CPU accounting, not the
+PSS-sampling phase.
+
+```sh
+python3 -B scripts/paired_planner_performance.py "$PUBLIC_SHADOW" \\
+  --baseline "$BASE" --candidate "$CANDIDATE" \\
+  --baseline-digest "$BASE_SHA256" --candidate-digest "$CANDIDATE_SHA256" \\
+  --rounds 12 --focus-separated \\
+  --focus-input-digest "$PREVIOUS_MIXED_SEPARATED_INPUT_SHA256" \\
+  --focus-report-digest "$PREVIOUS_MIXED_SEPARATED_REPORT_SHA256"
+```
+
+| Observation | Serial baseline → candidate | Four identical baseline → candidate |
+| --- | ---: | ---: |
+| Verified native plans per build | 12 → 12 | 48 → 48 |
+| Aggregate updates/s | 49,332 → 60,687 | 90,825 → 114,130 |
+| Median child wall ms | 72.305 → 65.787 | 126.940 → 99.424 |
+| p95 child wall ms | 172.056 → 96.786 | 388.649 → 197.587 |
+| Total child CPU s | 0.956288 → 0.777106 | 6.773886 → 5.453216 |
+| User CPU s | 0.728149 → 0.664728 | 5.418348 → 4.191778 |
+| System CPU s | 0.228139 → 0.112378 | 1.355538 → 1.261438 |
+| Peak individual RSS KiB | 12,288 → 12,288 | 12,800 → 12,800 |
+| Sum individual peaks KiB, maximum | 12,288 → 12,288 | 51,200 → 51,200 |
+| Wait4 input/output block operations | 0/0 → 0/0 | 0/0 → 0/0 |
+
+All four build/phase-order strata improved aggregate four-child
+throughput, while individual paired batch wins were evenly split
+(6/12) and the candidate had lower total batch CPU in 5/12 pairs.
+The median paired four-child CPU difference was +27.433 ms despite
+the candidate's improved aggregate CPU; two of the four stratum
+CPU totals increased slightly and two decreased. Serial latency
+was lower in 8/12 pairs and CPU in 9/12, with median paired CPU
+difference -8.127 ms. The four-case composition and the shared-host
+tails therefore matter; aggregate improvements alone do not establish
+a stable universal performance increase.
+
+The earlier mixed-separated user-CPU increase in the heterogeneous
+batch did not reproduce as an aggregate isolated-workload regression.
+The isolated candidate's aggregate serial/four throughput was
+23.02%/25.66% greater and aggregate CPU 18.74%/19.50% lower. Combined
+with the earlier balanced mixed-batch retest, this is evidence against
+a stable concentrated slowdown from the newly guarded legacy-planner
+branches on these frozen inputs. It is not proof that those branches
+can never slow another workload. A code optimization that risks
+compatibility should not be attributed to a causal regression that
+the controlled isolate did not establish. The general current/final
+revision performance gate, other workloads, cgroup-wide cost and
+production performance remain separate.
+
+[The raw isolated run](benchmark-evidence/b5a8606-1778052-mixed-separated-focus.json)
+records both balancing dimensions, all per-round/child metrics and
+exact input/report/build pins, alongside the initial and focused
+heterogeneous-run files linked above.

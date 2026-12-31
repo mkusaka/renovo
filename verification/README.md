@@ -10,7 +10,7 @@ digest, installs its matching Rust toolchain in a private directory,
 copies the selected production and harness sources and prints their
 fingerprints. Pass one or more harness names to share a single toolchain
 installation. Without arguments the script runs `single_permit_restoration`.
-The Reference workflow selects 18 standard harnesses and a separate preallocated two-job proof. They run sequentially with
+The Reference workflow selects 19 standard harnesses and a separate preallocated two-job proof. They run sequentially with
 a ten-minute timeout per harness and stop on the first failure. The script
 cleans its temporary directory on exit. Do not expose deployment credentials
 to this job.
@@ -126,6 +126,21 @@ The larger `permit_restoration` harness selects a nonzero 64-bit capacity and up
 The restoration models above have one dispatcher and no concurrent interleavings. Among these models only the fixed triple case reaches three live permits. Separate harnesses below inject a worker refund during admission or cancellation. None cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking a target verified.
 
 ## Reproducibility
+
+The runner supports optional local reuse of a previously obtained
+trusted archive (`RENOVO_KANI_ARCHIVE`) and trusted exact official
+compiler root (`RENOVO_KANI_TOOLCHAIN`). Both paths must be absolute.
+It copies and verifies the archive against the same pinned release
+SHA-256, and requires the exact
+`rustc 1.102.0-beta.1 (0330530c0 2026-12-21)` compiler identity in
+both the fresh and cached paths. The default workflow still uses
+a newly installed private compiler and private Cargo/Rustup homes;
+the optional cache does not switch the caller's default toolchain.
+This trusts the caller's expressly approved compiler cache rather
+than authenticating an arbitrary installed executable by its display
+version. A corrupt archive was independently refused before
+extraction and a compatible archive with a wrong stable compiler
+was refused before starting a proof.
 
 The standalone Linux x86-64 run used the [Kani 0.69.0 release](https://github.com/model-checking/kani/releases/tag/kani-0.69.0)
 archive `kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz`. Its SHA-256 was
@@ -1510,3 +1525,136 @@ independently checked for the listed bounded amounts, actual modeled
 concurrency and observed outcomes; this is not a general proof of
 arbitrary allocator/thread histories, process cancellation, Linux
 scheduler behavior, physical worker memory or network isolation.
+
+### Exact abandonment elapsed-time condition
+
+The [production abandonment arithmetic](../src/planner/operations/abandonment/condition.rs)
+uses a strictly elapsed duration on two independently supplied
+timestamps. When the threshold or timestamp is absent it reports
+no abandonment observation; a future latest timestamp is separately
+flagged and cannot be abandoned. The subtraction checks the future
+boundary without wrapping.
+
+The [direct harness](abandonment_condition.rs) imports the production
+condition unchanged and compares it to independently widened
+`u128` addition, treating both optional values and both observation
+times as arbitrary full-width inputs. It proves exact strict
+threshold behavior, the presence condition, the future flag,
+and monotonic behavior for a later observation (an existing true
+abandonment cannot revert, and a once non-future timestamp cannot
+become future). No source selection, registry timestamp trust or
+planner operation authorization is inferred.
+
+On the exact condition source at
+`500fb78aee9afb542721d07e1cda2c1647df1a2f8101bef0a340ab1b1fa0765f`
+following the tested C9 source, SHA-256
+`e9440dcdacc587242ff8b0c708f276fbb83044c33c8cd5d1c95b82d646257006`,
+the independent Rust replay passed two tests (1,764 optional-value/
+time combinations in the standalone replay, plus the production
+boundary test). Official Kani 0.69.0 / CBMC 6.11.0 verified the same
+imported source at unwind 2: zero of 85 checks failed, one successfully
+verified harness, 0.82728523 seconds of verification time. The harness
+SHA-256 was
+`230becb48d524d7b8894ef1e42cbec4a0d99609b31305b1832ac45e0edcf9254`.
+
+```sh
+bash verification/kani.sh abandonment_measurement
+```
+
+The actual independent proof also exercised the optional archive and
+compiler cache path using the official checksum-verified Kani release
+and its matching Rust beta installed in a separate Rustup home. The
+caller's default stable compiler was unchanged. Both wrong archive
+digest and wrong compiler cache controls were rejected before solving.
+The provider lane separately reported Ohm targeted 548 passes (13
+skipped), Clippy success and 580 checked abandonment-policy observations
+with no differences for the fixed tested source. The direct Kani
+condition proof does not validate the policy resolver, manager-specific
+timestamps or those external observations by itself.
+
+### Independent npm lock-only and Terraform platform/receipt models
+
+The [npm lock-only verifier](../src/lockfile/npm.rs) presently checks
+reviewed old/next records, valid unchanged root range, strict installed
+version increase, distinct integrity, exact preservation of every
+other node field, equal before/after graph, and parsed native lock
+equality. The [native editor](../src/lockfile/native.rs) changes only the
+selected node's three borrowed JSON string literals (version, resolved,
+integrity). Its sorted checked-slice loop keeps the original bytes
+between replacements. The manifest and the lock root declarations are
+not changed by this operation.
+
+The [independent npm model](npm_lock_only.smt2) checks 15 obligations:
+
+- Initial receipt ownership and inductive exact-key consumption. A
+  successfully consumed receipt cannot be reused or swapped across
+  different names. Equal input lengths, map size at most the raw
+  receipt count and successful distinct removals jointly exclude
+  collapsed duplicate or unused raw receipts at completion.
+- Exact reviewed record replacement, preservation at any unselected
+  key, strict precedence/non-replay, unchanged non-editable fields,
+  unchanged root declarations and all graph edges at acceptance.
+- Original cursor progress, unchanged-gap position correspondence,
+  rejection of an overlapping next span and unchanged suffix
+  position correspondence after a variable-length replacement.
+
+Seven satisfiable controls include collapsed receipt cardinality,
+a real accepted increase, rejection of a changed edge, different
+unselected record, and both growing and shrinking replacement
+lengths. The model takes parsed node identities, root range
+admissibility, exact old/new receipt contents, archive acceptance,
+validated span boundaries and graph checks as premises. It does not
+verify Rust's parser, borrowed pointer/literal acquisition, semver
+implementation, crypto, execution or whole-system I/O. Separate
+checked Rust/npm fixtures, not these formulas, established two native
+updates, one unchanged record, frozen/read-only, stale and replan
+results for the current bounded case.
+
+The [Terraform verifier](../src/lockfile/terraform.rs) verifies a
+complete caller-authenticated provider and platform roster, consumes
+one checked receipt by exact provider/version/platform key for every
+old and selected next release, and checks old canonical hashes before
+replacing the reviewed provider's version/hash set. Distinct platform
+receipts can legitimately contain identical extracted file inventory
+and thus the same h1, so hash-set cardinality is not a platform
+coverage count. ZIP SHA-256 and file-inventory h1 are independently
+checked; proof of correspondence with the reviewed real archive is an
+external supervisor responsibility.
+
+The [independent Terraform model](terraform_platforms.smt2) checks 17
+obligations: pointwise receipt partition through unique exact-pair
+consumption, no cross-key writes, complete traversal/empty remainder
+implying the original exact roster, monotonic visited/digest set
+membership and correct deduplication, canonical old/new set equality,
+strict version replacement, preservation of any unrelated provider
+and the maximum 1,024 receipt bound for 64 providers and 8 platforms.
+Six satisfiable controls include a genuine equal-h1/missing-platform
+witness, a second receipt with the same digest, a changed provider and
+minimum/maximum receipt counts. The omitted-platform witness
+demonstrates why an equal hash set alone cannot establish coverage;
+the actual assertion additionally requires traversal of the explicit
+authenticated platform roster. The model assumes exact parsed
+provider/version key identities, known platform vocabulary and digest
+identity; it does not prove the Rust map, parser/base64/archive
+checks, registry, supervisor or cryptography. Independent Terraform
+1.17.3 inert filesystem-mirror testing covered seven before/after
+lock and independent repeat cases (including same-content h1
+deduplication), three exact native byte and repeat matches, and hold
+cases for omitted platform and stale inputs; those are separate
+executable results.
+
+The model sources and checked feature source identities were:
+
+| Input | SHA-256 |
+|---|---|
+| npm lock verifier, integration `953ba4da9faeeac9fb41f041607307783995afd798ed2ecd79ac2929d59a8581`, unchanged in `d7457d3e1184fd000fd55f6b70ff345c4a0d81f6f2bd953e50550a2ae7db9a7f` | `20b2f85831591dbf04909256011dae6a135fc0626aebb927dfdd9ddb7df917b5` |
+| npm native editor, same revisions | `8264b78d1d8a5b8bd30af449148526f1f71c74390cb0245eb26f1f31581542d2` |
+| npm lock-only model | `ec09f06e41fc0f000f62366d6f9f5dc24760228e3ec74d19c86d158aeaeca7e5` |
+| Terraform lock verifier, feature `9afc8a5e928af9c37a0f3883f2b0374004e9bffa740ad6e407fedd16d36fb1c6`, unchanged in E verified `a87e57d517cfbd8fe9de560cae0a5894cfd3a52dcb8bc7577e1e0382903eca03` | `78703e3959f83ee42d210edc3decebbb4b07422d79c014cda23b1329274c5420` |
+| Terraform platforms model | `339e74b3d614111abef15ed69bb18cb82f77c976b86529716ef977d03b8cda2b` |
+
+Both the archived Ubuntu-compatible Z3 4.8.12 and separately pinned
+Z3 5.5.0 completed the full 17-model runner: 155 unsatisfiable
+independent obligations and 106 satisfiable controls, in the expected
+per-file order. These add 32 modeled obligations and 13 controls,
+not production-code proof coverage.

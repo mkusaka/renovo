@@ -18,6 +18,15 @@ pub(crate) fn owner(path: &str) -> Option<&str> {
 // CLI and module declarations have no direct entry in the provider lock.
 // Custom managers do not establish which part of a locked file they edit.
 pub(crate) fn check(group: &crate::Group, files: &BTreeMap<String, String>) -> Result<(), String> {
+    // A custom manager may target the lock text directly. A manifest-only
+    // approval can never substitute for a reviewed complete provider lock.
+    if group
+        .updates
+        .iter()
+        .any(|update| owner(&update.dep.file).is_some())
+    {
+        return Err(HOLD.into());
+    }
     let targets = group
         .updates
         .iter()

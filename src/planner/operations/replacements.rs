@@ -1,11 +1,13 @@
 //! Pinned literal npm replacement intent, separate from any executable plan.
 //! No package rename, release lookup, lock edit or publication is authorized.
+mod preview;
 use super::{INVALID, checked_with, groups, ranges};
 use crate::{
     Dependency,
     lockfile::package_name,
     planner::{matching::Constraint, versioning::Versioning},
 };
+pub use preview::{PatchReport, preview};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -290,6 +292,10 @@ fn digest_valid(value: &str, digest: &str) -> bool {
 }
 
 pub fn inspect(request: Request) -> Result<Report, String> {
+    inspect_scope(&request)
+}
+
+fn inspect_scope(request: &Request) -> Result<Report, String> {
     if request.schema != 1
         || !base_valid(&request.base)
         || request.profile.base != request.base
@@ -389,7 +395,7 @@ pub fn inspect(request: Request) -> Result<Report, String> {
     Ok(Report {
         schema: 1,
         full_config_supported: false,
-        expected_base: request.base,
+        expected_base: request.base.clone(),
         catalog_rules: compiled.rules.len(),
         unmatchable_catalog_names: compiled.unmatchable_names,
         checked: decisions.len(),

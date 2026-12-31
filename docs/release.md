@@ -908,7 +908,7 @@ reverted between reads. Use a dedicated immutable checkout for promotion.
 
 ### Required step coverage
 
-The main push review checks 45 named steps across six jobs. The CI test
+The main push review checks 46 named steps across six jobs. The CI test
 job must include the retry replay, dependency review, doctests, the
 verified local preview replacement recovery, Python suite, shadow and scale gates, both planner inputs, fuzz compilation,
 loopback authentication and the two networkless broker passes, including

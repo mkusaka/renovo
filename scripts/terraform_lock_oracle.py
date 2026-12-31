@@ -1,0 +1,262 @@
+"""Pin Terraform filesystem-mirror h1 locks with inert synthetic provider ZIPs only."""
+import argparse
+import base64
+from copy import deepcopy
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import zipfile
+
+from compare import load, require
+
+SDK = "1.17.3"
+NAMESPACE = "fixture"
+REGISTRY = "registry.terraform.io/"
+ALPHA, BETA = "fixture/alpha", "fixture/beta"
+LINUX = ["linux_amd64", "linux_arm64"]
+MIXED = ["linux_amd64", "linux_arm64", "windows_amd64"]
+BASE = "a" * 40
+HEADER = '# This file is maintained automatically by "terraform init".\n# Manual edits may be lost in future updates.\n\n'
+CAPTURE = Path(__file__).resolve().parents[1] / "tests/support/terraform_mirror_lock.json"
+BAD = b"renovo: invalid or unsupported Terraform mirror lock transaction\n"
+
+
+def hash1(files):
+    lines = b"".join(hashlib.sha256(files[path]).hexdigest().encode() + b"  " + path.encode() + b"\n"
+                     for path in sorted(files))
+    return "h1:" + base64.b64encode(hashlib.sha256(lines).digest()).decode()
+
+
+def provider_files(package, version, platform):
+    provider = package.rsplit("/", 1)[1]
+    suffix = ".exe" if platform.startswith("windows_") else ""
+    # Two reviewed Linux versions intentionally have identical package
+    # contents for both platforms; Terraform deduplicates their h1 rows.
+    identity = "identical" if provider == "alpha" and version in ("1.2.0", "1.3.0") else platform
+    return {f"terraform-provider-{provider}_v{version}_x5{suffix}":
+                f"INERT fixture {provider} {version} {identity}\n".encode(),
+            "LICENSE.txt": b"synthetic fixture\n"}
+
+
+def archive(files):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as packed:
+        for path, data in sorted(files.items()):
+            entry = zipfile.ZipInfo(path, (2020, 1, 1, 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_STORED
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            packed.writestr(entry, data)
+    return buffer.getvalue()
+
+
+def receipt(package, version, platform, files=None):
+    files = provider_files(package, version, platform) if files is None else files
+    packed = archive(files)
+    return dict(package=package, version=version, platform=platform,
+                content_hash=hash1(files), zip_sha256=hashlib.sha256(packed).hexdigest(),
+                zip_base64=base64.b64encode(packed).decode(),
+                files_base64={path: base64.b64encode(data).decode() for path, data in sorted(files.items())})
+
+
+def project(alpha, beta, *, qualified=False, cli=False):
+    registry = REGISTRY if qualified else ""
+    constraint = f'  required_version = "{SDK}"\n' if cli else ""
+    return f'''terraform {{
+{constraint}  required_providers {{
+    alpha = {{
+      source  = "{registry}{ALPHA}"
+      version = "{alpha}"
+    }}
+    beta = {{
+      source  = "{registry}{BETA}"
+      version = "{beta}"
+    }}
+  }}
+}}
+'''
+
+
+def lock(alpha, beta, platforms):
+    blocks = []
+    for package, version in ((ALPHA, alpha), (BETA, beta)):
+        hashes = sorted({receipt(package, version, platform)["content_hash"] for platform in platforms})
+        body = "".join(f'    "{digest}",\n' for digest in hashes)
+        blocks.append(f'provider "{REGISTRY}{package}" {{\n'
+                      f'  version     = "{version}"\n  constraints = "{version}"\n'
+                      f'  hashes = [\n{body}  ]\n}}\n')
+    return HEADER + "\n".join(blocks)
+
+
+def cases():
+    scenarios = [
+        ("two-linux-platforms", "", "1.0.0", "2.0.0", "1.1.0", "2.0.0", LINUX, False, False),
+        ("nested-qualified-both", "service/", "1.0.0", "2.0.0", "1.1.0", "2.1.0", MIXED, True, True),
+        ("deduplicated-h1", "", "1.2.0", "2.0.0", "1.3.0", "2.0.0", LINUX, False, False),
+    ]
+    for label, prefix, alpha, beta, target_a, target_b, platforms, qualified, cli in scenarios:
+        manifest, lockfile = prefix + "main.tf", prefix + ".terraform.lock.hcl"
+        files = {manifest: project(alpha, beta, qualified=qualified, cli=cli),
+                 lockfile: lock(alpha, beta, platforms)}
+        expected = {manifest: project(target_a, target_b, qualified=qualified, cli=cli),
+                    lockfile: lock(target_a, target_b, platforms)}
+        trusted = [receipt(package, version, platform)
+                   for package, version in ((ALPHA, alpha), (BETA, beta)) for platform in platforms]
+        updates = []
+        for package, old, new in ((ALPHA, alpha, target_a), (BETA, beta, target_b)):
+            if old == new:
+                continue
+            updates.append(dict(dep=dict(manager="terraform", datasource="terraform-provider",
+                                         file=manifest, name=package, current=old), next=new))
+            trusted.extend(receipt(package, new, platform) for platform in platforms)
+        payload = dict(revision=BASE, group=dict(name="mirror", updates=updates), files=files,
+                       platforms=platforms, trusted=trusted)
+        yield dict(name=label, manifest=manifest, lock=lockfile, payload=payload, expected=expected)
+
+
+def bad_evidence():
+    base = provider_files(ALPHA, "1.1.0", "linux_amd64")
+    wrong = {"terraform-provider-alpha_v1.0.0_x5": b"wrong identity",
+             "LICENSE.txt": b"synthetic"}
+    alias = dict(base, **{"license.txt": b"ambiguous"})
+    unsafe = dict(base, **{"../outside": b"unsafe"})
+    missing = {"LICENSE.txt": b"no provider"}
+    return [receipt(ALPHA, "1.1.0", "linux_amd64", files) for files in (wrong, alias, unsafe, missing)]
+
+
+def fixture_document():
+    return dict(cases=list(cases()), bad_evidence=bad_evidence())
+
+
+def write_mirror(root):
+    mirror = root / "mirror"
+    for package, versions in ((ALPHA, ("1.0.0", "1.1.0", "1.2.0", "1.3.0")),
+                              (BETA, ("2.0.0", "2.1.0"))):
+        directory = mirror / REGISTRY.strip("/") / package
+        directory.mkdir(parents=True)
+        name = package.rsplit("/", 1)[1]
+        for version in versions:
+            for platform in MIXED:
+                (directory / f"terraform-provider-{name}_{version}_{platform}.zip").write_bytes(
+                    archive(provider_files(package, version, platform)))
+    config = root / "terraform.rc"
+    config.write_text(f'disable_checkpoint = true\nprovider_installation {{\n'
+                      f' filesystem_mirror {{ path = "{mirror}"\n'
+                      f' include = ["{REGISTRY}{NAMESPACE}/*"] }}\n}}\n')
+    return mirror, config
+
+
+def observe(root, terraform, mirror, config, label, manifest, platforms, existing=None):
+    work = root / label
+    work.mkdir()
+    home = work / "home"
+    home.mkdir()
+    env = dict(HOME=str(home), PATH="/usr/bin:/bin", TF_CLI_CONFIG_FILE=str(config),
+               TF_IN_AUTOMATION="1", TF_INPUT="0", CHECKPOINT_DISABLE="1",
+               TF_DATA_DIR=str(work / "tfdata"))
+    (work / "main.tf").write_bytes(manifest.encode())
+    lockfile = work / ".terraform.lock.hcl"
+    if existing is not None:
+        lockfile.write_bytes(existing.encode())
+    arguments = [terraform, "providers", "lock", f"-fs-mirror={mirror}",
+                 *[f"-platform={platform}" for platform in platforms], "-no-color"]
+    result = subprocess.run(arguments, cwd=work, env=env, capture_output=True,
+                            check=True, timeout=45)
+    require(not result.stderr)
+    observed = lockfile.read_bytes().decode()
+    require((work / "main.tf").read_bytes() == manifest.encode())
+    # The same local-only provider mirror must accept the resulting lock
+    # without changing it. It does not run init/plan/apply or any provider.
+    subprocess.run(arguments, cwd=work, env=env, capture_output=True, check=True, timeout=45)
+    require(lockfile.read_bytes().decode() == observed)
+    if existing is not None:
+        require(observed == existing)
+    return observed
+
+
+def replay(root, terraform, binary=None):
+    version = subprocess.run([terraform, "version", "-json"], cwd=root,
+                             env=dict(HOME=str(root), CHECKPOINT_DISABLE="1", TF_IN_AUTOMATION="1"),
+                             capture_output=True, check=True, timeout=20)
+    require(load(version.stdout)["terraform_version"] == SDK)
+    mirror, config = write_mirror(root)
+    fixtures = list(cases())
+    for case in fixtures:
+        request, expected = case["payload"], case["expected"]
+        manifest, lockfile = case["manifest"], case["lock"]
+        before = observe(root, terraform, mirror, config, case["name"] + "-old",
+                         request["files"][manifest], request["platforms"])
+        after = observe(root, terraform, mirror, config, case["name"] + "-new",
+                        expected[manifest], request["platforms"])
+        require(before == request["files"][lockfile] and after == expected[lockfile])
+    first = fixtures[0]
+    incomplete = observe(root, terraform, mirror, config, "single-platform",
+                         first["payload"]["files"][first["manifest"]], ["linux_amd64"])
+    require(incomplete == lock("1.0.0", "2.0.0", ["linux_amd64"])
+            and incomplete != first["payload"]["files"][first["lock"]])
+    metrics = dict(sdk=SDK, independent_locks=7, repeat_refs=7, incomplete_platform_control=1)
+    if binary is None:
+        return metrics
+
+    def native(args, payload, hold=None):
+        out = subprocess.run([binary, *args], cwd=root, env={}, capture_output=True,
+                             input=json.dumps(payload).encode(), timeout=30)
+        if hold:
+            require(out.returncode == 1 and out.stderr == hold and not out.stdout)
+            return None
+        require(not out.returncode and not out.stderr)
+        return load(out.stdout)
+
+    for case in fixtures:
+        request, expected = case["payload"], case["expected"]
+        manifest, lockfile = case["manifest"], case["lock"]
+        releases = {}
+        for row in request["trusted"]:
+            values = releases.setdefault(f'terraform-provider:{row["package"]}', set())
+            values.add(row["version"])
+        releases = {key: sorted(values) for key, values in releases.items()}
+        releases["github-releases:hashicorp/terraform"] = [SDK]
+        snapshot = dict(files=request["files"], config="{groupName:'mirror'}", releases=releases)
+        # Planning with a matching provider lock continues to hold. A
+        # separately reviewed group can be obtained from a manifest-only
+        # inspection, not from a publication approval.
+        native(["plan"], snapshot, hold=b"renovo: Terraform provider lock verification required\n")
+        plan = native(["plan"], dict(snapshot, files={manifest: request["files"][manifest]}))
+        group, = plan["groups"]
+        actual = [update for job in group["jobs"] for update in job["updates"]]
+        require(actual == request["group"]["updates"])
+        proposal = native(["verify-terraform-provider-lock", "mirror", BASE], request)
+        require(proposal == expected)
+        require(observe(root, terraform, mirror, config, case["name"] + "-native",
+                        proposal[manifest], request["platforms"], existing=proposal[lockfile]) == proposal[lockfile])
+        require(not native(["plan"], dict(snapshot, files=proposal))["groups"])
+        native(["verify-terraform-provider-lock", "mirror", BASE],
+               dict(request, files=proposal), hold=BAD)
+    invalid = deepcopy(first["payload"])
+    invalid["files"][first["lock"]] = incomplete
+    native(["verify-terraform-provider-lock", "mirror", BASE], invalid, hold=BAD)
+    metrics.update(native_byte_matches=3, native_repeat_verified=3, ordinary_holds=3,
+                   empty_replans=3, stale_holds=3, incomplete_platform_hold=1)
+    return metrics
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--terraform", type=Path, required=True)
+    parser.add_argument("--binary", type=Path)
+    args = parser.parse_args()
+    try:
+        require(load(CAPTURE.read_bytes()) == fixture_document())
+        with tempfile.TemporaryDirectory() as directory:
+            result = replay(Path(directory), args.terraform.resolve(strict=True),
+                            args.binary.resolve(strict=True) if args.binary else None)
+        print(json.dumps(result, sort_keys=True))
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+        parser.exit(1, "Terraform mirror lock replay failed\n")
+
+
+if __name__ == "__main__":
+    main()

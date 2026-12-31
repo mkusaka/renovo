@@ -43,6 +43,13 @@ fn named_lock(name: &str) -> bool {
 
 pub(crate) const HOLD: &str = "NuGet lock verification required";
 
+// Reserved default and project-specific NuGet lock basenames. An arbitrary
+// custom NuGetLockFilePath still requires separate ownership evidence.
+pub(crate) fn standard_lock(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.eq_ignore_ascii_case("packages.lock.json") || named_lock(name)
+}
+
 /// Only index proposed manifests. Both snapshot and tracked Git checks
 /// inspect each candidate lock once, without folding directory names.
 #[derive(Default)]
@@ -59,13 +66,17 @@ impl<'a> Scope<'a> {
         let mut scope = Self::default();
         for path in paths {
             let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-            if !manifest(name) || !scope.manifests.insert(path) {
+            if standard_lock(name) {
+                return Err(HOLD.into());
+            }
+            if scope.central || !manifest(name) || !scope.manifests.insert(path) {
                 continue;
             }
             // A shared declaration may affect a project in any subtree.
             if shared(name) {
                 scope.central = true;
-                break;
+                // Still inspect later paths for direct standard lock edits.
+                continue;
             }
             scope.directories.insert(dir);
             if let Some(lock) = project_lock(name) {

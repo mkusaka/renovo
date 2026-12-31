@@ -127,7 +127,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | sveltos | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | swift | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | tekton | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
-| terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed provider lock controls](providers.md) |
+| terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal and direct lock guard; registry and additional module scopes held](providers.md) |
 | terraform-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | terragrunt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | terragrunt-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
@@ -240,7 +240,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | aws-machine-image | Not classified as a separate mode | Unclassified separate comparator |
 | azure-rest-api | Not classified as a separate mode | Unclassified separate comparator |
 | bazel-module | Not classified as a separate mode | Unclassified separate comparator |
-| cargo | Not classified as a separate mode | Unclassified separate comparator |
+| cargo | Present | [unlocked canonical root Cargo caret and exact literals](../scripts/ecosystem_literal_more_oracle.py) |
 | composer | Not classified as a separate mode | Unclassified separate comparator |
 | conan | Not classified as a separate mode | Unclassified separate comparator |
 | conda | Not classified as a separate mode | Unclassified separate comparator |
@@ -252,11 +252,11 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | elm | Not classified as a separate mode | Unclassified separate comparator |
 | exact | Present | [literal nonadvancing selection and incomplete catalogs](../scripts/exact_versioning_oracle.py) |
 | git | Not classified as a separate mode | Unclassified separate comparator |
-| github-actions | Not classified as a separate mode | Unclassified separate comparator |
+| github-actions | Present | [canonical stable fully versioned v-prefixed tag](../scripts/ecosystem_literal_more_oracle.py) |
 | glasskube | Not classified as a separate mode | Unclassified separate comparator |
 | go-mod-directive | Not classified as a separate mode | Unclassified separate comparator |
-| gomod | Not classified as a separate mode | Unclassified separate comparator |
-| gradle | Not classified as a separate mode | Unclassified separate comparator |
+| gomod | Present | [explicit canonical Go module path-compatible tag](../scripts/ecosystem_literal_more_oracle.py) |
+| gradle | Present | [canonical stable Gradle Maven coordinate version](../scripts/ecosystem_literal_more_oracle.py) |
 | hashicorp | Present | [canonical stable Terraform provider literals only](../scripts/ecosystem_literal_oracle.py) |
 | helm | Present | [canonical stable Helm chart literals only](../scripts/ecosystem_literal_oracle.py) |
 | hermit | Not classified as a separate mode | Unclassified separate comparator |
@@ -266,13 +266,13 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes-api | Not classified as a separate mode | Unclassified separate comparator |
 | lambda-node | Not classified as a separate mode | Unclassified separate comparator |
 | loose | Present | [restricted numeric pins; matching precision](../src/planner/versioning.rs) |
-| maven | Not classified as a separate mode | Unclassified separate comparator |
+| maven | Present | [canonical stable Maven coordinate version](../scripts/ecosystem_literal_more_oracle.py) |
 | nixpkgs | Not classified as a separate mode | Unclassified separate comparator |
 | node | Not classified as a separate mode | Unclassified separate comparator |
 | npm | Present | [stable/literal and range projection controls](../scripts/npm_ranges_oracle.py) |
 | nuget | Present | [unlocked canonical bare NuGet lower-bound default; lock cases held](../scripts/ecosystem_literal_oracle.py) |
 | paket | Not classified as a separate mode | Unclassified separate comparator |
-| pep440 | Not classified as a separate mode | Unclassified separate comparator |
+| pep440 | Present | [canonical stable pip equality literal](../scripts/ecosystem_literal_more_oracle.py) |
 | perl | Not classified as a separate mode | Unclassified separate comparator |
 | poetry | Not classified as a separate mode | Unclassified separate comparator |
 | pvp | Not classified as a separate mode | Unclassified separate comparator |
@@ -281,7 +281,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | regex | Not classified as a separate mode | Unclassified separate comparator |
 | rez | Not classified as a separate mode | Unclassified separate comparator |
 | rpm | Not classified as a separate mode | Unclassified separate comparator |
-| ruby | Not classified as a separate mode | Unclassified separate comparator |
+| ruby | Present | [canonical stable exact Bundler declaration](../scripts/ecosystem_literal_more_oracle.py) |
 | rust-release-channel | Not classified as a separate mode | Unclassified separate comparator |
 | same-major | Present | [canonical stable npm major-only selection; other coercions held](../scripts/same_major_oracle.py) |
 | semver | Present | [SemVer selection controls](../scripts/semver_oracle.py) |

@@ -46,6 +46,8 @@ Configuration and inspection
   preview-best-practices-commit-table
   inspect-best-practices-post-update
   inspect-best-practices-replacements
+  inspect-best-practices-abandonment
+  preview-best-practices-replacement-manifest
   inspect-config
   inspect-go-sums
   inspect-maintenance UNIX_SECONDS
@@ -86,6 +88,7 @@ Preview and verification
   verify-pnpm GROUP BASE_SHA
   verify-pnpm-dev-pins [--head BASE_SHA] [--selected]
   verify-pnpm-workspace GROUP BASE_SHA
+  verify-terraform-provider-lock GROUP BASE_SHA
   verify-workspace GROUP BASE_SHA
   verify-yarn GROUP BASE_SHA
   verify-yarn-dev-pins [--head BASE_SHA] [--selected]

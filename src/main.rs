@@ -115,6 +115,16 @@ fn run() -> Result<(), String> {
         let request = snapshot(io::stdin().lock(), error)?;
         return output(&planner::operations::post_update::inspect(request).map_err(|_| error)?);
     }
+    if command == Some("preview-best-practices-replacement-manifest") && args.len() == 1 {
+        let error = "invalid or unsupported npm replacement manifest preview";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::replacements::preview(request).map_err(|_| error)?);
+    }
+    if command == Some("inspect-best-practices-abandonment") && args.len() == 1 {
+        let error = "invalid or unsupported abandonment inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::abandonment::inspect(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-best-practices-replacements") && args.len() == 1 {
         let error = "invalid or unsupported npm replacement inspection";
         let request = snapshot(io::stdin().lock(), error)?;
@@ -387,6 +397,7 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
                     | "verify-nuget-lock"
+                    | "verify-terraform-provider-lock"
                     | "verify-nuget-graph"
                     | "verify-go-leaf-sums"
                     | "branch-pnpm"
@@ -466,6 +477,9 @@ fn run() -> Result<(), String> {
             Some("verify-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::verify(
                 &bytes, name, base,
             )?),
+            Some("verify-terraform-provider-lock") => {
+                output(&renovo::lockfile::terraform::verify(&bytes, name, base)?)
+            }
             Some("verify-nuget-lock") => {
                 output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
             }
@@ -1102,7 +1116,17 @@ fn run() -> Result<(), String> {
     if command == Some("plan-renovate-defaults") {
         return output(&ProjectedDefaultsReport {
             scope: "npm_auto_and_release_age_buffer",
-            additional_supported_default_versionings: ["helm", "hashicorp", "nuget"],
+            additional_supported_default_versionings: [
+                "helm",
+                "hashicorp",
+                "nuget",
+                "cargo",
+                "ruby",
+                "pep440",
+                "maven",
+                "gradle",
+                "github-actions",
+            ],
             evidence: ReportWithEvidence {
                 report,
                 completeness,
@@ -1148,7 +1172,7 @@ struct ReportWithEvidence<'a> {
 #[derive(serde::Serialize)]
 struct ProjectedDefaultsReport<'a> {
     scope: &'static str,
-    additional_supported_default_versionings: [&'static str; 3],
+    additional_supported_default_versionings: [&'static str; 9],
     #[serde(flatten)]
     evidence: ReportWithEvidence<'a>,
 }

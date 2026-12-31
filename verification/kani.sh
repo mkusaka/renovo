@@ -37,6 +37,7 @@ for harness in "$@"; do
         full_width_single_restoration) source_file=full_width_single.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
+        abandonment_measurement) source_file=abandonment_condition.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;
         held_triple_restoration) source_file=held_triple.rs ;;
         refund_accounting) source_file=refund.rs ;;
@@ -74,6 +75,12 @@ for harness in "$@"; do
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
             sha256sum "project/$counter" ;;
+        abandonment_condition.rs)
+            counter=src/planner/operations/abandonment/condition.rs
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
         small_pair.rs|kani.rs|full_width_single.rs) cp "$root/verification/$source_file" project/verification/ ;;
         *)
             # Append private-state probes without widening production visibility.
@@ -99,17 +106,35 @@ fi
 version=0.69.0
 digest=1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35
 toolchain=beta-2026-12-22-x86_64-unknown-linux-gnu
+compiler='rustc 1.102.0-beta.1 (0330530c0 2026-12-21)'
 bundle="$work/kani-$version"
-curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --retry 2 --max-time 240 --output kani.tar.gz \
-    "https://github.com/model-checking/kani/releases/download/kani-$version/kani-$version-x86_64-unknown-linux-gnu.tar.gz"
+# Local callers may reuse trusted, explicitly chosen caches. Always copy
+# and verify the release archive; the default CI path remains disposable.
+if [[ -n ${RENOVO_KANI_ARCHIVE:-} ]]; then
+    [[ $RENOVO_KANI_ARCHIVE == /* ]]
+    cp -- "$RENOVO_KANI_ARCHIVE" kani.tar.gz
+else
+    curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --retry 2 --max-time 240 --output kani.tar.gz \
+        "https://github.com/model-checking/kani/releases/download/kani-$version/kani-$version-x86_64-unknown-linux-gnu.tar.gz"
+fi
 printf '%s  kani.tar.gz\n' "$digest" | sha256sum --check -
 tar -xzf kani.tar.gz --no-same-owner
 [[ $(cat "$bundle/rust-toolchain-version") == "$toolchain" ]]
 
 export RUSTUP_HOME="$work/rustup" CARGO_HOME="$work/cargo"
-rustup toolchain install --profile minimal --no-self-update "$toolchain"
-tool="$RUSTUP_HOME/toolchains/$toolchain"
+if [[ -n ${RENOVO_KANI_TOOLCHAIN:-} ]]; then
+    [[ $RENOVO_KANI_TOOLCHAIN == /* ]]
+    tool=$(realpath -- "$RENOVO_KANI_TOOLCHAIN")
+else
+    rustup toolchain install --profile minimal --no-self-update "$toolchain"
+    tool="$RUSTUP_HOME/toolchains/$toolchain"
+fi
+[[ -x "$tool/bin/rustc" && -d "$tool/lib" ]]
+if [[ $("$tool/bin/rustc" --version) != "$compiler" ]]; then
+    echo 'Unexpected Kani compiler version' >&2
+    exit 1
+fi
 ln -s "$tool" "$bundle/toolchain"
 export PATH="$bundle/bin:$tool/bin:$PATH"
 export LD_LIBRARY_PATH="$tool/lib"

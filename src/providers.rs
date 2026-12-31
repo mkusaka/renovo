@@ -30,6 +30,7 @@ mod json_check;
 mod literal;
 pub(crate) mod mise;
 pub(crate) mod npm_batch;
+pub(crate) mod npm_replacement_preview;
 pub(crate) mod nuget;
 pub(crate) mod package_manager;
 mod runtime;

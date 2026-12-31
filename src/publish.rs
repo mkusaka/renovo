@@ -49,6 +49,33 @@ pub fn reconstruct_with(
     reconstruct_observed(group, files, custom, |_, _, _| Ok(()))
 }
 
+// The ordinary path edits declarations, not solver/checksum artifacts.
+// Checked artifact-specific branch constructors create their own patch
+// after verifying the whole inputs, releases and demonstrated output.
+fn ordinary_solver_artifact(file: &str) -> bool {
+    const LOCKS: &[&str] = &[
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        "bun.lockb",
+        "Cargo.lock",
+        "Gemfile.lock",
+        "gems.locked",
+        "Pipfile.lock",
+        "poetry.lock",
+        "uv.lock",
+        "composer.lock",
+    ];
+    let name = file
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ' ']);
+    LOCKS.iter().any(|lock| name.eq_ignore_ascii_case(lock))
+}
+
 fn check_path(file: &str) -> Result<(), String> {
     if file.contains(['\\', ':'])
         || file.chars().any(char::is_control)
@@ -60,6 +87,9 @@ fn check_path(file: &str) -> Result<(), String> {
         })
     {
         return Err("invalid manifest path".into());
+    }
+    if ordinary_solver_artifact(file) {
+        return Err("lock artifact requires paired verification".into());
     }
     Ok(())
 }
@@ -79,6 +109,14 @@ fn transform(
         dep.manager.as_str(),
         crate::custom::MANAGER | crate::custom::JSON_MANAGER
     ) {
+        // Custom managers may inspect these files but must not change a
+        // requirement while silently retaining unrelated old hash rows.
+        if crate::lockfile::pip::protected(&dep.file, current)
+            || dep.file.bytes().any(|b| b.is_ascii_uppercase())
+                && crate::lockfile::pip::protected(&dep.file.to_ascii_lowercase(), current)
+        {
+            return Err("hashed requirements require paired verification".into());
+        }
         custom.edit(current, update)?
     } else {
         let native =
@@ -106,6 +144,7 @@ pub fn check_plan<'a>(
     providers::mise::check(group, files)?;
     providers::terraform::check(group, files)?;
     providers::nuget::check(group, files)?;
+    crate::lockfile::gradle::guard::direct(group)?;
     let mut paths = Vec::new();
     for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
         let path = chunk[0].dep.file.as_str();
@@ -150,14 +189,7 @@ pub(crate) fn reconstruct_observed(
     providers::terraform::check(group, files)?;
     providers::nuget::check(group, files)?;
     providers::go_companion::check(group, files)?;
-    if files.contains_key(crate::lockfile::gradle::XML)
-        && group
-            .updates
-            .iter()
-            .any(|u| u.dep.file == crate::lockfile::gradle::CATALOG)
-    {
-        return Err("Gradle catalog requires paired verification metadata".into());
-    }
+    crate::lockfile::gradle::guard::ordinary(group, files)?;
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for update in &group.updates {

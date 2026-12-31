@@ -1,5 +1,6 @@
 //! Local publisher for a trusted Git repository. Never check out proposed content.
 mod go_companion;
+mod gradle_companion;
 mod nuget;
 mod pnpm_workspace;
 mod terraform;
@@ -116,20 +117,11 @@ fn create_checked_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
 ) -> Result<Published, String> {
-    use crate::lockfile::gradle::{CATALOG, XML};
     let changes = patch.files();
     nuget::check(patch.revision(), changes)?;
     go_companion::check(patch.revision(), changes)?;
     terraform::check(patch.revision(), changes)?;
-    if changes.contains_key(XML) || changes.contains_key(CATALOG) {
-        check_tree(patch.revision(), |path, name, _| {
-            if name.eq_ignore_ascii_case("verification-metadata.xml") {
-                return path == XML && changes.contains_key(XML) && changes.contains_key(CATALOG);
-            }
-            !name.to_ascii_lowercase().ends_with(".lockfile")
-                && (!name.to_ascii_lowercase().ends_with(".versions.toml") || path == CATALOG)
-        })?;
-    }
+    gradle_companion::check_local(patch.revision(), changes)?;
     create_tree_branch(
         patch.revision(),
         patch.files(),
@@ -570,6 +562,7 @@ pub(crate) fn approved_entries(
         modes.push(mode);
     }
     check_staged_locks(base, paths.iter().map(String::as_str))?;
+    gradle_companion::check_staged(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     nuget::check(base, &files)?;
     go_companion::check(base, &files)?;
@@ -940,7 +933,9 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
         let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
         let paths = text.split('\0').skip(1).step_by(2);
         check_staged_locks(base, paths.clone())?;
+        gradle_companion::check_staged(base, paths.clone())?;
         go_companion::restore(&index, base, commit, paths.clone())?;
+        nuget::restore(&index, base, commit, paths.clone())?;
         terraform::restore(&index, base, commit, paths)?;
     }
     let transaction = format!(

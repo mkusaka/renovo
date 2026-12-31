@@ -50,6 +50,7 @@ REQUIRED_STEPS = {
         "Compare verified NuGet graph updates with offline restores",
         "Compare reviewed npm lock-only artifacts with fixed npm",
         "Compare reviewed Go leaf checksums with the fixed Go SDK",
+        "Compare reviewed Terraform mirror locks with the fixed Terraform CLI",
         "Measure accepted and rejected provider inventories",
         "Rehearse private workers and lost publication responses with synthetic tools",
         "Run cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored",

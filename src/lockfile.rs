@@ -19,6 +19,7 @@ pub mod pnpm;
 pub mod receipt;
 pub(crate) mod review;
 pub mod shared;
+pub mod terraform;
 pub mod yarn;
 
 use semver::Version;

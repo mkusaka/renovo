@@ -59,7 +59,7 @@ class DigestCapture:
         self.size += len(chunk)
 
 
-def run_plan(binary, snapshot, command="plan", *, output_limit=None, digest_only=False):
+def run_plan(binary, snapshot, command="plan", *, output_limit=None, digest_only=False, profile=False):
     from contextlib import ExitStack
     import tempfile
 
@@ -93,11 +93,16 @@ def run_plan(binary, snapshot, command="plan", *, output_limit=None, digest_only
         if capture is None:
             output.seek(0)
             data = output.read()
-        return {
+        metrics = {
             "wall_ns": elapsed,
             "child_max_rss_kib": usage.ru_maxrss,
             "child_cpu_seconds": usage.ru_utime + usage.ru_stime,
-        }, data.digest.hexdigest() if digest_only else data
+        }
+        if profile:
+            metrics.update(start_ns=start, end_ns=start + elapsed, report_bytes=len(data),
+                           child_user_seconds=usage.ru_utime, child_system_seconds=usage.ru_stime,
+                           child_input_blocks=usage.ru_inblock, child_output_blocks=usage.ru_oublock)
+        return metrics, data.digest.hexdigest() if digest_only else data
 
 
 def invoke(binary, snapshot, command="plan", *, output_limit=None):
@@ -168,6 +173,40 @@ def four_usage(binary, command, limit, descriptors):
         print(rss, elapsed, digest)
 
 
+def profile_usage(binary, command, limit, descriptors):
+    """Rich wait4 accounting from a fresh launcher, one or four planners."""
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    if (len(descriptors) not in (1, 4) or len(set(descriptors)) != len(descriptors)
+            or min(descriptors) < 3 or limit <= 0 or not os.path.isabs(binary)):
+        raise ValueError("invalid profile inputs")
+    for fd in descriptors:
+        os.set_inheritable(fd, False)
+    probe = os.posix_spawn("/bin/true", ["/bin/true"], {})
+    _, status, usage = wait_for_plan(probe)
+    if status:
+        raise ValueError("launch control failed")
+    barrier = Barrier(len(descriptors), timeout=10)
+
+    def worker(fd):
+        with os.fdopen(fd, "rb") as stream:
+            barrier.wait()
+            metrics, digest = run_plan(binary, stream, command, output_limit=limit,
+                                       digest_only=True, profile=True)
+        return dict(metrics, report_sha256=digest)
+
+    if len(descriptors) == 1:
+        rows = [worker(descriptors[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=len(descriptors)) as pool:
+            rows = list(pool.map(worker, descriptors))
+    span = max(row["end_ns"] for row in rows) - min(row["start_ns"] for row in rows)
+    print(json.dumps(dict(rows=rows, batch_wall_ns=span,
+                          noop_child_peak_rss_kib=usage.ru_maxrss), sort_keys=True))
+
+
 def rejection_usage(output, errors, binary, *args):
     # This entry point runs under -I -S. Keep imports above limited to the
     # wait loop. Linux wait4 includes the launch footprint before exec.
@@ -191,6 +230,9 @@ def rejection_usage(output, errors, binary, *args):
 def main():
     if sys.argv[1:2] == ["--four-usage"]:
         four_usage(sys.argv[2], sys.argv[3], int(sys.argv[4]), list(map(int, sys.argv[5:])))
+        return
+    if sys.argv[1:2] == ["--profile-usage"]:
+        profile_usage(sys.argv[2], sys.argv[3], int(sys.argv[4]), list(map(int, sys.argv[5:])))
         return
     if sys.argv[1:2] == ["--rejection-usage"]:
         rejection_usage(int(sys.argv[2]), int(sys.argv[3]), *sys.argv[4:])
