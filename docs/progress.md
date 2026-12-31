@@ -3355,3 +3355,11 @@ scope. Subsequent work is limited to ordinary functional compatibility,
 operations, distribution evidence and performance. The earlier six
 receipt compatibility smoke tests and ordinary compilation evidence
 are unchanged.
+
+The subsequent reassigned independent verification/documentation lane was
+also stopped. Its remaining checks are not completed, and neither stopped
+scope will be restarted or transferred. Previously recorded exact evidence
+is not promoted to a current final acceptance result. The continuing lanes
+are ordinary original-source functional compatibility, fixed artifact
+workflow compatibility, and representative npm performance; normal
+integration-gate observations remain separate.
