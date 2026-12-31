@@ -469,19 +469,28 @@ pub fn status(input: impl Read) -> Result<Value> {
     })
 }
 
+fn local_stage_error(error: String) -> &'static str {
+    if error == crate::workspace::PENDING_NODE_LOCK {
+        crate::workspace::PENDING_NODE_LOCK
+    } else {
+        STALE
+    }
+}
+
 /// Inspect the exact committed objects without credentials or network I/O.
 pub fn check_stage(revision: &str, tree: &str, commit: &str) -> Result<Value> {
     if !consistent_ids(revision, tree, commit) {
         return Err(STALE);
     }
-    let entries = crate::git::approved_entries(revision, tree, commit).map_err(|_| STALE)?;
+    let entries =
+        crate::git::approved_entries(revision, tree, commit).map_err(local_stage_error)?;
     Ok(json!({"files":entries.len(),"tree":tree,"commit":commit,"revision":revision}))
 }
 
 pub fn stage(input: impl Read) -> Result<Value> {
     read_approval(input, false, |a| {
-        let entries =
-            crate::git::approved_entries(a.revision, a.tree, a.commit).map_err(|_| STALE)?;
+        let entries = crate::git::approved_entries(a.revision, a.tree, a.commit)
+            .map_err(local_stage_error)?;
         stage_entries(a, entries, |path, body| request(a, path, body))
     })
 }

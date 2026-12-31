@@ -104,6 +104,7 @@ pub(crate) fn create_workspace_branch(
         patch.revision(),
         patch.files().keys().chain(members).map(String::as_str),
         true,
+        false,
     )?;
     create_checked_branch(patch, files)
 }
@@ -591,6 +592,7 @@ pub fn check_npm_companions(patch: &VerifiedPatch) -> Result<(), String> {
         patch.revision(),
         patch.files().keys().map(String::as_str),
         false,
+        false,
     )
 }
 
@@ -598,9 +600,10 @@ fn check_companion_locks<'a>(
     base: &str,
     paths: impl Iterator<Item = &'a str> + Clone,
     shared_root: bool,
+    require_stage_pairs: bool,
 ) -> Result<(), String> {
     let mise = crate::providers::mise::Targets::new(paths.clone());
-    let mut targets = crate::workspace::NpmTargets::new(paths);
+    let mut targets = crate::workspace::NpmTargets::new(paths.clone());
     if targets.is_empty() && mise.is_empty() {
         return Ok(());
     }
@@ -631,6 +634,9 @@ fn check_companion_locks<'a>(
         let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
         targets.check_parents(read_blobs(index, base, &parents, 8 * 1024 * 1024)?)?;
     }
+    if require_stage_pairs {
+        targets.require_stage_pairs(paths)?;
+    }
     Ok(())
 }
 
@@ -644,7 +650,66 @@ fn check_staged_locks<'a>(
         && paths.clone().all(|path| {
             matches!(path, "package-lock.json" | "package.json") || path.ends_with("/package.json")
         });
-    check_companion_locks(base, paths, shared_root)
+    check_companion_locks(base, paths, shared_root, true)
+}
+
+/// Generic recovery historically used only raw changed paths. For a
+/// same-directory Node pair, require actual content modifications of both
+/// regular files. A deleted, linked, or mode-only lock is not regeneration.
+fn check_recovery_node_pair_modes(text: &str) -> Result<(), String> {
+    fn split(path: &str) -> (&str, &str) {
+        path.rsplit_once('/').unwrap_or(("", path))
+    }
+    let text = text.strip_suffix('\0').unwrap_or(text);
+    if text.is_empty() {
+        return Ok(());
+    }
+    let mut fields = text.split('\0');
+    let mut rows = Vec::new();
+    let mut manifests = std::collections::BTreeSet::new();
+    let mut locks = std::collections::BTreeSet::new();
+    let mut root_lock = false;
+    let mut root_scope = true;
+    while let Some(header) = fields.next() {
+        let path = fields.next().ok_or("unsupported staged diff")?;
+        root_lock |= path == "package-lock.json";
+        root_scope &=
+            matches!(path, "package-lock.json" | "package.json") || path.ends_with("/package.json");
+        let (dir, name) = split(path);
+        if name.eq_ignore_ascii_case("package.json") {
+            manifests.insert(dir);
+            rows.push((dir, header));
+        } else if crate::workspace::node_lock_name(name).is_some() {
+            locks.insert(dir);
+            rows.push((dir, header));
+        }
+    }
+    // Match the existing shared-root workspace waiver exactly, but
+    // qualify its root lock and child declarations before recovery.
+    let shared_root = root_scope && root_lock && !manifests.is_empty();
+    for (dir, header) in rows {
+        if !shared_root && (!manifests.contains(dir) || !locks.contains(dir)) {
+            continue;
+        }
+        let mut values = header
+            .strip_prefix(':')
+            .ok_or(crate::workspace::PENDING_NODE_LOCK)?
+            .split(' ');
+        let (Some(old_mode), Some(new_mode), Some(old_oid), Some(new_oid), Some("M"), None) = (
+            values.next(),
+            values.next(),
+            values.next(),
+            values.next(),
+            values.next(),
+            values.next(),
+        ) else {
+            return Err(crate::workspace::PENDING_NODE_LOCK.into());
+        };
+        if !matches!(new_mode, "100644" | "100755") || old_mode != new_mode || old_oid == new_oid {
+            return Err(crate::workspace::PENDING_NODE_LOCK.into());
+        }
+    }
+    Ok(())
 }
 
 fn staged_diff(index: &Path, base: &str, commit: &str) -> Result<Vec<u8>, String> {
@@ -1252,6 +1317,7 @@ fn move_candidate_checked(
             let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
             let paths = text.split('\0').skip(1).step_by(2);
             check_staged_locks(base, paths.clone())?;
+            check_recovery_node_pair_modes(text)?;
             gradle_companion::check_staged(base, paths.clone())?;
             solver_companions::check(base, paths.clone())?;
             let elm: Vec<_> = paths

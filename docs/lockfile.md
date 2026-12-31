@@ -2226,3 +2226,72 @@ binary SHA-256 was
 `2d872cddd54821e30c6965fe7249f7a1f8b5b8ea9b488b462cb28bc4cdd61c1e`.
 This verifies the native fail-closed boundary, not registry lookup or
 Bazel execution.
+
+#### Pending JavaScript manifest-only candidates and staging
+
+The ordinary `patch` reconstruction and `branch GROUP BASE` local
+manifest-only candidate contract remain available. A candidate changing
+a package.json with a known canonical sibling npm, Yarn, pnpm or Bun
+lock in its committed base is **pending**, not an artifact-complete
+transaction. Generic `stage-check`, `github-stage` and `restore-local`
+now require that exact existing sibling lock path be modified in the
+candidate. The check reuses the existing bounded immutable owner
+inventory, including when the submitted snapshot omits the lock.
+A retained unrelated directory lock cannot satisfy this requirement.
+
+No user action is needed to leave an existing local pending candidate
+untouched. Withdrawal remains independently available, and the original
+recovery ref is retained if ordinary restoration is held. To proceed
+with staging, construct a reviewed paired candidate from the same
+approved base, or replan if the base moved, using the applicable
+verified npm/Yarn/pnpm/Bun or workspace operation. This prevents a
+known unchanged stale companion from being treated as complete.
+It is **structural changed-path coverage only**, not a proof of semantic
+lock consistency or independent archive receipts. Existing generic
+paired/mixed/shared npm workspace paths retain their documented scope;
+separate lock-only receipt authority and generic legacy provenance
+remain open. Artifact-free manifest candidates remain stageable.
+
+The synthetic baseline reference on exact native SHA-256
+`0ee421809d17295d7e50872cd7c84e37b3601fc5493034f6c53a36c05bb018b0`
+accepted all eight ordinary npm/Yarn/pnpm/Bun complete/hidden-snapshot
+pending branches for stage and restore with unchanged old lock bytes.
+No real repository or remote publication was used. Reproduce:
+
+```sh
+python3 -B scripts/node_pending_companion_oracle.py --binary OLD_BINARY --legacy
+python3 -B scripts/node_pending_companion_oracle.py --binary NEW_BINARY
+```
+
+The new candidate should preserve local patch/branch and withdrawal,
+but hold stage and generic recovery with the explicit diagnostic
+`pending JavaScript manifest requires paired lock verification`.
+
+For generic recovery of same-directory JavaScript manifest/lock pairs,
+both raw Git modifications must retain their exact regular-file modes
+and change the blob identity. Deletion, symlink replacement, and a
+mode-only lock change cannot stand in for a regenerated lock.
+Withdrawal remains available. Unrelated recovery modes are unchanged.
+
+The same regular-content qualification applies to the existing
+shared-root npm workspace waiver: changing child manifests cannot
+be justified by deleting, linking or changing only the mode of the
+root package-lock.json. Verified shared-workspace modifications retain
+their existing successful stage and recovery contract.
+
+Final exact urgent native evidence: official Rust 1.101.0 Nextest
+**769/769 pass**, 14 skipped across 13 binaries, targeted Clippy
+`-D warnings`, fmt/diff all pass. Immutable executable SHA-256
+`3da449530275d70590e54586c268c7320f00410cddd740dbaca2fb11334f8c10`.
+The independent standalone driver replayed the same eight actual
+synthetic complete/hidden snapshots against this executable:
+8/8 pending patches and local branches accepted, stage/restore held,
+withdrawal accepted, original lock/HEAD and recovery refs preserved.
+Rust integration also covers both Git object formats (16 pending cases),
+hidden working-tree lock removal, unrelated/no-owner positives, exact
+reviewed npm paired stage/restore, all three non-content-change raw modes
+at both same-directory and shared-root scope, and existing mixed
+npm/Cargo/Bundler, npm workspace, Yarn/Bun/pnpm/core Git fixtures.
+No real repository or actual remote publication was used. Rejected
+existing pending artifacts require a reviewed paired regeneration
+before publication, not any action merely to retain the local candidate.

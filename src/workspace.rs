@@ -100,7 +100,10 @@ fn directory(path: &str) -> &str {
 #[derive(Default)]
 pub(crate) struct NpmTargets<'a>(BTreeMap<&'a str, Option<&'static str>>);
 
-fn node_lock_name(name: &str) -> Option<&'static str> {
+pub(crate) const PENDING_NODE_LOCK: &str =
+    "pending JavaScript manifest requires paired lock verification";
+
+pub(crate) fn node_lock_name(name: &str) -> Option<&'static str> {
     locks::NPM_LOCKS
         .iter()
         .copied()
@@ -211,6 +214,26 @@ impl<'a> NpmTargets<'a> {
                 .any(|member| self.0.contains_key(directory(member)))
         }) {
             return Err("shared npm workspace requires a reviewed transaction".into());
+        }
+        Ok(())
+    }
+
+    /// Staging/recovery must not treat a manifest-only pending proposal
+    /// as complete when the committed tree identified its known lock owner.
+    /// This is path coverage only, not receipt or lock graph verification.
+    pub(crate) fn require_stage_pairs(
+        &self,
+        paths: impl Iterator<Item = &'a str> + Clone,
+    ) -> Result<(), String> {
+        let changed: BTreeSet<_> = paths.clone().collect();
+        for path in paths {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            if name.eq_ignore_ascii_case("package.json")
+                && let Some(Some(lock)) = self.0.get(directory(path))
+                && !changed.contains(at(directory(path), lock).as_str())
+            {
+                return Err(PENDING_NODE_LOCK.into());
+            }
         }
         Ok(())
     }
@@ -898,6 +921,46 @@ mod tests {
         let mut root = super::NpmTargets::new(["package.json"].into_iter());
         assert!(matches!(root.tracked("package.json"), Unrelated));
         assert!(matches!(root.tracked("pnpm-workspace.yaml"), Conflict));
+    }
+
+    #[test]
+    fn pending_stage_pairs_require_exact_known_owner_without_confusing_directories() {
+        use super::TrackedInput::Unrelated;
+        let paths = [
+            "apps/a/package.json",
+            "apps/ab/package.json",
+            "other/package.json",
+        ];
+        let mut targets = super::NpmTargets::new(paths.into_iter());
+        assert!(matches!(targets.tracked("apps/a/yarn.lock"), Unrelated));
+        assert!(matches!(targets.tracked("apps/ab/bun.lock"), Unrelated));
+        assert!(targets.require_stage_pairs(paths.into_iter()).is_err());
+        assert!(
+            targets
+                .require_stage_pairs(paths.into_iter().chain(["apps/a/yarn.lock"]))
+                .is_err()
+        );
+        assert!(
+            targets
+                .require_stage_pairs(
+                    paths
+                        .into_iter()
+                        .chain(["apps/a/yarn.lock", "apps/ab/BUN.LOCK"])
+                )
+                .is_err()
+        );
+        assert!(
+            targets
+                .require_stage_pairs(
+                    paths
+                        .into_iter()
+                        .chain(["apps/a/yarn.lock", "apps/ab/bun.lock"])
+                )
+                .is_ok()
+        );
+        let shared = ["package-lock.json", "members/app/package.json"];
+        let targets = super::NpmTargets::new(shared.into_iter());
+        assert!(targets.require_stage_pairs(shared.into_iter()).is_ok());
     }
 
     #[test]
