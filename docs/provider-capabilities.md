@@ -42,7 +42,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | cloudbuild | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | cocoapods | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pod | None recorded | Unclassified |
 | composer | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | packagist | None recorded | Unclassified |
-| conan | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | conan | None recorded | Unclassified |
+| conan | [reviewed literal Conan recipe/identity preview](conan-identity-reference.md); ordinary solver and general ranges held | conan | None recorded | Unclassified |
 | copier | [Complete reviewed text snapshots](../tests/copier.rs) | None recorded | None recorded | Unclassified |
 | cpanfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | cpan | None recorded | Unclassified |
 | crossplane | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
@@ -159,7 +159,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | buildpacks-registry | [single-page fixture](../tests/registry_matrix.rs) | buildpacks | None recorded |
 | cdnjs | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | clojure | [single-page fixture](../tests/registry_matrix.rs) | deps-edn, leiningen | None recorded |
-| conan | [single-page fixture](../tests/registry_matrix.rs) | conan | None recorded |
+| conan | [reviewed single default YAML/private channel response](conan-identity-reference.md); legacy names-only inventory separate | conan | None recorded |
 | conda | [single-page fixture](../tests/registry_matrix.rs) | pixi | None recorded |
 | cpan | [single-page fixture](../tests/registry_matrix.rs) | cpanfile | None recorded |
 | crate | [single-page fixture](../tests/registry_matrix.rs) | cargo | cargo |
@@ -242,7 +242,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | bazel-module | Present | [canonical stable BCR module label; custom registry held](../scripts/literal_manager_profiles_oracle.py) |
 | cargo | Present | [unlocked canonical root Cargo caret and exact literals](../scripts/ecosystem_literal_more_oracle.py) |
 | composer | Present | [unlocked canonical Packagist literal/caret manifest projection](../scripts/literal_manager_profiles_oracle.py) |
-| conan | Not classified as a separate mode | Unclassified separate comparator |
+| conan | Not classified as a separate mode | [Reviewed stable exact recipe preview](conan-identity-reference.md); general automatic comparator/ranges not classified |
 | conda | Not classified as a separate mode | Unclassified separate comparator |
 | deb | Not classified as a separate mode | Unclassified separate comparator |
 | debian | Not classified as a separate mode | Unclassified separate comparator |

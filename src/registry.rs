@@ -1,6 +1,7 @@
 //! Parse a single supplied registry response. Pagination and transport belong to callers.
 mod buildpacks;
 mod cocoapods;
+pub mod conan_review;
 mod galaxy;
 mod gradle;
 pub use gradle::review as gradle_review;

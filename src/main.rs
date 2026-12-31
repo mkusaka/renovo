@@ -112,6 +112,11 @@ fn run() -> Result<(), String> {
         let request = snapshot(io::stdin().lock(), error)?;
         return output(&renovo::providers::unity_editor::review(request).map_err(|_| error)?);
     }
+    if command == Some("inspect-conan-registry") && args.len() == 1 {
+        let error = "invalid reviewed Conan registry metadata";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&renovo::registry::conan_review::inspect(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-hackage-pvp") && args.len() == 1 {
         let error = "invalid reviewed Hackage PVP metadata";
         let request = snapshot(io::stdin().lock(), error)?;

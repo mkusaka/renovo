@@ -3027,3 +3027,17 @@ The separate raw abandonment observation does not imply its response is
 the same unless an independently bound identity proves it. Synthetic source
 responses grant no registry, artifact or execution authority. See
 [explicit source metadata](ordinary-release-metadata-source.md).
+
+Independent finite Conan registry/identity review: official targeted
+Nextest616/616 (13 skips) and all-feature focused Clippy passed. Exact fixed
+source nine profiles / 28 returned release rows / 12 literal previews, plus
+original seven extractor and 13 route/digest/cache cases, and native 37
+negative plus three freshness/age controls matched. Immutable debug SHA-256
+`71bcfd6a31a4e630f19d6190abfc7f572363ce76ed47f26b22fc402975b362ca`.
+Actual source missing-current `invalid-value` and 500/501 major increment
+boundary were retained. Short local identity, full old recipe/channel and
+literal user-only suffix remain distinct; no wrong recipe can borrow an
+approved channel. Strict canonical Conan Center YAML and private exact
+same-name channel responses are supplied-data preview scopes only. No live
+registry, revision edit, package execution, Conan solver or ordinary lock
+bypass. See [Conan scope](conan-identity-reference.md).

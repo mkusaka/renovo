@@ -206,6 +206,8 @@ def render(root=ROOT):
             manifest = "[actual editor paired preview](unity-editor.md); legacy package fixture is not editor parity"
         if manager == "haskell-cabal":
             manifest = "[reviewed Cabal PVP range widening](pvp-cabal-reference.md); legacy exact fixture is not source parity"
+        if manager == "conan":
+            manifest = "[reviewed literal Conan recipe/identity preview](conan-identity-reference.md); ordinary solver and general ranges held"
         if manager == "julia":
             manifest = "[verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity"
         lock = "Unclassified"
@@ -224,6 +226,8 @@ def render(root=ROOT):
         page = "[single-page fixture](../tests/registry_matrix.rs)" if source in fixtures["Datasource"] else "Unclassified"
         if source == "hackage":
             page = "[reviewed exact Hackage response and PVP](pvp-cabal-reference.md); legacy single-page inventory separate"
+        if source == "conan":
+            page = "[reviewed single default YAML/private channel response](conan-identity-reference.md); legacy names-only inventory separate"
         if source in ("julia", "julia-general-metadata"):
             page = "[paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate"
         public = {manager for manager, sources in PUBLIC.items() if source in sources}
@@ -241,6 +245,8 @@ def render(root=ROOT):
             evidence = f"[{contract}](../{test})"
         elif mode == "pvp":
             evidence = "[Reviewed canonical bounded Cabal widening](pvp-cabal-reference.md); automatic full comparator not classified"
+        elif mode == "conan":
+            evidence = "[Reviewed stable exact recipe preview](conan-identity-reference.md); general automatic comparator/ranges not classified"
         elif mode == "julia":
             evidence = "[Reviewed exact General package preview](julia-identity-reference.md); ranges and automatic comparator not classified"
         elif mode == "unity3d":
