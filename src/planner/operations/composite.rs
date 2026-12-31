@@ -5,6 +5,8 @@ pub mod action_stage;
 mod branch_scope;
 mod bucket;
 mod complete_tree_action;
+mod complete_tree_action_artifact;
+pub mod complete_tree_artifact;
 pub mod complete_tree_candidate;
 pub mod complete_tree_source;
 mod condition;

@@ -51,6 +51,7 @@ Configuration and inspection
   inspect-best-practices-original-source-joint
   inspect-best-practices-original-complete-tree
   inspect-best-practices-original-complete-tree-candidates
+  inspect-best-practices-original-complete-tree-literals
   inspect-best-practices-maintenance-branch
   inspect-best-practices-replacement-stage
   inspect-best-practices-action-stage

@@ -17,6 +17,7 @@ from original_joint_source_native_oracle import native as source_joint_native
 from original_complete_tree_source_oracle import capture as tree_capture, SUPPLIED_SOURCE_SHA
 from original_complete_tree_native_oracle import native as tree_native, SOURCE_SHA
 from original_complete_tree_candidates_native_oracle import native as tree_candidates
+from original_complete_tree_literals_native_oracle import native as tree_literals, SOURCE_SHA as LITERAL_SHA
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -38,7 +39,15 @@ def main():
         shared_bytes=json.dumps(shared).encode()
         if hashlib.sha256(shared_bytes).hexdigest()!=SUPPLIED_SOURCE_SHA:
             raise ValueError("supplied source digest differs")
-        observed=(json.dumps(tree_capture(a.root,tree,a.public,shared),indent=2)+"\n").encode()
+        full=tree_capture(a.root,tree,a.public,shared,collect_artifacts=True)
+        raw=(json.dumps(full,indent=2)+"\n").encode()
+        literal_fixed=gzip.decompress((ROOT/"fixtures/original-complete-tree-source/literal-artifacts.reference.json.gz").read_bytes())
+        if raw!=literal_fixed or hashlib.sha256(literal_fixed).hexdigest()!=LITERAL_SHA:
+            raise ValueError("full-tree literal source witness differs")
+        for project in full["results"].values():
+            for scenario in project["branch_witness"]:
+                del scenario["source_literal_artifact_witness"]
+        observed=(json.dumps(full,indent=2)+"\n").encode()
         fixed=gzip.decompress((ROOT/"fixtures/original-complete-tree-source/branch-witness.reference.json.gz").read_bytes())
         if observed!=fixed or hashlib.sha256(fixed).hexdigest()!=SOURCE_SHA:
             raise ValueError("full-tree source witness differs")
@@ -49,6 +58,8 @@ def main():
             print(json.dumps({"complete_tree":result},sort_keys=True),flush=True)
             candidates=tree_candidates(a.root,tree,a.public,prior,a.binary)
             print(json.dumps({"complete_tree_candidates":candidates},sort_keys=True),flush=True)
+            literals=tree_literals(a.root,tree,a.public,prior,a.binary)
+            print(json.dumps({"complete_tree_literals":literals},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()

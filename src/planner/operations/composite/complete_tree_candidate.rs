@@ -164,7 +164,7 @@ pub(super) struct RootFact {
     pub(super) complete: bool,
 }
 
-mod membership;
+pub(super) mod membership;
 mod nodenv;
 mod regex_lane;
 use super::{
@@ -226,7 +226,7 @@ fn response_key(row: &Entry) -> ResponseKey {
     }
 }
 impl Request {
-    fn normalize(mut self) -> Result<Normalized, String> {
+    fn normalize(mut self) -> Result<(Normalized, BTreeMap<String, String>), String> {
         if self.schema != 1
             || self.observed.basis != self.extraction.profile.basis
             || self.trusted.policy.basis != self.extraction.profile.basis
@@ -238,7 +238,7 @@ impl Request {
             return Err(INVALID.into());
         }
         self.trusted.policy.normalize(&self.extraction.profile)?;
-        let extraction = complete_tree_source::inspect(self.extraction.clone())
+        let (extraction, files) = complete_tree_source::inspect_with_files(self.extraction.clone())
             .map_err(|_| "invalid complete-tree candidate extraction evidence")?;
         let expected = extraction
             .inventory
@@ -292,20 +292,23 @@ impl Request {
             complete &= review.status == EvidenceStatus::ReviewedFinite;
             reviews.insert(key, review);
         }
-        Ok(Normalized {
-            extraction,
-            profile: self.extraction.profile,
-            workflow: self.extraction.workflow,
-            origin: self.observed.origin,
-            now: self.observed.now,
-            trusted: self.trusted.policy,
-            max_response_age_seconds: self.trusted.max_response_age_seconds,
-            responses,
-            reviews,
-            observation_sha256,
-            trusted_sha256,
-            complete_responses: complete,
-        })
+        Ok((
+            Normalized {
+                extraction,
+                profile: self.extraction.profile,
+                workflow: self.extraction.workflow,
+                origin: self.observed.origin,
+                now: self.observed.now,
+                trusted: self.trusted.policy,
+                max_response_age_seconds: self.trusted.max_response_age_seconds,
+                responses,
+                reviews,
+                observation_sha256,
+                trusted_sha256,
+                complete_responses: complete,
+            },
+            files,
+        ))
     }
 }
 
@@ -319,13 +322,13 @@ pub struct Report {
     now: u64,
     observation_sha256: String,
     trusted_sha256: String,
-    extraction: complete_tree_source::Report,
+    pub(super) extraction: complete_tree_source::Report,
     responses: Vec<ResponseReview>,
     occurrence_reviews: Vec<OccurrenceReview>,
-    flattened: Vec<Proposal>,
-    branches: Vec<membership::Branch>,
+    pub(super) flattened: Vec<Proposal>,
+    pub(super) branches: Vec<membership::Branch>,
     membership_drops: Vec<membership::Drop>,
-    finite_complete_tree_source_candidate_complete: bool,
+    pub(super) finite_complete_tree_source_candidate_complete: bool,
     full_config_supported: bool,
     full_repository_plan: bool,
     actual_registry_verified: bool,
@@ -475,5 +478,14 @@ impl Normalized {
 }
 
 pub fn inspect(request: Request) -> Result<Report, String> {
-    request.normalize()?.evaluate()
+    request.normalize()?.0.evaluate()
+}
+
+/// Recompute candidate membership from original request and return only the
+/// original byte-bound files already checked by full-tree extraction.
+pub(super) fn inspect_with_files(
+    request: Request,
+) -> Result<(Report, BTreeMap<String, String>), String> {
+    let (normalized, files) = request.normalize()?;
+    Ok((normalized.evaluate()?, files))
 }

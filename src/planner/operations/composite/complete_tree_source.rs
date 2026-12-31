@@ -379,6 +379,14 @@ fn matcher(
 }
 
 pub fn inspect(request: Request) -> Result<Report, String> {
+    Ok(inspect_with_files(request)?.0)
+}
+
+/// Return the independently validated original file bytes for an internal
+/// artifact stage. They are never accepted as a serialized candidate report.
+pub(super) fn inspect_with_files(
+    request: Request,
+) -> Result<(Report, BTreeMap<String, String>), String> {
     if request.schema != 1
         || request.tree_fixture.len() > super::MAX_TEXT
         || digest(&request.tree_fixture) != TREE_FIXTURE_SHA
@@ -588,30 +596,33 @@ pub fn inspect(request: Request) -> Result<Report, String> {
         .filter(|p| !files.contains_key(*p) && !matches.iter().any(|m| m.paths.contains(*p)))
         .cloned()
         .collect();
-    Ok(Report {
-        schema: 1,
-        scope: "original_fixed_complete_tree_extraction",
-        basis: request.profile.basis,
-        tree_fixture_sha256: TREE_FIXTURE_SHA,
-        project: request.project,
-        commit: repo.commit,
-        tree: repo.tree,
-        actual_blob_count: blobs.len(),
-        captured_file_count: files.len(),
-        manager_matches: matches,
-        unmatched_uncaptured_paths,
-        source_declaration_count: rows.len(),
-        source_lookup_eligible_count: eligible,
-        source_extraction_skip_count: skip,
-        inventory: rows,
-        package_files,
-        finite_fixed_tree_extraction_complete: true,
-        generalized_manager_discovery_complete: false,
-        full_tree_candidate_scope_complete: false,
-        actual_registry_verified: false,
-        artifact_complete: false,
-        executable: false,
-    })
+    Ok((
+        Report {
+            schema: 1,
+            scope: "original_fixed_complete_tree_extraction",
+            basis: request.profile.basis,
+            tree_fixture_sha256: TREE_FIXTURE_SHA,
+            project: request.project,
+            commit: repo.commit,
+            tree: repo.tree,
+            actual_blob_count: blobs.len(),
+            captured_file_count: files.len(),
+            manager_matches: matches,
+            unmatched_uncaptured_paths,
+            source_declaration_count: rows.len(),
+            source_lookup_eligible_count: eligible,
+            source_extraction_skip_count: skip,
+            inventory: rows,
+            package_files,
+            finite_fixed_tree_extraction_complete: true,
+            generalized_manager_discovery_complete: false,
+            full_tree_candidate_scope_complete: false,
+            actual_registry_verified: false,
+            artifact_complete: false,
+            executable: false,
+        },
+        files,
+    ))
 }
 
 #[cfg(test)]

@@ -6,8 +6,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Serialize)]
-pub(super) struct Branch {
-    pub(super) name: String,
+pub(in crate::planner::operations::composite) struct Branch {
+    pub(in crate::planner::operations::composite) name: String,
     group: Option<String>,
     slug: Option<String>,
     auto: bool,
@@ -15,9 +15,9 @@ pub(super) struct Branch {
     mode: groups::MergeType,
     minimum_group_size: usize,
     pending: bool,
-    member_indices: Vec<usize>,
+    pub(in crate::planner::operations::composite) member_indices: Vec<usize>,
     node_runtime_constraint: Option<String>,
-    pub(super) finite_membership_complete: bool,
+    pub(in crate::planner::operations::composite) finite_membership_complete: bool,
     merge_authorized: bool,
     executable: bool,
 }
