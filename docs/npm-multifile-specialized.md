@@ -15,7 +15,9 @@ twelve direct pairs.
 The four-update CLI still had a higher primary median; its separate
 100-pair control was closer, and the direct experiment showed no
 consistent slowdown on those four edits. On one 512-update file,
-however, both the pooled CLI and the direct medians were higher.
+however, both the pooled CLI and the initial direct medians were higher.
+An independent 100-pair direct repeat (last section) did not reproduce
+the one-file median increase, but its pooled p95 was still higher.
 **This is not a no-regression result.**
 
 ## Fresh-process CLI results
@@ -190,3 +192,83 @@ and nearest-rank p95 (the maximum of those twelve means). Inner calls
 are repeated work, not independent replicates. Direct results are in
 microseconds, not the milliseconds used by the end-to-end CLI. Subtracting
 one table's medians from the other's would not isolate startup costs.
+
+## Independent direct-only repeat
+
+The initial one-file direct median was 10.8% higher in twelve paired
+observations. To see whether that held, the same four executable
+copies were used in a new quiet window without a rebuild. Only the
+two controls were repeated. The original measurements above remain
+separate and are not included in these aggregates.
+
+Each of five blocks ran both controls, alternating which shape ran
+first. Within a block, 20 fresh process pairs per shape alternate the
+execution order. One child mean per side and pair remains the unit
+of analysis; nearest-rank p95 is the 19th or 95th ordered mean. The
+repeat checked 105,600 timed results and 400 warm results, plus 20
+additional plans and 20 additional CLI patches. All trial, expected
+file, snapshot, plan and patch identities matched the initial run.
+
+[Raw repeat](benchmark-evidence/npm-specialized-direct-controls.json.gz)
+and [checked totals and order diagnostics](benchmark-evidence/npm-specialized-direct-controls-evidence.json).
+
+| Run | p50 µs, B/A | p95 µs, B/A | Median paired A−B µs | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 1-small | 20.477/19.962 | 30.815/26.096 | -0.635 | 11/20 |
+| 1-one | 721.036/673.675 | 920.704/1397.138 | +11.344 | 9/20 |
+| 2-one | 636.909/644.656 | 971.665/743.722 | +33.482 | 8/20 |
+| 2-small | 21.258/19.179 | 26.239/24.815 | -2.134 | 15/20 |
+| 3-small | 22.828/21.828 | 38.633/37.870 | +0.040 | 10/20 |
+| 3-one | 673.429/631.121 | 1046.708/1045.335 | +15.494 | 10/20 |
+| 4-one | 650.067/694.234 | 836.956/817.237 | -10.300 | 10/20 |
+| 4-small | 19.728/21.801 | 22.914/25.176 | +1.322 | 6/20 |
+| 5-small | 21.236/21.215 | 27.011/27.087 | +0.158 | 10/20 |
+| 5-one | 804.935/768.510 | 1172.233/1072.324 | -17.753 | 11/20 |
+| small / pooled | 20.856/20.805 | 30.815/27.087 | -0.310 | 52/100 |
+| one / pooled | 703.009/695.870 | 1099.345/1217.353 | +4.669 | 48/100 |
+
+The earlier **10.8% one-file median increase did not reproduce**.
+The pooled median was now 1.0% lower, but the candidate won 48/100
+pairs, with a +4.669 µs median paired change. Its pooled p95 rose
+from 1,099.345 to 1,217.353 µs even though it was lower in four of the
+five individual runs. Retaining the first run matters here. The median
+change across the 50 opposite-order two-pair blocks was −18.904 µs,
+with 30/50 blocks favoring the candidate. These different summaries
+do not establish a consistent speedup or a no-regression bound.
+
+For four edits, the pooled direct median changed from 20.856 to
+20.805 µs, p95 decreased, and 52/100 pairs were faster. The balanced
+block median change was −0.017 µs, with 25/50 blocks faster. These are
+new direct trials only: no CLI latency or multi-file result above has
+been replaced or reweighted.
+
+To repeat with the same CLI and example paths as above:
+
+```sh
+PYTHONPATH=scripts python3 -B - "$BASELINE_BINARY" "$CANDIDATE_BINARY" \
+  "$BASELINE_EXAMPLE" "$CANDIDATE_EXAMPLE" > direct-controls.json <<'PY'
+import json
+from pathlib import Path
+import sys
+from paired_npm_replay import case, executable, verify_executable
+
+sides = ("before", "after")
+cli, probes = ({side: executable(Path(path)) for side, path in zip(sides, paths, strict=True)}
+               for paths in (sys.argv[1:3], sys.argv[3:5]))
+identities = {kind: {side: item[1] for side, item in builds.items()}
+              for kind, builds in (("cli", cli), ("probe", probes))}
+assert all(pair["before"] != pair["after"] for pair in identities.values())
+names = ("small", "one")
+runs = []
+for block in range(5):
+    for name in names[::(-1 if block % 2 else 1)]:
+        offset = (names.index(name) + block) % 2
+        trial = case(cli, probes, name, 20, offset)
+        runs.append(dict(block=block + 1, name=name, offset=offset, trial=trial))
+for builds in (cli, probes):
+    for binary, _, version in builds.values():
+        verify_executable(binary, version)
+print(json.dumps(dict(schema=1, scope="direct_npm_controls", binary_sha256=identities,
+                      rounds=20, runs=runs), sort_keys=True))
+PY
+```

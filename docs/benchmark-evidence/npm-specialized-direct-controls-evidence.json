@@ -1,0 +1,86 @@
+{
+  "additional_cli_patches": 20,
+  "additional_cli_plans": 20,
+  "all_case_digests_equal": true,
+  "archive": {
+    "gzip_bytes": 199417,
+    "gzip_sha256": "6b13a1adb1b60cfb1a7f00f909d5b7f7c497905dca67e04336ac06a6f3185475",
+    "path": "npm-specialized-direct-controls.json.gz",
+    "raw_bytes": 763891,
+    "raw_sha256": "d7b3110ca233b978162efcb0221a964b33dbfc47db0be7c8bf0207bfef7301b7"
+  },
+  "binary_sha256": {
+    "cli": {
+      "after": "2cafa23ff94bb12910f0d0f03c26e3b240d67f8ceec6ac79db8af47496b1f181",
+      "before": "b5e3f14c930a5838dbf6bde44619295e6424d64c4e9de95796aea01920c9f3da"
+    },
+    "probe": {
+      "after": "79e788eddeaa62895e592e6211cbcd8fe7a03b9f79ca13936c69948d860608dc",
+      "before": "54e0425a0a83a104770f7923bbee9577584b82dced4b45d2c009f7c46e2fe38f"
+    }
+  },
+  "blocks": 5,
+  "pooled": {
+    "one": {
+      "order_diagnostics": {
+        "after_first_faster_pairs": 26,
+        "balanced_block_median_delta": -18.90443750000003,
+        "balanced_faster_blocks": 30,
+        "before_first_faster_pairs": 22,
+        "median_after": 695.8696562499999,
+        "median_before": 703.0085,
+        "n": 100,
+        "paired_median_delta": 4.6690624999999955
+      },
+      "summary": {
+        "after": {
+          "median_us": 695.8696562499999,
+          "p95_us": 1217.35275
+        },
+        "before": {
+          "median_us": 703.0085,
+          "p95_us": 1099.3453125
+        },
+        "faster_pairs": 48,
+        "median_paired_change_us": 4.6690624999999955,
+        "pairs": 100
+      }
+    },
+    "small": {
+      "order_diagnostics": {
+        "after_first_faster_pairs": 26,
+        "balanced_block_median_delta": -0.017234863281251123,
+        "balanced_faster_blocks": 25,
+        "before_first_faster_pairs": 26,
+        "median_after": 20.80469140625,
+        "median_before": 20.855921875,
+        "n": 100,
+        "paired_median_delta": -0.3096162109374969
+      },
+      "summary": {
+        "after": {
+          "median_us": 20.80469140625,
+          "p95_us": 27.08749609375
+        },
+        "before": {
+          "median_us": 20.855921875,
+          "p95_us": 30.815453125
+        },
+        "faster_pairs": 52,
+        "median_paired_change_us": -0.3096162109374969,
+        "pairs": 100
+      }
+    }
+  },
+  "prior_direct_raw_sha256": "7cba4fec0340f3138af11c9165901585d73ca99f89a9613186e977483f2945b6",
+  "prior_evidence_sha256": "a59e03398a5ffdaa8bbd5d3b15dc7b2fa585537911bc9969143a3c4e411c3ac5",
+  "rounds_per_case_per_block": 20,
+  "schema": 1,
+  "scope": "direct_npm_controls",
+  "timed_calls": 105600,
+  "timing_utc": {
+    "end": "2026-12-31T22:34:56Z",
+    "start": "2026-12-31T22:34:48Z"
+  },
+  "untimed_warm_calls": 400
+}
