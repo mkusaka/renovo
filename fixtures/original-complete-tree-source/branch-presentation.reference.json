@@ -1,0 +1,592 @@
+{
+  "branch_witness_sha256": "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859",
+  "full_pr_body_checked": false,
+  "projects": {
+    "eslint-plugin-with-tsc-error": {
+      "branches": [
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": "| datasource | package                          | from   | to     |\n| ---------- | -------------------------------- | ------ | ------ |\n| npm        | @typescript-eslint/eslint-plugin | 4.25.0 | 4.25.0 |\n| npm        | @typescript-eslint/parser        | 4.25.0 | 4.25.0 |\n| npm        | eslint                           | 7.27.0 | 7.27.0 |\n| npm        | eslint-config-prettier           | 8.3.0  | 8.3.0  |\n| npm        | eslint-plugin-prettier           | 3.4.0  | 3.4.0  |\n| npm        | husky                            | 6.0.0  | 6.0.0  |\n| npm        | lint-staged                      | 11.0.0 | 11.0.0 |\n| npm        | prettier                         | 2.3.0  | 2.3.0  |\n| npm        | typescript                       | 4.2.4  | 4.2.4  |\n",
+          "commit_message": "Pin dependencies\n\n| datasource | package                          | from   | to     |\n| ---------- | -------------------------------- | ------ | ------ |\n| npm        | @typescript-eslint/eslint-plugin | 4.25.0 | 4.25.0 |\n| npm        | @typescript-eslint/parser        | 4.25.0 | 4.25.0 |\n| npm        | eslint                           | 7.27.0 | 7.27.0 |\n| npm        | eslint-config-prettier           | 8.3.0  | 8.3.0  |\n| npm        | eslint-plugin-prettier           | 3.4.0  | 3.4.0  |\n| npm        | husky                            | 6.0.0  | 6.0.0  |\n| npm        | lint-staged                      | 11.0.0 | 11.0.0 |\n| npm        | prettier                         | 2.3.0  | 2.3.0  |\n| npm        | typescript                       | 4.2.4  | 4.2.4  |\n",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^4.25.0",
+              "display_pending": "",
+              "display_to": "4.25.0",
+              "package_name": "@typescript-eslint/eslint-plugin",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^4.25.0",
+              "display_pending": "",
+              "display_to": "4.25.0",
+              "package_name": "@typescript-eslint/parser",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "default",
+                "default"
+              ],
+              "display_from": "",
+              "display_pending": "",
+              "display_to": "4872ff9",
+              "package_name": "actions/checkout",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^7.27.0",
+              "display_pending": "",
+              "display_to": "7.27.0",
+              "package_name": "eslint",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^8.3.0",
+              "display_pending": "",
+              "display_to": "8.3.0",
+              "package_name": "eslint-config-prettier",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^3.4.0",
+              "display_pending": "",
+              "display_to": "3.4.0",
+              "package_name": "eslint-plugin-prettier",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^6.0.0",
+              "display_pending": "",
+              "display_to": "6.0.0",
+              "package_name": "husky",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^11.0.0",
+              "display_pending": "",
+              "display_to": "11.0.0",
+              "package_name": "lint-staged",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^2.3.0",
+              "display_pending": "",
+              "display_to": "2.3.0",
+              "package_name": "prettier",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^4.2.4",
+              "display_pending": "",
+              "display_to": "4.2.4",
+              "package_name": "typescript",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Pin dependencies",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n| [@typescript-eslint/eslint-plugin](https://github.com/typescript-eslint/typescript-eslint) | devDependencies | pin | [`^4.25.0` → `4.25.0`](https://renovatebot.com/diffs/npm/@typescript-eslint%2feslint-plugin/4.25.0/4.25.0) |\n| [@typescript-eslint/parser](https://github.com/typescript-eslint/typescript-eslint) | devDependencies | pin | [`^4.25.0` → `4.25.0`](https://renovatebot.com/diffs/npm/@typescript-eslint%2fparser/4.25.0/4.25.0) |\n| [actions/checkout](https://github.com/actions/checkout) | action | pinDigest |  → `4872ff9` |\n| [eslint](https://github.com/eslint/eslint) | devDependencies | pin | [`^7.27.0` → `7.27.0`](https://renovatebot.com/diffs/npm/eslint/7.27.0/7.27.0) |\n| [eslint-config-prettier](https://github.com/prettier/eslint-config-prettier) | devDependencies | pin | [`^8.3.0` → `8.3.0`](https://renovatebot.com/diffs/npm/eslint-config-prettier/8.3.0/8.3.0) |\n| [eslint-plugin-prettier](https://github.com/prettier/eslint-plugin-prettier) | devDependencies | pin | [`^3.4.0` → `3.4.0`](https://renovatebot.com/diffs/npm/eslint-plugin-prettier/3.4.0/3.4.0) |\n| [husky](https://github.com/typicode/husky) | devDependencies | pin | [`^6.0.0` → `6.0.0`](https://renovatebot.com/diffs/npm/husky/6.0.0/6.0.0) |\n| [lint-staged](https://github.com/okonet/lint-staged) | devDependencies | pin | [`^11.0.0` → `11.0.0`](https://renovatebot.com/diffs/npm/lint-staged/11.0.0/11.0.0) |\n| [prettier](https://github.com/prettier/prettier) | devDependencies | pin | [`^2.3.0` → `2.3.0`](https://renovatebot.com/diffs/npm/prettier/2.3.0/2.3.0) |\n| [typescript](https://github.com/Microsoft/TypeScript) | devDependencies | pin | [`^4.2.4` → `4.2.4`](https://renovatebot.com/diffs/npm/typescript/4.2.4/4.2.4) |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": "| datasource | package       | from   | to     |\n| ---------- | ------------- | ------ | ------ |\n| npm        | @types/eslint | 7.2.11 | 7.2.11 |\n| npm        | @types/estree | 0.0.47 | 0.0.47 |\n",
+          "commit_message": "Pin dependencies\n\n| datasource | package       | from   | to     |\n| ---------- | ------------- | ------ | ------ |\n| npm        | @types/eslint | 7.2.11 | 7.2.11 |\n| npm        | @types/estree | 0.0.47 | 0.0.47 |\n",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^7.2.11",
+              "display_pending": "",
+              "display_to": "7.2.11",
+              "package_name": "@types/eslint",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^0.0.47",
+              "display_pending": "",
+              "display_to": "0.0.47",
+              "package_name": "@types/estree",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Pin dependencies",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n| [@types/eslint](https://github.com/DefinitelyTyped/DefinitelyTyped) | devDependencies | pin | [`^7.2.11` → `7.2.11`](https://renovatebot.com/diffs/npm/@types%2feslint/7.2.11/7.2.11) |\n| [@types/estree](https://github.com/DefinitelyTyped/DefinitelyTyped) | devDependencies | pin | [`^0.0.47` → `0.0.47`](https://renovatebot.com/diffs/npm/@types%2festree/0.0.47/0.0.47) |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/definitelytyped"
+        },
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": null,
+          "commit_message": "Lock file maintenance",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": true,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "lock_refresh",
+                "default"
+              ],
+              "display_from": "",
+              "display_pending": "",
+              "display_to": "",
+              "package_name": null,
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Lock file maintenance",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Update | Change |\n|---|---|\n| lockFileMaintenance | All locks refreshed |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/lock-file-maintenance"
+        }
+      ],
+      "commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "tree": "b471052086b802c7adeaeaf07ca51b741f07427f"
+    },
+    "pi-speed-mode": {
+      "branches": [
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": null,
+          "commit_message": "Pin ghcr.io/zizmorcore/zizmor Docker tag to 2bc4ec8",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "default",
+                "default"
+              ],
+              "display_from": "",
+              "display_pending": "",
+              "display_to": "2bc4ec8",
+              "package_name": "ghcr.io/zizmorcore/zizmor",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Pin ghcr.io/zizmorcore/zizmor Docker tag to 2bc4ec8",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n| [ghcr.io/zizmorcore/zizmor](https://github.com/zizmorcore/zizmor) | uses-with | pinDigest |  → `2bc4ec8` |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/github-actions-non-major-updates"
+        },
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": null,
+          "commit_message": "Pin dependencies",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^1.8.0",
+              "display_pending": "",
+              "display_to": "1.11.0",
+              "package_name": "@earendil-works/pi-coding-agent",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^26.6.11",
+              "display_pending": "",
+              "display_to": "26.6.12",
+              "package_name": "@types/node",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "npm_diff",
+                "default"
+              ],
+              "display_from": "^7.0.2",
+              "display_pending": "",
+              "display_to": "7.1.2",
+              "package_name": "typescript",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Pin dependencies",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n| [@earendil-works/pi-coding-agent](https://github.com/earendil-works/pi) | devDependencies | pin | [`^1.8.0` → `1.11.0`](https://renovatebot.com/diffs/npm/@earendil-works%2fpi-coding-agent/1.11.0/1.11.0) |\n| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | devDependencies | pin | [`^26.6.11` → `26.6.12`](https://renovatebot.com/diffs/npm/@types%2fnode/26.6.12/26.6.12) |\n| [typescript](https://github.com/microsoft/TypeScript) | devDependencies | pin | [`^7.0.2` → `7.1.2`](https://renovatebot.com/diffs/npm/typescript/7.1.2/7.1.2) |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": null,
+          "commit_message": "Lock file maintenance",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "lock_refresh",
+                "default"
+              ],
+              "display_from": "",
+              "display_pending": "",
+              "display_to": "",
+              "package_name": null,
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            },
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "lock_refresh",
+                "default"
+              ],
+              "display_from": "",
+              "display_pending": "",
+              "display_to": "",
+              "package_name": null,
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Lock file maintenance",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Update | Change |\n|---|---|\n| lockFileMaintenance | All locks refreshed |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/lock-file-maintenance"
+        },
+        {
+          "add_labels": [],
+          "additional_reviewers": [],
+          "assignees": [],
+          "commit_body_table": null,
+          "commit_message": "Replace dependency jdx/jactionlint with jdx/arbitre v3.0.0",
+          "labels": [],
+          "members": [
+            {
+              "commit_body_table": false,
+              "definitions": [
+                "default",
+                "default",
+                "default",
+                "default",
+                "default"
+              ],
+              "display_from": "v2.3.0",
+              "display_pending": "",
+              "display_to": "v3.0.0",
+              "package_name": "jdx/jactionlint",
+              "pr_body_columns": [
+                "Package",
+                "Type",
+                "Update",
+                "Change",
+                "Pending"
+              ]
+            }
+          ],
+          "pr_body_columns": [
+            "Package",
+            "Type",
+            "Update",
+            "Change",
+            "Pending"
+          ],
+          "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre v3.0.0",
+          "pr_updates_table": "\n\nThis PR contains the following updates:\n\n| Package | Update | Change |\n|---|---|---|\n| [jdx/jactionlint](https://github.com/jdx/jactionlint) → [jdx/arbitre](https://github.com/jdx/jactionlint) | replacement | `v2.3.0` → `v3.0.0` |\n\n\n",
+          "reviewers": [],
+          "source_branch": "renovate/jdx-jactionlint-replacement"
+        }
+      ],
+      "commit": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+      "tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4"
+    }
+  },
+  "remote_stage": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "scenario": "common_currents",
+  "schema": 1,
+  "supplied_source_fixture_sha256": "3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da",
+  "synthetic_release_catalog": true,
+  "tree_fixture_sha256": "5717500517c612f300260b13f0786b73fec233633e99f9facb718c84a3b3a989"
+}

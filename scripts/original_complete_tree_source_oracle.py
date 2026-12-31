@@ -181,6 +181,37 @@ if(input.catalogCases){
    if(planned.errors.length||planned.warnings.length)throw Error('source finite branchify error '+JSON.stringify([planned.errors,planned.warnings]));
    const branches=planned.branches.map(b=>({name:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,auto:b.automerge,platform:b.platformAutomerge,mode:b.automergeType,minimum_group_size:b.minimumGroupSize,pending:b.pendingChecks??false,members:b.upgrades.map(update),node_runtime_constraint:getNodeUpdate(b.upgrades)??null}));
    const report={scenario:scenario.name,now:input.now,common_response_count:catalog.size,mocked_response_calls:[...calls],digest_claim_calls:digestCalls,observed,flattened:flat.map(flattened),branches,synthetic_release_catalog:true,actual_registry_verified:false,artifact_complete:false,executable:false};
+   if(input.collectPresentation && scenario.name==='common_currents'){
+    // Materialize linked upgrade metadata through the unmodified source.
+    // Disable only final body assembly; no platform adapter is needed.
+    const {getPrBody}=await import('./lib/workers/repository/update/pr/body/index.ts');
+    const {getPrUpdatesTable}=await import('./lib/workers/repository/update/pr/body/updates-table.ts');
+    const {defaultConfig:npm}=await import('./lib/modules/manager/npm/index.ts');
+    const defaults=getConfig();
+    const definition=(header,value)=>{
+     if(value===defaults.prBodyDefinitions[header])return 'default';
+     if(header==='Change' && value===npm.prBodyDefinitions.Change)return 'npm_diff';
+     if(header==='Change' && value===defaults.lockFileMaintenance.prBodyDefinitions.Change)return 'lock_refresh';
+     if(!value)return 'empty';
+     return 'other:'+createHash('sha256').update(value).digest('hex');
+    };
+    report.source_presentation=planned.branches.map(branch=>{
+     const view={...branch,prBodyTemplate:'',upgrades:branch.upgrades.map(u=>({...u}))};
+     if(getPrBody(view,{debugData:{}},full)!=='')throw Error('unexpected final PR body');
+     return {
+      source_branch:branch.branchName, commit_message:branch.commitMessage, pr_title:branch.prTitle,
+      pr_body_columns:branch.prBodyColumns, pr_updates_table:getPrUpdatesTable(view),
+      labels:branch.labels??[],add_labels:branch.addLabels??[],reviewers:branch.reviewers??[],
+      additional_reviewers:branch.additionalReviewers??[],assignees:branch.assignees??[],
+      members:view.upgrades.map(u=>({
+       identity:update(u), package_name:u.packageName??null,
+       commit_body_table:u.commitBodyTable??false, display_from:u.displayFrom, display_to:u.displayTo,
+       display_pending:u.displayPending, pr_body_columns:u.prBodyColumns,
+       definitions:branch.prBodyColumns.map(h=>definition(h,u.prBodyDefinitions?.[h])),
+      }))
+     };
+    });
+   }
    if(input.collectArtifacts){report.source_literal_artifact_witness=[];for(const b of planned.branches)report.source_literal_artifact_witness.push(await sourceArtifactBranch(b));}
    reports.push(report);
    memCache.reset();
@@ -314,7 +345,9 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False):
+    if collect_presentation:
+        require(prior is not None and checkout_v1_digest is None and not collect_artifacts)
     if checkout_v1_digest is not None:
         require(prior is not None and len(checkout_v1_digest)==40 and all(c in "0123456789abcdef" for c in checkout_v1_digest))
     if collect_artifacts:require(prior is not None)
@@ -328,6 +361,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
             if prior is not None:
                 inp['now'],inp['catalogCases']=witness_catalogs(project,prior,checkout_v1_digest)
             if collect_artifacts:inp['collectArtifacts']=True
+            if collect_presentation:inp['collectPresentation']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
             if collect_artifacts:permissions.append(f'--allow-fs-write={dirname}')
