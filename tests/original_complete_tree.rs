@@ -564,3 +564,144 @@ fn frozen_original_pi_typed_local_component() {
 fn frozen_original_eslint_typed_local_component() {
     check_typed_local(ESLINT);
 }
+
+// Supplementary independently fixed positive receipts. The original fixture
+// and four ordinary tests above are unchanged; both new requests reconstruct
+// from the same frozen cases, with source observation identity as measured.
+const EXTRA_RAW: &str = include_str!("support/original_complete_tree_extra_cases.json");
+const EXTRA_SHA: &str = "6f047a600f50780300b9a153d46cb590a18ed38d513f083a81092e1ca495c751";
+fn extra_frozen() -> &'static Value {
+    static FIXTURE: OnceLock<Value> = OnceLock::new();
+    FIXTURE.get_or_init(|| {
+        assert_eq!(sha(EXTRA_RAW.as_bytes()), EXTRA_SHA);
+        let v: Value = serde_json::from_str(EXTRA_RAW).unwrap();
+        assert_eq!(v["original_fixture_sha256"], RAW_SHA);
+        v
+    })
+}
+fn extra_eslint_candidate(case_name: &str, receipt: &Value) -> Value {
+    let source = &frozen()["projects"][ESLINT];
+    let case = array(&source["cases"])
+        .iter()
+        .find(|case| case["name"] == case_name)
+        .unwrap();
+    let mut candidate = candidate_request(ESLINT, case);
+    assert!(candidate["extraction"]["workflow"].is_null());
+    let base = &receipt["source_base"];
+    candidate["extraction"]["profile"]["basis"]["base"] = base.clone();
+    candidate["observed"]["basis"]["base"] = base.clone();
+    candidate["trusted"]["policy"]["basis"]["base"] = base.clone();
+    candidate
+}
+
+#[test]
+fn frozen_original_eslint_mixed_typed_local_component() {
+    let expected = &extra_frozen()["mixed"];
+    let receipt = &expected["receipt"];
+    let mut candidate = extra_eslint_candidate("common_currents", receipt);
+    let responses = candidate["observed"]["responses"].as_array_mut().unwrap();
+    let mut matching = responses.iter_mut().filter(|row| {
+        row["key"]["datasource"] == "github-tags"
+            && row["key"]["package_name"] == receipt["action_name"]
+    });
+    let response = matching.next().unwrap();
+    assert!(matching.next().is_none());
+    let releases = response["response"]["response"]["raw_releases"]
+        .as_array_mut()
+        .unwrap();
+    assert_eq!(releases.len(), 1);
+    assert_eq!(releases[0]["tag"], receipt["action_ref"]);
+    assert_eq!(releases[0]["digest"], expected["synthetic_action_digest"]);
+    releases[0]["digest"] = receipt["action_commit"].clone();
+    let request = json!({"schema":1,"candidate_request":candidate,"local_base":receipt["local_base"],"source_tree":receipt["source_tree"]});
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    fixture_git(repo, ESLINT, receipt);
+    let initial = root_state(repo);
+    let baseline = roster(repo, &initial.0);
+    assert_eq!(baseline.len(), 20);
+    let run = |prefix: &str, args: &[&str]| {
+        invoke(
+            repo,
+            &format!("{prefix}-original-eslint-mixed-tree-pins"),
+            args,
+            &request,
+        )
+    };
+    assert_eq!(run("verify", &[]), *receipt);
+    let digest = text(&receipt["review_sha256"]);
+    let branch = run("branch", &[digest]);
+    let local = &branch["local"];
+    assert_eq!(local["created"], true);
+    assert_eq!(branch["source_branch"], receipt["source_branch"]);
+    assert_eq!(branch["whole_artifact_complete"], false);
+    assert_eq!(branch["remote_stage"], false);
+    let commit = text(&local["commit"]);
+    let tree = id(repo, &["rev-parse", &format!("{commit}^{{tree}}")], b"");
+    assert_eq!(tree, text(&expected["target_tree"]));
+    let actual = roster(repo, commit);
+    assert_eq!(actual.len(), baseline.len());
+    let changed = actual
+        .iter()
+        .filter_map(|(k, v)| (baseline.get(k) != Some(v)).then_some(k.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        changed,
+        vec![".github/workflows/build.yml", "package.json", "yarn.lock"]
+    );
+    for (path, key) in [
+        (".github/workflows/build.yml", "candidate_workflow_sha256"),
+        ("package.json", "candidate_manifest_sha256"),
+        ("yarn.lock", "candidate_lock_sha256"),
+    ] {
+        assert_eq!(
+            sha(&git(repo, &["show", &format!("{commit}:{path}")], b"")),
+            text(&receipt[key])
+        );
+    }
+    let stage = run("stage-check", &[digest, &tree, commit]);
+    assert_eq!(stage["files"], 3);
+    assert_eq!(stage["reviewed_only"], true);
+    assert_eq!(stage["remote_stage"], false);
+    assert_eq!(stage["action_runtime_verified"], false);
+    assert_eq!(stage["post_update_worker_executed"], false);
+    let retry = run("branch", &[digest]);
+    assert_eq!(retry["local"]["created"], false);
+    assert_eq!(retry["local"]["commit"], commit);
+    assert_eq!(run("withdraw", &[digest, &tree, commit])["withdrawn"], true);
+    assert_eq!(run("restore", &[digest, &tree, commit])["restored"], true);
+    assert_eq!(run("stage-check", &[digest, &tree, commit]), stage);
+    assert_eq!(root_state(repo), initial);
+}
+
+#[test]
+fn frozen_original_eslint_historical_range_readonly_component() {
+    use renovo::planner::operations::composite::original_historical_range;
+    let receipt = &extra_frozen()["historical"]["receipt"];
+    let candidate = extra_eslint_candidate("historical_compare_versions_6_1_0", receipt);
+    let archive = include_str!(
+        "../fixtures/original-complete-tree-source/historical-eslint-compare-versions-archives.reference.json"
+    );
+    assert_eq!(
+        sha(archive.as_bytes()),
+        text(&receipt["archive_reference_sha256"])
+    );
+    let request = json!({"schema":1,"candidate_request":candidate,"archive_reference":archive});
+    let direct = serde_json::to_value(
+        original_historical_range::verify(serde_json::from_value(request.clone()).unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(direct, *receipt);
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        invoke(
+            dir.path(),
+            "verify-original-eslint-historical-range",
+            &[],
+            &request
+        ),
+        *receipt
+    );
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
