@@ -642,57 +642,6 @@ pub(super) fn inspect(
     Ok(report)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn raw_pin_current_may_report_conflict_but_not_admitted_prerelease_or_unknown() {
-        let mut review = Review {
-            status: Status::HeldRawCurrentConflict,
-            input_sha256: String::new(),
-            response_observed_at: Some(0),
-            response_age_seconds: Some(0),
-            latest_status: "observed_absent",
-            latest_version: None,
-            policy: None,
-            raw_lookup_current: Some("1.0.1".into()),
-            raw_current_conflicts_installed: Some(true),
-            raw_current_observed: Some(true),
-            raw_current_deprecated: Some(false),
-            raw_current_stable: Some(true),
-            filtered_rows: Vec::new(),
-            executable: false,
-            admitted: BTreeSet::from(["1.1.0".into()]),
-        };
-        assert_eq!(review.raw_pin_current(), Some(("1.0.1", true)));
-        review.admitted.insert("1.2.0-alpha.1".into());
-        assert_eq!(review.raw_pin_current(), None);
-        review.admitted.remove("1.2.0-alpha.1");
-        review.status = Status::HeldStaleResponse;
-        assert_eq!(review.raw_pin_current(), None);
-        review.status = Status::Reviewed;
-        review.raw_lookup_current = Some("1.0.0+build".into());
-        assert_eq!(review.raw_pin_current(), None);
-        review.raw_lookup_current = Some("1.0.0".into());
-        review.raw_current_observed = Some(false);
-        assert_eq!(review.raw_pin_current(), Some(("1.0.0", false)));
-        review.raw_current_observed = None;
-        assert_eq!(review.raw_pin_current(), None);
-    }
-
-    #[test]
-    fn candidate_metadata_rank_has_explicit_canonical_domain() {
-        assert!(rank("2.0.0-alpha.1").is_some());
-        assert!(rank("2.0.0").is_some());
-        assert!(rank("v2.0.0").is_none());
-        assert!(rank("2.0.0+build").is_none());
-        assert!(rank("9007199254740992.0.0").is_none());
-        assert!(rank("2.0.0-9007199254740992").is_none());
-        assert!(Versioning::Npm.stable(&Version::new(2, 0, 0), None, 100));
-        assert!(!Versioning::Npm.stable(&Version::new(2, 0, 0), Some(false), 100));
-    }
-}
-
 /// Same source Node rank and filter used by the raw metadata review; the
 /// distinct nodenv exact-file lane has a known observed current and no latest.
 pub(super) fn node_rank(label: &str) -> Option<Version> {
@@ -743,4 +692,55 @@ pub(super) fn stable_exact_admitted(
         same_minor_patch: current.major == target.major && current.minor == target.minor,
         allow_unstable_same_major: false,
     }) == condition::Filter::Admitted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn raw_pin_current_may_report_conflict_but_not_admitted_prerelease_or_unknown() {
+        let mut review = Review {
+            status: Status::HeldRawCurrentConflict,
+            input_sha256: String::new(),
+            response_observed_at: Some(0),
+            response_age_seconds: Some(0),
+            latest_status: "observed_absent",
+            latest_version: None,
+            policy: None,
+            raw_lookup_current: Some("1.0.1".into()),
+            raw_current_conflicts_installed: Some(true),
+            raw_current_observed: Some(true),
+            raw_current_deprecated: Some(false),
+            raw_current_stable: Some(true),
+            filtered_rows: Vec::new(),
+            executable: false,
+            admitted: BTreeSet::from(["1.1.0".into()]),
+        };
+        assert_eq!(review.raw_pin_current(), Some(("1.0.1", true)));
+        review.admitted.insert("1.2.0-alpha.1".into());
+        assert_eq!(review.raw_pin_current(), None);
+        review.admitted.remove("1.2.0-alpha.1");
+        review.status = Status::HeldStaleResponse;
+        assert_eq!(review.raw_pin_current(), None);
+        review.status = Status::Reviewed;
+        review.raw_lookup_current = Some("1.0.0+build".into());
+        assert_eq!(review.raw_pin_current(), None);
+        review.raw_lookup_current = Some("1.0.0".into());
+        review.raw_current_observed = Some(false);
+        assert_eq!(review.raw_pin_current(), Some(("1.0.0", false)));
+        review.raw_current_observed = None;
+        assert_eq!(review.raw_pin_current(), None);
+    }
+
+    #[test]
+    fn candidate_metadata_rank_has_explicit_canonical_domain() {
+        assert!(rank("2.0.0-alpha.1").is_some());
+        assert!(rank("2.0.0").is_some());
+        assert!(rank("v2.0.0").is_none());
+        assert!(rank("2.0.0+build").is_none());
+        assert!(rank("9007199254740992.0.0").is_none());
+        assert!(rank("2.0.0-9007199254740992").is_none());
+        assert!(Versioning::Npm.stable(&Version::new(2, 0, 0), None, 100));
+        assert!(!Versioning::Npm.stable(&Version::new(2, 0, 0), Some(false), 100));
+    }
 }
