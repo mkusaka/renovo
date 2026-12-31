@@ -1123,3 +1123,70 @@ SHA-256 `876d7de0b69b0387974fa1566320282f955bf9f1a74dfcdca9d5e58490f24ee5`.
 SCM observation intentionally skipped on the branch; this is not yet
 main/architecture/Reference evidence for that larger sixth source, and
 neither repair nor branch results are production promotion authority.
+
+### Exact sixth-continuation main, all hosted run classes
+
+The earlier independent sixth candidate `ba91267d26f77b20c57ec134183130026c13e1dbb3ff8e28d41663306bb94360`
+was subsequently fast-forwarded to main and read back at that exact
+commit. As of 2026-12-31 16:22 UTC, all three newly triggered hosted
+workflows had actually completed successfully, including main SCM
+observation and the previously repaired Maven and ARM cases. This is
+direct current-main evidence, not a replay of the candidate's green
+status or a claim that unrun future commits passed.
+
+| Hosted main run | Observed result |
+|---|---|
+| [CI #223](https://github.com/mkusaka/renovo/actions/runs/52997069561) | test and SCM observation passed; 1,712/1,712 Nextest, 34 documented skips; 848 Python, offline workers/cgroup, path-remapped preview and interrupted actual package |
+| [Native candidate #79](https://github.com/mkusaka/renovo/actions/runs/52997069489) | aarch64 and x86-64 native builds passed, each 1,712/1,712 +34 and Python848; subsequent production review/attestation/verify/verify-pair intentionally skipped |
+| [Reference #83](https://github.com/mkusaka/renovo/actions/runs/52997069452) | verify, coverage, compare and fuzz passed; separate external upstream credential step skipped |
+
+Both native architecture package jobs ran the actual release recovery
+check against their own exact archive and executable, not the x86-only
+local rehearsal:
+
+| Architecture | Archive SHA-256 | Executable SHA-256 |
+|---|---|---|
+| aarch64 | `c7dea02bdb2465c3fd894bb44589899c9b9f22f089b1f1f5627080042abb2c8a` | `49e62b32c0f2f1782e8b0fe3f8c72ad941fcdfdbd70674bbf29917bbe5ec6235` |
+| x86-64 | `707896d3fd90d7f77f639625204b2d7c2e5d2fc3da4e693298e4bec33a562bb0` | `5f7366329a8f732ed4d4ae89f5ee802c81092180f23cd0b84317b7239cace560` |
+
+Both reported interrupted exit72, restored true, wrong pin refused,
+unchanged source, retry rename false, exact mixed-report SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`
+and common canonical SBOM `1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+CI's separate archived artifact also completed actual recovery with the
+same mixed report/SBOM and the previous sixth-branch archive/executable
+hashes. Reference actual pinned-source compare included Maven upstream54,
+POM controls3, native104 and exact public replay **27/27, failures={}**.
+Verify independently reported 22 models, 271 unsatisfiable obligations,
+154 satisfiable controls, 25 Kani successful harnesses including the
+configured preallocation proofs, Verus14 verified/0 errors, and three
+Miri checks each with 3 passing tests. Coverage was lines 91.63%,
+functions 93.00%, regions 88.97% (thresholds 85/85/80%). Three fuzz
+lanes each completed 91 seconds (459,846; 1,555,543; 543,064 iterations).
+
+[Raw extracted run/arch/reference evidence](recovery-evidence/ba91267d-hosted-main-all-gates.json)
+SHA-256 `efe944fd0e3c1e7cde0e0d2f38780c2b1b4e8417f4100a196cb6ea1288f4ae6f`.
+Hosted successful native recovery is not actual approval, external
+signature verification, release distribution or production writes.
+No such boundary is weakened by these successful tests.
+
+### Subsequent isolated Elm/Unity candidate
+
+The exact independent candidate
+`4b6523b8b4be875defd71ab42607c0202075e2fcc87283ec9c96edd9c644984e`
+completed [hosted branch CI #224](https://github.com/mkusaka/renovo/actions/runs/52997672876)
+with actual 1,720/1,720 Nextest (34 documented skips), Python848,
+rootless worker gates and interrupted x86-64 package recovery. Archive
+`cadb3b67655675d83f8896c6902bc92eaa41686e5b273f3fc6dea61759b3cb5d`,
+executable `a5e32480d75d5a9d727e0e0cbd25d67cd2f894c84f98bd15d878afe0cf6bbe00`,
+exit72/restored/wrong-pin refusal/unchanged source/no retry rename and
+same mixed report/common SBOM. Actual 1,024-update npm worker reported
+44,634,112 B peak / 268,435,456 B cap. [Raw extracted branch evidence](recovery-evidence/4b6523b8-hosted-ci-224-recovery.json)
+SHA-256 `5e86c2520ee930c7251f53533669e1aeda90c7df370e6904cd083eda551b6c0a`.
+After branch actual green, normal fast-forward to main was read back
+at this exact source on 2026-12-31 16:28 UTC. Newly triggered
+[main CI #226](https://github.com/mkusaka/renovo/actions/runs/52999684718),
+[native candidates #80](https://github.com/mkusaka/renovo/actions/runs/52999684768),
+[Reference #84](https://github.com/mkusaka/renovo/actions/runs/52999684737)
+were still running at this observation; branch results do not stand in
+for their pending architecture, main SCM or full upstream comparisons.

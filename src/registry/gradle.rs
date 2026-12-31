@@ -8,6 +8,23 @@ use condition::{Flags, Projection, classify};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+// Reuse the independently verified Gregorian conversion for canonical UTC
+// Maven HTTP timestamps without changing the proof input source.
+pub(super) fn reviewed_utc_epoch(fields: [u64; 6]) -> Option<u64> {
+    let [year, month, day, hour, minute, second] = fields;
+    calendar::epoch(calendar::Calendar {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        offset_hour: 0,
+        offset_minute: 0,
+        positive_offset: true,
+    })
+}
+
 fn flag(row: &Value, name: &str) -> Result<bool, String> {
     match row.get(name) {
         None => Ok(false),

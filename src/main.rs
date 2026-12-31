@@ -112,6 +112,11 @@ fn run() -> Result<(), String> {
         let request = snapshot(io::stdin().lock(), error)?;
         return output(&renovo::providers::unity_editor::review(request).map_err(|_| error)?);
     }
+    if command == Some("inspect-maven-coordinate-metadata") && args.len() == 1 {
+        let error = "invalid reviewed Maven metadata";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&renovo::registry::maven_review::inspect(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-gradle-version-metadata") && args.len() == 1 {
         let error = "invalid reviewed Gradle metadata";
         let request = snapshot(io::stdin().lock(), error)?;

@@ -6,6 +6,7 @@ mod gradle;
 pub use gradle::review as gradle_review;
 mod helm;
 mod identity;
+pub mod maven_review;
 mod metadata;
 mod orb;
 mod packages;

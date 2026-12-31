@@ -55,6 +55,7 @@ Configuration and inspection
   inspect-config
   inspect-go-sums
   inspect-gradle-version-metadata
+  inspect-maven-coordinate-metadata
   inspect-maintenance UNIX_SECONDS
   inspect-maintenance-targets UNIX_SECONDS
   inspect-npm-lock

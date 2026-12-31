@@ -2740,3 +2740,25 @@ Go Reference gate now explicitly replays the local branch cases;
 Swift source/native and separate Conan source-only evidence are added
 to fixed reference comparison. External write authority and broad
 resolver/registry semantics remain open.
+
+All three hosted workflows on exact sixth main `ba91267d` passed
+(CI #223, native candidates #79 on x86_64 and AArch64, Reference #83
+including comparison, verify, coverage and fuzz). The independent
+Elm/Unity candidate #224 subsequently passed all 1720 selected official
+tests (34 environment skips), Python 848/848 and native interrupted
+recovery; main fast-forwarded normally to `4b6523b8` with exact readback
+at 16:28 UTC. Its independent main workflows remain tracked. See
+[actual receipts](recovery.md).
+
+An independent Maven reviewed metadata slice passed a fresh official
+632/632 selected tests (16 environment skips), focused Clippy and
+actual fixed Maven lookup/POM metadata observations (17 profiles,
+35 release rows) plus exact native reviewed decisions (17 profiles,
+7 eligible rows and 13 negative controls). Existing Maven/Gradle age
+30 candidate/40 decoder and Gradle 18-profile/52-row source-native
+comparisons passed. The new read-only exact Central-coordinate receipt
+binds the original single-POM identity, explicit observation time,
+resource digests and the complete response roster; no network or
+publication authority. See [Maven review](maven-review.md). The
+production implementation, source oracle and tests remained
+byte-identical in the subsequent integration. Hosted gate pending.
