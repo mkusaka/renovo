@@ -2939,3 +2939,20 @@ maintenance/replacement source-native checks still all match. The
 fixed oracle uses synthetic release observations and claims no
 actual target availability, provider action or publication authority.
 See [Pi Action scope](pi-action-candidate-scope.md).
+
+Independent Hackage/PVP finite review: fresh official Nextest
+662/662 selected (16 environment skips), focused all-feature Clippy,
+exact immutable CLI SHA-256
+`cd73ec152097c967f4168dc8ea2dcb38e81d6a0afc8c86b0c3dcf2fa46b77f41`.
+Fixed actual Cabal source 30 profiles/32 declarations/21 updates and
+eight ordering controls; native 18 finite profiles/75 release rows,
+15 exact widened constraint and manifest previews, 12 intentional
+scope holds, 23 negatives and three age/freshness controls all matched.
+All 21 previous exact preview observations still match. The reviewed
+PVP comparator uses whole dotted integer arrays and two-component
+major rather than padded semver or floating aliases; Hackage
+unpreferred remains distinct from deprecated. Ordinary Cabal/Stack
+possible project/freeze ownership is conservatively protected. The
+old exact literal legacy path is not full pinned source compatibility;
+no actual Haskell solver, registry access or authority is claimed.
+See [PVP scope](pvp-cabal-reference.md).

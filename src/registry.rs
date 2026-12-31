@@ -11,6 +11,7 @@ pub mod maven_review;
 mod metadata;
 mod orb;
 mod packages;
+pub mod pvp_review;
 mod quay_pages;
 use crate::unique_json::{Unique, from_object};
 pub(crate) use buildpacks::releases as buildpack;

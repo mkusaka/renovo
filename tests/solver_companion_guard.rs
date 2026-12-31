@@ -809,6 +809,8 @@ fn extended_artifact_names_are_not_ordinary_custom_manifest_updates() {
         "nested/rebar.lock",
         "Manifest.toml",
         "nested/JuliaManifest-v1.12.toml",
+        "cabal.project.freeze",
+        "nested/stack.yaml.lock",
     ];
     let source = "version=1.2.3\n";
     let dir = tempfile::tempdir().unwrap();
@@ -1150,6 +1152,48 @@ fn julia_default_lock_and_workspace_ancestor_hold_hidden_ordinary_operations() {
     );
     assert!(
         cli(root, &["branch", "weekly", &base], Some(&request))
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn cabal_known_project_or_freeze_owner_blocks_ordinary_hidden_edits() {
+    let file = "app/sample.cabal";
+    let source = "library\n  build-depends: widget ==1.2.3\n";
+    for marker in [
+        "cabal.project.freeze",
+        "app/stack.yaml.lock",
+        "cabal.project",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, file, source);
+        write(root, marker, "# inert\n");
+        let base = init(root, "sha1");
+        let omitted = sample(file, source, "hackage:widget");
+        let mut complete = omitted.clone();
+        complete["files"][marker] = "# inert\n".into();
+        assert_eq!(
+            ok(cli(root, &["plan"], Some(&complete)))["groups"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        hold(cli(root, &["patch", "weekly"], Some(&complete)), HOLD);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&omitted)),
+            LAYOUT,
+        );
+        stage_restore(root, &base, file, &source.replace("1.2.3", "1.4.5"), LAYOUT);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut input = sample(file, source, "hackage:widget");
+    input["files"]["app-other/cabal.project.freeze"] = "# unrelated\n".into();
+    assert!(
+        cli(root, &["patch", "weekly"], Some(&input))
             .status
             .success()
     );

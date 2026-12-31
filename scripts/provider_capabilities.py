@@ -33,6 +33,7 @@ LOCK = {
     "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
     "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
+    "haskell-cabal": ("pvp-cabal-reference.md", "reviewed single Cabal range widening; project/freeze companion holds; no solver"),
     "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
     "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
@@ -203,6 +204,8 @@ def render(root=ROOT):
             manifest = f"[{contract}](../tests/{test})"
         if manager == "unity3d":
             manifest = "[actual editor paired preview](unity-editor.md); legacy package fixture is not editor parity"
+        if manager == "haskell-cabal":
+            manifest = "[reviewed Cabal PVP range widening](pvp-cabal-reference.md); legacy exact fixture is not source parity"
         if manager == "julia":
             manifest = "[verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity"
         lock = "Unclassified"
@@ -219,6 +222,8 @@ def render(root=ROOT):
     ]
     for source in sorted(datasources):
         page = "[single-page fixture](../tests/registry_matrix.rs)" if source in fixtures["Datasource"] else "Unclassified"
+        if source == "hackage":
+            page = "[reviewed exact Hackage response and PVP](pvp-cabal-reference.md); legacy single-page inventory separate"
         if source in ("julia", "julia-general-metadata"):
             page = "[paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate"
         public = {manager for manager, sources in PUBLIC.items() if source in sources}
@@ -234,6 +239,8 @@ def render(root=ROOT):
         if mode in VERSION_TESTS:
             test, contract = VERSION_TESTS[mode]
             evidence = f"[{contract}](../{test})"
+        elif mode == "pvp":
+            evidence = "[Reviewed canonical bounded Cabal widening](pvp-cabal-reference.md); automatic full comparator not classified"
         elif mode == "julia":
             evidence = "[Reviewed exact General package preview](julia-identity-reference.md); ranges and automatic comparator not classified"
         elif mode == "unity3d":

@@ -57,6 +57,7 @@ Configuration and inspection
   preview-best-practices-replacement-manifest
   inspect-config
   inspect-go-sums
+  inspect-hackage-pvp
   inspect-julia-general-metadata
   inspect-gradle-version-metadata
   inspect-maven-coordinate-metadata

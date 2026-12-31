@@ -1,5 +1,5 @@
 //! Additional unmodeled lock artifacts from the pinned Bazel/Conan/Swift/
-//! Devbox/Mix/Rebar/Julia managers. Only known path forms are held; no solver is executed.
+//! Devbox/Mix/Rebar/Julia/Cabal managers. Only known path forms are held; no solver is executed.
 use std::collections::BTreeSet;
 
 fn basename(path: &str) -> &str {
@@ -27,6 +27,7 @@ enum Marker {
     Mix,
     Rebar,
     Julia,
+    Cabal,
 }
 
 fn julia_project(name: &str) -> bool {
@@ -79,6 +80,12 @@ fn marker(path: &str) -> Option<Marker> {
         Some(Marker::Rebar)
     } else if julia_manifest(name) {
         Some(Marker::Julia)
+    } else if ["cabal.project.freeze", "stack.yaml.lock"]
+        .iter()
+        .any(|p| name.eq_ignore_ascii_case(p))
+        || suffix(name, ".cabal.freeze")
+    {
+        Some(Marker::Cabal)
     } else {
         None
     }
@@ -98,6 +105,7 @@ pub(crate) struct Targets<'a> {
     rebar: BTreeSet<&'a str>,
     julia: BTreeSet<&'a str>,
     julia_projects: BTreeSet<&'a str>,
+    cabal: BTreeSet<&'a str>,
 }
 
 impl<'a> Targets<'a> {
@@ -119,6 +127,8 @@ impl<'a> Targets<'a> {
                 targets.mix.insert(dir);
             } else if name.eq_ignore_ascii_case("rebar.config") {
                 targets.rebar.insert(dir);
+            } else if suffix(name, ".cabal") {
+                targets.cabal.insert(dir);
             } else if julia_project(name) {
                 targets.julia.insert(dir);
                 targets.julia_projects.insert(path);
@@ -139,6 +149,7 @@ impl<'a> Targets<'a> {
             && self.mix.is_empty()
             && self.rebar.is_empty()
             && self.julia.is_empty()
+            && self.cabal.is_empty()
     }
 
     pub(crate) fn conflicts(&self, path: &str) -> bool {
@@ -159,6 +170,25 @@ impl<'a> Targets<'a> {
                 }
         };
         if julia_project(basename(path)) && !self.julia_projects.contains(path) && julia_owner() {
+            return true;
+        }
+        let cabal_owner = || {
+            self.cabal.contains(dir)
+                || if dir.is_empty() {
+                    !self.cabal.is_empty()
+                } else {
+                    let prefix = &path[..=dir.len()];
+                    self.cabal
+                        .range(prefix..)
+                        .next()
+                        .is_some_and(|root| root.starts_with(prefix))
+                }
+        };
+        if ["cabal.project", "cabal.project.local", "stack.yaml"]
+            .iter()
+            .any(|name| basename(path).eq_ignore_ascii_case(name))
+            && cabal_owner()
+        {
             return true;
         }
         match marker(path) {
@@ -196,6 +226,7 @@ impl<'a> Targets<'a> {
                     }
             }
             Some(Marker::Julia) => julia_owner(),
+            Some(Marker::Cabal) => cabal_owner(),
             Some(Marker::Swift) => self.swift,
             None => false,
         }

@@ -70,7 +70,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held](go-leaf-local-branch.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
-| haskell-cabal | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hackage | None recorded | Unclassified |
+| haskell-cabal | [reviewed Cabal PVP range widening](pvp-cabal-reference.md); legacy exact fixture is not source parity | hackage | None recorded | [reviewed single Cabal range widening; project/freeze companion holds; no solver](pvp-cabal-reference.md) |
 | helm-requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | helm-values | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | helmfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
@@ -194,7 +194,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | go | [single-page fixture](../tests/registry_matrix.rs) | gomod, ocb | gomod |
 | golang-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, go-version, gomod, mise, proto | gomod |
 | gradle-version | [single-page fixture](../tests/registry_matrix.rs) | gradle-wrapper | None recorded |
-| hackage | [single-page fixture](../tests/registry_matrix.rs) | haskell-cabal | None recorded |
+| hackage | [reviewed exact Hackage response and PVP](pvp-cabal-reference.md); legacy single-page inventory separate | haskell-cabal | None recorded |
 | helm | [single-page fixture](../tests/registry_matrix.rs) | argocd, fleet, flux, helm-requirements, helmfile, helmsman, helmv3, sveltos | None recorded |
 | hermit | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | hex | [single-page fixture](../tests/registry_matrix.rs) | gleam, mix, rebar | None recorded |
@@ -275,7 +275,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | pep440 | Present | [canonical stable pip equality literal](../scripts/ecosystem_literal_more_oracle.py) |
 | perl | Not classified as a separate mode | Unclassified separate comparator |
 | poetry | Not classified as a separate mode | Unclassified separate comparator |
-| pvp | Not classified as a separate mode | Unclassified separate comparator |
+| pvp | Not classified as a separate mode | [Reviewed canonical bounded Cabal widening](pvp-cabal-reference.md); automatic full comparator not classified |
 | python | Not classified as a separate mode | Unclassified separate comparator |
 | redhat | Not classified as a separate mode | Unclassified separate comparator |
 | regex | Not classified as a separate mode | Unclassified separate comparator |
