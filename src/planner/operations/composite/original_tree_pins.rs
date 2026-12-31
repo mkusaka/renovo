@@ -1023,3 +1023,50 @@ pub fn move_reviewed_eslint_mixed(
         "action_runtime_verified":false,"remote_stage":false,"whole_artifact_complete":false}),
     )
 }
+
+/// The whole-tree readonly reconciler can consume the same checked receipt
+/// and live local candidate without separately reinterpreting a serialized
+/// receipt. Existing individual typed verify/branch/stage APIs are unchanged.
+pub(super) fn reviewed_live_stage_receipt(
+    request: Request,
+    kind: &str,
+    expected: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, String> {
+    let (receipt, proposal) = match kind {
+        "pi_pins" => {
+            let p = checked(request)?;
+            if expected != p.receipt.review_sha256 {
+                return Err(INVALID.into());
+            }
+            (
+                serde_json::to_value(&p.receipt).map_err(|_| INVALID)?,
+                ReviewedOriginalPins(PreparedScope::Pi(p)),
+            )
+        }
+        "eslint_definitelytyped" => {
+            let p = checked_eslint(request)?;
+            if expected != p.receipt.review_sha256 {
+                return Err(INVALID.into());
+            }
+            (
+                serde_json::to_value(&p.receipt).map_err(|_| INVALID)?,
+                ReviewedOriginalPins(PreparedScope::Eslint(p)),
+            )
+        }
+        "eslint_mixed" => {
+            let p = checked_eslint_mixed(request)?;
+            if expected != p.receipt.review_sha256 {
+                return Err(INVALID.into());
+            }
+            (
+                serde_json::to_value(&p.receipt).map_err(|_| INVALID)?,
+                ReviewedOriginalPins(PreparedScope::EslintMixed(p)),
+            )
+        }
+        _ => return Err(INVALID.into()),
+    };
+    crate::git::check_original_pin_stage(tree, commit, &proposal)?;
+    Ok(receipt)
+}

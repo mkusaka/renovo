@@ -201,6 +201,26 @@ fn root_policy(config: &Map<String, Value>) -> Result<groups::MergePolicy, Strin
     })
 }
 
+/// Review the exact same raw source/clock/trusted context as a complete-tree
+/// candidate. No separate caller-provided profile can drift this operation.
+pub(super) fn review_same_source(
+    profile: &Profile,
+    origin: Origin,
+    now: u64,
+    trusted: &intent::Trusted,
+) -> Result<Report, String> {
+    inspect(Request {
+        schema: 1,
+        profile: profile.clone(),
+        observed: Clock {
+            basis: profile.basis.clone(),
+            origin,
+            now,
+        },
+        trusted: trusted.clone(),
+    })
+}
+
 pub fn inspect(mut request: Request) -> Result<Report, String> {
     let profile = &request.profile;
     if request.schema != 1

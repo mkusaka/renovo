@@ -166,6 +166,43 @@ pub(crate) fn check_original_mixed_pin_tree(
     check_original_tree_bytes(base, source_tree, originals)
 }
 
+/// Read the entire inert original fixture ref roster after the individual
+/// sealed stages have independently checked their exact candidate commits.
+/// This is a finite readonly fixture check, not a generic repository guard.
+pub(crate) fn checked_original_fixture_refs(
+    base: &str,
+    source_tree: &str,
+    expected: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, String> {
+    let bad = "original local fixture ref roster mismatch";
+    if original_pin_lock_path(base, source_tree).is_none() {
+        return Err(bad.into());
+    }
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    if oid(index, &["rev-parse", "--verify", "HEAD"], b"")? != base
+        || oid(index, &["rev-parse", "--verify", "HEAD^{tree}"], b"")? != source_tree
+        || git(index, &["symbolic-ref", "HEAD"], b"")?.trim_ascii() != b"refs/heads/main"
+    {
+        return Err(bad.into());
+    }
+    let raw = git(
+        index,
+        &["for-each-ref", "--format=%(refname) %(objectname)"],
+        b"",
+    )?;
+    let mut actual = BTreeMap::new();
+    for row in std::str::from_utf8(&raw).map_err(|_| bad)?.lines() {
+        let (name, commit) = row.split_once(' ').ok_or(bad)?;
+        if actual.insert(name.to_owned(), commit.to_owned()).is_some() {
+            return Err(bad.into());
+        }
+    }
+    if &actual != expected || actual.get("refs/heads/main").map(String::as_str) != Some(base) {
+        return Err(bad.into());
+    }
+    Ok(actual)
+}
+
 fn check_original_tree_bytes(
     base: &str,
     source_tree: &str,

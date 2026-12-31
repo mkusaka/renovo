@@ -226,6 +226,20 @@ fn response_key(row: &Entry) -> ResponseKey {
     }
 }
 impl Request {
+    pub(super) fn whole_lifecycle_context(
+        &self,
+    ) -> Result<(String, super::maintenance_branch::Report), String> {
+        Ok((
+            self.extraction.profile.config.clone(),
+            super::maintenance_branch::review_same_source(
+                &self.extraction.profile,
+                self.observed.origin,
+                self.observed.now,
+                &self.trusted.policy,
+            )?,
+        ))
+    }
+
     fn normalize(mut self) -> Result<(Normalized, BTreeMap<String, String>), String> {
         if self.schema != 1
             || self.observed.basis != self.extraction.profile.basis
