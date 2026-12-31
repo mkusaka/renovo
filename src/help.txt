@@ -61,6 +61,7 @@ Configuration and inspection
   preview-best-practices-replacement-manifest
   inspect-config
   inspect-go-sums
+  inspect-go-module-directive
   inspect-hackage-pvp
   inspect-conan-registry
   inspect-rust-toolchain-channel

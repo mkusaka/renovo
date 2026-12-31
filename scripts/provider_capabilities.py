@@ -212,6 +212,8 @@ def render(root=ROOT):
             manifest = "[reviewed literal Conan recipe/identity preview](conan-identity-reference.md); ordinary solver and general ranges held"
         if manager == "julia":
             manifest = "[verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity"
+        if manager == "gomod":
+            manifest = "[literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held"
         if manager == "rust-toolchain":
             manifest = "[reviewed finite Rust channel preview](rust-toolchain-release-reference.md); host/runtime execution and automatic publication held"
         lock = "Unclassified"
@@ -234,6 +236,8 @@ def render(root=ROOT):
             page = "[reviewed single default YAML/private channel response](conan-identity-reference.md); legacy names-only inventory separate"
         if source in ("julia", "julia-general-metadata"):
             page = "[paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate"
+        if source == "golang-version":
+            page = "[reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held"
         if source == "rust-version":
             page = "[reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held"
         if source == "aws-eks-addon":
@@ -257,6 +261,8 @@ def render(root=ROOT):
             evidence = "[Reviewed stable exact recipe preview](conan-identity-reference.md); general automatic comparator/ranges not classified"
         elif mode == "julia":
             evidence = "[Reviewed exact General package preview](julia-identity-reference.md); ranges and automatic comparator not classified"
+        elif mode == "go-mod-directive":
+            evidence = "[Reviewed exact Go language floor/source literal preview](go-directive-reference.md); general automatic comparator/runtime not classified"
         elif mode == "rust-release-channel":
             evidence = "[Reviewed finite canonical stable/beta/nightly channel preview](rust-toolchain-release-reference.md); general automatic comparator/runtime not classified"
         elif mode == "aws-eks-addon":

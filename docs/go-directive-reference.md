@@ -86,3 +86,43 @@ exact frozen source JSON. Two offline Python mutation/fixture tests also
 passed. The initially exposed leading-zero comparator exception is now
 recorded explicitly as TypeError per operation; the complete source
 probe is rerun rather than treating the failed run as a pass.
+
+The separate native draft `inspect-go-module-directive` is unbuilt and
+unverified: exact one-root closed Go 1 floor with optional compatible
+literal toolchain, strict finite canonical release-history block
+metadata, distinct source current/minimum/maximum and literal preview.
+Known unsafe source major rewrite and floor raised beyond separate
+toolchain produce explicit holds, not executable output; non-target
+CRLF bytes are intentionally preserved. Freshness and age conditions,
+exact hashes and hidden/duplicate authorities hold; existing ordinary
+automatic Go floor/lock protections are unchanged. The production draft,
+CLI regression tests and fixed source/native comparator must pass
+independent official native/lint/actual checks before any integration.
+
+## Native gate completed (2026-12-31 18:56 UTC)
+
+The exact draft source is independently verified, superseding the preceding
+unbuilt status for this bounded read-only slice. Source revision
+`39f44048f930430c87e0f5fac6b6dd07c6e2e1613102b4111eccf19a17d3162c`;
+review module SHA-256
+`534e99e3d0c4ad7776e3eb324ecc10e9d9ed48f605c848559f5455829271c3a6`.
+Fresh private target, official Rust1.101.0 locked/offline Nextest,
+selected library and 10 named integration binaries: **640/640 passed,
+13 documented skips** (19.142s tests, 1m47s compilation). Selected
+all-feature Clippy library/bins/integration targets with `-D warnings`
+passed (1m10s), rustfmt and diff check passed. New actual dependency-info
+lists the exact review module. Immutable CLI SHA-256
+`914f26e4b56e285a5cd8dd6ac30da1c2a9908fce3445deb494042793a1fe39e4`.
+
+Actual fixed pinned source/native comparison, with the same independent
+20-profile/16-source-update freeze: **14 admitted native profiles, 11
+proposals, 8 exact in-memory previews, six structure/ownership holds,
+two malformed hypothetical major-rewrite holds, one separate toolchain
+constraint hold, one exact CRLF-span contrast, 27 negative controls and
+four age/response/owner controls**, all required comparisons exit0.
+The selected source release, source language constraint, proposed literal,
+and separate runtime/toolchain constraint are not conflated. Known
+source mismatch in unsafe major rewrite and non-target newline
+normalization are deliberate conservative boundaries rather than general
+parity. No registry fetch, live Go runtime, artifact resolution, actual
+write or publication has been performed.

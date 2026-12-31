@@ -122,6 +122,13 @@ fn run() -> Result<(), String> {
         let request = snapshot(io::stdin().lock(), error)?;
         return output(&renovo::registry::conan_review::inspect(request).map_err(|_| error)?);
     }
+    if command == Some("inspect-go-module-directive") && args.len() == 1 {
+        let error = "invalid reviewed Go directive metadata";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &renovo::registry::go_directive_review::inspect(request).map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-rust-toolchain-channel") && args.len() == 1 {
         let error = "invalid reviewed Rust toolchain channel metadata";
         let request = snapshot(io::stdin().lock(), error)?;

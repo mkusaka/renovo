@@ -67,7 +67,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
-| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held](go-leaf-local-branch.md) |
+| gomod | [literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held | go, golang-version | go, golang-version | [verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held](go-leaf-local-branch.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
 | haskell-cabal | [reviewed Cabal PVP range widening](pvp-cabal-reference.md); legacy exact fixture is not source parity | hackage | None recorded | [reviewed single Cabal range widening; project/freeze companion holds; no solver](pvp-cabal-reference.md) |
@@ -192,7 +192,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlab-tags | [single-page fixture](../tests/registry_matrix.rs) | gitlabci-include | None recorded |
 | glasskube-packages | [single-page fixture](../tests/registry_matrix.rs) | glasskube | None recorded |
 | go | [single-page fixture](../tests/registry_matrix.rs) | gomod, ocb | gomod |
-| golang-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, go-version, gomod, mise, proto | gomod |
+| golang-version | [reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held | asdf, go-version, gomod, mise, proto | gomod |
 | gradle-version | [single-page fixture](../tests/registry_matrix.rs) | gradle-wrapper | None recorded |
 | hackage | [reviewed exact Hackage response and PVP](pvp-cabal-reference.md); legacy single-page inventory separate | haskell-cabal | None recorded |
 | helm | [single-page fixture](../tests/registry_matrix.rs) | argocd, fleet, flux, helm-requirements, helmfile, helmsman, helmv3, sveltos | None recorded |
@@ -254,7 +254,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | git | Not classified as a separate mode | Unclassified separate comparator |
 | github-actions | Present | [canonical stable full/floating GitHub tag, observed fallback only; precision reduction held](../scripts/ecosystem_literal_more_oracle.py) |
 | glasskube | Not classified as a separate mode | Unclassified separate comparator |
-| go-mod-directive | Not classified as a separate mode | Unclassified separate comparator |
+| go-mod-directive | Not classified as a separate mode | [Reviewed exact Go language floor/source literal preview](go-directive-reference.md); general automatic comparator/runtime not classified |
 | gomod | Present | [explicit canonical Go module path-compatible tag](../scripts/ecosystem_literal_more_oracle.py) |
 | gradle | Present | [canonical stable Gradle coordinate, observed one to three numeric components; ambiguous equal-tuple increase held](../scripts/ecosystem_literal_more_oracle.py) |
 | hashicorp | Present | [canonical stable Terraform provider literals only](../scripts/ecosystem_literal_oracle.py) |
