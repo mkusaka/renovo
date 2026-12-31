@@ -1,0 +1,335 @@
+{
+  "native_sha256": "6d7c9db3fc19b66acf92723add1b9af0a5645eb198c8ef0af4eb48dab8d07f96",
+  "package_runtime_operations": 0,
+  "remote_operations": 0,
+  "results": [
+    {
+      "actual_full_tree_authorized": false,
+      "actual_registry_verified": false,
+      "actual_runtime_verified": false,
+      "artifact_complete": false,
+      "branch": "renovate/pin-dependencies",
+      "candidate_lock_sha256": "6674db7cdf7fcc4624a3ac36eaeea7d0130bc56ed2f4d514a3fb31049aca2ee6",
+      "candidate_manifest_sha256": "bef14af777ed07f868227ad14ea5d776a9590d8499b248fe9163926e4cf3c131",
+      "captured_original_control_holds": [
+        {
+          "branch_held": true,
+          "full_original_tree": false,
+          "object_format": "sha1",
+          "present_original_controls": [
+            "examples/package.json",
+            "examples/yarn.lock"
+          ],
+          "verify_held": true
+        },
+        {
+          "branch_held": true,
+          "full_original_tree": false,
+          "object_format": "sha256",
+          "present_original_controls": [
+            "examples/package.json",
+            "examples/yarn.lock"
+          ],
+          "verify_held": true
+        }
+      ],
+      "closed_projection_local": [
+        {
+          "branch_created": true,
+          "changed_paths": [
+            "package.json",
+            "yarn.lock"
+          ],
+          "digest_scope": "disposable_projected_base_only",
+          "full_original_tree": false,
+          "object_format": "sha1",
+          "pins": 9,
+          "repeat_same": true
+        },
+        {
+          "branch_created": true,
+          "changed_paths": [
+            "package.json",
+            "yarn.lock"
+          ],
+          "digest_scope": "disposable_projected_base_only",
+          "full_original_tree": false,
+          "object_format": "sha256",
+          "pins": 9,
+          "repeat_same": true
+        }
+      ],
+      "excluded": [
+        "@types/eslint",
+        "@types/estree"
+      ],
+      "lockfile": "yarn.lock",
+      "members": [
+        {
+          "current": "^4.25.0",
+          "name": "@typescript-eslint/eslint-plugin",
+          "target": "4.25.0"
+        },
+        {
+          "current": "^4.25.0",
+          "name": "@typescript-eslint/parser",
+          "target": "4.25.0"
+        },
+        {
+          "current": "^7.27.0",
+          "name": "eslint",
+          "target": "7.27.0"
+        },
+        {
+          "current": "^8.3.0",
+          "name": "eslint-config-prettier",
+          "target": "8.3.0"
+        },
+        {
+          "current": "^3.4.0",
+          "name": "eslint-plugin-prettier",
+          "target": "3.4.0"
+        },
+        {
+          "current": "^6.0.0",
+          "name": "husky",
+          "target": "6.0.0"
+        },
+        {
+          "current": "^11.0.0",
+          "name": "lint-staged",
+          "target": "11.0.0"
+        },
+        {
+          "current": "^2.3.0",
+          "name": "prettier",
+          "target": "2.3.0"
+        },
+        {
+          "current": "^4.2.4",
+          "name": "typescript",
+          "target": "4.2.4"
+        }
+      ],
+      "native_consistency": {
+        "excluded_declarations": 2,
+        "full_config_supported": false,
+        "pins": 9,
+        "repeat_pins": 0,
+        "schema": 1
+      },
+      "now": 1798761600,
+      "original_commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "original_config_sha256": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a",
+      "original_lock_sha256": "9bfba30f87e5f143462e93e410acfe07ede705aaeb50aef67e587a6ee63af7ad",
+      "original_manifest_sha256": "0697774c75c657374d276ae2e3dd4b8ee545683e362007e06a91bbb4f9dc3c39",
+      "original_tree": "b471052086b802c7adeaeaf07ca51b741f07427f",
+      "policy_scope": "explicit_disposable_projection_not_original_config",
+      "project": "eslint-plugin-with-tsc-error",
+      "projection_config_sha256": "6b35a7fb97d97d01d1c2f6016b6c813de3d0045f35a40dc2365bf0bd0476cbf0",
+      "scenario": "common_currents",
+      "source_other_members": [
+        {
+          "included_in_pin_projection": false,
+          "manager": "github-actions",
+          "name": "actions/checkout",
+          "path": ".github/workflows/build.yml",
+          "type": "pinDigest"
+        }
+      ]
+    },
+    {
+      "actual_full_tree_authorized": false,
+      "actual_registry_verified": false,
+      "actual_runtime_verified": false,
+      "artifact_complete": false,
+      "branch": "renovate/definitelytyped",
+      "candidate_lock_sha256": "96ee28537db07b0609ce6cd33cd8583d63dbefa9ce78205a913d92125b21187b",
+      "candidate_manifest_sha256": "697fcc5a5cab5cc047e4c7852790f07a79743a3410fd0859677cad1d2976771a",
+      "captured_original_control_holds": [
+        {
+          "branch_held": true,
+          "full_original_tree": false,
+          "object_format": "sha1",
+          "present_original_controls": [
+            "examples/package.json",
+            "examples/yarn.lock"
+          ],
+          "verify_held": true
+        },
+        {
+          "branch_held": true,
+          "full_original_tree": false,
+          "object_format": "sha256",
+          "present_original_controls": [
+            "examples/package.json",
+            "examples/yarn.lock"
+          ],
+          "verify_held": true
+        }
+      ],
+      "closed_projection_local": [
+        {
+          "branch_created": true,
+          "changed_paths": [
+            "package.json",
+            "yarn.lock"
+          ],
+          "digest_scope": "disposable_projected_base_only",
+          "full_original_tree": false,
+          "object_format": "sha1",
+          "pins": 2,
+          "repeat_same": true
+        },
+        {
+          "branch_created": true,
+          "changed_paths": [
+            "package.json",
+            "yarn.lock"
+          ],
+          "digest_scope": "disposable_projected_base_only",
+          "full_original_tree": false,
+          "object_format": "sha256",
+          "pins": 2,
+          "repeat_same": true
+        }
+      ],
+      "excluded": [
+        "@typescript-eslint/eslint-plugin",
+        "@typescript-eslint/parser",
+        "eslint",
+        "eslint-config-prettier",
+        "eslint-plugin-prettier",
+        "husky",
+        "lint-staged",
+        "prettier",
+        "typescript"
+      ],
+      "lockfile": "yarn.lock",
+      "members": [
+        {
+          "current": "^7.2.11",
+          "name": "@types/eslint",
+          "target": "7.2.11"
+        },
+        {
+          "current": "^0.0.47",
+          "name": "@types/estree",
+          "target": "0.0.47"
+        }
+      ],
+      "native_consistency": {
+        "excluded_declarations": 9,
+        "full_config_supported": false,
+        "pins": 2,
+        "repeat_pins": 0,
+        "schema": 1
+      },
+      "now": 1798761600,
+      "original_commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "original_config_sha256": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a",
+      "original_lock_sha256": "9bfba30f87e5f143462e93e410acfe07ede705aaeb50aef67e587a6ee63af7ad",
+      "original_manifest_sha256": "0697774c75c657374d276ae2e3dd4b8ee545683e362007e06a91bbb4f9dc3c39",
+      "original_tree": "b471052086b802c7adeaeaf07ca51b741f07427f",
+      "policy_scope": "explicit_disposable_projection_not_original_config",
+      "project": "eslint-plugin-with-tsc-error",
+      "projection_config_sha256": "d4bfe94bbf5a97ee92ae5baa12ecc4076b4e1a8ad780d48547edf8bd86a62f15",
+      "scenario": "common_currents",
+      "source_other_members": []
+    },
+    {
+      "actual_full_tree_authorized": false,
+      "actual_registry_verified": false,
+      "actual_runtime_verified": false,
+      "artifact_complete": false,
+      "branch": "renovate/pin-dependencies",
+      "candidate_lock_sha256": "355ff89ed1c696aaa5c8dec4115de3c5d3801ce65d45d5fc12268d7f2894d3a3",
+      "candidate_manifest_sha256": "507ad88a1da16f7fccd0e73a99c4ed7e4454e843c94ff818c324cebe2ba791c1",
+      "captured_original_control_holds": [
+        {
+          "branch_held": true,
+          "full_original_tree": false,
+          "object_format": "sha1",
+          "present_original_controls": [
+            "pnpm-workspace.yaml"
+          ],
+          "verify_held": true
+        },
+        {
+          "branch_held": true,
+          "full_original_tree": false,
+          "object_format": "sha256",
+          "present_original_controls": [
+            "pnpm-workspace.yaml"
+          ],
+          "verify_held": true
+        }
+      ],
+      "closed_projection_local": [
+        {
+          "branch_created": true,
+          "changed_paths": [
+            "package.json",
+            "pnpm-lock.yaml"
+          ],
+          "digest_scope": "disposable_projected_base_only",
+          "full_original_tree": false,
+          "object_format": "sha1",
+          "pins": 3,
+          "repeat_same": true
+        },
+        {
+          "branch_created": true,
+          "changed_paths": [
+            "package.json",
+            "pnpm-lock.yaml"
+          ],
+          "digest_scope": "disposable_projected_base_only",
+          "full_original_tree": false,
+          "object_format": "sha256",
+          "pins": 3,
+          "repeat_same": true
+        }
+      ],
+      "excluded": [],
+      "lockfile": "pnpm-lock.yaml",
+      "members": [
+        {
+          "current": "^1.8.0",
+          "name": "@earendil-works/pi-coding-agent",
+          "target": "1.11.0"
+        },
+        {
+          "current": "^26.6.11",
+          "name": "@types/node",
+          "target": "26.6.12"
+        },
+        {
+          "current": "^7.0.2",
+          "name": "typescript",
+          "target": "7.1.2"
+        }
+      ],
+      "native_consistency": {
+        "excluded_declarations": 0,
+        "full_config_supported": false,
+        "pins": 3,
+        "repeat_pins": 0,
+        "schema": 1
+      },
+      "now": 1798761600,
+      "original_commit": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+      "original_config_sha256": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144",
+      "original_lock_sha256": "1ee6c4816d2ff778d6e4faf4affa25b909013b6cc821f2e444400203baf7b109",
+      "original_manifest_sha256": "3864c37d38868a1e49d9ab86d046e00d4605e0324539ac5477e3e1a99d6df317",
+      "original_tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4",
+      "policy_scope": "original_config_read_only_supported_subset",
+      "project": "pi-speed-mode",
+      "projection_config_sha256": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144",
+      "scenario": "common_currents",
+      "source_other_members": []
+    }
+  ],
+  "source_fixture_sha256": "2c10e4b2cf0664efda6cc8df2f050e9b8e26544441a7f6ccc84cd0e5e1fdd85f",
+  "tree_fixture_sha256": "5717500517c612f300260b13f0786b73fec233633e99f9facb718c84a3b3a989"
+}
