@@ -64,7 +64,7 @@ def expected(root, tree, public, supplied, dedupe, observation, archive):
     return source, rows, files, scopes
 
 
-def actual(root, tree, public, supplied, dedupe, observation, archive, binary):
+def actual(root, tree, public, supplied, dedupe, observation, archive, binary, lifecycle_intents=False):
     source, rows, files, scopes = expected(root, tree, public, supplied, dedupe, observation, archive)
     report = dict(source_tree=SOURCE_TREE, local_base=LOCAL_BASE,
                   observations_distinct=True, common_live_source_plan=False,
@@ -75,6 +75,9 @@ def actual(root, tree, public, supplied, dedupe, observation, archive, binary):
                           for name, s in scopes.items()},
                   source_post_update_complete=False, runtime_verified=False,
                   whole_artifact_complete=False, remote_stage=False)
+    if lifecycle_intents:
+        from original_eslint_lifecycle_operations import source_expectations
+        report["lifecycle_source_expectations"] = source_expectations(scopes)
     if binary is None:
         return dict(report, source_only=True, native_executed=False)
     with tempfile.TemporaryDirectory(prefix="renovo-original-eslint-coexistence-") as directory:
@@ -123,6 +126,9 @@ def actual(root, tree, public, supplied, dedupe, observation, archive, binary):
             equal([stage["files"], stage["reviewed_only"], stage["remote_stage"], stage["commit"], stage["tree"]],
                   [len(scope["changes"]), True, False, scope["commit"], scope["target"]])
             scope["stage"] = stage
+            if lifecycle_intents:
+                from original_eslint_lifecycle_operations import observe
+                report.setdefault("lifecycle_intents", {})[name] = observe(binary, repo, name, scope)
             repeat = run(name, "branch", args[0])
             equal(repeat["local"], dict(branch=scope["branch"].removeprefix("refs/heads/"),
                                        commit=scope["commit"], created=False))
@@ -161,10 +167,11 @@ def main():
                  "dedupe-reference", "observation-reference", "archive-reference"):
         p.add_argument("--" + name, required=True, type=Path)
     p.add_argument("--binary", type=Path)
+    p.add_argument("--lifecycle-intents", action="store_true")
     a = p.parse_args()
     print(json.dumps(actual(a.reference_root, a.tree_json, a.public_root, a.supplied_source_json,
                             a.dedupe_reference, a.observation_reference, a.archive_reference,
-                            None if a.binary is None else a.binary.resolve()), indent=2))
+                            None if a.binary is None else a.binary.resolve(), a.lifecycle_intents), indent=2))
 
 
 if __name__ == "__main__":
