@@ -3189,3 +3189,89 @@ and [concrete log](evidence/npm-literal-spans-concrete.log.gz) SHA
 `a5d350acc0dd88d949c23d4373f088766c6c3a00209acf93d1502149d7125a9f`
 are original decompressed bytes. No unexecuted Gradle clock/offset
 target claimed.
+### Independent reviewed uv HTTPS versus local artifact roster model
+
+Exact E native-fixed `1d5e99fd0592960a7abcd6314dfcbcb7275c74941f338e1a8dc2427e1ea9323f`
+passed588 Rust +13 documented skips, Clippy, actual private local and
+HTTPS reviewed pairs. Actual local pair supplied six independent
+receipt hashes and zero lock hash bindings; HTTPS pair bound all
+six lock hashes and zero sizes. Each had four explicit held controls.
+The fixed production module hashes are:
+
+- `src/lockfile/uv/https_pair.rs`:
+  `d0879e54f8c4e38e8b271f45cd5e9a0e1fdd91bd57cbd89e97074e991f4af1bb`
+- `src/lockfile/uv/local_pair.rs`:
+  `46a60f079bc87bd4491fdfd91602b37093012a3ec85792ff76b2e463006a637b`
+- `src/lockfile/uv/pair_common.rs`:
+  `f0e0b06bbff63f102449160b30e4dfd1d37b777a46a21ce416a6502ad8287891`
+
+The independent [uv roster model](uv_pair_roster.smt2) SHA
+`2c49cb1279acdab73b174f0fae593791bf22086d7c18105bc523134d350aacc5`
+models exact three-way filename/digest membership, independently
+checked receipt flag, destructive consumption, unique global digest
+use, exact full roster with no remaining supplied or index rows,
+and ordered old/new tag identity rather than mere set membership.
+Local receipt validation does not imply lock hash binding; neither
+format implies sizes, runtime/source/artifact legitimacy or
+publication authority. Count and canonical filename mapping are
+externally validated premises, not proofs of BTreeMap, SHA, wheel
+archive metadata, actual HTTPS or TOML parser/byte reconstruction.
+Both fixed Z3 versions actually returned **12 UNSAT /8 SAT**, rc0.
+
+### Independent urgent Node known lock owner and raw qualification
+
+Exact production `1a8441e2420c9300f6831faf98da997ec1ff3fb440c397d78c7e80f18881c3e4`
+and final evidence `aa28579b5d198b8ddf95532a82017f36eaeee4a069d0c2e5525bdb4dbdd86f04`
+fixed the generic pending manifest-only stage/recovery contract.
+Native actual 769/769 +14 documented skips, Clippy, eight independently
+matched checks, and six same-directory/shared-root invalid
+deletion/link/mode-only held controls. Exact production
+`src/workspace.rs` SHA
+`c0398f206e9b36d547697137b36cb2b6c026b9c665b27ea2cb22d0fccf8eec16`,
+`src/git.rs` SHA
+`5059b43e5860245ec22b7e22ad5f1e222c33e6aa83a3b5a4c1aa573988b804d8`.
+
+The independent [Node owner model](node_stage_owner.smt2) SHA
+`678abbfcef31af4295cbe7697e206ef24e6212073dfd161a54b925284a05bb5d`
+represents exact committed known-owner path and actual changed
+identity coverage as a conjunction with prior gates. An unrelated
+changed lock cannot cover the expected owner; all known owners
+must be covered. The mathematical generic stage model separately
+includes the prior global raw regular-modification/path checks.
+The recovery model separately requires qualifying actual changed
+Node rows in the same pairing directory or exact root-lock,
+all-root-scope, nonempty-manifest shared transaction. Qualified
+recovery headers require M, same regular mode and distinct Git blob
+identity. This matches the newly added specific qualification and
+does not claim generic recovery gained global path validation;
+unrelated non-Node rows lie outside the new qualifier. Withdrawal
+is an independent prior contract. Actual canonical path ownership,
+same-directory/root classification, genuine Git raw metadata/
+object identity, receipt and lock graph semantics and any
+authorization are external. This is not direct source proof of
+the Git parser or branch/ref operations, and no lock authenticity
+is inferred from path coverage.
+
+An initial final-model run on old Z3 timed out at three seconds
+after13 UNSAT and seven SAT controls; the new solver completed
+13/10. The subsequent exact source uses constructive finite
+witness arrays only for the three remaining SAT controls
+(no proof changes), and both fixed solvers returned **13 UNSAT,
+10 SAT**, rc0. The incomplete attempted source/output are
+preserved; their partial successes are not counted again.
+
+### Actual 31-model runner, independently retried without duplicate work
+
+The final exact registry contains 31 models. The first combined
+bounded run on Z3 4.8.12 completed all31 in7.255s; on 5.5.0
+the overall26s deadline expired before any runner line was emitted,
+exit124. The registry was reverted to29 pending independent
+successful evidence, with the old actual result retained. A new
+separate run of identical source/registry on 5.5.0 then completed
+all31 in15.087s, rc0, with byte-identical output to the old run:
+**425 proof obligations, 243 satisfiable controls**, output
+SHA `7eb74c24f37cce243cd91bb3447145d1f07382b4b2b4e179ba652b76722565f5`.
+Only now are both models registered. Actual local solver timing
+is not a performance comparison, and no newer hosted exact gate,
+direct source proof or complete program correctness is inferred.
+[Exact raw runner lines and incomplete attempts](evidence/uv-node-owner-models.json).

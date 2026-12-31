@@ -1,0 +1,132 @@
+{
+  "complete_actual_runner": {
+    "exits": [
+      0,
+      0
+    ],
+    "lines": [
+      "supervisor passed (6 proofs, 6 controls)",
+      "refund_window passed (4 proofs, 4 controls)",
+      "fifo_rank passed (4 proofs, 3 controls)",
+      "fifo_progress passed (5 proofs, 3 controls)",
+      "batch_stalls passed (5 proofs, 3 controls)",
+      "approval_window passed (7 proofs, 4 controls)",
+      "recovery_move passed (5 proofs, 4 controls)",
+      "activation_retry passed (8 proofs, 7 controls)",
+      "permit_pair passed (6 proofs, 6 controls)",
+      "preview_recovery passed (10 proofs, 10 controls)",
+      "cohort_coverage passed (14 proofs, 10 controls)",
+      "leaf_binding passed (12 proofs, 8 controls)",
+      "merge_intent passed (10 proofs, 8 controls)",
+      "graph_topology passed (10 proofs, 7 controls)",
+      "go_history passed (17 proofs, 10 controls)",
+      "npm_lock_only passed (15 proofs, 7 controls)",
+      "terraform_platforms passed (17 proofs, 6 controls)",
+      "pip_hash_roster passed (25 proofs, 9 controls)",
+      "scoped_grant passed (24 proofs, 10 controls)",
+      "paired_owners passed (25 proofs, 13 controls)",
+      "nuget_leaf_roster passed (24 proofs, 9 controls)",
+      "unlocked_memo passed (18 proofs, 7 controls)",
+      "go_leaf_roster passed (26 proofs, 12 controls)",
+      "swift_raw_spans passed (27 proofs, 13 controls)",
+      "reviewed_stage passed (20 proofs, 11 controls)",
+      "pnpm_workspace_stage passed (16 proofs, 10 controls)",
+      "npm_range_batch passed (10 proofs, 9 controls)",
+      "ordinary_membership passed (11 proofs, 7 controls)",
+      "calendar_arithmetic passed (19 proofs, 9 controls)",
+      "uv_pair_roster passed (12 proofs, 8 controls)",
+      "node_stage_owner passed (13 proofs, 10 controls)"
+    ],
+    "solver_versions": [
+      "4.8.12",
+      "5.5.0"
+    ],
+    "stdout_sha256": "7eb74c24f37cce243cd91bb3447145d1f07382b4b2b4e179ba652b76722565f5",
+    "wall_seconds": [
+      7.255,
+      15.087
+    ]
+  },
+  "models": {
+    "node_stage_owner": {
+      "controls": 10,
+      "obligations": 13,
+      "source_sha256": "678abbfcef31af4295cbe7697e206ef24e6212073dfd161a54b925284a05bb5d"
+    },
+    "uv_pair_roster": {
+      "controls": 8,
+      "obligations": 12,
+      "source_sha256": "2c49cb1279acdab73b174f0fae593791bf22086d7c18105bc523134d350aacc5"
+    }
+  },
+  "prior_combined_outer_timeout": {
+    "new_partial_lines": [],
+    "new_partial_stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "old_full_success_preserved": true,
+    "outer_exit": 124,
+    "outer_seconds": 26,
+    "registry_reverted_until_retry": true
+  },
+  "prior_node_control_attempt": {
+    "results": {
+      "4.8.12": {
+        "exit": 124,
+        "lines": [
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat"
+        ],
+        "sha256": "b7d1851e7f702ac9cbe22a67cd30b4cb4e225d14f912911e512fdccb2789cbaf"
+      },
+      "5.5.0": {
+        "exit": 0,
+        "lines": [
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "unsat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat",
+          "sat"
+        ],
+        "sha256": "6baca184ec935002a201a7c43634ff110eca06f00f59e8d6037154e05f26cdb8"
+      }
+    },
+    "source_gzip": "node-stage-owner-coupled-controls-attempt.smt2.gz",
+    "source_sha256": "e42aea64503a2228b5db5ad402654fe8b1777f9b8778c71b859b8f4e2bf180a4"
+  },
+  "schema": 1
+}
