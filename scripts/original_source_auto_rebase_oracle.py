@@ -142,7 +142,7 @@ for(const c of cases){
   const result=await shouldReuseExistingBranch(cfg,pr);
   results.push({name:c.name,effective_mode:result.rebaseWhen,reuse:result.reuseExistingBranch});
 }
-console.log(JSON.stringify(results));
+console.log(JSON.stringify({results}));
 """
 
 
@@ -153,10 +153,12 @@ def source_reference(reference, profiles):
     if p.returncode:
         raise ValueError("ordinary pinned source replay failed: " + p.stderr.decode(errors="replace")[:2000])
     actual = load(p.stdout)
+    equal(sorted(actual), ["results"])
+    require(isinstance(actual["results"], list))
     expected = [dict(name=c["name"],effective_mode=c["expected"]["effective_mode"],reuse=c["action"]!="rebase")
                 for c in CASES if not c["expected"]["pending"]]
-    equal(actual,expected)
-    return len(actual)
+    equal(actual["results"],expected)
+    return len(actual["results"])
 
 
 def snapshot(profile, case):
