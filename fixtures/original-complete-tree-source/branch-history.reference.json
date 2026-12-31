@@ -1,0 +1,183 @@
+{
+  "branch_witness_sha256": "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859",
+  "platform_history_checked": false,
+  "presentation_sha256": "ad43171a9c377d25d9e88bf414a7aeb8f0755201d6eebb1902c48ad2f30206c6",
+  "projects": {
+    "eslint-plugin-with-tsc-error": {
+      "branches": [
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            }
+          ],
+          "pr_title": "Pin dependencies",
+          "recreate_closed": true,
+          "recreate_when": "auto",
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            }
+          ],
+          "pr_title": "Pin dependencies",
+          "recreate_closed": true,
+          "recreate_when": "auto",
+          "source_branch": "renovate/definitelytyped"
+        },
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": true,
+              "recreate_when": "always"
+            }
+          ],
+          "pr_title": "Lock file maintenance",
+          "recreate_closed": true,
+          "recreate_when": "always",
+          "source_branch": "renovate/lock-file-maintenance"
+        }
+      ],
+      "commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "tree": "b471052086b802c7adeaeaf07ca51b741f07427f"
+    },
+    "pi-speed-mode": {
+      "branches": [
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": false,
+              "recreate_when": "auto"
+            }
+          ],
+          "pr_title": "Pin ghcr.io/zizmorcore/zizmor Docker tag to 2bc4ec8",
+          "recreate_closed": false,
+          "recreate_when": "auto",
+          "source_branch": "renovate/github-actions-non-major-updates"
+        },
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "auto"
+            }
+          ],
+          "pr_title": "Pin dependencies",
+          "recreate_closed": true,
+          "recreate_when": "auto",
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": true,
+              "recreate_when": "always"
+            },
+            {
+              "recreate_closed": true,
+              "recreate_when": "always"
+            }
+          ],
+          "pr_title": "Lock file maintenance",
+          "recreate_closed": true,
+          "recreate_when": "always",
+          "source_branch": "renovate/lock-file-maintenance"
+        },
+        {
+          "base_branch": "main",
+          "branch_prefix": "renovate/",
+          "branch_prefix_old": "renovate/",
+          "members": [
+            {
+              "recreate_closed": false,
+              "recreate_when": "auto"
+            }
+          ],
+          "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre v3.0.0",
+          "recreate_closed": false,
+          "recreate_when": "auto",
+          "source_branch": "renovate/jdx-jactionlint-replacement"
+        }
+      ],
+      "commit": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+      "tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4"
+    }
+  },
+  "remote_stage": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "scenario": "common_currents",
+  "schema": 1,
+  "supplied_source_fixture_sha256": "3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da",
+  "synthetic_release_catalog": true,
+  "tree_fixture_sha256": "5717500517c612f300260b13f0786b73fec233633e99f9facb718c84a3b3a989"
+}
