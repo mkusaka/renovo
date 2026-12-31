@@ -56,3 +56,32 @@ Exact unchanged original manifest and native lock bytes, no change to HEAD
 or caller tree, withdrawal, recovery and idempotent retry were checked.
 The generic reverse guard and other broader lifecycle gates remain open
 after this bounded result.
+
+## Bun fixed tool and next actual source boundary
+
+The official `@oven/bun-linux-x64@1.5.0` npm metadata advertises a Linux
+x64 package, 3 files, no lifecycle scripts and 159,202,442 expanded bytes.
+The exact public archive was retrieved once and independently hashed:
+
+- Canonical URL: `https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.5.0.tgz`
+- Compressed size: 80,756,368 bytes.
+- SHA-256: `ad27ca7de655a39872dbc6827bb41cd1bdc321eeeacb6d84861d28908784f7b6`.
+- SHA-1: `7c5d1ed977c9be1d01fb2bd95dd82b0fc4747721`.
+- SHA-512 SRI: `sha512-D42dKQKqEJGGJ7ECSHkF8BV2M/nTP6ZJPr1p1ph3LHo79R4WPicLRDewd9O7yLRnExExNmr033YebWE8INHAPg==`.
+- Allowlist: regular `package/bin/bun` (159,201,928 bytes),
+  `package/package.json` (415), `package/README.md` (99), with no other path
+  or link. Extracted executable SHA-256:
+  `323303f7f3d43ff465f76d452a6a3a4a95c1493f76a4441b3f819f9a4e197f63`.
+
+Package code has not run. The next source comparator is designed for
+unshared user/network then mount/PID namespace, zero capabilities, no
+routes, only private loopback, no host credential/data paths, pinned
+read-only runtime and scripts, empty site-packages and private writable
+scratch. The synthetic registry serves only generated inert tarballs.
+Actual paired exact declarations, frozen repeated lock acceptance and
+range-compatible maintenance after deleting the old lock are independent
+observations. The native raw input must retain actual authority and lock
+format; no replacement of a private source URI may be disguised as an
+actual default registry byte match. No lifecycle scripts, installation or
+package builds are permitted in this planned source-only witness.
+The actual Bun solver and native comparison remain pending execution.
