@@ -27,6 +27,18 @@ revision and frozen synthetic releases.
 | npm ranges | The [range capture](../fixtures/npm-ranges/selection.reference.json) records 13 cases in four modes. Explicit `rangeStrategy: "auto"` checks stable three-part pins, caret and tilde declarations against the original npm section. | Omitted strategy can raise compatible floors. Auto permits bounded caret peer widening. Two upstream auto decisions were lockfile-only and produce no manifest change here. General lockfile-only scheduling remains unavailable. |
 | Scheduling | [24 schedules at 24 instants](../fixtures/schedules/utc.reference.json) cover UTC cron, selected text forms, calendar boundaries and overnight windows. Release-age tests include compact durations such as `7days`. | A trusted clock is required. Fixed Etc/GMT offsets are supported. Regional schedules require 1970–2099 and embedded IANA names. Host tzdata is ignored. The default release-age buffer is zero, versus 30 minutes upstream. |
 
+Root `minimumReleaseAgeBehaviour: "timestamp-optional"` is available in
+explicit read-only `plan` for snapshots containing only exact stable,
+unaliased npm production or development declarations. The check reads every
+supplied `package.json`, including declarations omitted by extraction.
+`optionalDependencies` and `peerDependencies` must be absent or empty objects.
+Known timestamps
+still enforce the cutoff. Unicode escapes in the JSON5 key or value are
+decoded before validation. Duplicate keys, preset-only optional behaviour,
+scoped behaviour overrides, ranges, aliases and mixed managers are held.
+Migration, evidence, patch and digest verification retain required-mode
+validation. [Migration walkthrough](migration-walkthrough.md)
+
 On the 13 synthetic npm range cases, explicit `auto` includes the peer widening
 case in the manifest comparison. Explicit `replace` matched all 13.
 Explicit `bump` matched all 13 after the harness supplied an audited v3

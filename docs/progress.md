@@ -2419,3 +2419,24 @@ rollback. The Python suite passed 697 tests. The dependency review
 passed against both locked inventories. The preview still requires
 native signed artifacts, independent verification, operational approval
 and production recovery evidence. See the [distribution limits](distribution.md).
+
+### Reviewed previews and read-only timestamp policies
+
+Two independent, path-remapped local Ohm builds for
+[78019750](https://github.com/mkusaka/renovo/commit/780197502e79a9a1b5df83e12335a47dd486a85150488c57198b107c11b57e21)
+produced identical Linux x86-64 executables, archives and checksum files.
+The archive SHA-256 was
+`2ce06373556d5bbf50f339f5d192246d43091f727ff0141b6a373960adfb22f2`.
+The ABI check reported glibc 2.39 and all 21 behavior checks passed.
+The comparison used the same host and compiler. Native hosted and
+signed checks remain independent requirements.
+
+Nine legacy migration decisions matched the reviewed Renovate wildcard
+rules. The [read-only npm comparison](migration-walkthrough.md) matched
+12 required and 12 optional observations. The modes differ on two
+missing-timestamp cases. The default remains strict. A separate manifest
+check rejects unsupported siblings even when extraction skipped them.
+The [package recovery checks](recovery.md) exercise a real kernel write
+limit, a failed checksum replacement and an interrupted rollback in
+a private output directory. The two renames remain separate operations.
+The Python suite passed 713 tests. Production acceptance remains open.

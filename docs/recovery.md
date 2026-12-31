@@ -150,10 +150,38 @@ Run both suites from the repository root.
 PYTHONPATH=scripts python3 -B -m unittest test_activation_interruption test_package
 ```
 
-The packaging test fails before replacement. The packager replaces the
-archive and manifest with separate renames. A failure between them can
-leave a mismatched pair. After a failed packaging run, verify the archive
-against its manifest before using either file. Recover a mismatched pair
-from an independently verified copy, or regenerate both from the reviewed
-release build and verify the result. For a signed preview retain the
-original authenticated archive and its matching manifest.
+## Recover a package pair after replacement fails
+
+Run the packager with one writer in a private output directory. It accepts
+either two absent output files or a regular archive and matching manifest.
+It retains a hard link to the previous archive until both replacements
+succeed. A failed manifest replacement restores the previous archive. On
+a first build it removes the newly placed archive instead.
+
+If rollback also fails, staging remains in a private directory beneath the
+output directory. When replacing an existing pair, that directory holds
+`previous.tar.gz`. Stop callers from using the output and compare the
+saved archive's SHA-256 to the existing `SHA256SUMS` and to any independently
+reviewed digest. Only after both available checks agree, restore the saved
+archive under the canonical name and run the checksum check again.
+
+```sh
+sha256sum "$STAGED_PREVIOUS"
+mv -T -- "$STAGED_PREVIOUS" "$DIST/renovo.tar.gz"
+(cd "$DIST" && sha256sum -c SHA256SUMS)
+```
+
+Use these commands from a trusted operator shell after confirming that
+`STAGED_PREVIOUS` identifies the saved archive from the failed build.
+For an ambiguous first build or a missing trusted prior archive, set
+`--out` to a fresh directory and verify the regenerated pair. If the
+preview was signed, recover the original authenticated archive. A
+regenerated pair requires independent verification.
+
+This is exception recovery. The archive and manifest require separate
+renames, so a concurrent reader or unexpected process loss can still
+leave a mismatched pair. Check both files before using them.
+
+```sh
+PYTHONPATH=scripts python3 -B -m unittest test_package
+```

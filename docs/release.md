@@ -2,6 +2,8 @@
 
 Build on Linux with the release profile, locked dependencies and mold. Remap source and Cargo paths at compile time using the CI settings. Run `python3 scripts/package.py` from the repository root. It writes a deterministic tarball for the supplied binary and a SHA-256 manifest under the target distribution directory. The archive includes a CycloneDX 1.5 inventory of registry entries in the workspace lockfile. This conservative inventory includes build and target dependencies. It does not establish linked-code composition or include operating-system tools.
 
+Use a private output directory with one packaging writer. If either output already exists, the previous archive and manifest must be a complete, matching pair. See the [package recovery procedure](recovery.md#recover-a-package-pair-after-replacement-fails) after a failed replacement.
+
 Verify the manifest against an independently authenticated copy before extraction. Re-run the mixed and provider matrix plans using the extracted binary. Compare the reports with the reviewed baseline. Treat local checksums as corruption detection only. No artifact from this process alone is signed or authorized for release.
 
 Keep the previous verified build, configuration, preset versions and tool image IDs together. Start in read-only shadow mode. Require equal plan groups and diagnostics, correct isolation and bounded resource consumption. Stop dispatch on unexpected differences, revoke outstanding grants and verify cleanup. Restore the previous build with the matching policy snapshot. Reconcile existing PRs and staged refs before resuming writes. Never automatically delete a divergent branch.
@@ -13,6 +15,28 @@ Production promotion still requires an independently verified signing identity, 
 Packaging, workflow and dependency changes on main run both native build and rehearsal jobs with read-only permissions. Only manual dispatch from main enables artifact upload, signing and provenance verification. Its build job has read-only repository access and packages separate Linux x86-64 and AArch64 previews on native runners for seven days. The separate attestation job downloads only the archive and checksum, verifies them and signs build provenance using GitHub OIDC. It has no checkout step and runs no project binary. Verify the downloaded archive with `gh attestation verify renovo.tar.gz --repo mkusaka/renovo`, inspect the source commit and workflow, then check the checksum. A configured workflow alone supplies no attestation. It does not publish a GitHub Release or a crate.
 
 ## Shadow checks
+
+Activation's shadow gate runs the same bare `plan` command as the
+standalone shadow check. For exact stable npm declarations in
+`dependencies` or `devDependencies`, an explicit top-level
+`timestamp-optional` policy can now produce a proposal for a candidate
+whose publication timestamp is absent. A supplied timestamp still has
+to meet the configured age threshold. Other planning scopes remain
+outside this optional mode.
+
+A shadow pass still requires an independently reviewed corpus digest,
+a reference capture bound to the snapshot bytes and the reviewed
+Renovate revision, matching updates and diagnostics, repeatable reports,
+and adherence to the approved resource budgets. If the expected result
+changes for an optional-timestamp snapshot, review the missing-timestamp
+case and its reference output before approving the new corpus. Keep a
+required-mode control in the corpus when deployment policy requires
+holds on undated candidates.
+
+This changes which read-only plans the shadow gate can validate.
+Migration, plan evidence, patch and publication still take the strict
+configuration path. Signed archive verification, sandbox validation,
+and the approvals for activation and promotion still apply.
 
 `python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000` exercises the retained synthetic grouping capture on Linux. These generous budgets catch gross regressions. Set deployment budgets from production measurements. Pair every NAME.snapshot.json with NAME.reference.json as described in the oracle guide. Keep the files on a trusted volume outside the checkout. Run with a read-only service identity and no credentials. The script verifies snapshot provenance, reference revision, normalized updates, diagnostics, repeatability, child RSS and median wall time. It reports only numeric case IDs, counts and measurements. Exit 1 blocks promotion on any mismatch, warning or budget breach. Exit 2 signals missing evidence or execution errors.
 

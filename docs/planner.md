@@ -989,11 +989,22 @@ that ordinary conversion retains the original zero-buffer behavior.
 
 Root settings are overridden per field by `major`, `minor` or `patch`, then
 by matching package rules in order. Explicit `null` clears the corresponding
-age or buffer. Manifest planning supports only `timestamp-required`. Invalid durations,
-overflow and `timestamp-optional` are rejected. The release-age comparison
-checks required and optional timestamps against three upstream age
-profiles. It reports optional-mode differences separately for undated
-releases with a positive age threshold. These checks apply to planned
+age or buffer. Invalid durations and overflow are rejected. Explicit
+read-only `plan` accepts root `timestamp-optional` only for exact stable,
+unaliased npm production or development declarations. Every supplied
+`package.json` is checked, including dependencies omitted by extraction.
+`optionalDependencies` and `peerDependencies` must be absent or empty objects.
+A missing release timestamp clears the age wait in that mode.
+A known timestamp still enforces the age cutoff, and a positive age
+requires trusted time context. JSON5 Unicode escapes in the root key or
+value are decoded before validation. Duplicate decoded keys, preset-only
+optional behaviour and scoped behaviour overrides are rejected. Range
+declarations, aliases and mixed managers are outside this mode.
+
+The pinned comparison matches twelve decisions in each timestamp mode
+and counts two intentional differences between modes for undated releases
+with a positive age threshold. The optional setting remains unsupported in
+migration, plan evidence, patch generation and digest verification. These checks apply to planned
 manifest releases. Renovo does not infer age rules from package manager
 settings or propagate them to external lockfile commands.
 
@@ -2678,9 +2689,10 @@ update-type timestamp overrides are unsupported in this profile.
 
 The pinned comparison checks the original public ESLint and Pi policies,
 then checks explicitly modified copies that add only the optional root
-setting. Normal planning also rejects a standalone configuration containing
-the optional setting. The inspection reports policy observations and grants
-no authority to change manifests, run package managers, or publish updates.
+setting. The separate read-only planner path is limited to the exact npm
+declarations described in [release-age migration](#explicit-migration).
+The inspection reports policy observations and grants no authority to
+change manifests, run package managers, or publish updates.
 
 ### Manager release-age policies
 

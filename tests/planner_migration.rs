@@ -727,3 +727,52 @@ fn optional_npm_timestamp_plan_honors_scoped_ages_and_ignores() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn optional_npm_timestamp_plan_rejects_unsupported_raw_declarations() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    let config = "{minimumReleaseAge:'1 day',minimumReleaseAgeBehaviour:'timestamp-optional'}";
+    let cases = [
+        (
+            "unpinned registry alias",
+            r#"{"dependencies":{"demo":"1.0.0","alias":"npm:@hapi/hapi@latest"}}"#,
+        ),
+        (
+            "shorthand npm alias",
+            r#"{"dependencies":{"demo":"1.0.0","alias":"npm:18.3.0"}}"#,
+        ),
+        (
+            "escaped alias prefix",
+            r#"{"dependencies":{"demo":"1.0.0","alias":"n\u0070m:@hapi/hapi@18.3.0"}}"#,
+        ),
+        (
+            "escaped alias separator",
+            r#"{"devDependencies":{"demo":"1.0.0","alias":"npm\u003a@hapi/hapi@18.3.0"}}"#,
+        ),
+        (
+            "compound range",
+            r#"{"dependencies":{"demo":"1.0.0","range":">=1.0.0 <2.0.0"}}"#,
+        ),
+        (
+            "caret range",
+            r#"{"devDependencies":{"demo":"1.0.0","range":"^1.0.0"}}"#,
+        ),
+    ];
+    for (label, manifest) in cases {
+        let request = json!({
+            "config": config,
+            "files": {"package.json":manifest},
+            "releases": {"npm:demo":["1.0.1"]},
+            "time": {"now":86400,"published":{}},
+        });
+        let result = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+        assert_eq!(result.status.code(), Some(1), "{label}");
+        assert!(result.stdout.is_empty(), "{label}");
+        assert_eq!(
+            result.stderr, b"renovo: invalid or unsupported config\n",
+            "{label}"
+        );
+    }
+    Ok(())
+}

@@ -1668,3 +1668,89 @@ longer overlap also gave it more opportunities to catch a peak.
 The child peak sums and sampled sums measure different quantities.
 These synthetic controls use a single local build and host and leave
 the existing resource limits unchanged.
+
+### Track planner contention across builds
+
+Run the trend driver on the same idle Linux host with an unchanged
+baseline and the candidate under review. It compares mixed workspace
+arrivals with a burst of four pnpm-age plans. Both builds receive the
+same fixture bytes, and every concurrent report must match the serial
+report exactly. Each round alternates which build runs first.
+
+Keep the JSON alongside the host identity and measurement date.
+Compare runs with the same baseline hash and profile set. Check the
+ranges of summed child RSS peaks and slowest-child times before
+interpreting their medians. Summed child peaks include individual
+high-water marks and can reflect launcher memory. They do not
+measure the instantaneous footprint of the concurrent planners.
+
+From the repository root, run:
+
+```sh
+python3 -B scripts/burst_trend.py "$BASELINE" "$CANDIDATE" --rounds 5
+```
+
+### Raw and compressed preview size limits
+
+The [release guide](release.md) describes the authenticated archive
+inputs. Packaging applies the 64 MiB limit independently to the raw
+executable and the compressed archive. A maximum-sized raw input can
+exceed the compressed limit after gzip framing and packaging metadata.
+
+Run this probe from the repository root with a trusted `RENOVO` executable.
+It uses the package writer and release metadata, and reports the archive
+byte count without publishing an artifact.
+
+```sh
+PYTHONPATH=scripts python3 -B - "$RENOVO" <<'PY'
+import json
+from pathlib import Path
+from random import Random
+import sys
+from tempfile import TemporaryFile
+from package import write_archive
+
+limit = 64 << 20
+metadata = (Path("Cargo.lock").read_text(), Path("LICENSE").read_bytes(),
+            Path("README.md").read_bytes())
+
+
+class Synthetic:
+    def __init__(self, random=None):
+        self.remaining = limit
+        self.random = random
+
+    def read(self, size=-1):
+        count = self.remaining if size < 0 else min(size, self.remaining)
+        self.remaining -= count
+        return bytes(count) if self.random is None else self.random.randbytes(count)
+
+
+def measure(label, source, size):
+    with TemporaryFile() as archive:
+        write_archive(archive, source, size, *metadata)
+        print(json.dumps(dict(input=label, raw_bytes=size, archive_bytes=archive.tell(),
+                              within_archive_limit=archive.tell() <= limit)))
+
+
+binary = Path(sys.argv[1])
+with binary.open("rb") as source:
+    measure("local preview", source, binary.stat().st_size)
+measure("zero filled", Synthetic(), limit)
+measure("seeded high entropy", Synthetic(Random(22)), limit)
+PY
+```
+
+| Input | Raw bytes | Archive bytes | Within compressed limit |
+| --- | ---: | ---: | --- |
+| Local x86-64 preview | 13,744,152 | 4,581,812 | Yes |
+| Zero-filled fixture | 67,108,864 | 78,595 | Yes |
+| Seeded high-entropy fixture | 67,108,864 | 67,143,539 | No |
+
+The high-entropy archive exceeded the cap by 34,675 bytes. This probe
+calls the streaming writer directly so it can measure that rejected
+archive. The packaging command rejects it before publication. The
+synthetic inputs test size accounting only. They do not exercise
+executable verification, signing, or activation. Compressed counts can
+change with executable contents, package metadata, and compressor
+version.

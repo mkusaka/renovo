@@ -956,6 +956,39 @@ fn go_indirect_enabled(
         .unwrap_or_else(|| types.promoted(dep))
 }
 
+// Extraction skips unsupported specifiers. Check the decoded manifests
+// before allowing a missing timestamp to affect even a sibling update.
+fn exact_npm_manifests(files: &BTreeMap<String, String>) -> bool {
+    files.iter().all(|(path, text)| {
+        if path.rsplit('/').next() != Some("package.json") {
+            return true;
+        }
+        let Some(serde_json::Value::Object(package)) = document::parse_json(text) else {
+            return false;
+        };
+        [
+            "dependencies",
+            "devDependencies",
+            "optionalDependencies",
+            "peerDependencies",
+        ]
+        .iter()
+        .all(|&section| {
+            package.get(section).is_none_or(|value| {
+                value.as_object().is_some_and(|entries| {
+                    entries.values().all(|entry| {
+                        matches!(section, "dependencies" | "devDependencies")
+                            && entry.as_str().is_some_and(|raw| {
+                                Version::parse(raw)
+                                    .is_ok_and(|v| v.pre.is_empty() && v.build.is_empty())
+                            })
+                    })
+                })
+            })
+        })
+    })
+}
+
 fn plan_eligible(
     prepared: &PreparedPlan,
     deps: &[Dependency],
@@ -974,7 +1007,7 @@ fn plan_eligible(
     };
     let mut sections = ranges::Sections::default();
     if prepared.optional_npm_timestamp {
-        if deps.is_empty() || preflight.is_some() {
+        if deps.is_empty() || preflight.is_some() || !files.is_some_and(exact_npm_manifests) {
             return Err("invalid or unsupported config".into());
         }
         for dep in deps {

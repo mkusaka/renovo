@@ -107,15 +107,20 @@ minutes and moves the cutoff to 88,200 seconds. `migrate --npm-auto` is a
 separate opt-in that can suppress manifest edits when a range already
 allows the candidate. Review those plans explicitly. [Migration options](planner.md#explicit-migration)
 
-The pinned comparison found two gaps for candidates without publication
-timestamps. Renovate's `timestamp-optional` mode clears the age wait for
-an undated candidate under both the one-day policy with the default
-30-minute buffer and the one-day policy with an explicit null buffer.
-Renovo's supported `timestamp-required` mode holds those candidates and
-matches all twelve required-mode checks. Normal Renovo planning rejects
-`timestamp-optional` in all three tested configurations, including the
-configuration without an age requirement. The separate npm inspection
-profile can report optional-mode behavior for review.
+For ordinary read-only `plan` on exact stable npm production or
+development declarations without aliases, `timestamp-optional` clears the
+age wait when a candidate has no publication timestamp. Every supplied
+`package.json` is checked, including declarations omitted by extraction.
+`optionalDependencies` and `peerDependencies` must be absent or empty objects.
+The pinned comparison matches
+all twelve optional-mode observations, including the two missing-timestamp
+cases where required mode holds the candidate. Known timestamps still
+enforce the threshold. Review the difference before changing policy.
+JSON5 Unicode escapes in the root key or value are decoded before
+validation. Duplicate decoded keys, preset-only settings, scoped behaviour
+overrides, ranges and mixed managers fail the narrow check. The optional
+setting remains outside migration, evidence generation, patch preparation
+and digest verification.
 
 ## Check the committed configuration
 
