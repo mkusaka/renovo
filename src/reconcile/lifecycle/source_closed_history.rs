@@ -120,6 +120,7 @@ pub enum Status {
     SourceRecreationAllowed,
     NoMatchingClosedPr,
     MatchingClosedPr,
+    MatchingMergedPr,
     MatchingPrMissing,
     MatchingPrReopened,
     AmbiguousHistory,
@@ -262,9 +263,17 @@ pub(super) fn review(
         );
     }
     match row.readback {
-        Readback::Closed | Readback::Merged => result(
+        Readback::Closed if matches!(row.state, NonOpenState::Closed) => result(
             Disposition::HoldClosed,
             Status::MatchingClosedPr,
+            Some(row.number),
+        ),
+        // The full branch worker distinguishes previously merged PRs from
+        // closed PRs, including source automerge changes. That orchestration
+        // is not this ordinary closed-only create scope.
+        Readback::Closed | Readback::Merged => result(
+            Disposition::HoldIncomplete,
+            Status::MatchingMergedPr,
             Some(row.number),
         ),
         Readback::Missing => result(

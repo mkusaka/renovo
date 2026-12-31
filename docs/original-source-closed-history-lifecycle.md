@@ -44,7 +44,11 @@ ordinary proposed create with a complete existing lifecycle snapshot.
 Source-enabled recreation skips closed matching and continues the unchanged
 existing approval/quota calculation. Otherwise exact branch/title/base
 lookup (with the actually observed alternate old prefix, when different)
-and complete same-number non-open readback hold a previous closed PR.
+and complete same-number closed readback hold a previous closed PR.
+Prior merged history is explicitly held as a separate unimplemented source
+branch-orchestration case, not mislabeled closed. Source dashboard requests
+that bypass a closed skip are outside this ordinary no-dashboard-request
+intent scope; no permission to create or merge is inferred.
 An observed missing readback follows the fixed upstream source's normal
 continue behavior; incomplete/ambiguous history is explicitly held instead.
 The closed PR number is a distinct reviewed history observation, never an
@@ -56,7 +60,7 @@ and all existing behavior.
 The fixture-derived eleven expected ordinary cases are eight recreation-
 allowed cases (including equal PR titles on distinct actual branches),
 historical complete no-match, historical exact matching closed readback,
-and historical explicit missing readback. The fixed source mock invokes
+and historical explicit missing readback. The fixed source mock (ordinary no-dashboard-request scope) invokes
 only `prAlreadyExisted` with in-memory platform lookup/readback facts;
 the native comparison separately evaluates a scoped synthetic ledger and
 the old unchanged input. Two additional frozen Cargo tests cover the same
