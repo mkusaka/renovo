@@ -1,0 +1,68 @@
+{
+  "archive": {
+    "gzip_bytes": 3676,
+    "gzip_sha256": "13b6b8142bb4dd28c0fdea207cebb6369c96a3913a3929b49c54391172d5ad64",
+    "path": "npm-multifile-patch.json.gz",
+    "raw_bytes": 48005,
+    "raw_sha256": "a2cc664c9f1951a2375dee4000a985b79d2a8836383f52e767a90c9ab4403423"
+  },
+  "before_publish_module_sha256": "c617be8e628a7ae206d1fd4ff9dafe12fd813f0adbdad90fe2d228b5b2a34625",
+  "binary_bytes": {
+    "after": 21867320,
+    "before": 21840424
+  },
+  "binary_sha256": {
+    "after": "74f853ec1e266ce6a8ff998c18ada900c3c929ec6745807c31679468f0c8dd4d",
+    "before": "b5e3f14c930a5838dbf6bde44619295e6424d64c4e9de95796aea01920c9f3da"
+  },
+  "candidate_parent": "2de7f553fc4a44432563c6cd8ca38e213b2e1dc4546db38fe6743505cbf7c725",
+  "files_sha256": {
+    "Cargo.lock": "0304a4d98cedb7e1edc624879cbce72f7d40774f5823d4833c13149c750530db",
+    "Cargo.toml": "14ff2176a4f3ec164c9cc67e61dba1ea1d927c54edcd46d3e09d32d331a4d0b8",
+    "scripts/benchmark.py": "aba7585f571a6a5aa35f613ee8ffe74908188a8d2bbf4b9b0381f15dc9e328d9",
+    "scripts/compare.py": "da4e8db062fee61b053086e18e186c0f9e1002a34dd8f9d98f5a5f3a50109e5f",
+    "scripts/group_cost_benchmark.py": "d9793135c7ac296fdd2fa3dfb7b42dabc9017764882d7843034c5001f5cd0c51",
+    "scripts/paired_npm_multifile.py": "961cdc89f376a9b23f1da510e1977b9811dbdedb4667824435977b0dd9b6982e",
+    "scripts/paired_planner_performance.py": "fe05ece83b8f97d164e08560289061faf14e3f201209c615d67d936af632326e",
+    "scripts/parallel_memory.py": "77cc260f0cc7e5b6a6b00052b2245a6df45c1468e292fa20f2e51579686ea697",
+    "scripts/public_npm_operator_cost.py": "36c03fa4b6ec1ccdd534c81da54b8593a64cf047f5a5e3ca00ad55d38ba4ba1f",
+    "scripts/public_performance.py": "cf234ed26099fb59c8ff5ff2dda19c3198873e695818e17d20eeb5a8019708bd",
+    "src/publish.rs": "b941301db9e96b8b179d7218ca75f01c7d79d662f79960403b78d3cb6dc3ca79"
+  },
+  "measurement_copies": "same temporary filesystem; identical filename and read-only permissions",
+  "patch_observations": 108,
+  "plan_control": {
+    "all_four_historical_pins_match": true,
+    "archive": {
+      "gzip_bytes": 5751,
+      "gzip_sha256": "48e023e8b8578196499f49f1be0ae90084291563b027a02d0c8ff9ddc53e45a0",
+      "path": "npm-multifile-plan-control.json.gz",
+      "raw_bytes": 45769,
+      "raw_sha256": "0b15a3a10569a19adc9a4bff5058734fc0ffa9d7721cbec079a02ca31b7ff9e8"
+    },
+    "correct_output_all_rows": true,
+    "historical_uncompressed_sha256": "0f141ec74e748ff501125f4bf076a6c7e0d78dc7df617fbb2550033dd3e44056",
+    "measured_plans_per_build": 48,
+    "rounds": 12,
+    "timings_utc": {
+      "end": "2026-12-31T21:20:24Z",
+      "start": "2026-12-31T21:20:19Z"
+    }
+  },
+  "plan_observations": 12,
+  "repeated_pairs_per_shape": 8,
+  "schema": 1,
+  "scope": "offline_multipart_npm_patch",
+  "source_after": "793b9efa5124118f92e77ca1066a9d14469591adca9e5d756452f53f95fcbbf9",
+  "source_before": "2de7f553fc4a44432563c6cd8ca38e213b2e1dc4546db38fe6743505cbf7c725",
+  "src_tree_after": "40bedf9526ce347a1c65f546331679da8c302e3f957e2cd33440c20307f52bba",
+  "src_tree_before": "09494b44c79be2d1fd49dd2b98f93a98609d4e17e9f44d16bf9916a9d330c323",
+  "timings_utc": {
+    "end": "2026-12-31T21:20:19Z",
+    "start": "2026-12-31T21:20:14Z"
+  },
+  "validation": {
+    "path": "npm-multifile-patch-validation.json",
+    "sha256": "249b353f79f88ba308b36f4f2c2c05985bff16ce21fb8d90f089fee0a55e193e"
+  }
+}
