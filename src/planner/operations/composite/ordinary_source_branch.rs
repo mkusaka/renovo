@@ -3,10 +3,10 @@
 mod membership;
 use super::{
     CandidateReport, CandidateStatus, Coverage, DependencyKey, INVALID, Observed, Origin, Policy,
-    Profile, ReviewBasis, Scope, age, branch_scope, candidate_groups, effects_agree, evaluate,
-    fingerprint, groups, intent, prefix, ranges, raw_pin, release_metadata, stable,
+    Profile, ReviewBasis, Scope, age, branch_scope, candidate_groups, digest, effects_agree,
+    evaluate, fingerprint, groups, intent, prefix, ranges, raw_pin, release_metadata, stable,
 };
-use crate::Dependency;
+use crate::{Dependency, providers::npm_literal_preview};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +25,8 @@ const PI: [&str; 3] = [
 #[serde(deny_unknown_fields)]
 pub struct Request {
     schema: u8,
+    #[serde(default)]
+    include_literal_previews: bool,
     profile: Profile,
     observed: Observed,
     source_catalog: release_metadata::Mode,
@@ -87,6 +89,14 @@ struct Branch {
     minimum_group_size: usize,
     member_indices: Vec<usize>,
     finite_membership_complete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    literal_preview_status: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    literal_manifest_preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    literal_manifest_preview_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    literal_manifest_edit_count: Option<usize>,
     merge_authorized: bool,
     executable: bool,
 }
@@ -114,6 +124,8 @@ pub struct Report {
     branches: Vec<Branch>,
     membership_drops: Vec<Drop>,
     finite_ordinary_source_branch_scope_complete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    literal_preview_scope_complete: Option<bool>,
     actual_registry_verified: bool,
     full_config_supported: bool,
     full_repository_plan: bool,
@@ -478,6 +490,10 @@ fn assemble(flattened: &[Proposal], scope_complete: bool) -> (Vec<Branch>, Vec<D
             minimum_group_size: first.source_minimum_group_size,
             member_indices,
             finite_membership_complete: reviewed.complete && scope_complete,
+            literal_preview_status: None,
+            literal_manifest_preview: None,
+            literal_manifest_preview_sha256: None,
+            literal_manifest_edit_count: None,
             merge_authorized: false,
             executable: false,
         });
@@ -506,8 +522,17 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     let raw_policy = raw_pin::RawPolicy::new(profile)?;
     let observation_sha256 = request.source_catalog.observation_hash(&request.observed)?;
     let trusted_sha256 = request.source_catalog.trusted_hash(&request.trusted)?;
-    let identity_sha256 =
-        fingerprint(&(&profile.basis, &observation_sha256, &trusted_sha256, SCOPE))?;
+    let identity_sha256 = if request.include_literal_previews {
+        fingerprint(&(
+            &profile.basis,
+            &observation_sha256,
+            &trusted_sha256,
+            SCOPE,
+            "literal_previews",
+        ))?
+    } else {
+        fingerprint(&(&profile.basis, &observation_sha256, &trusted_sha256, SCOPE))?
+    };
     let mut wanted = request
         .observed
         .declarations
@@ -653,7 +678,46 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     if !wanted.is_empty() || !evidence.is_empty() || declarations.len() != expected {
         return Err(INVALID.into());
     }
-    let (branches, membership_drops, complete) = assemble(&flattened, complete);
+    let (mut branches, membership_drops, complete) = assemble(&flattened, complete);
+    let literal_preview_scope_complete = if request.include_literal_previews {
+        let mut preview_complete = complete;
+        for branch in &mut branches {
+            if !complete || !branch.finite_membership_complete {
+                branch.literal_preview_status = Some("held_incomplete_source_membership");
+                preview_complete = false;
+                continue;
+            }
+            let edits = branch
+                .member_indices
+                .iter()
+                .map(|index| {
+                    let member = &flattened[*index];
+                    npm_literal_preview::Edit {
+                        section: member.dep_type,
+                        name: &member.name,
+                        old: &member.current_value,
+                        new: &member.value,
+                        pin: member.kind == "pin",
+                    }
+                })
+                .collect::<Vec<_>>();
+            match npm_literal_preview::preview(&profile.manifest, &edits) {
+                Ok(preview) => {
+                    branch.literal_preview_status = Some("reviewed_source_literal_preview");
+                    branch.literal_manifest_preview_sha256 = Some(digest(&preview.contents));
+                    branch.literal_manifest_preview = Some(preview.contents);
+                    branch.literal_manifest_edit_count = Some(preview.edit_count);
+                }
+                Err(_) => {
+                    branch.literal_preview_status = Some("held_unsupported_literal_edit");
+                    preview_complete = false;
+                }
+            }
+        }
+        Some(preview_complete)
+    } else {
+        None
+    };
     Ok(Report {
         schema: 1,
         basis: profile.basis.clone(),
@@ -670,6 +734,7 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         branches,
         membership_drops,
         finite_ordinary_source_branch_scope_complete: complete,
+        literal_preview_scope_complete,
         actual_registry_verified: false,
         full_config_supported: false,
         full_repository_plan: false,

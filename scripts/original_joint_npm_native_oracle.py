@@ -1,4 +1,4 @@
-"""Compare both verified native raw pin and ordinary branch stages against
+"""Compare the verified native raw pin, ordinary branch and literal preview stages against
 one exact pinned source capture; retain the independent older raw controls."""
 import argparse
 import json
@@ -9,6 +9,7 @@ from best_practices_composite_oracle import ROOT
 from original_full_raw_pin_native_oracle import native as raw_native, capture_raw
 from original_full_lifecycle_scope_oracle import capture
 from original_npm_source_branch_native_oracle import native as branch_native
+from original_npm_literal_preview_native_oracle import native as preview_native
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -22,6 +23,8 @@ def main():
         print(json.dumps({"raw_pin":raw},sort_keys=True),flush=True)
         branch=branch_native(a.root,a.public,a.binary,shared)
         print(json.dumps({"ordinary_branch":branch},sort_keys=True),flush=True)
+        preview=preview_native(a.root,a.public,a.binary,shared)
+        print(json.dumps({"literal_preview":preview},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()
