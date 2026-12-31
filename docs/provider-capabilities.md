@@ -96,7 +96,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and bounded Yarn preview](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project leaf and bounded graph-preserving lock verification; general restore and publication held](nuget.md) |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf local branch and receipt-bound recovery; bounded graph-preserving lock verification; generic stage/restore held](nuget.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
@@ -104,7 +104,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pep723 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip-compile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
-| pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed pip hash controls](providers.md) |
+| pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed pip hash-set preview and original hash controls; general resolver held](lockfile.md) |
 | pip_setup | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pipenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pixi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | conda | None recorded | Unclassified |
@@ -239,15 +239,15 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | aws-eks-addon | Not classified as a separate mode | Unclassified separate comparator |
 | aws-machine-image | Not classified as a separate mode | Unclassified separate comparator |
 | azure-rest-api | Not classified as a separate mode | Unclassified separate comparator |
-| bazel-module | Not classified as a separate mode | Unclassified separate comparator |
+| bazel-module | Present | [canonical stable BCR module label; custom registry held](../scripts/literal_manager_profiles_oracle.py) |
 | cargo | Present | [unlocked canonical root Cargo caret and exact literals](../scripts/ecosystem_literal_more_oracle.py) |
-| composer | Not classified as a separate mode | Unclassified separate comparator |
+| composer | Present | [unlocked canonical Packagist literal/caret manifest projection](../scripts/literal_manager_profiles_oracle.py) |
 | conan | Not classified as a separate mode | Unclassified separate comparator |
 | conda | Not classified as a separate mode | Unclassified separate comparator |
 | deb | Not classified as a separate mode | Unclassified separate comparator |
 | debian | Not classified as a separate mode | Unclassified separate comparator |
 | deno | Not classified as a separate mode | Unclassified separate comparator |
-| devbox | Not classified as a separate mode | Unclassified separate comparator |
+| devbox | Present | [canonical stable generic package; explicit tool-specific overrides held](../scripts/literal_manager_profiles_oracle.py) |
 | docker | Present | [tag ordering and planner controls](../scripts/docker_calendar_oracle.py) |
 | elm | Not classified as a separate mode | Unclassified separate comparator |
 | exact | Present | [literal nonadvancing selection and incomplete catalogs](../scripts/exact_versioning_oracle.py) |
@@ -256,7 +256,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | glasskube | Not classified as a separate mode | Unclassified separate comparator |
 | go-mod-directive | Not classified as a separate mode | Unclassified separate comparator |
 | gomod | Present | [explicit canonical Go module path-compatible tag](../scripts/ecosystem_literal_more_oracle.py) |
-| gradle | Present | [canonical stable Gradle Maven coordinate version](../scripts/ecosystem_literal_more_oracle.py) |
+| gradle | Present | [canonical stable Gradle coordinate, observed one to three numeric components; ambiguous equal-tuple increase held](../scripts/ecosystem_literal_more_oracle.py) |
 | hashicorp | Present | [canonical stable Terraform provider literals only](../scripts/ecosystem_literal_oracle.py) |
 | helm | Present | [canonical stable Helm chart literals only](../scripts/ecosystem_literal_oracle.py) |
 | hermit | Not classified as a separate mode | Unclassified separate comparator |
@@ -266,9 +266,9 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes-api | Not classified as a separate mode | Unclassified separate comparator |
 | lambda-node | Not classified as a separate mode | Unclassified separate comparator |
 | loose | Present | [restricted numeric pins; matching precision](../src/planner/versioning.rs) |
-| maven | Present | [canonical stable Maven coordinate version](../scripts/ecosystem_literal_more_oracle.py) |
+| maven | Present | [canonical stable Maven coordinate, observed one to three numeric components](../scripts/ecosystem_literal_more_oracle.py) |
 | nixpkgs | Not classified as a separate mode | Unclassified separate comparator |
-| node | Not classified as a separate mode | Unclassified separate comparator |
+| node | Not classified as a separate mode | Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline |
 | npm | Present | [stable/literal and range projection controls](../scripts/npm_ranges_oracle.py) |
 | nuget | Present | [unlocked canonical bare NuGet lower-bound default; lock cases held](../scripts/ecosystem_literal_oracle.py) |
 | paket | Not classified as a separate mode | Unclassified separate comparator |
@@ -294,7 +294,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | unity3d-packages | Not classified as a separate mode | Unclassified separate comparator |
 | vcpkg | Not classified as a separate mode | Unclassified separate comparator |
 
-Additional local modes outside the pinned identifiers: docker-calendar, docker-rounded.
+Additional local modes outside the pinned identifiers: docker-calendar, docker-rounded, node-locked-pin.
 
 ## Platform capabilities
 

@@ -837,3 +837,226 @@ source check with the previous same-revision hosted x86/AArch64
 receipts. Next continue exact candidate hosted inputs, current
 optimized recovery/paired performance, all open provider, policy,
 artifact, authorization and representative final-product gates.
+
+#### Sixth-continuation independent and integrated targeted evidence (full gate pending)
+
+The exact fifth candidate `dec3952b87329165a1797f43305807dd8c510a98feb404c8ff00ad348aae3eb3`
+[CI #219](https://github.com/mkusaka/renovo/actions/runs/52987203176)
+passed all candidate test steps (1,672 Nextest, 34 skips, 842 Python,
+real OCI/paired/offline worker and native interruption/restore checks).
+The branch's main-only SCM observation is skipped as designed. Main
+promotion and its separate Reference comparison are not implied by a
+candidate green. The fresh local optimized fixed-reference run is still
+active, with the earlier 54/104 literal stage and its successors passed
+through the later public policy observations so far; the old hosted
+Reference red is not relabeled.
+
+The sixth integration at source
+`256efe1b774258ee79669d9b953319b9baae1613d62d10f1275f18e9cef024b9`
+passed official stable Rust 1.101.0 targeted **603/603** (13 retained
+environment skips), selected all-feature Clippy without warnings, and
+produced an immutable debug executable SHA-256
+`fde264aa79f32eec8de4bccc1f3bfd18e6514ad2c709150b1c1e465b8cceda07`.
+With pinned Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`,
+Node 24.22.3 and pnpm 11.29.1, its separate observed comparisons passed:
+
+- Canonical Composer, Bazel module and generic Devbox: 30 actual
+  upstream lookups, one upstream invalid-value/no-current skip, seven
+  source identity profiles, 60 native explicit/default matches, 25
+  exact manifest transformations and six deliberate unsupported holds.
+- Maven/Gradle numeric coordinate width: 19 source lookups, five
+  primitive comparator observations, 48 native matches, 25 exact
+  transformations and ten explicit ambiguous precision holds. Fixed
+  Maven/Gradle release age including the 99/100/101-second boundaries
+  and old observations: 30 candidate/40 decoder comparisons, zero
+  differences and zero outbound requests in that oracle.
+- Reviewed actual Pi `@types/node` lock-based Node extension: declared
+  `^26.6.11`, verified installed `26.6.12`, 32 source/native comparisons,
+  two intentionally distinct raw pre-pin cases, zero group differences;
+  legacy Actions floating tags 22/36 and eight held cases.
+- Composite finite review: two original public profiles, ten scenarios,
+  14 selected patch members and 28 negative controls. All compared
+  policy fields match; both unknown-source unions contain 462 possible
+  rule identities, not observed matches. Full repository/config/actual
+  branch/worker authority remains false.
+
+The E independent verified single-project NuGet receipt-bound restore
+(including --branch --restore with SDK 10.0.405: four exact local
+branches and four exact recovery restores, idempotent retries, held
+generic stage/restore, original hash/lock checks) and four additional
+solver-artifact owner guards passed 58 official selected tests and
+Clippy. The independent Bazel sibling registry metadata guard passed
+36 more targeted tests and Clippy before integration. These support
+narrow reviewed local operations, not general solver, registry or SCM
+production completion.
+
+The immutable-snapshot Cargo root/NuGet project success memo retains the
+same validation and failure semantics; the new direct tests exercise
+root and per-exact-project/snapshot boundaries. Its independent model
+adds 18 obligations and seven controls (both fixed Z3 versions: 22
+models, 271 unsatisfiable counterexample queries/154 satisfiable
+controls). A paired performance result for the exact pre/post source
+remains open; do not claim a measured speedup yet. Direct production
+Kani GHA, shared Node LTS and Composite conditions passed 0/400,
+0/133 and 0/39 reachable failures respectively (the first two each have
+one separately reported unreachable check). Actual source/CLI,
+abstract models and production-bound proof assumptions stay separate.
+
+The full sixth official Rust/Python/replay/release gate is now active.
+Open first-class gaps include actual Elm compiler and full declaration
+inventory, Unity editor version/revision identities, Conan recipe
+identity, raw pin/replace transitions, broader mixed update groups,
+artifact verification and the target representative performance
+measurement. The overall acceptance decision remains no-go.
+
+The complete local sixth Rust/Python engineering gate at
+`f81676ba8b53bce4eb5e751636441ee5020374fbff19755379338e7235b95783`
+passed official all-feature **1,712/1,712** Nextest tests across 185
+binaries (34 retained skips), all-target Clippy, fmt, dependency review
+(95 application / 98 fuzz registry components), doc tests (zero), and
+**847/847** system Python 3.13 tests. Every configured concrete proof
+replay passed, including the direct 2,987,160 date-input calendar check
+and GHA/Node/Composite pure-condition replays. The fixed debug executable
+SHA-256 is `6b579c93f20f6f81a3c7b70597900e4a045ada33f0b41df4f91a60347ea74ab5`.
+
+The fresh fifth-continuation reference command hit its separate outer
+1,740-second wall deadline before the final `public_replay.py` result.
+The 153-line pre-timeout stage log (SHA-256
+`905d60f14f39768c3b7a3e374e8e922cc41966e7ecf830ededf8d6b3846abfc7`)
+reported all preceding comparisons successful, including the two older
+hosted failure locations' first literal comparison and the public
+policy tail. There is no complete command success or recorded final
+stage result from that timed-out run. The final 27-stage replay is
+running independently with the already verified exact optimized fifth
+release and same-source Actions helper on the fixed prepared reference
+and corpus, rather than repeating the full preparation and all earlier
+comparisons. The hosted compare job's outer deadline is enlarged from
+30 to 60 minutes for subsequent expanded comparisons; every existing
+stage, digest, test and per-stage failure remains required. This does
+not retroactively convert a timeout or previous hosted red into green.
+The change contains no production Rust or tool pin changes. Final
+performance and full representative compatibility remain open.
+
+The isolated final fifth optimized public replay subsequently completed
+all 27 stages, exit 0, with exact same-source helper and fixed-input
+report SHA-256 `59fa46c6e7d1a065aa59416dcd8cc59c61f50ce56bf2564de24cdc7914acbdcc`.
+See [the separately preserved raw output and scope](recovery.md).
+The validated fifth candidate was then normally fast-forwarded to main
+`dec3952b87329165a1797f43305807dd8c510a98feb404c8ff00ad348aae3eb3`;
+readback verified. New hosted #220/#81/#77 run results are pending and
+must not be inferred from this exact local evidence.
+
+The same official compiler, linker, release profile and private checkout
+path produced an exact pre/post guard-memo pair. Pre source
+`af3f98c03fb551970624f0c57b574c5764353531e9021ea7512babc231501ed4`
+is a single-revert of the memo from frozen post
+`f81676ba8b53bce4eb5e751636441ee5020374fbff19755379338e7235b95783`;
+only `src/planner.rs` and the new `src/planner/unlocked_scopes.rs`
+differ. Build times 3m42s (dependency cache cold) and 2m22s (warm)
+are not an application performance comparison. Actual paired application
+observations, kept separate from build time, are in the performance
+ledger.
+
+| Official native source artifact | SHA-256 |
+| --- | --- |
+| Exact pre-memo optimized executable | `55ca798a73c7ea8bf7167b93fd628a251d7e02722e34b38ee5b29a28f54cac67` |
+| Frozen sixth optimized executable | `ab5962d2c5df9e493a2f6a28273d93733b9c79644cd95bf9fc914f4a110eeca9` |
+| Sixth x86-64 preview archive | `7b8d4c4ecb06fa632ae429a0b36945f91504a8edd64de2174bbff5a6532c8cd3` |
+| Common lock-derived SBOM | `1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40` |
+| Frozen group benchmark helper | `28dbdaa6ed8beabc72458d529909efb79823230d0d8a65bab883e9c0f7b3d881` |
+| Frozen Actions history helper | `7e81ebe4e12e373b9b203cb784761bc641b661800a4fca18103e48d357d0d82c` |
+| Frozen provider memory helper | `4a856519d1d7742fc0feee93b981e6914b68cef71e57681bde61da846845dacc` |
+
+Path-remapped package verification, SHA256SUMS and all 21 fixed preview
+observations passed. Local publication rehearsal, self-host inventory and
+actual debug/optimized peer comparison passed (two directions, 125
+manifest edits and 88 registry pages per direction). The actual sixth
+package interrupted replacement exited 72, rejected wrong approved pin,
+restored the approved original, retry did not rename again, and source
+artifact bytes remained unchanged. Exact recovered mixed report SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+This remains a local unsigned native artifact, not a hosted paired
+architecture verification or a signed/production deployment.
+
+The exact sixth optimized executable `ab5962d2…` also repeated the eight
+new/changed reference gates with the pinned source and independently
+identified SDK: literal manager 30/60, coordinate width 19/48, Maven/
+Gradle age 30/40, reviewed Node 32, finite Composite 10 scenarios / 14
+selected / 28 negative, Actions floating 22/36, the previously red
+more-ecosystem 54/104, and actual SDK 10.0.405 all four NuGet reviewed
+local branch/recovery pairs and retries (eight independent locks,
+four byte matches, four frozen repeats, generic stages/restores still
+held). The separate current optimized public replay then passed all
+27/27, exit 0 in 229s with its matching source-built helper; report
+SHA-256 `52cbcba7b8de4b99a463f71ff5de8687ac3dbb3aef77207ea8ffef22910ea2c1`.
+This actual local replay included both Git object formats and the fixed
+native budget gate; it was not a quiet or whole-upstream runtime
+comparison. See [recovery evidence](recovery.md).
+
+The [quiet same-source memo benchmark](benchmark.md) retained identical
+all five positive reports and all six intentional denials. Cargo dense
+439.47→238.44 ms, dense with unrelated files 456.84→240.76 ms,
+compatible/no-edit 243.95→6.23 ms; NuGet dense 49.54→6.87 ms and
+32-project case 35.83→9.22 ms. Observed peak RSS in these lanes was
+12,288 KiB for both artifacts. These are controlled internal pre/post
+memo observations, not full Renovate parity or a general throughput
+claim. The broader wave2-to-wave5 internal large four-child comparison
+again observed lower aggregate throughput (−22.09%) and higher CPU
+(+22.83%) and p95 (+79.71%); the first candidate batch accounted for
+that aggregate signal, with the remaining three batches faster in
+aggregate. All samples remain in the ledger; the reproducibility/cause
+and genuine equivalent-scope upstream performance comparison remain
+open.
+
+The new fifth main [CI #220](https://github.com/mkusaka/renovo/actions/runs/52991665526)
+completed both test and SCM observation successfully. The independently
+observed [native candidate #77 ARM64 job](https://github.com/mkusaka/renovo/actions/runs/52991665671/job/164075517739)
+actually failed at Nextest, while its x86-64 sibling succeeded. That
+ARM64 run stopped after 1,098 passes, one failure and 573 tests not run
+(with 34 skips); it is not a green native pair. The actual failure was
+`pip_hash_set::canonical_package_identity_preserves_display_and_exact_non_target_bytes`
+writing the 9,369-byte request to a deliberately unsupported branch
+command that exits before reading stdin. The OS reported `BrokenPipe`
+in the test helper. Independent fixed binaries for both fifth and sixth
+sources reproduced the old write-after-exit failure deterministically,
+and null stdin retained the exact unknown-command denial and no file
+writes. The narrow test-only candidate retains the successful/real
+review helper's strict write checks and requires the unsupported command
+exit 1, empty stdout, exact usage diagnostic and untouched root.
+The candidate's official selected test is pending; the actual ARM job
+remains red until independently green on the corrected revision.
+Reference #81 verify/fuzz/coverage were observed green, but compare
+remains in progress at this observation; no whole Reference pass claimed.
+
+### Separately landed portability repairs and focused repeat
+
+The subsequent actual Reference #81 comparison failed only phase 1
+case 22 of the fixed `ecosystem_literal_more_oracle.py` Maven fixture;
+the actual hosted public replay was 27/27, while verification, coverage
+and fuzz were green. The narrow test fixture's omitted Maven POM
+HTTP observation was reproduced with the exact pinned source: a synthetic
+200 preserves the approved two upgrades, 404 removes them, and 403
+preserves them. An unexpected POM request or an unobserved positive
+probe now fails the fixture. Exact Node 24.22.3 fixed source 54 original
+cases + three POM controls and native 104 matches passed; 21/42,
+19/48 coordinate-width, 30/60 literal-manager and 22/36 Actions
+shared-probe comparisons also passed. The selected Pip test repair
+passed official Nextest 4/4 without skips and focused Clippy.
+Both repairs were independently fast-forwarded, with exact readback,
+to main `0a020ec5bb201265262bb28759f61500bd8ae41b08fc204e35bb42b8b5a9f604`.
+See [portability repair](reference-portability.md). Actual new ARM64
+and Reference reruns remain pending; no hosted closure is inferred.
+
+The 12 balanced pair large-four focused repeat kept all 48+48 exact
+reports: throughput -5.99%, CPU +2.27%, p50 +6.06%, p95 +17.12%.
+The severe first-batch aggregate magnitude was not reproduced; the
+mixed-colocated/sparse CPU and tail residuals, order sensitivity, and
+absence of a whole-upstream performance comparison remain open. The
+[raw evidence and all strata](benchmark.md) remain available.
+
+An additional exact fifth-to-sixth native package rehearsal passed
+five complete cycles (240 fresh planners, 80 identical upgrade and
+80 rollback results, ten identical overlaps, 15 verified selections,
+FD count unchanged at four, no remaining children or scratch files).
+This independently documented local unsigned artifact test is not a
+hosted or signed deployment; see [recovery](recovery.md).

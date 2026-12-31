@@ -107,6 +107,7 @@ pub(super) enum RangeStrategy {
     Auto,
     Replace,
     Bump,
+    Pin,
 }
 
 #[derive(Clone, Copy)]
@@ -130,6 +131,9 @@ impl Projection {
         raw: &str,
         npm_section: Option<&str>,
     ) -> Result<Self, String> {
+        if matches!(strategy, RangeStrategy::Pin) {
+            return Err("pin requires a reviewed Node plan".into());
+        }
         if matches!(strategy, RangeStrategy::Auto) {
             match npm_section {
                 Some("peerDependencies")
@@ -167,6 +171,7 @@ impl Projection {
                     RangeStrategy::Auto => return Err("auto requires npm".into()),
                     RangeStrategy::Replace => Self::Keep,
                     RangeStrategy::Bump => Self::Exact,
+                    RangeStrategy::Pin => return Err("pin requires a reviewed Node plan".into()),
                 });
             }
             if !prefix.starts_with("~>") {

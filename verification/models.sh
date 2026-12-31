@@ -39,3 +39,6 @@ verify_model npm_lock_only 15 7
 verify_model terraform_platforms 17 6
 verify_model pip_hash_roster 25 9
 verify_model scoped_grant 24 10
+verify_model paired_owners 25 13
+verify_model nuget_leaf_roster 24 9
+verify_model unlocked_memo 18 7

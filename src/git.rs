@@ -2,6 +2,7 @@
 mod go_companion;
 mod gradle_companion;
 mod nuget;
+mod nuget_leaf;
 mod pnpm_workspace;
 mod solver_companions;
 mod terraform;
@@ -112,6 +113,22 @@ pub(crate) fn create_pnpm_workspace_branch(
 ) -> Result<Published, String> {
     pnpm_workspace::check(patch.revision(), files)?;
     create_checked_branch(patch, files)
+}
+
+/// Separate local-only branch for an authenticated single-project NuGet
+/// leaf transaction. Ordinary manifest and direct lock guards stay intact;
+/// only the sealed proposal can enter this checked tree constructor.
+pub(crate) fn create_nuget_leaf_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::LeafProposal,
+) -> Result<Published, String> {
+    nuget_leaf::check(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified NuGet leaf dependencies\n",
+    )
 }
 
 fn create_checked_branch(
@@ -894,6 +911,43 @@ fn allowed_leaf_name(path: &[u8], lock: &str) -> bool {
 /// Move one exact local branch into recovery storage, or undo the move.
 /// The operator serializes worktree administration with this operation.
 pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Result<(), String> {
+    let action = if restore {
+        CandidateMove::GenericRestore
+    } else {
+        CandidateMove::Withdraw
+    };
+    move_candidate_checked(base, tree, commit, action)
+}
+
+// The reviewed exception is private and cannot be constructed from a caller's
+// raw file map, tree, or boolean. It must carry the sealed exact leaf receipt.
+enum CandidateMove<'a> {
+    Withdraw,
+    GenericRestore,
+    ReviewedNugetRestore(&'a crate::lockfile::nuget::LeafProposal),
+}
+
+pub(crate) fn restore_nuget_leaf(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::LeafProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetRestore(proposal),
+    )
+}
+
+fn move_candidate_checked(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    action: CandidateMove<'_>,
+) -> Result<(), String> {
+    let restore = !matches!(&action, CandidateMove::Withdraw);
     if !matches!(base.len(), 40 | 64)
         || ![base, tree, commit].iter().all(|id| {
             id.len() == base.len()
@@ -929,18 +983,29 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
     {
         return Err("candidate unavailable or changed".into());
     }
-    if restore {
-        // --no-renames emits one header and one pathname per raw record.
-        // Withdrawal remains available for previously staged stale pairs.
-        let diff = staged_diff(&index, base, commit)?;
-        let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
-        let paths = text.split('\0').skip(1).step_by(2);
-        check_staged_locks(base, paths.clone())?;
-        gradle_companion::check_staged(base, paths.clone())?;
-        solver_companions::check(base, paths.clone())?;
-        go_companion::restore(&index, base, commit, paths.clone())?;
-        nuget::restore(&index, base, commit, paths.clone())?;
-        terraform::restore(&index, base, commit, paths)?;
+    match action {
+        CandidateMove::Withdraw => {}
+        CandidateMove::GenericRestore => {
+            // --no-renames emits one header and one pathname per raw record.
+            // Withdrawal remains available for previously staged stale pairs.
+            let diff = staged_diff(&index, base, commit)?;
+            let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
+            let paths = text.split('\0').skip(1).step_by(2);
+            check_staged_locks(base, paths.clone())?;
+            gradle_companion::check_staged(base, paths.clone())?;
+            solver_companions::check(base, paths.clone())?;
+            go_companion::restore(&index, base, commit, paths.clone())?;
+            nuget::restore(&index, base, commit, paths.clone())?;
+            terraform::restore(&index, base, commit, paths)?;
+        }
+        CandidateMove::ReviewedNugetRestore(proposal) => {
+            // Recheck all supplied/hidden base controls, then require the
+            // entire recovered candidate to consist of the exact reviewed
+            // two modifications. This proves the expected tree without
+            // creating a new object or publishing a different commit.
+            nuget_leaf::check(base, proposal)?;
+            nuget_leaf::check_candidate(&index, base, commit, proposal)?;
+        }
     }
     let transaction = format!(
         "start\nverify HEAD {base}\ncreate {to} {commit}\ndelete {from} {commit}\nprepare\ncommit\n"

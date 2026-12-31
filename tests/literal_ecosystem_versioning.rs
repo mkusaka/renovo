@@ -138,7 +138,10 @@ fn raw_projection_adopts_only_unconfigured_ecosystem_defaults() {
                 "pep440",
                 "maven",
                 "gradle",
-                "github-actions"
+                "github-actions",
+                "composer",
+                "bazel-module",
+                "devbox"
             ])
         );
         assert_eq!(updates(&report).is_empty(), config == "{}");

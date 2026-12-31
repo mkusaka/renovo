@@ -1164,7 +1164,8 @@ pub(super) fn gradle(file: &str, content: &str) -> Vec<Hit> {
         }
         if let Some(caps) = GRADLE_DEP.captures(code)
             && let Some(version) = caps.get(2)
-            && Version::parse(version.as_str()).is_ok()
+            && (Version::parse(version.as_str()).is_ok()
+                || super::numeric_pin(version.as_str()).is_some())
         {
             let base = start + indent;
             hits.push(hit(

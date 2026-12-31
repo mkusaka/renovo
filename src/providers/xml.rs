@@ -156,7 +156,10 @@ fn walk_maven(
         };
         let group = &content[group];
         let artifact = &content[artifact];
-        if safe_id(group) && safe_id(artifact) && Version::parse(&content[version.clone()]).is_ok()
+        if safe_id(group)
+            && safe_id(artifact)
+            && (Version::parse(&content[version.clone()]).is_ok()
+                || super::numeric_pin(&content[version.clone()]).is_some())
         {
             visit(node, format!("{group}:{artifact}"), version);
         }

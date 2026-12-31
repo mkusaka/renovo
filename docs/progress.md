@@ -2603,3 +2603,81 @@ The local tests do not provide production authorization.
   numeric-only diagnostics are in place and the full pinned fresh
   reference run is active. See [acceptance](acceptance.md), keep four
   implementation lanes and the overall no-go decision.
+
+### Sixth-continuation targeted implementation and next gate
+
+- The exact fifth-continuation candidate CI #219 passed 1,672/1,672 Rust
+  tests, 842/842 Python tests and actual hosted runtime/recovery gates.
+  The old actual Reference red remains visible separately; the fresh
+  fixed optimized Reference is advancing through its public tail.
+- Sixth-continuation combined native targeted 603/603 and Clippy passed.
+  Independently reproduced canonical Composer/Bazel/Devbox 30→60,
+  coordinate width 19→48, Maven/Gradle age 30/40, reviewed Node 32,
+  GHA 22/36, and finite Composite 10 scenarios/14 selected/28 negatives.
+  Real fixed .NET single-project restore and new artifact ownership
+  checks are independently verified; no external publication authority.
+- Three new direct proof harnesses and expanded dual-solver independent
+  models are pinned. Snapshot guard memo equivalence is modeled but a
+  same-build paired measurement has not yet been taken. See
+  [acceptance](acceptance.md) and [the proof ledger](../verification/README.md).
+- Continue four lanes through the full sixth engineering gate, actual
+  upstream identity/transition gaps and non-regressed performance.
+  All overall acceptance gates remain open.
+
+The sixth local engineering gate completed 1,712/1,712 official Rust
+selected tests, 847/847 system Python tests, all-target Clippy, doc,
+dependency and direct concrete replay. The fresh prior optimized
+reference duplicated all preceding comparisons successfully but reached
+its outer wall deadline before the final replay result. The last 27
+stages are rerunning separately with the fixed release and helper;
+no timed-out command is recorded as successful. Extend only the outer
+hosted comparison limit, not the actual evidence and acceptance gates.
+
+The independent remaining exact optimized fifth public replay passed all
+27/27 stages, exit 0, in 189 seconds (fixed report SHA-256
+`59fa46c6e7d1a065aa59416dcd8cc59c61f50ce56bf2564de24cdc7914acbdcc`).
+The verified candidate was fast-forwarded without force from
+`3da816c0241d171aa2363a84689b41e66c67c53b02dadd2b0774f81a85ea9986`
+to main `dec3952b87329165a1797f43305807dd8c510a98feb404c8ff00ad348aae3eb3`
+with exact readback. [CI #220](https://github.com/mkusaka/renovo/actions/runs/52991665526),
+[Reference #81](https://github.com/mkusaka/renovo/actions/runs/52991665845)
+and [native preview #77](https://github.com/mkusaka/renovo/actions/runs/52991665671)
+are new observed workflows; their terminal results remain separate from
+candidate #219/local reference evidence. Continue the sixth and later
+engineering waves; no overall completion claim.
+
+The sixth optimized binary and same-source helpers were path-remapped,
+packaged and independently verified. All 21 baseline preview inputs,
+self-host, peer matrix and real interrupted replacement recovery passed.
+The exact source-only guard memo pre/post pair was prepared with the
+same flags for a separate quiet application benchmark; build time is
+not application performance. See [acceptance](acceptance.md).
+
+The sixth optimized fixed-reference gates and its matching-helper public
+replay 27/27 passed. The exact same-source guard memo measured all five
+positive workloads faster while preserving exact reports and six denials;
+peak RSS equal. The wider historical internal large four-child benchmark
+has a first-batch-concentrated aggregate regression signal and remains
+under focused repeat, not an accepted general performance improvement.
+New main native #77 ARM64 actually failed on an unsupported Pip branch
+negative test's stdin BrokenPipe race; x86-64 and main CI passed. A
+narrow test-only correction is being selected/verified before the next
+candidate; the earlier red is not erased. See [acceptance](acceptance.md)
+and [performance raw evidence](benchmark.md).
+
+Two isolated portability repairs were fast-forwarded separately to
+main `0a020ec5bb201265262bb28759f61500bd8ae41b08fc204e35bb42b8b5a9f604`
+at 15:59 UTC. Exact official targeted Pip 4/4 and Clippy passed.
+Fixed-source Maven POM 200/404/403 and all 54/104 comparisons passed,
+as did the shared source-gate controls; actual new hosted native ARM64
+and Reference reruns still pending. The sixth core tree remains a
+separate locally validated candidate. See
+[portability repair](reference-portability.md).
+
+The sixth exact package was also exercised against the fifth in five
+complete recovery cycles (240 fresh + ten overlap runs; all exact).
+The focused historical large-four rerun did not reproduce the severe
+original aggregate magnitude (throughput -5.99%, CPU +2.27%, p95
++17.12%); residual variation, order sensitivity and general performance
+acceptance remain open. See [recovery](recovery.md) and
+[benchmark evidence](benchmark.md).

@@ -92,7 +92,7 @@ pub(super) struct Index<'a> {
     npm_workspace_paths: Option<BTreeSet<&'a str>>,
 }
 impl<'a> Index<'a> {
-    fn npm_label(
+    pub(super) fn npm_label(
         &mut self,
         dep: &'a Dependency,
         files: Option<&'a BTreeMap<String, String>>,

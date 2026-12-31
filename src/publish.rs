@@ -203,6 +203,7 @@ pub(crate) fn reconstruct_observed(
     providers::go_companion::check(group, files)?;
     crate::lockfile::gradle::guard::ordinary(group, files)?;
     providers::solver_companions::check(group, files)?;
+    providers::bazel_registry_guard::check(group, files)?;
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for update in &group.updates {

@@ -50,6 +50,24 @@ pub(crate) fn standard_lock(path: &str) -> bool {
     name.eq_ignore_ascii_case("packages.lock.json") || named_lock(name)
 }
 
+/// A direct ordinary writer must not treat the supported custom NuGet lock
+/// suffix as a free-standing manifest. This is conservative artifact-name
+/// protection only; it does NOT establish ownership of arbitrary .json files
+/// or make a custom suffix an automatic sibling owner in `needs_source`.
+pub(crate) fn direct_lock(path: &str) -> bool {
+    let name = path
+        .rsplit('/')
+        .next()
+        .unwrap_or(path)
+        .trim_end_matches(['.', ' ']);
+    const SUFFIX: &str = ".lock.json";
+    standard_lock(name)
+        || (name.len() > SUFFIX.len()
+            && name
+                .get(name.len() - SUFFIX.len()..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(SUFFIX)))
+}
+
 /// Only index proposed manifests. Both snapshot and tracked Git checks
 /// inspect each candidate lock once, without folding directory names.
 #[derive(Default)]
@@ -66,7 +84,7 @@ impl<'a> Scope<'a> {
         let mut scope = Self::default();
         for path in paths {
             let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-            if standard_lock(name) {
+            if direct_lock(path) {
                 return Err(HOLD.into());
             }
             if scope.central || !manifest(name) || !scope.manifests.insert(path) {
@@ -75,7 +93,7 @@ impl<'a> Scope<'a> {
             // A shared declaration may affect a project in any subtree.
             if shared(name) {
                 scope.central = true;
-                // Still inspect later paths for direct standard lock edits.
+                // Still inspect later paths for direct lock artifact edits.
                 continue;
             }
             scope.directories.insert(dir);

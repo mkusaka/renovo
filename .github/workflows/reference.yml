@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
@@ -48,7 +48,7 @@ jobs:
           skip-lts-prepass: true
           cache: false
       - name: Compare verified NuGet leaf updates with offline restores
-        run: python3 -B scripts/nuget_leaf_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --binary target/release/renovo
+        run: python3 -B scripts/nuget_leaf_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --binary target/release/renovo --branch --restore
       - name: Compare verified NuGet graph updates with offline restores
         run: python3 -B scripts/nuget_graph_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --graph --binary target/release/renovo
       - name: Compare reviewed npm lock-only artifacts with fixed npm
@@ -148,7 +148,8 @@ jobs:
         run: >-
           bash verification/kani.sh single_permit_restoration full_width_single_restoration
           merge_intent_members lifecycle_policy_restriction abandonment_measurement
-          gradle_projection_conditions gradle_calendar_safety held_pair_restoration
+          gradle_projection_conditions gradle_calendar_safety github_action_tag_conditions
+          node_lts_schedule_conditions composite_review_conditions held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit
           refund_during_cancellation

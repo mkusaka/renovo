@@ -46,7 +46,7 @@ pub struct Report {
 // The pinned grouping projection consists of literal templates. Restrict
 // local names/explicit slugs to the same subset when comparing their raw
 // assignment, not a subsequently rendered branch name or PR title.
-fn capture(root: &Map<String, Value>) -> Option<()> {
+pub(super) fn capture(root: &Map<String, Value>) -> Option<()> {
     groups::capture(root)?;
     let literal = |scope: &Map<String, Value>| {
         ["groupName", "groupSlug"]
@@ -95,12 +95,12 @@ fn expected(value: &Value) -> Result<Option<&str>, &'static str> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Assignment {
-    name: Option<String>,
-    slug: Option<String>,
+pub(super) struct Assignment {
+    pub(super) name: Option<String>,
+    pub(super) slug: Option<String>,
 }
 
-fn assign(
+pub(super) fn assign(
     base: &Config,
     local: &Config,
     dep: &Dependency,

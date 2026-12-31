@@ -73,6 +73,7 @@ fn invoke(root: &Path, args: &[&str], data: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(root)
         .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
         // Preserve only the coverage runner's profile destination; the
         // disposable project must still remain completely untouched.
         .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
@@ -436,4 +437,468 @@ fn unknown_or_uncontained_msbuild_paths_and_unreviewed_controls_hold() {
     let mut no_restore = valid;
     no_restore["files"]["src/Directory.Build.props"] = "<Project/>".into();
     held(root.path(), &no_restore);
+}
+
+fn git_bytes(root: &Path, args: &[&str]) -> Vec<u8> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgSign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}");
+    output.stdout
+}
+fn git(root: &Path, args: &[&str]) -> String {
+    String::from_utf8(git_bytes(root, args))
+        .unwrap()
+        .trim()
+        .to_owned()
+}
+fn write(root: &Path, path: &str, contents: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, contents).unwrap();
+}
+fn initialize(root: &Path, input: &mut Value, object: &str) -> String {
+    git(
+        root,
+        &[
+            "init",
+            "-q",
+            "-b",
+            "main",
+            &format!("--object-format={object}"),
+        ],
+    );
+    for (path, source) in input["files"].as_object().unwrap() {
+        write(root, path, source.as_str().unwrap());
+    }
+    write(root, "README.md", "fixture\n");
+    write(root, "notes.txt", "fixture\n");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "base"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    input["revision"] = base.clone().into();
+    base
+}
+fn ok(output: Output) -> Value {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+fn branch_held(root: &Path, base: &str, input: &Value, diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let output = invoke(root, &["branch-nuget-lock", "trial", base], input);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stderr, diagnostic);
+    assert!(output.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+}
+const BRANCH_HOLD: &[u8] = b"renovo: NuGet leaf branch publication failed\n";
+const RECEIPT_HOLD: &[u8] = b"renovo: invalid NuGet leaf transaction\n";
+
+#[test]
+fn explicit_leaf_branches_bind_complete_committed_proposals_and_preserve_worktree() {
+    let mut shadow = inherited_request(
+        CENTRAL,
+        "src/app/packages.lock.json",
+        &project("1.0.0", None),
+    );
+    shadow["files"]["src/app/Directory.Build.props"] = "<Project/>".into();
+    for (object, mut input) in [
+        ("sha1", request(None)),
+        ("sha256", request(Some("locks/App.lock.json"))),
+        (
+            "sha1",
+            inherited_request(
+                CENTRAL,
+                "locks/App.packages.lock.json",
+                &inherited_project("1.0.0"),
+            ),
+        ),
+        ("sha256", shadow),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let base = initialize(root, &mut input, object);
+        // The branch must use committed settings including unchanged props,
+        // not a stale or untrusted working copy of an otherwise reviewed file.
+        if input["files"].get("Directory.Build.props").is_some() {
+            write(
+                root,
+                "Directory.Build.props",
+                "<Project><Import Project=\"dirty.props\" /></Project>",
+            );
+        }
+        write(root, "README.md", "dirty readme\n");
+        write(root, "notes.txt", "staged note\n");
+        git(root, &["add", "notes.txt"]);
+        let status = git(root, &["status", "--porcelain"]);
+        let index = git(root, &["write-tree"]);
+        let expected = ok(invoke(root, &["verify-nuget-lock", "trial", &base], &input));
+        let response = ok(invoke(root, &["branch-nuget-lock", "trial", &base], &input));
+        assert_eq!(response["created"], true);
+        let commit = response["commit"].as_str().unwrap();
+        let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        assert_eq!(git(root, &["rev-parse", &format!("{commit}^")]), base);
+        let changed = git(
+            root,
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                &base,
+                commit,
+            ],
+        );
+        let paths = expected
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            changed.lines().collect::<std::collections::BTreeSet<_>>(),
+            paths
+        );
+        for (path, contents) in input["files"].as_object().unwrap() {
+            let bytes = expected
+                .get(path)
+                .unwrap_or(contents)
+                .as_str()
+                .unwrap()
+                .as_bytes();
+            assert_eq!(
+                git_bytes(root, &["show", &format!("{commit}:{path}")]),
+                bytes,
+                "{path}"
+            );
+        }
+        let again = ok(invoke(root, &["branch-nuget-lock", "trial", &base], &input));
+        assert_eq!(again["created"], false);
+        assert_eq!(again["commit"], commit);
+        assert_eq!(git(root, &["status", "--porcelain"]), status);
+        assert_eq!(git(root, &["write-tree"]), index);
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
+        let stage = invoke(root, &["stage-check", &base, &tree, commit], &json!({}));
+        assert_eq!(stage.status.code(), Some(1));
+        assert!(stage.stdout.is_empty());
+        assert_eq!(
+            stage.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        let withdraw = ok(invoke(
+            root,
+            &["withdraw-local", &base, &tree, commit],
+            &json!({}),
+        ));
+        assert_eq!(withdraw["restored"], false);
+        let restore = invoke(root, &["restore-local", &base, &tree, commit], &json!({}));
+        assert_eq!(restore.status.code(), Some(1));
+        assert!(restore.stdout.is_empty());
+        assert_eq!(
+            restore.stderr,
+            b"renovo: NuGet lock verification required\n"
+        );
+        assert_eq!(
+            git(
+                root,
+                &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")]
+            ),
+            commit
+        );
+        assert_eq!(git(root, &["status", "--porcelain"]), status);
+        assert_eq!(git(root, &["write-tree"]), index);
+        let reviewed_restore = ok(invoke(
+            root,
+            &["restore-nuget-lock", "trial", &base, &tree, commit],
+            &input,
+        ));
+        assert_eq!(reviewed_restore["restored"], true);
+        assert_eq!(reviewed_restore["commit"], commit);
+        assert_eq!(
+            git(
+                root,
+                &["rev-parse", &format!("refs/heads/renovo/{base}/{tree}")]
+            ),
+            commit
+        );
+        assert!(!git(root, &["show-ref"]).contains(&format!("refs/renovo/recovery/{base}/{tree}")));
+        let stage = invoke(root, &["stage-check", &base, &tree, commit], &json!({}));
+        assert_eq!(stage.status.code(), Some(1));
+        assert!(stage.stdout.is_empty());
+        assert_eq!(
+            stage.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        let again = ok(invoke(root, &["branch-nuget-lock", "trial", &base], &input));
+        assert_eq!(again["created"], false);
+        assert_eq!(again["commit"], commit);
+        assert_eq!(git(root, &["status", "--porcelain"]), status);
+        assert_eq!(git(root, &["write-tree"]), index);
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
+    }
+}
+
+#[test]
+fn leaf_branch_refuses_unreported_tracked_projects_controls_and_lock_like_files() {
+    for marker in [
+        "Other.csproj",
+        "sub/Other.fsproj",
+        "Directory.Build.props",
+        "Directory.Build.targets",
+        "Directory.Packages.props",
+        "other/Directory.Build.props",
+        "packages.config",
+        "NuGet.Config",
+        "global.json",
+        "other/packages.Other.lock.json",
+        "other/lock.lock.json",
+        "obj/setup.txt",
+        "App.slnx",
+        "build.rsp",
+        "package.nuspec",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut input = request(None);
+        initialize(root, &mut input, "sha1");
+        write(root, marker, "# unreported fixture\n");
+        git(root, &["add", marker]);
+        git(root, &["commit", "-qm", "extra tracked control"]);
+        let base = git(root, &["rev-parse", "HEAD"]);
+        input["revision"] = base.clone().into();
+        // A valid subset may be inspected, but it cannot create a local ref.
+        assert!(
+            invoke(root, &["verify-nuget-lock", "trial", &base], &input)
+                .status
+                .success(),
+            "{marker}"
+        );
+        branch_held(root, &base, &input, BRANCH_HOLD);
+        assert!(!git(root, &["show-ref"]).contains("refs/heads/renovo/"));
+    }
+}
+
+#[test]
+fn leaf_branch_rejects_mismatched_base_or_stale_immutable_props_and_preserves_arbitrary_read_only_paths()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut input = inherited_request(
+        CENTRAL,
+        "locks/App.packages.lock.json",
+        &inherited_project("1.0.0"),
+    );
+    let base = initialize(root, &mut input, "sha1");
+    let mut bad = input.clone();
+    bad["trusted"][0]["leaf"] = false.into();
+    branch_held(root, &base, &bad, RECEIPT_HOLD);
+    let mut bad = input.clone();
+    bad["revision"] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into();
+    branch_held(root, &base, &bad, RECEIPT_HOLD);
+    let mut bad = input.clone();
+    bad["archives"][0]["nupkg_base64"] = "UEsDBA==".into();
+    branch_held(root, &base, &bad, RECEIPT_HOLD);
+    // The props remain semantically equivalent, but their immutable bytes
+    // differ, including when the transaction supplies a new matching SHA.
+    write(root, "Directory.Build.props", &format!("{CENTRAL}\n"));
+    git(root, &["add", "Directory.Build.props"]);
+    git(root, &["commit", "-qm", "props drift"]);
+    branch_held(root, &base, &input, BRANCH_HOLD);
+    let changed = git(root, &["rev-parse", "HEAD"]);
+    input["revision"] = changed.clone().into();
+    branch_held(root, &changed, &input, BRANCH_HOLD);
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut arbitrary = request(Some("locks/arbitrary.json"));
+    let base = initialize(root, &mut arbitrary, "sha1");
+    assert!(
+        invoke(root, &["verify-nuget-lock", "trial", &base], &arbitrary)
+            .status
+            .success()
+    );
+    branch_held(root, &base, &arbitrary, BRANCH_HOLD);
+}
+
+#[cfg(unix)]
+#[test]
+fn leaf_branch_rejects_a_nonregular_tracked_entry_even_when_unrelated() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut input = request(None);
+    initialize(root, &mut input, "sha1");
+    std::os::unix::fs::symlink("README.md", root.join("linked")).unwrap();
+    git(root, &["add", "linked"]);
+    git(root, &["commit", "-qm", "unreviewed symlink"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    input["revision"] = base.clone().into();
+    branch_held(root, &base, &input, BRANCH_HOLD);
+}
+
+const RESTORE_HOLD: &[u8] = b"renovo: NuGet leaf restoration failed\n";
+
+fn restore_held(
+    root: &Path,
+    input: &Value,
+    base: &str,
+    tree: &str,
+    commit: &str,
+    diagnostic: &[u8],
+) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let result = invoke(
+        root,
+        &["restore-nuget-lock", "trial", base, tree, commit],
+        input,
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(result.stderr, diagnostic);
+    assert!(result.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
+#[test]
+fn explicit_restore_requires_fresh_receipts_actual_recovery_identity_and_base() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut input = request(None);
+    let base = initialize(root, &mut input, "sha256");
+    let branch = ok(invoke(root, &["branch-nuget-lock", "trial", &base], &input));
+    let commit = branch["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    // No recovery ref yet. An explicit restore cannot replace an existing branch.
+    restore_held(root, &input, &base, &tree, commit, RESTORE_HOLD);
+    ok(invoke(
+        root,
+        &["withdraw-local", &base, &tree, commit],
+        &json!({}),
+    ));
+    for (pointer, value) in [
+        ("/trusted/0/leaf", json!(false)),
+        ("/trusted/0/content_hash", json!("invalid")),
+        ("/archives/0/nupkg_base64", json!("UEsDBA==")),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut bad = input.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        restore_held(root, &bad, &base, &tree, commit, RECEIPT_HOLD);
+    }
+    restore_held(root, &input, &base, &base, commit, RESTORE_HOLD);
+    restore_held(root, &input, &base, &tree, &base, RESTORE_HOLD);
+    // Advance an actual base without changing the review files; the old
+    // receipt cannot restore a candidate against the different HEAD.
+    write(root, "README.md", "later base\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "later base"]);
+    let later = git(root, &["rev-parse", "HEAD"]);
+    restore_held(root, &input, &base, &tree, commit, RESTORE_HOLD);
+    assert_eq!(git(root, &["rev-parse", "HEAD"]), later);
+    assert_eq!(
+        git(
+            root,
+            &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")]
+        ),
+        commit
+    );
+}
+
+#[test]
+fn explicit_restore_refuses_extra_missing_mode_changed_or_different_candidate_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut input = request(Some("locks/App.lock.json"));
+    let base = initialize(root, &mut input, "sha1");
+    let lock_path = "locks/App.lock.json";
+    let patch = ok(invoke(root, &["verify-nuget-lock", "trial", &base], &input));
+    for mode in [
+        "extra",
+        "missing",
+        "stale",
+        "mode",
+        "wrong-path",
+        "wrong-parent",
+    ] {
+        // These are deliberately fabricated candidate trees in the disposable
+        // local fixture. The approved review remains the real expected patch.
+        git(root, &["reset", "--hard", &base]);
+        write(root, FILE, patch[FILE].as_str().unwrap());
+        if mode != "missing" && mode != "wrong-path" {
+            let content = patch[lock_path].as_str().unwrap();
+            if mode == "stale" {
+                write(root, lock_path, &content.replace("1.1.0", "1.0.0"));
+            } else {
+                write(root, lock_path, content);
+            }
+        }
+        if mode == "extra" {
+            write(root, "README.md", "extra unreviewed change\n");
+        }
+        if mode == "wrong-path" {
+            write(
+                root,
+                "locks/Other.lock.json",
+                patch[lock_path].as_str().unwrap(),
+            );
+        }
+        git(root, &["add", "."]);
+        if mode == "mode" {
+            git(root, &["update-index", "--chmod=+x", FILE]);
+        }
+        let tree = git(root, &["write-tree"]);
+        let commit = if mode == "wrong-parent" {
+            git(root, &["commit-tree", &tree, "-m", "wrong parent fixture"])
+        } else {
+            git(
+                root,
+                &[
+                    "commit-tree",
+                    &tree,
+                    "-p",
+                    &base,
+                    "-m",
+                    "unreviewed fixture",
+                ],
+            )
+        };
+        git(
+            root,
+            &[
+                "update-ref",
+                &format!("refs/renovo/recovery/{base}/{tree}"),
+                &commit,
+            ],
+        );
+        restore_held(root, &input, &base, &tree, &commit, RESTORE_HOLD);
+        assert!(
+            !git(root, &["show-ref"]).contains(&format!("refs/heads/renovo/{base}/{tree}")),
+            "{mode}"
+        );
+    }
 }

@@ -2,8 +2,8 @@
 //! supervisor's submitted snapshot alone cannot omit a tracked artifact.
 use super::check_tree;
 use crate::providers::{
-    reviewed_companions,
-    solver_companions::{DIRECT, Targets, artifact},
+    bazel_registry_guard, reviewed_companions,
+    solver_companions::{DIRECT, ExtendedTargets, Targets, artifact},
 };
 use std::collections::BTreeSet;
 
@@ -17,12 +17,15 @@ pub(super) fn check<'a>(
     }
     let targets = Targets::new(paths.clone());
     let reviewed = reviewed_companions::Targets::new(paths.clone());
-    if targets.is_empty() && reviewed.is_empty() {
+    let extended = ExtendedTargets::new(paths.clone());
+    let bazel_registry = bazel_registry_guard::Targets::new(paths.clone());
+    if targets.is_empty() && reviewed.is_empty() && extended.is_empty() && bazel_registry.is_empty()
+    {
         return Ok(());
     }
     let mut inventory = reviewed_companions::Inventory::default();
     check_tree(base, |path, _, _| {
-        if targets.conflicts(path) {
+        if targets.conflicts(path) || extended.conflicts(path) || bazel_registry.conflicts(path) {
             return false;
         }
         reviewed.observe(&mut inventory, path);

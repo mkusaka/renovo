@@ -32,6 +32,7 @@ impl From<RangeStrategy> for Strategy {
             RangeStrategy::Auto => Self::Auto,
             RangeStrategy::Replace => Self::Replace,
             RangeStrategy::Bump => Self::Bump,
+            RangeStrategy::Pin => Self::Pin,
         }
     }
 }

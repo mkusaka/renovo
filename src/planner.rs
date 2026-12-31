@@ -1,6 +1,7 @@
 //! Deterministic, offline planning for the supported Renovate configuration subset.
 //! No I/O, credentials, or ambient clock. A missing lookup is distinct from an empty one.
 use crate::{Dependency, Group, Update, providers::package_manager};
+mod action_tags;
 mod categories;
 mod config;
 mod current_age;
@@ -20,7 +21,9 @@ pub mod operations;
 mod ranges;
 pub mod recommended;
 mod rule_index;
+mod unlocked_scopes;
 use ranges::{Projection, RangeStrategy};
+mod literal_scopes;
 pub mod migrate;
 mod time;
 mod versioning;
@@ -637,6 +640,7 @@ pub struct PreparedPlan {
     cfg: Config,
     optional_npm_timestamp: bool,
     projected_defaults: bool,
+    node_pin_read_only: bool,
     docker_template: crate::custom::DockerTemplates,
 }
 
@@ -646,7 +650,34 @@ pub fn prepare(
     layers: &[&str],
     presets: &BTreeMap<String, String>,
 ) -> Result<(PreparedPlan, crate::custom::CustomManagers), String> {
-    Ok(prepared_policy(config::read(layers, presets)?, false))
+    let cfg = config::read(layers, presets)?;
+    validate_node_pin(&cfg, false)?;
+    Ok(prepared_policy(cfg, false))
+}
+
+// The staged Node locked-pin selection is deliberately only a reviewed read-only policy
+// pair. A general pin strategy, a root/manager Node default or a Node
+// rule without pin may never enter patch/evidence/publication paths.
+fn validate_node_pin(cfg: &Config, read_only: bool) -> Result<(), String> {
+    if matches!(cfg.versioning, Versioning::Node)
+        || matches!(cfg.range_strategy, Some(RangeStrategy::Pin))
+        || cfg
+            .managers
+            .values()
+            .any(|manager| matches!(manager.range_strategy, Some(RangeStrategy::Pin)))
+    {
+        return Err("node pin requires an explicit reviewed package rule".into());
+    }
+    for rule in &cfg.package_rules {
+        let node = matches!(rule.versioning, Some(Versioning::Node));
+        let pin = matches!(rule.range_strategy, Some(RangeStrategy::Pin));
+        if (node || pin) && (!read_only || node != pin) {
+            return Err(
+                "node pin requires a reviewed read-only versioning and strategy pair".into(),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn prepared_policy(
@@ -663,6 +694,7 @@ fn prepared_policy(
         cfg,
         optional_npm_timestamp,
         projected_defaults: false,
+        node_pin_read_only: false,
         docker_template: custom.docker(),
     };
     (prepared, custom)
@@ -715,7 +747,10 @@ pub fn prepare_read_only_plan(
     {
         return Err("unsupported scoped timestamp policy".into());
     }
-    Ok(prepared_policy(cfg, optional))
+    validate_node_pin(&cfg, true)?;
+    let (mut prepared, custom) = prepared_policy(cfg, optional);
+    prepared.node_pin_read_only = true;
+    Ok((prepared, custom))
 }
 
 /// Read-only projection of independently validated Renovate defaults.
@@ -1068,6 +1103,7 @@ fn plan_eligible(
     // may already borrow the main index.
     let mut digest_types = crate::providers::declaration_index::Index::default();
     let mut current_ages = current_age::Index::default();
+    let mut literal_index = literal_scopes::Index::default();
     // Only source-aware snapshots can distinguish the local declaration name
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
@@ -1134,6 +1170,7 @@ fn plan_eligible(
     let mut warnings = BTreeSet::new();
     let mut schedule_filtered = false;
     let mut unusable_catalog = false;
+    let mut unlocked = unlocked_scopes::Memo::new(files);
     for (i, dep) in deps.iter().enumerate() {
         if skipped.get(i) == Some(&true) {
             continue;
@@ -1238,6 +1275,9 @@ fn plan_eligible(
                 ("maven", "maven") => Versioning::Maven,
                 ("gradle", "maven") => Versioning::Gradle,
                 ("github-actions", "github-tags") => Versioning::GithubActions,
+                ("composer", "packagist") => Versioning::Composer,
+                ("bazel-module", "bazel") => Versioning::BazelModule,
+                ("devbox", "devbox") => Versioning::Devbox,
                 // The pinned ordinary Go datasource defaults to SemVer.
                 // The distinct gomod profile requires an explicit choice.
                 _ => cfg.versioning,
@@ -1250,6 +1290,35 @@ fn plan_eligible(
             .rev()
             .find_map(|r| r.versioning)
             .unwrap_or(default_mode);
+        let node_mode = matches!(mode, Versioning::Node);
+        let locked_node = if node_mode {
+            if !prepared.node_pin_read_only
+                || dep.manager != "npm"
+                || dep.datasource != "npm"
+                || dep.name != "@types/node"
+                || alias
+                || dep_name != dep.name
+                || !matches!(prefix, "^" | "~")
+                || dep_type != Some("devDependencies")
+                || mode.current(raw).is_none()
+                || time.is_none()
+                || applicable.iter().any(|rule| {
+                    rule.match_current_version.is_some() || rule.match_current_age.is_some()
+                })
+            {
+                return Err(
+                    "node pin requires a reviewed direct @types/node dev range and trusted time"
+                        .into(),
+                );
+            }
+            let locked = current_ages
+                .npm_label(dep, files)
+                .and_then(|label| mode.current(label))
+                .ok_or("node pin requires a verified direct npm lock version")?;
+            Some(locked)
+        } else {
+            None
+        };
         let exact = matches!(mode, Versioning::Exact);
         if exact
             && applicable.iter().any(|rule| {
@@ -1294,47 +1363,31 @@ fn plan_eligible(
             return Err("unsupported literal ecosystem current-version selector".into());
         }
         let github_action_literal = matches!(mode, Versioning::GithubActions);
+        let maven_literal = matches!(mode, Versioning::Maven);
+        let gradle_literal = matches!(mode, Versioning::Gradle);
+        let numeric_coordinate = maven_literal || gradle_literal;
         let floating_action = github_action_literal
             && mode
                 .current(raw)
                 .is_some_and(|(_, precision)| precision < 3);
+        let composer_literal = matches!(mode, Versioning::Composer);
+        let composer_caret = composer_literal && prefix == "^";
+        if composer_literal {
+            literal_index.composer(files, dep)?;
+        }
+        if matches!(mode, Versioning::BazelModule) {
+            literal_index.bazel(files, dep)?;
+        }
+        if matches!(mode, Versioning::Devbox) && !literal_scopes::devbox_generic(&dep.name) {
+            return Err("Devbox tool-specific versioning requires an independent profile".into());
+        }
         let cargo_literal = matches!(mode, Versioning::Cargo);
         if cargo_literal {
-            // Compatible releases in an existing Cargo lock are not
-            // represented by a manifest update. Hold unexplored workspace
-            // and lock cases rather than call their artifact plan complete.
-            let files = files
-                .ok_or("Cargo literal profile requires the original unlocked root manifest")?;
-            if dep.file != "Cargo.toml"
-                || files.keys().any(|path| {
-                    path.rsplit('/').next() == Some("Cargo.lock")
-                        || (path != "Cargo.toml" && path.ends_with("/Cargo.toml"))
-                })
-                || files.get("Cargo.toml").is_none_or(|body| {
-                    body.parse::<toml_edit::DocumentMut>()
-                        .map_or(true, |doc| doc.contains_key("workspace"))
-                })
-            {
-                return Err(
-                    "Cargo literal profile requires the original unlocked root manifest".into(),
-                );
-            }
+            unlocked.cargo(&dep.file)?;
         }
         let nuget_default = matches!(mode, Versioning::Nuget);
         if nuget_default {
-            // A bare NuGet version is a minimum bound at the pinned lookup.
-            // Absence of a manifest update is not evidence that a lock is current.
-            let files = files.ok_or("NuGet default requires the original unlocked project")?;
-            if !dep.file.ends_with(".csproj") || !files.contains_key(&dep.file) {
-                return Err("NuGet default requires the original unlocked project".into());
-            }
-            let scope =
-                crate::providers::nuget::Scope::collect(std::iter::once(dep.file.as_str()))?;
-            for (path, content) in files {
-                if scope.needs_source(path)? && crate::providers::nuget::has_lock_setting(content) {
-                    return Err(crate::providers::nuget::HOLD.into());
-                }
-            }
+            unlocked.nuget(&dep.file)?;
         }
         let npm = matches!(mode, Versioning::Npm);
         if npm && (dep.datasource != "npm" || !matches!(dep.manager.as_str(), "npm" | "bun")) {
@@ -1364,7 +1417,9 @@ fn plan_eligible(
         let ruby_range = dep.manager == "bundler"
             && dep.datasource == "rubygems"
             && (prefix.starts_with("~>") || prefix.starts_with(">="));
-        let (current, flavor) = if exact {
+        let (current, flavor) = if let Some(locked) = locked_node {
+            (Some(locked), "")
+        } else if exact {
             // Literal exact strings have no numeric ordering. Do not let a
             // manager's numeric fallback turn them into ordinary updates.
             (None, "")
@@ -1545,7 +1600,16 @@ fn plan_eligible(
         {
             return Err("unsupported literal ecosystem constraints or release-age policy".into());
         }
-        let projection = if exact {
+        let projection = if node_mode {
+            if policies.iter().any(|policy| {
+                !matches!(policy.range_strategy, Some(RangeStrategy::Pin))
+                    || policy.allowed.is_some()
+                    || policy.ignore_unstable != policies[0].ignore_unstable
+            }) {
+                return Err("unsupported reviewed Node range or candidate constraint".into());
+            }
+            None
+        } else if exact {
             if policies
                 .iter()
                 .any(|policy| policy.range_strategy.is_some() || policy.allowed.is_some())
@@ -1577,6 +1641,13 @@ fn plan_eligible(
                 })
                 .transpose()?
         };
+        if !node_mode
+            && policies
+                .iter()
+                .any(|policy| matches!(policy.range_strategy, Some(RangeStrategy::Pin)))
+        {
+            return Err("pin requires a reviewed Node plan".into());
+        }
         if !exact
             && matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.current.contains(" || ")
@@ -1680,7 +1751,7 @@ fn plan_eligible(
             policies[1].named_key(dep, KINDS[1], dep_name, dep_type)?,
             policies[2].named_key(dep, KINDS[2], dep_name, dep_type)?,
         ];
-        if (same_major || literal_ecosystem.is_some()) && versions.is_empty() {
+        if (same_major || node_mode || literal_ecosystem.is_some()) && versions.is_empty() {
             unusable_catalog = true;
             warnings.insert(format!("{lookup}: missing releases"));
             for (key, policy) in keys.into_iter().zip(&policies) {
@@ -1692,12 +1763,43 @@ fn plan_eligible(
         }
         // A subset of the upstream coercion grammar is explicitly supported.
         // Never silently discard a potentially higher valid upstream release.
+        if node_mode
+            && versions
+                .iter()
+                .any(|raw| mode.candidate(raw, prefix, *precision).is_none())
+        {
+            return Err("node pin requires a canonical npm release catalog".into());
+        }
         if (same_major || literal_ecosystem.is_some())
             && versions
                 .iter()
                 .any(|raw| mode.candidate(raw, prefix, *precision).is_none())
         {
             return Err("restricted versioning requires a canonical stable release catalog".into());
+        }
+        // The pinned Gradle comparator orders an added numeric zero above
+        // a shorter label, but lookup does not reliably yield an update kind
+        // when the numeric major/minor/patch tuple is unchanged. Hold such a
+        // catalog instead of hanging or manufacturing an update kind.
+        if gradle_literal
+            && versions.iter().any(|label| {
+                numeric_pin(label).is_some_and(|(v, width)| v == *current && width > *precision)
+            })
+        {
+            return Err(
+                "Gradle equal numeric tuple requires precision-specific update review".into(),
+            );
+        }
+        // Without a currently satisfying Composer release, the pinned range
+        // lookup can report invalid-value. Do not guess that current using a
+        // later outside-range release or an unobserved lower bound.
+        if composer_caret
+            && !versions.iter().any(|label| {
+                mode.candidate(label, prefix, *precision)
+                    .is_some_and(|candidate| literal_scopes::caret_contains(current, &candidate))
+            })
+        {
+            return Err("Composer caret requires a satisfying observed current release".into());
         }
         // Reuse decoding that selection already performs. A parsed release
         // need not advance the version to establish catalog coverage.
@@ -1737,6 +1839,16 @@ fn plan_eligible(
         // Renovate's getBucket returns "latest" before checking any finer
         // split flags. Keep one winner per declaration when every effective
         // policy requests that mode, even if their rendered names differ.
+        let node_context = if node_mode {
+            let clock = time.ok_or("node pin requires trusted time")?;
+            let current_label = current.to_string();
+            Some((
+                clock.now,
+                versions.iter().any(|label| label == &current_label),
+            ))
+        } else {
+            None
+        };
         let latest_only = policies.iter().all(|policy| !policy.major);
         // Values outside SemVer cannot be used in ranges or in a
         // numeric branch series. Skip such releases before selection.
@@ -1832,10 +1944,15 @@ fn plan_eligible(
             } else if floating_action {
                 // Do not move within the currently floating major/minor
                 // line. A new candidate must represent a different line.
-                next.major > current.major
-                    || (*precision == 2
-                        && next.major == current.major
-                        && next.minor > current.minor)
+                action_tags::advances(
+                    *precision,
+                    current.major,
+                    current.minor,
+                    next.major,
+                    next.minor,
+                )
+            } else if composer_caret {
+                next > *current && !literal_scopes::caret_contains(current, &next)
             } else if cargo_literal && prefix.is_empty() {
                 // A canonical bare Cargo declaration is an implicit caret.
                 // In-range releases can update a lock but not this manifest.
@@ -1877,7 +1994,8 @@ fn plan_eligible(
                 || policy
                     .allowed
                     .is_some_and(|r| !r.matches_observed(&next, candidate_tag))
-                || (policy.ignore_unstable
+                || (!node_mode
+                    && policy.ignore_unstable
                     && !next.pre.is_empty()
                     && (current.pre.is_empty()
                         || if extended {
@@ -1886,6 +2004,19 @@ fn plan_eligible(
                             (next.major, next.minor, next.patch)
                                 != (current.major, current.minor, current.patch)
                         }))
+            {
+                continue;
+            }
+            if let Some((now, current_present)) = node_context
+                && !crate::node_lts::candidate_allowed(
+                    current.major,
+                    current_present,
+                    !current.pre.is_empty(),
+                    next.major,
+                    !next.pre.is_empty(),
+                    policy.ignore_unstable,
+                    now,
+                )
             {
                 continue;
             }
@@ -1909,11 +2040,12 @@ fn plan_eligible(
                 }
             }
             let key = (!latest_only).then(|| (&keys[index], policy.series(KINDS[index], &next)));
-            let observed = if extended || go_commit.is_some() || github_action_literal {
-                raw.as_str()
-            } else {
-                ""
-            };
+            let observed =
+                if extended || go_commit.is_some() || github_action_literal || numeric_coordinate {
+                    raw.as_str()
+                } else {
+                    ""
+                };
             best.consider(
                 key,
                 (next, candidate_numbers, observed),
@@ -1924,11 +2056,20 @@ fn plan_eligible(
                         // Renovate uses the last element of a stable sort.
                         // Equal spellings of the current pin were excluded above.
                         image_rank(candidate, *digits) >= image_rank(previous, *old_digits)
-                    } else if github_action_literal {
+                    } else if maven_literal {
+                        // Maven considers trailing zeroes equal; fixed
+                        // lookup uses the last input spelling on a tie.
+                        candidate >= previous
+                    } else if gradle_literal || github_action_literal {
+                        // Numeric Gradle compares the longer token sequence
+                        // above its equivalent shorter one.
                         // For canonically spelled equivalent labels the
                         // longer observed numeric tag is the stable tie-break.
-                        candidate > previous
-                            || (candidate == previous && label.len() > previous_label.len())
+                        action_tags::prefers(
+                            candidate.cmp(previous),
+                            label.len(),
+                            previous_label.len(),
+                        )
                     } else {
                         candidate > previous
                     }
@@ -2010,7 +2151,12 @@ fn plan_eligible(
             bucket.updates.push(Candidate {
                 group_single_updates: policy.group_single_updates,
                 dep,
-                next: if let Some(range) = projection {
+                next: if node_mode {
+                    // The virtual reviewed pin stage has already fixed the
+                    // current to the verified lock. The subsequent source
+                    // candidate is an exact preview, not a direct raw range edit.
+                    next.to_string()
+                } else if let Some(range) = projection {
                     if range.needs_companion(&next) {
                         return Err("Ruby bump requires a compound requirement".into());
                     }
@@ -2023,6 +2169,8 @@ fn plan_eligible(
                     } else {
                         format_pin(prefix, &range.lower_bound(&next), *precision, "")
                     }
+                } else if composer_caret {
+                    format!("^{}", literal_scopes::caret_replacement(&next))
                 } else if cargo_requirement && *precision == 2 && next.major != current.major {
                     // A new non-zero major starts its caret line at M.0.
                     format!("{}.0", next.major)
@@ -2034,16 +2182,12 @@ fn plan_eligible(
                     // Only return a label that really occurs in the
                     // reviewed release list. Never reduce the original
                     // precision if only a less-specific tag is observed.
-                    let mut selected = None;
-                    for level in *precision..=3 {
+                    action_tags::observed(*precision, |level| {
                         let label = format_pin(prefix, &next, level, "");
-                        if versions.iter().any(|item| item == &label) {
-                            selected = Some(label);
-                            break;
-                        }
-                    }
-                    selected.ok_or("action tag precision reduction requires explicit review")?
-                } else if extended || promoted.is_some() {
+                        versions.iter().any(|item| item == &label).then_some(label)
+                    })
+                    .ok_or("action tag precision reduction requires explicit review")?
+                } else if numeric_coordinate || extended || promoted.is_some() {
                     observed.to_owned()
                 } else {
                     format_pin(prefix, &next, *precision, flavor)

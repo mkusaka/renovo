@@ -300,7 +300,8 @@ fn gradle(file: &str, content: &str, root: &Table, hits: &mut Vec<Hit>) {
                     && s.bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
             })
-            && Version::parse(&content[span.clone()]).is_ok()
+            && (Version::parse(&content[span.clone()]).is_ok()
+                || super::numeric_pin(&content[span.clone()]).is_some())
         {
             hits.push(hit(file, content, ("gradle", "maven"), &module, span));
         }

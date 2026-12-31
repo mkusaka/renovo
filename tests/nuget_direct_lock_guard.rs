@@ -20,7 +20,7 @@ fn snapshot(path: &str) -> Value {
     let config = json!({
         "customManagers":[{
             "customType":"regex",
-            "managerFilePatterns":["/packages(?:\\..+)?\\.lock\\.json$/i"],
+            "managerFilePatterns":["/\\.json$/i"],
             "matchStrings":["\"resolved\"\\s*:\\s*\"(?<currentValue>[0-9.]+)\""],
             "depNameTemplate":"Demo.Leaf",
             "datasourceTemplate":"nuget",
@@ -209,5 +209,96 @@ fn restoring_a_stale_nuget_manifest_candidate_rechecks_the_approved_lock_tree() 
         &PROJECT.replace("1.0.0", "1.1.0"),
         &base,
         b"renovo: unsupported project layout\n",
+    );
+}
+
+#[test]
+fn direct_custom_lock_suffix_cannot_bypass_the_reviewed_path_with_a_hidden_owner() {
+    for (format, path) in [
+        ("sha1", "locks/App.lock.json"),
+        ("sha256", "locks/CUSTOM.LOCK.JSON"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        git(
+            root,
+            &[
+                "init",
+                "-q",
+                "-b",
+                "main",
+                &format!("--object-format={format}"),
+            ],
+        );
+        let source = PROJECT.replace("</PropertyGroup>", &format!(
+            "<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><NuGetLockFilePath>{path}</NuGetLockFilePath></PropertyGroup>"
+        ));
+        fs::write(root.join("App.csproj"), source).unwrap();
+        fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        fs::write(root.join(path), LOCK).unwrap();
+        git(root, &["add", "."]);
+        git(root, &["commit", "-qm", "custom owner"]);
+        let base = git(root, &["rev-parse", "HEAD"]);
+        let hidden = snapshot(path);
+        let observation = invoke(root, &["extract"], Some(&hidden));
+        assert!(observation.status.success() && observation.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&observation.stdout)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        held(invoke(root, &["plan"], Some(&hidden)), HOLD);
+        held(invoke(root, &["patch", "lock-only"], Some(&hidden)), HOLD);
+        held(
+            invoke(root, &["branch", "lock-only", &base], Some(&hidden)),
+            HOLD,
+        );
+        prior_candidate(
+            root,
+            path,
+            &LOCK.replace("resolved\":\"1.0.0", "resolved\":\"1.1.0"),
+            &base,
+            HOLD,
+        );
+    }
+}
+
+#[test]
+fn an_unrelated_json_custom_edit_and_unrelated_suffix_do_not_claim_a_manifest_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    fs::write(root.join("catalog.json"), LOCK).unwrap();
+    fs::write(root.join("App.csproj"), PROJECT).unwrap();
+    fs::write(root.join("unrelated.lock.json"), LOCK).unwrap();
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "unrelated fixtures"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    let json = snapshot("catalog.json");
+    for args in [
+        vec!["plan"],
+        vec!["patch", "lock-only"],
+        vec!["branch", "lock-only", &base],
+    ] {
+        let result = invoke(root, &args, Some(&json));
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{args:?}"
+        );
+    }
+    let manifest = json!({"files":{"App.csproj":PROJECT,"unrelated.lock.json":LOCK},"config":"{groupName:'weekly'}",
+        "releases":{"nuget:Demo.Leaf":["1.1.0"]}});
+    let branch = invoke(root, &["branch", "weekly", &base], Some(&manifest));
+    assert!(branch.status.success() && branch.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&branch.stdout).unwrap();
+    let commit = report["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    assert!(
+        invoke(root, &["stage-check", &base, &tree, commit], None)
+            .status
+            .success()
     );
 }

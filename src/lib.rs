@@ -39,6 +39,7 @@ pub mod github;
 pub mod gitlab;
 pub mod isolation;
 pub mod lockfile;
+pub(crate) mod node_lts;
 pub mod planner;
 pub mod protocol;
 pub mod providers;

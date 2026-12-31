@@ -1,5 +1,6 @@
 //! Offline verification of a reviewed, single-project NuGet leaf proposal.
-//! This operation neither evaluates MSBuild nor grants publication rights.
+//! The read-only proposal neither evaluates MSBuild nor grants publication rights.
+//! A distinct local branch command also verifies its complete tracked layout.
 pub mod graph;
 use super::review::{files, group, objects};
 use crate::{Group, providers, unique_json};
@@ -595,10 +596,31 @@ fn approved_archives(receipts: &[Archive]) -> Result<BTreeMap<&str, &Archive>, &
     Ok(archives)
 }
 
-/// The reviewed input covers one project, its supplied ancestor props and exactly its lock. Other
-/// tracked settings, package metadata, and revision provenance must be
-/// authenticated by the supervisor. No native branch or worker is enabled.
-pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+/// Opaque checked leaf material. Only the exact existing receipt verifier can
+/// construct it; the publisher cannot accept a raw caller-supplied patch.
+pub(crate) struct LeafProposal {
+    project: String,
+    lock: String,
+    originals: Files,
+    changes: Files,
+}
+
+impl LeafProposal {
+    pub(crate) fn project(&self) -> &str {
+        &self.project
+    }
+    pub(crate) fn lock(&self) -> &str {
+        &self.lock
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked_leaf(input: &[u8], name: &str, base: &str) -> Result<LeafProposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -675,12 +697,48 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     {
         return Err(BAD);
     }
-    let patch = Files::from([
-        (file.clone(), edited),
-        (
-            expected.lock.clone(),
-            render(&expected.framework, &records)?,
-        ),
+    let project = file.clone();
+    let lock = expected.lock.clone();
+    let changes = Files::from([
+        (project.clone(), edited),
+        (lock.clone(), render(&expected.framework, &records)?),
     ]);
-    serde_json::to_value(patch).map_err(|_| BAD)
+    Ok(LeafProposal {
+        project,
+        lock,
+        originals: request.files,
+        changes,
+    })
+}
+
+/// Read-only verification of one project, its supplied ancestor props and
+/// exact selected lock. The supervisor remains responsible for provenance.
+pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+    serde_json::to_value(checked_leaf(input, name, base)?.changes).map_err(|_| BAD)
+}
+
+/// The reviewed leaf proposal is necessary but not sufficient for a local
+/// branch. The Git publisher additionally checks the closed tracked layout
+/// and every original blob before its content-addressed create-only CAS.
+pub fn branch(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "NuGet leaf branch publication failed";
+    let proposal = checked_leaf(input, name, base)?;
+    let published = crate::git::create_nuget_leaf_branch(base, &proposal).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
+}
+
+/// Restore only the exact recovered local candidate whose complete original
+/// leaf receipt is independently rechecked. The generic restoration path
+/// remains held for these artifacts, and no remote stage is authorized.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "NuGet leaf restoration failed";
+    let proposal = checked_leaf(input, name, base)?;
+    crate::git::restore_nuget_leaf(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
 }

@@ -44,6 +44,18 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/gradle_calend
 "$work/gradle-calendar" --exact concrete_gradle_calendar_conversion
 "$work/gradle-calendar" --exact exhaustive_gradle_midnight_dates
 
+# Verify the exact GitHub Actions numeric-tag selection boundary.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/github_action_conditions.rs -o "$work/action-tags"
+"$work/action-tags" --exact concrete_github_action_tag_conditions
+
+# Check the fixed shared UTC Node schedule and candidate admission.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/node_lts_conditions.rs -o "$work/node-lts"
+"$work/node-lts" --exact concrete_node_lts_schedule_conditions
+
+# Check full-width composite release age and finite group review controls.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_conditions.rs -o "$work/composite"
+"$work/composite" --exact concrete_composite_review_conditions
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

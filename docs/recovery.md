@@ -756,3 +756,307 @@ has SHA-256
 The exact latest integrated/hosted reference run, independent
 same-source helper build and the separate hosted more-ecosystem
 comparison failure still require their own evidence.
+
+### Exact optimized wave2-to-wave5 native restart and interruption recheck
+
+A separately pinned pair used the earlier reviewed official release
+and the independently built fifth-continuation optimized package.
+The candidate package's own exact checkout at
+`44435f8eee7ed65c37cb8a923cd89e4f82ae4ab888601b672209d3f6e7926d74`
+was read from an independent Git checkout; no newer README, LICENSE,
+Cargo.lock or regenerated archive was substituted.
+
+| Input | Previous | Candidate |
+| --- | --- | --- |
+| Exact source Git object | `177805206f4c9b088996e841ef131ea7fb9c8d9ab115a99d8ab120df5fde4cac` | `44435f8eee7ed65c37cb8a923cd89e4f82ae4ab888601b672209d3f6e7926d74` |
+| Release executable SHA-256 | `ab12d8336c02486d3b7168bc71f252793e46b296c0a4442836e9022d1e8e767e` | `9bda08bd7f724722353dd4a6b8f8ae9051863b5a6e45cec7bdfd8ad55597f81f` |
+| Verified archive SHA-256 | `deea6fb0b7360c9e4530d1741d52b21ddb334b3c3cf4c1047454e31c53c3d5ce` | `e7be4ae9caddd1fa65ef65d9ab8b1131769c187e25c8ad0ad6060af239c81c84` |
+
+Both actual native archive receipts documented x86-64 GLIBC maximum
+2.39/no DT_RELR requirement and unchanged common SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+The independently pinned public corpus commitment remained
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`.
+
+Five complete fresh installations each exercised previous → candidate
+→ previous, with a process overlapping both selector switches.
+The [raw paired recovery result](recovery-evidence/wave2-wave5-recovery-5cycles.json)
+shows 240 fresh planners, 80 exact upgrade and 80 exact rollback
+comparisons, ten exact overlapping reports and 15 verified selections.
+Descriptor count remained four; the repeated driver checked no
+remaining direct children. The private scratch parent was empty
+after the run, both source Git objects and original package hashes
+were rechecked unchanged. The median full cycle was 5,643.596 ms,
+maximum 6,946.991 ms. This is a repeated functional recovery
+measurement on a shared host, not a performance improvement claim.
+
+A separate [actual candidate interruption
+rehearsal](recovery-evidence/wave5-interrupted-package.json) injected
+exit 72 after the first archive replacement, refused an incorrect
+recovery pin, restored the exact original native archive, confirmed
+an idempotent retry with no second rename and the unchanged source.
+The recovered exact mixed plan SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`
+matched prior reviewed output. This recheck applies to the exact
+unsigned optimized package, not a signature, external deployment or
+the durable state of a later revision.
+
+To distinguish earlier local public replay runs using an older
+helper, the same-source release executable and freshly built
+Actions helper SHA-256
+`16ba1b9ffd7f85facd4a63375400831f6cc9c7853404c887bedbc41a2501eb3d`
+were also independently used together in
+[the exact public Actions history replay](recovery-evidence/wave5-exact-actions-history.txt).
+The fixed four public history cases yielded six identical observations,
+32 lifecycle and 42 SCM controls, all passed without remote writes.
+This is the exact helper-specific stage; the current full fresh
+Reference run remains a separate whole-stage gate.
+
+### Fifth continuation hosted preview and worker recovery
+
+The exact branch `verification/continuation-5-20261231` at
+`dec3952b87329165a1797f43305807dd8c510a98feb404c8ff00ad348aae3eb3`
+(tree `2a7b44e14a1eeea54a65b8d049b44765b34722d41daf1e2e1065099bd23496c5`)
+completed [CI #219](https://github.com/mkusaka/renovo/actions/runs/52987203176),
+[test job 164060547059](https://github.com/mkusaka/renovo/actions/runs/52987203176/job/164060547059).
+The actual hosted job passed all of its steps, including official
+Nextest **1,672/1,672**, 34 declared skipped, the deny-warnings Clippy
+step, **842/842** Python tests, path-remapped preview packaging and
+verification, peer/self-host gates, rootless OCI and actual
+worker-generation gates. The SCM-observation job intentionally skipped
+on this non-main candidate; this result does not establish a main
+observation, arm64 candidate build or signed production promotion.
+
+The actual x86-64 candidate preview and interruption rehearsal emitted:
+
+| Item | SHA-256 |
+| --- | --- |
+| Hosted unsigned archive | `4802b5c5a3c419530332243b214b5c93b7c8a3fb0f951ef966f9dcfc1deed382` |
+| Hosted native binary | `37c9f8bb5700a561afdf5f2865729b2b6fd4e5c498259c4278a7ceadd7bea906` |
+| SBOM | `1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40` |
+| Mixed report | `f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18` |
+
+`interrupted_exit=72`, `wrong_pin_refused=true`, `restored=true`,
+`retry_renamed=false`, and `source_unchanged=true`. These hashes are
+from the hosted job, not the separately built local wave5 archive.
+
+The same job's actual worker cgroup evidence included the 1,024-direct
+update npm lock generation (96,465 lock bytes, 44,965,888 peak bytes
+under 268,435,456 maximum bytes), and the three-worker scheduler
+fixtures below. The job emitted these measured resident bounds from
+its real runtime and all admissions returned their reservations; the
+local development host without a delegated cgroup cannot independently
+supply this evidence.
+
+| Budget peak reserved MiB | Peak outstanding jobs | Budget stalls | Largest worker peak bytes | Each worker limit bytes | Reserved at exit MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 2 | 1 | 36,872,192 | 536,870,912 | 0 |
+| 256 | 2 | 1 | 36,941,824 | 134,217,728 | 0 |
+| 128 | 1 | 2 | 37,048,320 | 134,217,728 | 0 |
+
+These are hosted platform-specific engineering recovery, not a
+substitute for the independent Reference/main checks, the native
+arm64 artifact gate or live production private-registry/SCM isolation.
+
+### Fifth continuation exact optimized final public replay
+
+The exact optimized native release and its matching Actions history helper
+were built from production source
+`44435f8eee7ed65c37cb8a923cd89e4f82ae4ab888601b672209d3f6e7926d74`.
+The final corrected driver source is
+`f11abd5171eadecec427ae36c10feda6f1263ed2b6585b33f443a55531f854a0`;
+there is no difference between these revisions in `src`, `Cargo.lock`,
+`README.md` or `LICENSE`. The driver SHA-256 is
+`2ef5c48872722e1ceb55124984cb2d156e7f3fbdd8899b67c340c765cc54b218`.
+
+A fresh full Reference run exhausted its local outer 1,740-second limit
+before final `public_replay` emitted its report. The completed preceding
+stages are independent evidence; the timed-out monolithic invocation is
+not a success. The assigned final stage was rerun independently against
+that exact release and matching helper, the already prepared verified
+Renovate revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114` (source archive
+SHA-256 `bef5ec52209c2b47529063225aa64fb77cc768d61cc178d301be64a952a3556f`)
+and the pinned public corpus and npm subset, without repeating the full
+setup. The same standalone replay driver's explicit native and helper
+SHA-256 approvals were supplied. The isolated driver used Node 24.22.3,
+Python 3.13.5, system Git 2.47.3 and its regular sanitized child
+environment. The separate fixed Git 2.56.1 evidence above is not being
+attributed to this run.
+
+**Exit 0, 27/27 stages passed, zero failures or timeouts, 189 seconds
+elapsed**. All corrected ordinary-artifact holds, Go sums, Ruby lock,
+Actions history, public shadow, pinned manager/policy comparisons, both
+SHA-1 and SHA-256 branch paths and the final public performance budget
+passed. All individual stage deadlines remained 600 seconds; no stage
+was removed or made optional. The performance stage is a local budget
+check during regular shared work, not an isolated paired speed comparison.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Exact optimized native executable | `9bda08bd7f724722353dd4a6b8f8ae9051863b5a6e45cec7bdfd8ad55597f81f` |
+| Exact native Actions history helper | `16ba1b9ffd7f85facd4a63375400831f6cc9c7853404c887bedbc41a2501eb3d` |
+| [Raw validated replay result](recovery-evidence/44435f8-optimized-public-replay.json) | `59fa46c6e7d1a065aa59416dcd8cc59c61f50ce56bf2564de24cdc7914acbdcc` |
+| [Original ordered public stage outcomes](recovery-evidence/44435f8-optimized-public-replay-stages.txt) | `2d3e2133f66c83ee04dcaffe1c70ad918ce3a0f702e8bb3edbf8cd6221f440e5` |
+
+This closes the timed-out final stage as separately verified local
+engineering evidence for the exact optimized build and corrected driver.
+It does not turn an older hosted Reference failure or a terminated
+monolithic invocation into a hosted success; the new main/reference
+workflow and candidate architecture checks remain distinct.
+
+### Sixth continuation exact optimized final public replay
+
+The exact native release and same-source Actions helper from fixed
+production/driver checkout
+`f81676ba8b53bce4eb5e751636441ee5020374fbff19755379338e7235b95783`
+were independently replayed through the unchanged public driver
+(SHA-256 `2ef5c48872722e1ceb55124984cb2d156e7f3fbdd8899b67c340c765cc54b218`).
+Both executables retained their explicitly supplied approved digests.
+The same previously verified pinned Renovate revision
+`f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, source archive, staged public
+and npm corpus, exact stage roster and 600-second per-stage time limits
+were preserved. Node 24.22.3, Python 3.13.5 and isolated system Git 2.47.3
+were used for this actual comparison. No setup stage or guard was
+relaxed, and no external registry or SCM publication occurred.
+
+**Exit 0, 27/27 stages passed in 229 seconds**, including the paired
+Go/Ruby/Cargo/public/npm graphs, same-source Actions helper, manager and
+policy scopes, both SHA-1 and SHA-256 branch replays and the final
+native public resource-budget check. No stage failed or timed out.
+The run occurred during normal cooperating builds, not the separately
+coordinated quiet performance window; its elapsed time should not be
+used as an apples-to-apples throughput difference from wave five.
+
+| Input / evidence | SHA-256 |
+| --- | --- |
+| Actual optimized native executable | `ab5962d2c5df9e493a2f6a28273d93733b9c79644cd95bf9fc914f4a110eeca9` |
+| Same-build Actions history helper | `7e81ebe4e12e373b9b203cb784761bc641b661800a4fca18103e48d357d0d82c` |
+| [Original validated replay JSON](recovery-evidence/f81676ba-optimized-public-replay.json) | `52cbcba7b8de4b99a463f71ff5de8687ac3dbb3aef77207ea8ffef22910ea2c1` |
+| [Ordered original public stage outcomes](recovery-evidence/f81676ba-optimized-public-replay-stages.txt) | `2d3e2133f66c83ee04dcaffe1c70ad918ce3a0f702e8bb3edbf8cd6221f440e5` |
+
+This is exact optimized local evidence, distinct from a new remotely
+hosted Reference or architecture-candidate run, and from full actual
+production registry/worker/SCM operation. The final `public_performance`
+stage measures the native planner against its absolute resource budgets;
+it does not time an actual upstream Renovate runtime and should not be
+reported as a true upstream performance comparison.
+
+### Exact optimized wave-five to wave-six actual package recovery
+
+Five complete native package restart/rollback cycles used the previously
+verified independent preview source
+`44435f8eee7ed65c37cb8a923cd89e4f82ae4ab888601b672209d3f6e7926d74`
+and the exact sixth-generation optimized source
+`f81676ba8b53bce4eb5e751636441ee5020374fbff19755379338e7235b95783`.
+Each independently approved unsigned archive was checked using its own
+verified Git object metadata, not the other revision's mutable documents.
+
+| Item | Previous | Candidate |
+| --- | --- | --- |
+| Archive SHA-256 | `e7be4ae9caddd1fa65ef65d9ab8b1131769c187e25c8ad0ad6060af239c81c84` | `7b8d4c4ecb06fa632ae429a0b36945f91504a8edd64de2174bbff5a6532c8cd3` |
+| Executable SHA-256 | `9bda08bd7f724722353dd4a6b8f8ae9051863b5a6e45cec7bdfd8ad55597f81f` | `ab5962d2c5df9e493a2f6a28273d93733b9c79644cd95bf9fc914f4a110eeca9` |
+
+The same pinned 16-case public pair commitment
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`
+was replayed in fresh disposable installations. Both receipts again
+recorded x86-64, required GLIBC maximum 2.39, no DT_RELR requirement and
+common SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+The first local invocation stopped during receipt setup because `rustc`
+was absent from the default PATH, before any paired recovery operation.
+The diagnostic was reproduced and the normal fixed official Rust
+1.101.0 toolchain environment supplied; no receipt, archive or recovery
+check was bypassed.
+
+The corrected actual run completed all five cycles (31 seconds, exit 0)
+with 240 fresh planners, 80 exact upgrade plus 80 exact rollback
+reports, ten exact overlaps and 15 verified selectors. Descriptor count
+remained four; the repeated driver found no remaining direct children.
+The separate scratch parent was empty after completion and the original
+source Git objects and both archive SHA-256 values were rechecked
+unchanged. [Raw verified result](recovery-evidence/wave5-wave6-recovery-5cycles.json)
+SHA-256 `305fc34524da03fefa7b1363cbc1e6ed17ad43684964ee9ca4ab6afa413b2302`.
+Median full cycle 5,583.809 ms, maximum 7,288.718 ms: this is functional
+recovery under shared work, not a quiet performance comparison or a
+claim about signing, arm64 or production rollout.
+
+### Fifth continuation main hosted results and the two distinct remaining failures
+
+The exact fifth-continuation candidate `dec3952b87329165a1797f43305807dd8c510a98feb404c8ff00ad348aae3eb3`
+was fast-forwarded to main after candidate CI and separately completed
+local Reference evidence. Its main [CI #220](https://github.com/mkusaka/renovo/actions/runs/52991665526)
+actually completed **success** on both test and SCM-observation jobs.
+The test job passed 1,672/1,672 Nextest (34 documented skips), 842/842
+Python cases and the hosted native preview/worker/isolation checks.
+The x86-64 hosted CI interruption report again matched archive
+`4802b5c5a3c419530332243b214b5c93b7c8a3fb0f951ef966f9dcfc1deed382`,
+binary `37c9f8bb5700a561afdf5f2865729b2b6fd4e5c498259c4278a7ceadd7bea906`,
+wrong-pin refusal, exit 72, exact restoration, idempotent no-second-rename
+and source unchanged, as in the separate successful candidate CI #219.
+The actual main SCM observation succeeded; branch-only skip above is
+not counted as equivalent evidence.
+
+[Native preview #77](https://github.com/mkusaka/renovo/actions/runs/52991665671)
+was **failure overall**. Its x86-64 build job passed all 1,672 Nextest
+cases (34 skips), 842 Python cases and the actual native package
+interruption check with archive SHA-256
+`b2a1aa909f0763ac2e9c1e7806b7630e5f59e232df48036d721dd4262d784af0`,
+binary `bcf103725cddb81b8f984caf1239820b35d9a03a5e47d8c7123ac54b261a3312`,
+common SBOM `1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`,
+exact mixed report `f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+The ARM64 job [164075517739](https://github.com/mkusaka/renovo/actions/runs/52991665671/job/164075517739)
+failed at Nextest: `pip_hash_set::canonical_package_identity_preserves_display_and_exact_non_target_bytes`,
+`tests/pip_hash_set.rs:36`, explicitly a `BrokenPipe` from writing to the
+child's stdin. It ran 1,098 passing cases, one failed, 573 not run and
+34 skips. ARM64 preview packaging/receipt, and downstream review, attest,
+verify and verify-pair jobs did not establish success in this run.
+
+The deliberately unavailable `branch-pip-hash-set` CLI command rejects
+with the usage diagnostic before reading stdin. Actual fixed native
+wave-five and wave-six x86-64 executables independently reproduced the
+old test writer's race when the rejecting child had already exited
+(the original synthetic request is 9,369 wire bytes). Sending null
+stdin to that unavailable command, and requiring exact exit 1, empty
+stdout, the exact usage stderr and no local writes, passed both actual
+executables. The test-only correction at
+`952b48ca6c320e51d1f69f7d564d2c40e3689aad4150558a5aa230f2b5c6c35c`
+(`tests/pip_hash_set.rs` SHA-256
+`e057bfe2861957fd87978a0833b1330fa7e75b7ccc703919d831e03357d4e064`)
+branches only that deliberately unavailable-command test through null
+stdin; actual verify and legacy request helpers still require the full
+write to succeed and the rest of the test retains the empty private
+root assertion. Exact source targeted official Rust 1.101.0 / Nextest
+0.9.155 passed all four `pip_hash_set` cases and the targeted Clippy
+with warnings denied, as well as rustfmt/diff checks. This is verified
+local x86-64 correction evidence, not evidence of a successful ARM64
+rerun or a published pair.
+
+[Reference #81](https://github.com/mkusaka/renovo/actions/runs/52991665845)
+was **failure overall on compare only**. Its actual verify job passed
+19 independent SMT models (204 obligations, 125 controls), 22 Kani
+harness successes including the preallocated path, 14 Verus proofs
+with zero errors, Loom's 8,465 dispatcher/refund + 378 shared CAS
+histories and three covered Miri tests in each of three runs. Coverage
+passed at lines 92.73% (52,386/56,494), functions 94.23% (4,846/5,143),
+regions 89.81% (65,431/72,851), above respective 85/85/80 floors.
+The three bounded fuzzy campaigns passed 265,537, 862,149 and 336,427
+executions respectively, each in 91 observed seconds on that runner.
+The upstream surveillance job was intentionally skipped on the push.
+
+The actual compare job [164075517769](https://github.com/mkusaka/renovo/actions/runs/52991665845/job/164075517769)
+ran the complete final public stage and reported **27/27 passed, no
+failures**, using its own exact hosted binary SHA-256
+`8857774cc40a386073f8e79ae74b11cff11f10090640fc9fd431f97b49ce5a54`
+and matched helper
+`e61efc75256333ace323a5ee25829034b6fcdff625e098fbb9aa70c297fafc46`.
+The [actual recorded public summary](recovery-evidence/dec3952-hosted-reference-81-public-replay.json)
+SHA-256 `ce8f127b7cb2098db31cadfbf640b2470dc5937fa9e7ebde881c78174f7c8344`
+separately establishes the earlier public artifact/Go/Ruby replay repair
+on the hosted reference job, not just local evidence. The only named
+compare failure was `ecosystem_literal_more_oracle.py`, **phase 1 case 22**
+(the first pinned upstream Maven capture, `example:fixture` 1.2.3 with
+synthetic 1.2.3/1.2.4/1.3.0/2.0.0 releases). This is the upstream capture,
+not the native comparison phase. Hosted Node 24.22.3 and pnpm 11.29.1
+were the same versions as the separately passing local reference; the
+actual failure remains open until the deterministic upstream fixture
+correction is verified, not converted to success by the other gates.

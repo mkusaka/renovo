@@ -67,6 +67,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - [`inspect-best-practices --pr-limits`](docs/lifecycle.md#inspect-repository-pr-limits) checks whether an ordinary PR would fit the supplied concurrent and hourly usage. It cannot reserve or create a PR.
 - `inspect-best-practices-ages` reports how 20 fixed read-only queries inherit or override release age and buffer values. Use [`--npm-checks`](docs/planner.md#inspecting-optional-npm-release-timestamps) to inspect missing publication times.
 - `inspect-best-practices-groups` reports group membership and merge flags for these same probes without executing them.
+- [`inspect-best-practices-composite`](docs/best-practices-composite.md) binds a finite, reviewed ordinary npm patch scope to the original policy, lock, exact candidate identity and same-member operation previews; it never supplies an executable plan.
 - `inspect-npm-lock` checks whether an approved, in-range release catalog offers a lock-only npm update for a verified direct declaration. It cannot write a lock.
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
@@ -95,6 +96,8 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `branch-pnpm-workspace GROUP BASE_SHA` creates a [reviewed local shared pnpm branch](docs/pnpm.md#reviewed-local-shared-pnpm-branch) after authenticating the complete original roster. Remote staging remains held.
 - `verify-npm-lock-only GROUP BASE_SHA` returns a graph-preserving, independently reviewed npm lock resolution proposal without editing the manifest, running a package or creating a branch.
 - `verify-nuget-lock GROUP BASE_SHA` returns a [reviewed NuGet leaf proposal](docs/nuget.md) for one explicit project and lock. It never runs MSBuild or creates a branch.
+- `branch-nuget-lock GROUP BASE_SHA` separately creates a local branch for that reviewed leaf proposal only on the [closed single-project layout](docs/nuget.md#explicit-local-branch-for-a-reviewed-leaf). It cannot publish or stage without separate receipt authority.
+- `restore-nuget-lock GROUP BASE_SHA TREE COMMIT` re-verifies the same complete receipts to restore only an [exact reviewed local NuGet leaf candidate](docs/nuget.md#explicit-reviewed-local-recovery). Generic recovery and remote staging stay held.
 - `verify-nuget-graph GROUP BASE_SHA` checks an [explicit graph-preserving NuGet proposal](docs/nuget.md#explicit-graph-preserving-proposal) without executing a resolver or creating a branch.
 - `verify-go-leaf-sums GROUP BASE_SHA` returns a [reviewed Go direct leaf checksum proposal](docs/lockfile.md#reviewed-direct-go-leaf-checksum-proposal) preserving existing sum history. It never runs Go or creates a branch.
 - `verify-terraform-provider-lock GROUP BASE_SHA` returns a [reviewed Terraform mirror provider lock proposal](docs/lockfile.md#reviewed-terraform-mirror-provider-lock-proposal) for a complete explicit h1 platform roster. It never executes a provider.

@@ -600,3 +600,351 @@ fn changing_a_non_owner_ancestor_lock_cannot_substitute_for_the_nearest_cargo_pa
         REVIEWED_HOLD,
     );
 }
+
+const BAZEL: &str = "bazel_dep(name = \"widget\", version = \"1.2.3\")\n";
+const CONAN: &str = "[requires]\nwidget/1.2.3\n";
+const SWIFT: &str = "    .package(url: \"https://github.com/org/widget.git\", from: \"1.2.3\"),\n";
+const DEVBOX: &str = "{\"packages\":[\"widget@1.2.3\"]}\n";
+const SWIFT_RESOLVED: &str = "{\"pins\":[{\"identity\":\"widget\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/org/widget.git\",\"state\":{\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"1.2.3\"}}],\"version\":2}\n";
+
+fn extended_custom(path: &str, source: &str, expression: &str) -> Value {
+    let policy = json!({"customManagers":[{"customType":"regex","managerFilePatterns":[path],
+        "matchStrings":[expression],"depNameTemplate":"fixture/alpha","datasourceTemplate":"github-tags",
+        "versioningTemplate":"semver"}],"packageRules":[{"matchManagers":["custom.regex"],"groupName":"weekly"}]});
+    json!({"files":{(path):source},"config":policy.to_string(),"releases":{"github-tags:fixture/alpha":["1.4.5"]}})
+}
+
+#[test]
+fn bazel_conan_devbox_and_repository_wide_swift_lock_ownership_hold_stale_writes() {
+    let bazel_custom = "bazel_dep(name = \"widget\", version=\"1.2.3\")\n";
+    let conan_python = "requires = \"widget/1.2.3\"\n";
+    for (object, path, source, marker, marker_source, input) in [
+        (
+            "sha1",
+            "app/MODULE.bazel",
+            BAZEL,
+            "app/MODULE.bazel.lock",
+            "{}\n",
+            sample("app/MODULE.bazel", BAZEL, "bazel:widget"),
+        ),
+        (
+            "sha256",
+            "app/part.MODULE.bazel",
+            bazel_custom,
+            "app/MODULE.bazel.lock",
+            "{}\n",
+            extended_custom(
+                "app/part.MODULE.bazel",
+                bazel_custom,
+                "version=\"(?<currentValue>[0-9.]+)\"",
+            ),
+        ),
+        (
+            "sha1",
+            "app/conanfile.txt",
+            CONAN,
+            "app/conan.lock",
+            "{}\n",
+            sample("app/conanfile.txt", CONAN, "conan:widget"),
+        ),
+        (
+            "sha256",
+            "app/member/conanfile.txt",
+            CONAN,
+            "app/conan.lock",
+            "{}\n",
+            sample("app/member/conanfile.txt", CONAN, "conan:widget"),
+        ),
+        (
+            "sha1",
+            "app/member/conanfile.py",
+            conan_python,
+            "conan.lock",
+            "{}\n",
+            extended_custom(
+                "app/member/conanfile.py",
+                conan_python,
+                "widget/(?<currentValue>[0-9.]+)",
+            ),
+        ),
+        (
+            "sha256",
+            "app/Package.swift",
+            SWIFT,
+            "app/Package.resolved",
+            SWIFT_RESOLVED,
+            sample("app/Package.swift", SWIFT, "github-tags:org/widget"),
+        ),
+        (
+            "sha1",
+            "app/Package.swift",
+            SWIFT,
+            "Other.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+            SWIFT_RESOLVED,
+            sample("app/Package.swift", SWIFT, "github-tags:org/widget"),
+        ),
+        (
+            "sha256",
+            "app/devbox.json",
+            DEVBOX,
+            "app/devbox.lock",
+            "{}\n",
+            sample("app/devbox.json", DEVBOX, "devbox:widget"),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, marker_source);
+        let base = init(root, object);
+        let mut complete = input.clone();
+        complete["files"][marker] = marker_source.into();
+        let plan = ok(cli(root, &["plan"], Some(&complete)));
+        assert_eq!(plan["groups"].as_array().unwrap().len(), 1, "{path}");
+        hold(cli(root, &["patch", "weekly"], Some(&complete)), HOLD);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&complete)),
+            HOLD,
+        );
+        fs::remove_file(root.join(marker)).unwrap();
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&input)),
+            LAYOUT,
+        );
+        stage_restore(root, &base, path, &source.replace("1.2.3", "1.4.5"), LAYOUT);
+    }
+}
+
+#[test]
+fn extended_ownership_leaves_unrelated_directories_and_non_manifest_names_unchanged() {
+    let backup = "version=1.2.3\n";
+    for (path, source, marker, marker_source, input) in [
+        (
+            "a/MODULE.bazel",
+            BAZEL,
+            "b/MODULE.bazel.lock",
+            "{}\n",
+            sample("a/MODULE.bazel", BAZEL, "bazel:widget"),
+        ),
+        (
+            "a/member/conanfile.txt",
+            CONAN,
+            "a/member-old/conan.lock",
+            "{}\n",
+            sample("a/member/conanfile.txt", CONAN, "conan:widget"),
+        ),
+        (
+            "a/member/conanfile.txt",
+            CONAN,
+            "a/member/child/conan.lock",
+            "{}\n",
+            sample("a/member/conanfile.txt", CONAN, "conan:widget"),
+        ),
+        (
+            "a/devbox.json",
+            DEVBOX,
+            "b/devbox.lock",
+            "{}\n",
+            sample("a/devbox.json", DEVBOX, "devbox:widget"),
+        ),
+        (
+            "swift/Package.swift",
+            SWIFT,
+            "swift/Package.resolved.bak",
+            SWIFT_RESOLVED,
+            sample("swift/Package.swift", SWIFT, "github-tags:org/widget"),
+        ),
+        (
+            "swift/Package.swift.backup",
+            backup,
+            "another/Package.resolved",
+            SWIFT_RESOLVED,
+            extended_custom(
+                "swift/Package.swift.backup",
+                backup,
+                "version=(?<currentValue>[0-9.]+)",
+            ),
+        ),
+        (
+            "composer.json",
+            COMPOSER,
+            "another/Package.resolved",
+            SWIFT_RESOLVED,
+            sample("composer.json", COMPOSER, "packagist:org/widget"),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, marker_source);
+        let base = init(root, "sha1");
+        let mut complete = input;
+        complete["files"][marker] = marker_source.into();
+        assert!(
+            cli(root, &["patch", "weekly"], Some(&complete))
+                .status
+                .success(),
+            "{path} {marker}"
+        );
+        let branch = ok(cli(root, &["branch", "weekly", &base], Some(&complete)));
+        let commit = branch["commit"].as_str().unwrap();
+        let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        assert!(
+            cli(root, &["stage-check", &base, &tree, commit], None)
+                .status
+                .success()
+        );
+    }
+}
+
+#[test]
+fn extended_artifact_names_are_not_ordinary_custom_manifest_updates() {
+    let paths = [
+        "MODULE.bazel.lock",
+        "nested/conan.lock",
+        "x/Package.resolved",
+        "x/OtherPackage.resolved",
+        "devbox.lock",
+    ];
+    let source = "version=1.2.3\n";
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for path in paths {
+        write(root, path, source);
+    }
+    let base = init(root, "sha1");
+    for path in paths {
+        let input = extended_custom(path, source, "version=(?<currentValue>[0-9.]+)");
+        assert_eq!(
+            ok(cli(root, &["extract"], Some(&input)))
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        hold(cli(root, &["plan"], Some(&input)), DIRECT);
+        hold(cli(root, &["patch", "weekly"], Some(&input)), DIRECT);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&input)),
+            DIRECT,
+        );
+        stage_restore(root, &base, path, "version=1.4.5\n", DIRECT);
+        // All modifications are in this disposable synthetic repository.
+        git(root, &["reset", "--hard", &base]);
+    }
+}
+
+const BAZEL_REGISTRY_HOLD: &[u8] = b"renovo: Bazel registry metadata requires explicit review\n";
+
+#[test]
+fn ordinary_bazel_write_holds_unmodeled_sibling_registry_context_even_if_hidden() {
+    let alternate = "bazel_dep(name = \"widget\", version=\"1.2.3\")\n";
+    for (object, path, source, marker, marker_source, input) in [
+        (
+            "sha1",
+            "app/MODULE.bazel",
+            BAZEL,
+            "app/.bazelrc",
+            "common --registry=https://example.invalid/registry\n",
+            sample("app/MODULE.bazel", BAZEL, "bazel:widget"),
+        ),
+        (
+            "sha256",
+            "app/MODULE.bazel",
+            BAZEL,
+            "app/.BAZELRC",
+            "build --jobs=4\n",
+            sample("app/MODULE.bazel", BAZEL, "bazel:widget"),
+        ),
+        (
+            "sha1",
+            "app/part.MODULE.bazel",
+            alternate,
+            "app/.bazelrc",
+            "try-import %workspace%/registry.bazelrc\n",
+            extended_custom(
+                "app/part.MODULE.bazel",
+                alternate,
+                "version=\"(?<currentValue>[0-9.]+)\"",
+            ),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, marker_source);
+        let base = init(root, object);
+        let mut complete = input.clone();
+        complete["files"][marker] = marker_source.into();
+        assert_eq!(
+            ok(cli(root, &["plan"], Some(&complete)))["groups"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        hold(
+            cli(root, &["patch", "weekly"], Some(&complete)),
+            BAZEL_REGISTRY_HOLD,
+        );
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&complete)),
+            BAZEL_REGISTRY_HOLD,
+        );
+        fs::remove_file(root.join(marker)).unwrap();
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&input)),
+            LAYOUT,
+        );
+        stage_restore(root, &base, path, &source.replace("1.2.3", "1.4.5"), LAYOUT);
+    }
+}
+
+#[test]
+fn unrelated_bazelrc_and_direct_config_intent_are_not_lock_artifacts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "app/MODULE.bazel", BAZEL);
+    write(root, "other/.bazelrc", "version=1.2.3\n");
+    let base = init(root, "sha1");
+    let mut input = sample("app/MODULE.bazel", BAZEL, "bazel:widget");
+    input["files"]["other/.bazelrc"] = "version=1.2.3\n".into();
+    assert!(
+        cli(root, &["patch", "weekly"], Some(&input))
+            .status
+            .success()
+    );
+    let branch = ok(cli(root, &["branch", "weekly", &base], Some(&input)));
+    let commit = branch["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    assert!(
+        cli(root, &["stage-check", &base, &tree, commit], None)
+            .status
+            .success()
+    );
+    // A direct custom metadata edit remains an explicit config edit, not
+    // a solver artifact write, even when it belongs to a tracked workspace.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "app/MODULE.bazel", BAZEL);
+    write(root, "app/.bazelrc", "version=1.2.3\n");
+    let base = init(root, "sha1");
+    let direct = extended_custom(
+        "app/.bazelrc",
+        "version=1.2.3\n",
+        "version=(?<currentValue>[0-9.]+)",
+    );
+    assert!(
+        cli(root, &["patch", "weekly"], Some(&direct))
+            .status
+            .success()
+    );
+    let branch = ok(cli(root, &["branch", "weekly", &base], Some(&direct)));
+    let commit = branch["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    assert!(
+        cli(root, &["stage-check", &base, &tree, commit], None)
+            .status
+            .success()
+    );
+}

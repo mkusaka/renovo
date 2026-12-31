@@ -35,6 +35,9 @@ for harness in "$@"; do
         stream_claims) source_file=stream_claims.rs ;;
         small_pair_restoration) source_file=small_pair.rs ;;
         full_width_single_restoration) source_file=full_width_single.rs ;;
+        github_action_tag_conditions) source_file=github_action_conditions.rs ;;
+        node_lts_schedule_conditions) source_file=node_lts_conditions.rs ;;
+        composite_review_conditions) source_file=composite_conditions.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
@@ -85,6 +88,25 @@ for harness in "$@"; do
             sha256sum "project/$counter" ;;
         gradle_condition.rs|gradle_calendar.rs)
             counter="src/registry/gradle/${source_file#gradle_}"
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        composite_conditions.rs)
+            for counter in src/planner/operations/composite/condition.rs \
+                src/planner/operations/composite/intent/condition.rs; do
+                mkdir -p "project/$(dirname "$counter")"
+                cp "$root/$counter" "project/$counter"
+                sha256sum "project/$counter"
+            done
+            cp "$root/verification/$source_file" project/verification/ ;;
+        node_lts_conditions.rs)
+            counter=src/node_lts.rs
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        github_action_conditions.rs)
+            counter=src/planner/action_tags.rs
             mkdir -p "project/$(dirname "$counter")"
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
@@ -162,7 +184,8 @@ for harness in "$@"; do
     # The standalone driver otherwise uses the old edition prelude.
     # The production Gradle calendar relies on 2024's TryFrom prelude.
     environment=()
-    if [[ "$source_file" == gradle_calendar.rs ]]; then
+    if [[ "$source_file" == gradle_calendar.rs || "$source_file" == github_action_conditions.rs ||
+          "$source_file" == node_lts_conditions.rs || "$source_file" == composite_conditions.rs ]]; then
         environment=(env RUSTFLAGS=--edition=2024)
     fi
     timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \

@@ -1603,6 +1603,16 @@ coercion and current-base semantics before they can be supported. It does
 not automatically change the default mode, digest policy, Bun lock
 resolution or metadata authority. See the [pinned lookup and CLI oracle](../scripts/same_major_oracle.py).
 
+### Staged reviewed Node locked pin
+
+The explicit local extension `versioning: "node-locked-pin"` with
+`rangeStrategy: "pin"` is a read-only preview of the candidate/group
+selection **after** a reviewed direct npm lock has established the
+virtual exact current pin. It is restricted to a literal local rule for
+npm `@types/node` development ranges and does not accept the full
+best-practices policy or ordinary upstream `node` mode. See
+[scope and fixed source controls](node-locked-pin.md).
+
 ### Explicit stable literal ecosystem comparators
 
 The `helm` and `hashicorp` names currently select the independently

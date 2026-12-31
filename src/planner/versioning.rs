@@ -79,6 +79,8 @@ pub(super) enum Versioning {
     #[default]
     Semver,
     Npm,
+    #[serde(rename = "node-locked-pin")]
+    Node,
     Exact,
     #[serde(rename = "same-major")]
     SameMajor,
@@ -93,6 +95,10 @@ pub(super) enum Versioning {
     #[serde(rename = "github-actions")]
     GithubActions,
     Gomod,
+    Composer,
+    #[serde(rename = "bazel-module")]
+    BazelModule,
+    Devbox,
     Loose,
     Docker,
     #[serde(rename = "docker-rounded")]
@@ -109,9 +115,21 @@ fn npm_pin(raw: &str) -> Option<Version> {
         .then_some(version)
 }
 
-fn action_numeric(raw: &str) -> Option<(Version, usize)> {
+// Only canonical numeric npm version labels (including a SemVer
+// prerelease) can participate in the reviewed Node policy. Build metadata
+// and alternate spellings are not inferred.
+fn node_version(raw: &str) -> Option<Version> {
+    if raw.len() > 128 {
+        return None;
+    }
+    let version = Version::parse(raw).ok()?;
+    (version.build.is_empty() && version.major.max(version.minor).max(version.patch) < 1_u64 << 53)
+        .then_some(version)
+}
+
+fn js_numeric(raw: &str) -> Option<(Version, usize)> {
     let (version, precision) = numeric_pin(raw)?;
-    (version.major.max(version.minor).max(version.patch) < 1_u64 << 53)
+    super::action_tags::safe_components(version.major, version.minor, version.patch)
         .then_some((version, precision))
 }
 
@@ -129,6 +147,9 @@ impl Versioning {
             Self::Gradle => Some(("gradle", "maven")),
             Self::GithubActions => Some(("github-actions", "github-tags")),
             Self::Gomod => Some(("gomod", "go")),
+            Self::Composer => Some(("composer", "packagist")),
+            Self::BazelModule => Some(("bazel-module", "bazel")),
+            Self::Devbox => Some(("devbox", "devbox")),
             _ => None,
         }
     }
@@ -136,6 +157,7 @@ impl Versioning {
     pub(super) fn literal_prefix(self, prefix: &str) -> bool {
         match self {
             Self::Cargo => matches!(prefix, "" | "="),
+            Self::Composer => matches!(prefix, "" | "^"),
             Self::GithubActions => matches!(prefix, "" | "v"),
             Self::Gomod => prefix == "v",
             _ => prefix.is_empty(),
@@ -145,6 +167,7 @@ impl Versioning {
     pub fn current(self, raw: &str) -> Option<(Version, usize)> {
         match self {
             Self::Npm
+            | Self::Node
             | Self::SameMajor
             | Self::Helm
             | Self::Hashicorp
@@ -152,10 +175,11 @@ impl Versioning {
             | Self::Cargo
             | Self::Ruby
             | Self::Pep440
-            | Self::Maven
-            | Self::Gradle
-            | Self::Gomod => npm_pin(raw).map(|v| (v, 3)),
-            Self::GithubActions => action_numeric(raw),
+            | Self::Gomod
+            | Self::Composer
+            | Self::BazelModule
+            | Self::Devbox => npm_pin(raw).map(|v| (v, 3)),
+            Self::Maven | Self::Gradle | Self::GithubActions => js_numeric(raw),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
@@ -166,6 +190,7 @@ impl Versioning {
 
     pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
         match self {
+            Self::Node => node_version(raw),
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
             Self::Npm
             | Self::Helm
@@ -174,15 +199,17 @@ impl Versioning {
             | Self::Cargo
             | Self::Ruby
             | Self::Pep440
-            | Self::Maven
-            | Self::Gradle => npm_pin(raw),
+            | Self::Composer
+            | Self::BazelModule
+            | Self::Devbox => npm_pin(raw),
+            Self::Maven | Self::Gradle => js_numeric(raw).map(|(version, _)| version),
             Self::GithubActions => {
                 let value = raw.strip_prefix(prefix)?;
                 if prefix.is_empty() && raw.len() >= 7 && raw.bytes().all(|b| b.is_ascii_hexdigit())
                 {
                     return None;
                 }
-                action_numeric(value).map(|(version, _)| version)
+                js_numeric(value).map(|(version, _)| version)
             }
             Self::Gomod => npm_pin(raw.strip_prefix('v')?),
             Self::Exact => None,

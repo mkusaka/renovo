@@ -114,6 +114,22 @@ fn requested(members: &[Member], trusted: bool) -> Result<MergeIntent, &'static 
     requested_flags(flags, trusted)
 }
 
+/// Fold already independently derived review flags. No desired group or
+/// adapter authorization is manufactured by this read-only projection.
+pub(crate) fn reviewed_flags(
+    flags: impl IntoIterator<Item = MergeFlags>,
+    trusted: bool,
+) -> Result<MergeIntent, &'static str> {
+    requested_flags(
+        flags.into_iter().map(|flags| Flags {
+            automerge: flags.automerge,
+            platform: flags.platform,
+            pr: flags.pr,
+        }),
+        trusted,
+    )
+}
+
 fn requested_flags(
     flags: impl IntoIterator<Item = Flags>,
     trusted: bool,

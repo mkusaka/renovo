@@ -43,6 +43,7 @@ Configuration and inspection
   inspect-best-practices-ranges [--manifest]
   inspect-best-practices-candidates
   inspect-best-practices-candidate-groups
+  inspect-best-practices-composite
   preview-best-practices-commit-table
   inspect-best-practices-post-update
   inspect-best-practices-replacements
@@ -129,6 +130,7 @@ Local Git writes
   branch-npm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
   branch-npm-update GROUP BASE_SHA
   branch-npm-verified GROUP BASE_SHA
+  branch-nuget-lock GROUP BASE_SHA
   branch-pip-hashes GROUP BASE_SHA
   branch-pnpm GROUP BASE_SHA
   branch-pnpm-workspace GROUP BASE_SHA
@@ -139,6 +141,7 @@ Local Git writes
   branch-yarn-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
   migrate-branch PATH BASE_SHA
   restore-local BASE TREE COMMIT
+  restore-nuget-lock GROUP BASE_SHA TREE COMMIT
   withdraw-local BASE TREE COMMIT
 
 GitHub writes

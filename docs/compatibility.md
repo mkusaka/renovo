@@ -351,9 +351,9 @@ distinguishes implicit caret requirements from exact equals-prefixed
 requirements, including zero-major boundaries. In-range resolution
 changes do not produce a manifest advance. An unsupported workspace or
 existing Cargo lock is held, rather than declaring its artifact plan
-complete. The GitHub Actions and explicit Go module profiles accept only
-fully versioned, stable v-prefixed labels, with the existing Go module-path
-major check still enforced. The ordinary Go datasource's pinned default
+complete. The initial explicit Go module profile accepts only fully versioned stable
+v-prefixed labels, with the existing Go module-path major check still
+enforced. The restricted Actions numeric tag expansion is described below. The ordinary Go datasource's pinned default
 is SemVer, not the explicit `gomod` profile.
 
 The read-only raw-default projection uses the reviewed Cargo, Ruby,
@@ -380,3 +380,77 @@ existing separately verified precision and metadata rules. Standalone provider e
 retain their existing matching-precision guard; fallback is accepted only
 when the trusted plan selects an observed more-specific ref, and its exact
 manifest transformation is independently reconstructed.
+
+
+The canonical Maven and Gradle coordinate profiles also recognize one,
+two and three numeric components in the existing structural manifest
+readers (POM, direct Gradle dependency and Gradle version catalog).
+Candidates and release timestamps are bound to the literal reviewed
+label rather than a generated padded SemVer. The fixed Maven comparator
+considers trailing zeroes equal and its lookup chooses the last input
+spelling on a tie; Gradle orders longer numeric token sequences higher
+when their otherwise equal candidate tuples compete. Unknown qualifiers,
+dynamic constraints, prefixes, leading zeros and component overflows
+remain outside this canonical profile.
+
+A bounded pinned lookup matrix timed out, and an instrumented second
+run stopped on the Gradle case `1.2` against only `1.2.0`. The versioning primitive
+orders the latter higher and reports the same major/minor/patch tuple.
+The native narrow profile intentionally holds a catalog with that
+advance ambiguity, including two mixed catalogs where the pinned
+lookup can otherwise select greater releases. It neither fabricates
+an update kind nor treats the timeout as parity. A pure upstream
+comparator probe and ordinary bounded lookups are independently
+reproducible with `scripts/coordinate_width_oracle.py`. Exact resulting
+manifest bytes and the release age boundary use the same raw selected
+label; standalone edits and unverified Gradle companion artifacts
+keep their existing guards. Qualifier ordering, dynamic ranges and
+the full upstream Maven/Gradle modules remain open.
+
+The official targeted comparison of this precision slice used Rust 1.101.0
+and mold with 608/608 selected tests (16 retained environment skips) and
+Clippy with warnings denied. The fixed CLI SHA-256 was
+`429784fb3836fcca3b2eca6183c547e4b17fa657f68649808d13216b904e029f`.
+The fixed source oracle passed 19 full lookup scenarios plus five direct
+comparator observations; native explicit/default/cross-manifest comparison
+matched 48 cases, checked 25 exact manifest transformations and held ten
+explicit ambiguous Gradle precision decisions. The existing Maven/Gradle
+age comparison (ten scenarios, 30 candidate/40 decoder observations),
+54/104 prior ecosystem reference profiles and 18 typed Gradle review
+profiles (52 decisions, seven eligible, twelve incomplete) remained exact.
+These targeted successes are distinct from a later complete integration
+and unresolved Gradle equal-tuple lookup behavior.
+
+### Additional literal package manager profiles
+
+The reviewed canonical three-component Composer, Bazel module and generic
+Devbox profiles are tied to their independently extracted declaration
+and concrete package identifier. Composer's default exact literal can
+replace with an actual selected release; its default caret projection
+holds in-range manifest edits and chooses the upstream caret lower bound
+when advancing outside the reviewed current range. This range value is
+not a concrete archive or supervisor receipt. A caret without a satisfying
+observed current release is held (the pinned source can skip it as invalid).
+General Composer constraints, PHP runtime packages, repository overrides,
+lock/solver state, stability and platform options remain open. The
+bounded manifest profile refuses unsupported shapes instead of silently
+ignoring the PHP or other declarations.
+
+Bazel module comparison uses the default registry scope and holds a
+sibling .bazelrc (including ambiguous aliases) until registry imports and
+identity overrides can be independently interpreted. An unrelated directory
+is not a new owner. Devbox's manager-provided comparator overrides for
+nodejs, ruby, python, jdk, postgresql and go are explicitly outside its
+generic numeric package mode. Artifact checks for Bazel/Devbox remain
+separate from these reviewed version choices.
+
+The fixed extraction probes also document real upstream identities not
+covered by the old literal fixture names: Swift's current value includes
+the complete `from: "1.2.3"` expression, Conan's package lookup identity
+includes version and user/channel, Elm also emits the compiler dependency,
+and the actual Unity manager reads both Editor version and corresponding
+revision in ProjectSettings/ProjectVersion.txt (not the locally modeled
+Packages/manifest.json package fixture). These observations are not
+positive native manager-parity assertions and must remain distinct in the
+capability backlog. Likewise exact Hex selection can introduce an explicit
+equality operator and Haskell PVP has distinct supported range behavior.

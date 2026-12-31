@@ -15,6 +15,7 @@ mod actions_manifest;
 mod actions_pnpm;
 mod actions_types;
 pub mod batect;
+pub(crate) mod bazel_registry_guard;
 mod catalog;
 pub mod copier;
 pub(crate) mod declaration_index;
@@ -1335,6 +1336,17 @@ pub(crate) fn edit_scoped(
         value
     } else if dep.datasource == "docker" {
         image_replacement(current, next)?
+    } else if reviewed_plan
+        && dep.datasource == "maven"
+        && matches!(dep.manager.as_str(), "maven" | "gradle")
+        && prefix.is_empty()
+        && let Some((old, _)) = numeric_pin(current)
+        && let Some((new, _)) = numeric_pin(next)
+    {
+        if new <= old {
+            return Err("coordinate edit must advance its numeric tuple".into());
+        }
+        new
     } else if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {
         let (version, count) = numeric_pin(next).ok_or("expected a numeric tag")?;
         if count != precision || !update.next.starts_with(prefix) {

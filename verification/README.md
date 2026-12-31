@@ -10,7 +10,7 @@ digest, installs its matching Rust toolchain in a private directory,
 copies the selected production and harness sources and prints their
 fingerprints. Pass one or more harness names to share a single toolchain
 installation. Without arguments the script runs `single_permit_restoration`.
-The Reference workflow selects 21 standard harnesses and a separate preallocated two-job proof. They run sequentially with
+The Reference workflow selects 23 standard harnesses and a separate preallocated two-job proof. They run sequentially with
 a ten-minute timeout per harness and stop on the first failure. The script
 cleans its temporary directory on exit. Do not expose deployment credentials
 to this job.
@@ -1968,3 +1968,393 @@ job in the same Reference workflow actually failed
 [recovery and corrected replay evidence](../docs/recovery.md#preserve-reviewed-gocargobundler-companion-holds-in-the-public-replay).
 The hosted workflow as a whole is not green. Later local proof/model
 additions are not retroactively counted in these observed results.
+
+### Exact GitHub Actions reviewed tag decision candidate
+
+The [standalone production candidate](../src/planner/action_tags.rs)
+extracts the four existing numerical GitHub Actions tag boundaries
+without copying parser or planner state: exact JavaScript safe-integer
+components, floating major/minor line advancement, higher numeric
+precedence or longer equal observed tag tie-break, and the first
+existing label at original-or-higher precision. The planner supplies
+the already parsed versions, literal label formatting and occurrence
+lookup in the reviewed catalog. Invalid precision outside 1–3 returns
+no label; it is not reachable from the admitted numeric parser. The
+first-present selection is an allocation-free iterator; it neither
+formats a missing tag into an accepted occurrence nor considers lower
+precision. The numerical predicate is only used when the existing
+planner calls its floating-major/minor branch.
+
+The [direct standalone harness](github_action_conditions.rs) checks
+arbitrary full-width `u64` components and current/target version parts,
+arbitrary `usize` precision/label lengths, all observed precision bits
+and version-order outcomes. Its independent truth table checks exact
+selected level, callback order, number of lookup calls, rejection of
+invalid precision and no earlier or lower precision occurrence. It
+compares version progression to pair/major ordering and checks the JS
+upper bound with widened arithmetic. No proof is claimed for
+the surrounding Rust SemVer/label parsing, reviewed catalog
+provenance, grouping or actual upstream state.
+
+Official Kani 0.69.0 / CBMC 6.11.0 on the unchanged pure candidate
+source passed 0 of 400 checks (one reported unreachable), one harness
+verified, 5.59187 seconds at unwind 4. The tool warned about
+unsupported caller-location/foreign-function constructs but reported
+all reachable checks successful. The official standalone Rust
+replay additionally passed three tests, including 9,168 independently
+checked concrete flag/version/length cases. The standalone driver
+uses matching Rust 2024 flags; an initial harness-only old-edition
+array-iterator compile failure was corrected using explicit copied
+iteration, not by changing production code.
+
+| Input | SHA-256 |
+| --- | --- |
+| Extracted production candidate | `e854fe641ebaa61051bf3177fa27f305483255d8228f040bfe68fbcb9b850d81` |
+| Direct GHA harness | `c20a59b0b1f6b5d63b4b072e7f89e6e5f41d07d66a845b3dfb251fe5d19744dd` |
+
+The extraction starts at fixed source
+`5c4958ccd0b041e57c2e4ff9917c977c58f5409779ebda245ac49030e51c5ee5`.
+The whole-project integrated Rust/Clippy/reference rerun remains
+required for the modified planner call sites; success of this pure
+harness does not establish that larger integration. Pinact's new
+remote min-age check was blocked by the anonymous GitHub API's 403
+rate limit; the pre/post existing action pin lines were independently
+byte-identical. No new actions were added, and no pin change or
+successful new Pinact remote check is claimed.
+
+```sh
+bash verification/kani.sh github_action_tag_conditions
+```
+
+### Exact shared Node LTS UTC schedule and candidate conditions
+
+The [production Node LTS module](../src/node_lts.rs) is the fixed
+pure UTC-second schedule used for stability/candidate decisions. Its
+direct source must be supplied by the independently verified Node
+feature at
+`b30a4059df90e448dc004f1d39325530488d3cd12f5d6a8946338e66059b41a9`
+before running the registered proof/replay. The proof does not add a
+second production copy of that module.
+
+The [standalone harness](node_lts_conditions.rs) compares all
+arbitrary full-width `u64` major numbers and timestamps with an
+independent finite schedule conversion, proves exact start-time
+strictness, unknown major rejection and monotonic stability for
+later observations. It checks every Boolean presence, prerelease and
+ignore-unstable combination together with arbitrary full-width
+current and next majors/time, comparing to an independent truth table.
+A stable allowed next, ignore-disabled filter, or absent/unstable
+current with the same unstable major follows precisely the reviewed
+policy; different unstable lines are held. It does not assume that
+the overall candidate set grows monotonically in time, because an
+unstable current becoming stable can remove prerelease candidates.
+
+The independent table is the 13 ISO dates extracted from pinned
+Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`,
+`lib/data/node-js-schedule.json` SHA-256
+`50fe35a4df02398f741fdffbc666aceca323fcdb7f46d05af93145bf610d0049`.
+Python's independent UTC datetime conversion reproduced these exact
+start seconds. This checks a fixed reviewed data schedule, not future
+release dates, local clock/timezone conversion, SemVer normalization,
+registry provenance, planner grouping or runtime authorization.
+
+Official Kani 0.69.0 / CBMC 6.11.0 directly imported the unchanged
+Node source and reported 0 of 133 checks failed (one unreachable),
+one successfully verified harness, 10.490622 seconds at unwind 14.
+The standalone driver was run with Rust 2024 flags, as for the Gradle
+and Actions sources. Unsupported caller-location/foreign-function
+warnings did not yield any reachable failed check. Official Rust
+1.101.0 separately passed two direct tests, including 55,473 concrete
+schedule-time/later combinations and 714,384 candidate/flag
+combinations (0.09 seconds). The independently verified C feature
+also recorded Ohm 570/570, fixed actual 32 Node source/native
+observations and 56 Actions observations, separately from the proof.
+
+| Input | SHA-256 |
+| --- | --- |
+| Node LTS production source at b30a4059 | `ae4e918f288f3d8178d57f12a80720a83bd0da40c120612ded543611f04c620d` |
+| Direct Node harness | `555a8215887bc28248e92334fe1639d80689a56103689df059be6d32c7c0f287` |
+| Pinned upstream Node versioning interface | `de19fa0a92cba687bc1e1b45f04e570ecae137cca47beb3db48f615d21ab07c7` |
+| Pinned upstream schedule lookup | `12bdce0516c656ef94bb1698ca2a769c5c727d1e3134763efcaf3a21d78dfddb` |
+
+No action pin lines changed in this workflow-only registration; the
+anonymous remote Pinact check had already hit its explicit rate limit
+during the preceding registration, so no duplicate request before reset
+was made. The exact existing pins were compared unchanged locally.
+
+```sh
+bash verification/kani.sh node_lts_schedule_conditions
+```
+
+### Independent reviewed Cargo/Bundler exact companion ownership
+
+The [production owner inventory](../src/providers/reviewed_companions.rs)
+records one canonical matching pathname or an ambiguous owner per
+directory. An additional matching alias makes that directory
+ambiguous; it does not replace the first path or authorize another
+path. Cargo chooses the nearest recognized sibling/ancestor lock. A
+Gemfile chooses its exact sibling lock or, only if that sibling is
+absent, the repository-root Gemfile.lock; intermediate ancestors do
+not substitute. The [committed-tree
+guard](../src/git/solver_companions.rs) separately collects the same
+owner evidence from the unchanged base, then checks the changes
+include the matching path. An ordinary manifest-only write cannot
+leave the corresponding lock stale. A path present in a Git diff is
+not by itself validated artifact or receipt authority.
+
+The [independent paired owner model](paired_owners.smt2) checks 25
+obligations:
+
+- A new unique observed directory records the exact path, a second
+  observation makes that key ambiguous, and further observations
+  cannot repair the ambiguity. An ambiguous owner cannot be selected
+  or treated as absent.
+- An arbitrary finite Cargo ancestor walk starts with an empty
+  visited prefix; each step preserves absence of all earlier
+  directories and decreases the remaining depth without skipping a
+  nearer found owner. Missing root/nearest exact/nearest ambiguous
+  cases stay distinct. An exact paired path must be in the actual
+  change set; a different ancestor path cannot satisfy that demand.
+  Repeating the same check for multiple selected owners does not turn
+  partial pairing into complete pairing; an ordinary empty-change
+  case accepts only an exhausted absent chain.
+- Bundler exact sibling precedence, root fallback only on absent
+  sibling, both ambiguity rejection points, exact selected path rather
+  than other ancestor, and repository-root same-slot identity.
+- Delimited path prefixes exclude longer similarly named siblings and
+  include actual descendants. The mathematical lexicographic interval
+  case uses a proper-prefix or known first-mismatch byte and the fact
+  that a true matching root shares the compared prefix bytes. A
+  non-prefix candidate must lie on the same side of both endpoints,
+  not between the lower-bound prefix and a true matching root.
+
+Thirteen satisfiable controls include first/duplicate inventory
+records, a continued Cargo ancestor traversal, exact pairing,
+nearest ambiguity even with a valid more-distant lock, an absent root,
+Bundler sibling precedence with ambiguous root, root fallback,
+unrelated intermediate lock, rejected substitute path, a true
+descendant and first-mismatch candidates on both ordering sides.
+Normalized recognized lock identity, actual valid path components,
+authenticated immutable inventory, correct byte lexicographic order
+and complete changes set are premises; this does not prove Rust
+BTreeSet lower-bound lookup, BTreeMap, directory parsing,
+case-fold/alias implementation, Git traversal, lock completeness,
+receipt provenance or filesystem effects. In particular, the final
+lexicographic query is the first-mismatch mathematical lemma, not
+a symbolic proof of the Rust standard library sorted range operation.
+The existing complete path and runtime regression tests remain
+independent requirements.
+
+The [reviewed E source](../docs/lockfile.md#reviewed-cargo-and-bundler-companion-ownership)
+at `a07a9e011f73e691fc3567b017e853409c67da7db3054ab936441f33fe599296`
+passed official targeted 90/90 and Clippy; six synthetic root/nested
+ownership scenarios, stale ordinary/hidden committed lock/generic
+stage/restore holds, independent paired positives, unrelated paths and
+wrong ancestor checks. The actual Cargo 1.101.0 offline inert directory
+source compared real generated/locked bytes, stale original lock
+denial, exact regenerated lock and repeat; no real Bundler solver
+installed, so that side remains pinned source/checked synthetic pair
+evidence. The exact public fixture corrections independently retained
+matched plan identities and required the ordinary hold; see recovery
+evidence. These observations are actual native/SDK checks, not model
+results.
+
+| Input | SHA-256 |
+|---|---|
+| Reviewed companion production (E fixed a07a9, unchanged wave5 `83b578e3`) | `b376e52b316e37afc5c44720cd015a47f77ac4cb6bfde3ffe3e2c0d8e2f5e424` |
+| Committed owner guard (same sources) | `4c11a180cb25a99b58c9f65b0fdb264af72f2335f9c7e4902fb1f7bb3b833f33` |
+| Paired owner model | `7fe965c6ea563b1a92a0f3d388aae7cc0662c1fe72fec0a9f576cbed3beaaa83` |
+
+Both Z3 4.8.12 and 5.5.0 completed the full 20-model runner:
+229 unsatisfiable independent model obligations and 138 satisfiable
+controls in expected order. No production proof count or final
+authorization gate follows automatically.
+
+### Independent explicit NuGet leaf branch roster and exact pair
+
+The [production sealed
+proposal](../src/lockfile/nuget.rs) can only be constructed by the
+existing receipt/archive and bounded leaf verifier. The
+[local branch roster guard](../src/git/nuget_leaf.rs) verifies the
+actual committed base/contents of its supplied project, lock and
+allowed ancestor props, builds a case-folded table for reviewed
+paths and ancestor prefixes, and checks every captured tracked path
+against it. Only regular valid paths without hidden relevant project,
+lock, config/import/metadata inputs are admitted. A supplied reviewed
+file cannot be hidden under another reserved input path. The
+[exact checked tree constructor](../src/git.rs) then independently
+rechecks HEAD, reads the immutable base into a private index,
+matches the original blob/mode/path record and replaces only the
+selected reviewed file and lock blobs, preserving their regular
+modes. The local checked branch is not generic staging/restore
+authorization.
+
+The [independent local NuGet roster model](nuget_leaf_roster.smt2)
+checks 24 obligations:
+
+- Normalized prefix map insertion preserves the first exact spelling;
+  shared identical prefixes are valid and differently spelled aliases
+  cannot be added under the same folded key. Other keys are unchanged.
+  An inductive prefix walk cannot admit a reviewed alias or skip an
+  earlier mismatching actual-path prefix.
+- Tracked path admission requires the supplied regular/ASCII/path
+  predicates, all-prefix equality, no forbidden component or reserved
+  parent, and no unreviewed reserved basename. A failed scope row
+  cannot be converted to whole-roster success by another allowed row.
+- The sealed distinct two-change map contains exactly the selected
+  project and recognized lock, both covered by the original roster
+  (2–10 inputs). Whole capture equality binds each supplied blob and
+  both rosters to the exact immutable base, and full actual-tree
+  admission must succeed. A moved HEAD or wrong old blob still holds.
+- A successful indexed pair only changes its two exact selected
+  blob identities, not an arbitrary other entry or any original
+  mode identity.
+
+Nine satisfiable controls cover first/equal prefix, same-folded alias
+denial, eligible unrelated code, hidden reserved path and parent
+denials, exact two-slot proposal, wrong immutable base, and a real
+two-entry change with another unchanged tree entry. The model
+assumes independently reviewed parsed normalized paths and prefix
+identities, reserved-name classification, exact capture results,
+complete immutable Git tree enumeration, validated sealed receipts
+and cryptographic blob identity rather than proving those actual
+Rust/OS/Git implementations. No file/crypto/live credential
+or arbitrary concurrency theorem is claimed; existing explicit
+CAS/recovery models have separate bounds. Generic stage/restore
+holds remain actual API regressions, not consequences of these
+independent formulas and not a claim of an implemented explicit
+restore operation at this revision.
+
+Exact native feature source
+`0e8d74bbc69c36a83e5f1701cc5af1d0bcb77b0689e71e066ac12129190e9de8`
+has these fingerprints:
+
+| Input | SHA-256 |
+| --- | --- |
+| Local NuGet leaf branch roster production | `5a000d80895b76f6521557dc146a58eb321fcc4570feda193852d6bd67eee848` |
+| Sealed NuGet leaf verifier production | `d20f462ede390937d82455d1860549beaf3c54e2418271ffb3e9390064e9ccec` |
+| Git checked tree source | `f449f8cba57044738ca6997393fcfd80b68f5bfed5c504e74b523fb2801a6bbf` |
+| Independent roster model | `d8b1c666a2cc970081a8055f56e887942285515f93fcc5069c65c19c49799383` |
+
+The E evidence at `797a5dc493dffabd1be18878be128d5436ad3d78cccda90aaea7b3272da0223a`
+separately established official Rust 41/41, one preexisting
+Cargo/offline skip, Clippy passed, Python 3.12 and 3.13 each five
+static cases. SDK 10.0.405 created eight independent old/reference
+locks, four native read-only exact/frozen pairs and eight holds;
+four explicit native local branches matched Git bytes (including
+unchanged props), four same-commit retries, four fresh locked SDK
+restores of committed output, four generic-stage holds, four local
+withdrawals and four generic-restore holds. Native debug SHA-256
+`b9b183a33491352e72b6151761ff68c6ae7ff1b0bb5db3bf7ec33f6b6571ba45`.
+All are isolated synthetic local feeds/inputs; production
+publication and the future explicit restore route remain distinct.
+
+Both Z3 4.8.12 and 5.5.0 completed the full 21-model suite:
+253 unsatisfiable independent obligations and 147 satisfiable
+controls in their expected per-file order, without claiming any
+additional direct production source proof.
+
+### Exact composite release-age and finite-review conditions
+
+The [pure release-age condition](../src/planner/operations/composite/condition.rs)
+and [finite review conditions](../src/planner/operations/composite/intent/condition.rs)
+come directly from the fixed independently verified composite feature
+`9c1d0443e74b74aff5b1f04c97a2e1f4783b5d1fadecca8c14e91160eaa7e22b`.
+They are required source inputs; this registration retains no duplicate
+production source and must be combined with that feature before running.
+The [standalone harness](composite_conditions.rs) compares the actual age
+predicate with an independent widened `u128` deadline (`published + age`)
+for arbitrary full-width `u64` timestamps, threshold and optional evidence.
+It verifies disabled zero age, missing and future holds at positive age,
+exact inclusive elapsed-time admission, monotone release from the hold as
+time advances and monotone hold as the configured minimum age increases.
+No `assume` restricts the input range. The separate complete/preview
+condition is verified for arbitrary full-width `usize` group counts and
+both scope and operation-coverage Booleans: positive review implies at
+least two members and complete scope, and positive operation preview
+additionally requires independently checked operations. Increasing the
+count alone cannot make an incomplete scope or unchecked operation
+complete. These conditions are not proofs of scope derivation, registry
+observations, group membership identity, authorization, publication or
+execution; no such operation is invoked.
+
+Official Kani 0.69.0 / CBMC 6.11.0 directly imported the fixed production
+files with matching Rust 2024 edition and unwind 2. Verification reported
+**0 of 39 checks failed**, one harness verified (1.5407273 seconds), with
+no failed or reported unreachable check. The only compile diagnostics were
+standalone `cfg(test)` and verifier feature-registration warnings, not a
+failed assertion. Official Rust 1.101.0 separately passed three tests,
+including an independent 9,072 concrete age and 100 finite-intent
+combinations at zero, inclusive boundaries, full-width and missing values.
+C's separate fixed-source verification (Ohm 562/562, Clippy, pinned actual
+source/native 10/14 and 28 negative observations) is not the direct proof.
+
+| Input | SHA-256 |
+| --- | --- |
+| Composite release-age production source | `05272afde0ad4a0dd1a498200ae0c94cf0443050ebdf56c4551acbac5e54609c` |
+| Composite finite-review production source | `d3f94949b5a440ee4032ef98930d80f3cd33a6c1a37d70e5e1f7427769e12830` |
+| Direct standalone harness | `af37509ee6cadccc8eca053888e22c4fda052978e1747154c321e75f40df168c` |
+
+No workflow action pin line changed in this harness registration. The
+prior anonymous Pinact remote query reached its rate limit and is not
+claimed successful for this edit. The existing fixed CI setup is reused.
+
+```sh
+bash verification/kani.sh composite_review_conditions
+```
+
+The subsequent explicit local NuGet recovery implementation at
+`68c2c5bc510484a37f61a61dd7364cf7f1f3df212d6afee1b297167f977af5b4`
+(`src/git/nuget_leaf.rs` SHA-256
+`07b290cc9044ce7f013558a023290c4b7901841c54a8f0f6f9b2319977501fc0`)
+adds `check_candidate`: it reads the whole raw staged diff, requires
+unique exact selected paths with regular and equal before/after modes and
+status `M`, then checks exact independently sealed candidate blob bytes.
+The earlier abstract two-path/mode/byte obligations give a matching design
+invariant; they do not prove this parser, Git diff semantics or real Git
+CAS. The separately verified native 58/58 (one pre-existing offline-worker
+skip) and Clippy result at this exact source, actual SDK 10.0.405 recovery
+of four prior withdrawn candidates, four same-commit restore retries and
+four continued generic-stage holds are recorded in [the native NuGet
+verification](../docs/nuget.md#explicit-reviewed-local-recovery-verification-record)
+(evidence-only follow-up `d90a6ab66f0fb242600c3daf4035505bdf1a4bdaa3f521cfed6aeae9f696231d`).
+These are additional concrete local recovery evidence, not a new direct
+production proof or permission for general remote stage/restore.
+
+### Immutable snapshot literal guard memo equivalence
+
+The [independent memo model](unlocked_memo.smt2) accompanies the
+immutable-snapshot guard optimization candidate
+`6ebd4b481a01a8a0cf6f941f316e0525203687ff401565d941d2e5eb4e5fc5dd`
+([production memo](../src/planner/unlocked_scopes.rs), SHA-256
+`cdc5682a2ca8f3efcb5205a0a04777a64e6cc7147e08ed4009a49a49a71b283d`;
+planner call-site source SHA-256
+`156a2afc8158aa0a12136db77fb3f17abc691b0514799d5ed35dc4d94be99923`).
+An arbitrary exact project key's uncached admission is a deterministic
+Boolean in one immutable snapshot. The invariant is that each checked
+key's original guard passed; the model verifies equality to the uncached
+answer, preservation of this invariant at an arbitrary witness key,
+no insertion on denial, exact-key-only change, cached hit idempotence
+and same-key retry, as well as unchanged admission on distinct keys.
+A new planning call uses a fresh empty memo even if the new snapshot's
+answer differs. The separate Cargo single-root flag preserves the exact
+root path test before cache reuse, and the two manager-specific memo
+states cannot union their admissions. The satisfiable controls include
+true and false admissions, cache reuse, distinct paths with different
+answers, an example where incorrectly reusing a stale snapshot would
+admit a denied key, and independent manager decisions.
+
+The arbitrary witness is a pointwise induction premise, not a fixed
+example array length. Both official release Z3 5.5.0 and the independently
+selected distribution Z3 4.8.12 returned **18 unsatisfiable obligations and
+7 satisfiable controls** for this model (SHA-256
+`d2a4b2778210f7dd4cfe6e946dab81e7ae17448d590f33cc38f6912002f76d7d`).
+The complete 22-model registered suite passed on both versions with
+271 obligations and 154 controls. This mathematical equivalence assumes
+exact path identities, deterministic uncached decisions and one immutable
+snapshot; it is not a direct proof of the Rust borrow system, TOML/MSBuild
+parsing, alias canonicalization, runtime memory behavior, or the modified
+planner. Production regression tests and identical paired native report
+bytes/exit/denial evidence remain separate required checks; performance
+must be measured on exact before/after builds, not inferred from the
+invariant alone.

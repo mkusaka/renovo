@@ -33,9 +33,9 @@ LOCK = {
     "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
     "gomod": ("providers.md", "reviewed Go checksum history and direct leaf controls; workspace and ordinary stale sum holds"),
-    "pip_requirements": ("providers.md", "reviewed pip hash controls"),
+    "pip_requirements": ("lockfile.md", "reviewed pip hash-set preview and original hash controls; general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal and direct lock guard; registry and additional module scopes held"),
-    "nuget": ("nuget.md", "explicit single-project leaf and bounded graph-preserving lock verification; general restore and publication held"),
+    "nuget": ("nuget.md", "explicit single-project reviewed leaf local branch and receipt-bound recovery; bounded graph-preserving lock verification; generic stage/restore held"),
 }
 
 # The enum is deliberately small. Other pinned versioning modules require
@@ -43,6 +43,7 @@ LOCK = {
 VERSION_MODES = {
     "Semver": "semver",
     "Npm": "npm",
+    "Node": "node-locked-pin",
     "Exact": "exact",
     "SameMajor": "same-major",
     "Helm": "helm",
@@ -55,6 +56,9 @@ VERSION_MODES = {
     "Gradle": "gradle",
     "GithubActions": "github-actions",
     "Gomod": "gomod",
+    "Composer": "composer",
+    "BazelModule": "bazel-module",
+    "Devbox": "devbox",
     "Loose": "loose",
     "Docker": "docker",
     "DockerRounded": "docker-rounded",
@@ -71,10 +75,13 @@ VERSION_TESTS = {
     "cargo": ("scripts/ecosystem_literal_more_oracle.py", "unlocked canonical root Cargo caret and exact literals"),
     "ruby": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable exact Bundler declaration"),
     "pep440": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable pip equality literal"),
-    "maven": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable Maven coordinate version"),
-    "gradle": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable Gradle Maven coordinate version"),
+    "maven": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable Maven coordinate, observed one to three numeric components"),
+    "gradle": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable Gradle coordinate, observed one to three numeric components; ambiguous equal-tuple increase held"),
     "github-actions": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable full/floating GitHub tag, observed fallback only; precision reduction held"),
     "gomod": ("scripts/ecosystem_literal_more_oracle.py", "explicit canonical Go module path-compatible tag"),
+    "composer": ("scripts/literal_manager_profiles_oracle.py", "unlocked canonical Packagist literal/caret manifest projection"),
+    "bazel-module": ("scripts/literal_manager_profiles_oracle.py", "canonical stable BCR module label; custom registry held"),
+    "devbox": ("scripts/literal_manager_profiles_oracle.py", "canonical stable generic package; explicit tool-specific overrides held"),
     "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
     "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
     "loose": ("src/planner/versioning.rs", "restricted numeric pins; matching precision"),
@@ -215,6 +222,8 @@ def render(root=ROOT):
         if mode in VERSION_TESTS:
             test, contract = VERSION_TESTS[mode]
             evidence = f"[{contract}](../{test})"
+        elif mode == "node" and "node-locked-pin" in modes:
+            evidence = "Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline"
         lines.append(f"| {mode} | {'Present' if mode in modes else 'Not classified as a separate mode'} | {evidence} |")
     lines += ["", f"Additional local modes outside the pinned identifiers: {names(modes - versions)}.",
               "", "## Platform capabilities", "",

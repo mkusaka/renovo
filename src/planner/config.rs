@@ -246,7 +246,7 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
                     .is_some_and(|v| v.iter().all(Value::is_string))
         }
         "groupSingleUpdates" | "updateInternalDeps" => value.is_boolean(),
-        "rangeStrategy" => matches!(value.as_str(), Some("auto" | "replace" | "bump")),
+        "rangeStrategy" => matches!(value.as_str(), Some("auto" | "replace" | "bump" | "pin")),
         "matchCurrentAge" | "matchCurrentVersion" | "matchCurrentValue" | "versioning" => {
             value.is_string()
         }
@@ -311,7 +311,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                         "enabled" if entry.is_boolean() => {
                             previous.insert(field, entry);
                         }
-                        "rangeStrategy" if !npm_like => {
+                        "rangeStrategy" if !npm_like || entry.as_str() == Some("pin") => {
                             return Err("unsupported manager range strategy".into());
                         }
                         "updateInternalDeps" if !npm => {
@@ -440,6 +440,44 @@ impl Resolver<'_> {
         let Value::Object(mut local) = data else {
             return Err("expected configuration object".into());
         };
+        // Keep this read-only projection a literal, local package rule.
+        // Reject an invalid layer even if a later rule would overwrite it.
+        let node = local.get("versioning").and_then(Value::as_str) == Some("node-locked-pin");
+        let pin = local.get("rangeStrategy").and_then(Value::as_str) == Some("pin");
+        if node || pin {
+            let literal = |key: &str, expected: &str| {
+                local.get(key).is_some_and(|value| {
+                    value.as_str() == Some(expected)
+                        || value.as_array().is_some_and(|items| {
+                            items.len() == 1 && items[0].as_str() == Some(expected)
+                        })
+                })
+            };
+            if !in_rule
+                || !node
+                || !pin
+                || local.contains_key("extends")
+                || !self.active.is_empty()
+                || local.keys().any(|key| {
+                    key.starts_with("match")
+                        && !matches!(
+                            key.as_str(),
+                            "matchManagers"
+                                | "matchDatasources"
+                                | "matchPackageNames"
+                                | "matchDepTypes"
+                        )
+                })
+                || !literal("matchManagers", "npm")
+                || !literal("matchDatasources", "npm")
+                || !literal("matchPackageNames", "@types/node")
+                || !literal("matchDepTypes", "devDependencies")
+            {
+                return Err(
+                    "node-locked-pin requires an exact local @types/node dev package rule".into(),
+                );
+            }
+        }
         // Upstream propagates the first nonempty list down the preset
         // tree, without merging a child's list into an inherited one.
         let own = match local.remove("ignorePresets") {

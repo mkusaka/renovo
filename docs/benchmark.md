@@ -2103,3 +2103,180 @@ production performance remain separate.
 records both balancing dimensions, all per-round/child metrics and
 exact input/report/build pins, alongside the initial and focused
 heterogeneous-run files linked above.
+
+### Exact second-to-fifth continuation quiet comparison
+
+Two separately preserved optimized Linux x86-64 builds were measured
+on the same quiet nine-affinity AMD EPYC host (kernel 6.18.64; Python
+3.12.16), with all cooperating build and reference workers paused.
+The baseline source `177805206f4c9b088996e841ef131ea7fb9c8d9ab115a99d8ab120df5fde4cac`
+and candidate source `44435f8eee7ed65c37cb8a923cd89e4f82ae4ab888601b672209d3f6e7926d74`
+were fixed official release/profile/linker builds. Native SHA-256:
+`ab12d8336c02486d3b7168bc71f252793e46b296c0a4442836e9022d1e8e767e`
+(14,362,080 bytes) and
+`9bda08bd7f724722353dd4a6b8f8ae9051863b5a6e45cec7bdfd8ad55597f81f`
+(15,760,560 bytes). The paired driver and 50 ms-capped sampled-memory
+helper were taken unchanged from the corrected wave-five driver source
+`f11abd5171eadecec427ae36c10feda6f1263ed2b6585b33f443a55531f854a0`
+(SHA-256 `fe05ece83b8f97d164e08560289061faf14e3f201209c615d67d936af632326e`
+and `77cc260f0cc7e5b6a6b00052b2245a6df45c1468e292fa20f2e51579686ea697`;
+launcher `aba7585f571a6a5aa35f613ee8ffe74908188a8d2bbf4b9b0381f15dc9e328d9`).
+The same 16 pinned public pairs (inventory
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`)
+and four 4,096-update synthetic plans were audited before measurement.
+Every report byte was equal across both builds and every repeated sample;
+public reference differences, warnings and over-budget results were zero.
+Four AB/BA rounds plus two separately sampled four-way rounds took 27
+seconds and exited successfully. The raw validated result is
+[1778052-44435f8-paired.json](benchmark-evidence/1778052-44435f8-paired.json),
+SHA-256 `95bd2d388d14dd9cfb821fdaa52379e1d95ec30d31a0cffc9e927b617acdb437`.
+The broad measurement deliberately records phase aggregates, not per-case
+raw timing; use the follow-up focused driver to attribute any regression.
+
+| Offline phase | Plans per build | Throughput plans/s before → after | Median latency ms | p95 latency ms | Total child CPU s | Peak individual RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Public serial | 64 | 124.91 → 126.79 | 6.209 → 5.322 | 15.025 → 13.207 | 0.489 → 0.478 | 12,288 → 12,288 |
+| Public four | 64 | 299.59 → 325.98 | 6.964 → 7.313 | 18.965 → 22.277 | 0.480 → 0.493 | 12,800 → 12,800 |
+| Large serial | 16 | 17.399 → 18.433 | 55.690 → 55.033 | 126.946 → 125.126 | 0.890 → 0.846 | 12,288 → 13,100 |
+| Large four | 16 | 38.342 → 29.874 | 78.185 → 80.531 | 140.986 → 253.372 | 1.228 → 1.508 | 12,800 → 13,036 |
+
+All measured block input/output operations were zero; the fixture and
+report byte counts stayed exactly equal. The four large fixtures are
+sparse (4,096 npm manifests), dense (4,096 unique npm dependencies in
+one manifest), mixed-colocated and mixed-separated (1,024 each npm,
+Bundler, Cargo and Docker, with shared or separated workspace parents),
+using the ordinary `plan` command, not newly projected ecosystem
+versioning defaults. Exact input and report pins and first round are
+retained in the raw result, including mixed-separated input
+`d78d47a09d0151371b5c8e122b9be3a3161374ef6398a81f6f80dd46840809c8`
+and report `017d22ae9b3fdaa7efe780f577dde212e212ca53388ecd81b7ce273b88a67896`.
+
+The large-four aggregate again shows an important observed penalty:
+throughput −22.09%, CPU +22.83%, p95 +79.71%. However the first measured
+four-way batch dominates this result: throughput 42.12 → 15.68 plans/s
+and CPU 0.305492 → 0.655624 s (user 0.193669 → 0.493879, system 0.111823 →
+0.161745). The other three batches, as derivable from the retained
+aggregate and first-batch measurements, instead show throughput
+37.230 → 42.796 plans/s (+14.95%) and total CPU 0.922252 → 0.852357 s
+(−7.58%; user 0.717598 → 0.670009, system 0.204654 → 0.182348). Do not
+exclude the first sample or attribute it to a proven cause. It may
+reflect host scheduling or changed code/layout; a focused balanced
+per-case repeat of eight or more rounds must investigate it before
+claiming a sustained hot regression or improvement.
+
+Separate memory observations covered two four-way rounds per build,
+with 112 → 107 valid child samples, 20 → 19 complete four-worker sweeps,
+and maximum observed sample gap 12.783 → 12.729 ms, under the 50 ms cap.
+Observed child time was 0.468099 → 0.495981 s; summed sampled RSS area
+0.00428574 → 0.00526362 GiB-seconds (+22.82%) and PSS area
+0.00229207 → 0.00270773 (+18.13%). Mean sampled child RSS 9,600 → 11,128
+KiB, PSS 5,134 → 5,725 KiB; sampled full-width peak RSS 45,688 → 50,400
+KiB and PSS 23,893 → 25,324 KiB. These are separately sampled estimates
+of the observed child interval, not integrated full process lifetimes,
+production cgroup cost or simultaneous physical allocations. No AC-15
+closure follows merely from these observations.
+
+### Exact snapshot-local Cargo and NuGet guard memo optimization
+
+In the same coordinated quiet slot the two exact same-source candidates
+were compared: pre-memo source
+`af3f98c03fb551970624f0c57b574c5764353531e9021ea7512babc231501ed4`
+versus post-memo source
+`f81676ba8b53bce4eb5e751636441ee5020374fbff19755379338e7235b95783`.
+The before/after build used the same checkout path, official Rust
+1.101.0, mold/linker/profile/path-remapping flags; the only source
+changes are `src/planner.rs` and `src/planner/unlocked_scopes.rs`.
+The latter memoizes only successful exact-path guard checks bound to one
+immutable snapshot and maintains all original lock/ownership/manifest
+holds. Native SHA-256 before
+`55ca798a73c7ea8bf7167b93fd628a251d7e02722e34b38ee5b29a28f54cac67`,
+after `ab5962d2c5df9e493a2f6a28273d93733b9c79644cd95bf9fc914f4a110eeca9`.
+
+[The paired driver](../scripts/literal_guard_performance.py) SHA-256
+`4f520575bcfb15ddedbd09a57ecc2fa332bf3be6ae7ca48317f63885ae34b1db`
+used five independent offline input cases of 512 declarations each,
+0 or 2,048 unrelated files and one or 32 NuGet projects. Each accepted
+case was checked for its independently expected dependency and output
+coverage, then every native output report was byte-identical before
+and after in all four balanced AB/BA rounds. The six separate Cargo
+nested/lock/workspace and NuGet ordinary/named lock/ancestor-props
+controls continued to exit 1, with zero stdout and identical generic
+public stderr SHA-256 `2f39bea2683e68f9e6f9b3ed0dd8bf083a1499b2528b66125209ce037e7dc32d`.
+The unrelated locked project in the NuGet cases had no declarations and
+did not spuriously block a different exact project. Input identities and
+raw per-round wait4 user/system/peak RSS/report bytes are retained in
+[af3f98-f81676-memo-paired.json](benchmark-evidence/af3f98-f81676-memo-paired.json),
+SHA-256 `64b2598a36d1d8f065a005982b0e44920f617cc71ea3f072dadaf8e9e165c0f4`.
+The complete second comparison took 13 seconds, exit zero; host
+one-minute load was 1.63 just before both measurements and 1.43 after.
+
+| Synthetic `plan-evidence` case | Input → report bytes, equal | Median ms before → after | p95* ms before → after | Plans/s before → after | Total child CPU s before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cargo dense root | 33,396 → 147,332 | 439.47 → 238.44 (1.84×) | 519.72 → 295.27 | 2.21 → 3.98 | 1.7602 → 0.9689 |
+| Cargo dense + noise | 135,796 → 147,332 | 456.84 → 240.76 (1.90×) | 474.68 → 254.45 | 2.24 → 4.24 | 1.7832 → 0.9413 |
+| Cargo compatible + noise (no edit) | 131,700 → 153 | 243.95 → 6.23 (39.14×) | 294.26 → 7.78 | 4.12 → 156.47 | 0.9419 → 0.0246 |
+| NuGet dense + noise | 153,936 → 153 | 49.54 → 6.87 (7.21×) | 77.32 → 8.84 | 19.11 → 148.53 | 0.2083 → 0.0261 |
+| NuGet 32 projects + noise | 156,988 → 153 | 35.83 → 9.22 (3.88×) | 75.30 → 12.35 | 22.36 → 103.19 | 0.1779 → 0.0350 |
+
+\* The nearest-rank p95 with four samples is the maximum, not a reliable
+long-tail population estimate. Peak individual RSS was 12,288 KiB for
+all five cases on both builds, with a separately measured no-op launch
+footprint around 9,728–9,856 KiB and no block I/O operations. No PSS area
+or cgroup cost was measured in this memo-only comparison. The compatible
+Cargo row has no update preflight and intentionally isolates repeated
+TOML/companion guard work; major edits retain their other verification
+cost. Likewise the bare NuGet lower bound requires no manifest effect,
+so it exposes the original repeated scope inspection. The improvement is
+reproducible in every paired sample of these targeted cases, not evidence
+of that speedup in every ecosystem or a whole-service benchmark. The
+independent memo equivalence proof ([SMT ledger](../verification/README.md#immutable-snapshot-literal-guard-memo-equivalence))
+assumes exact deterministic uncached guards and an immutable snapshot;
+this native comparison supplies the separate actual report/denial
+replay. Exact current-vs-upstream, long-tail and real cgroup/contention
+coverage remain separate AC-15 requirements.
+
+### Focused twelve-round exact wave2-to-wave5 large-four follow-up
+
+The earlier wave2-to-wave5 broad aggregate's first-batch outlier was
+followed by a separate five-second coordinated quiet, unsampled,
+12-round AB/BA experiment. The two fixed executable digests, four
+input/report pins, release flags, native launcher and ordinary planner
+command were identical to the broad observation; the per-case driver
+recorded all 48 native child observations on each side and the order
+and wall span of every four-way batch. All report bytes matched, with
+zero block input/output operations. No cooperating worker was running
+CPU-heavy work during this short experiment (one-minute load 1.59 at
+start, 1.55 at finish; Python 3.12.16). Raw complete measurements:
+[1778052-44435f8-focused-large-four.json](benchmark-evidence/1778052-44435f8-focused-large-four.json),
+SHA-256 `18aee67b57691dfde9c138c881a48a8226f31bb5b37c8499f1f5dc9d0408f737`.
+
+The aggregate throughput was 49.824 → 46.838 plans/s (−5.99%), with
+p50 61.848 → 65.599 ms (+6.06%), p95 114.924 → 134.594 ms (+17.12%),
+CPU 3.098200 → 3.168553 seconds (+2.27%; user 2.419925 → 2.535979,
+system 0.678275 → 0.632574), peak individual RSS 12,800 → 13,004 KiB.
+The broad −22.09% throughput/large CPU penalty and the previous extreme
+first-batch magnitude were not reproduced in this focused aggregate;
+there is still a smaller order-sensitive latency/CPU difference, not
+proof of universal speedup or a specific source-level regression.
+
+| Large case (12 per build) | Median latency ms | p95* latency ms | CPU s | User CPU s | System CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dense npm | 53.779 → 53.673 | 104.003 → 97.754 | 0.657245 → 0.652121 | 0.450323 → 0.480568 | 0.206922 → 0.171553 |
+| Mixed-colocated | 64.793 → 70.481 | 150.255 → 166.930 | 0.853609 → 0.931118 | 0.664681 → 0.754175 | 0.188928 → 0.176943 |
+| Mixed-separated | 65.926 → 63.553 | 153.292 → 159.274 | 0.841790 → 0.795753 | 0.702413 → 0.659841 | 0.139377 → 0.135912 |
+| Sparse npm | 58.289 → 63.311 | 114.924 → 134.594 | 0.745556 → 0.789561 | 0.602508 → 0.641395 | 0.143048 → 0.148166 |
+
+\* Nearest-rank p95 at 12 samples is the largest observation. The
+mixed-colocated candidate had more CPU in eight of 12 pairs and a
+median paired wall ratio 1.190; sparse CPU increased in seven of 12,
+wall ratio 1.063. Dense was nearly neutral and mixed-separated total CPU
+fell 5.47%. The order split is important: across the six baseline-first
+pairs, baseline/candidate batch spans were 0.528460/0.610363 seconds
+(+15.5% candidate), CPU 1.676357/1.794645; across the six candidate-first
+pairs, spans 0.434932/0.414456 seconds (−4.7% candidate), CPU
+1.421843/1.373908. This does not justify discarding either order or a
+cold-like outlier; it shows the importance of repetition and the
+remaining host-order confound. A homogeneous mixed-colocated or sparse
+repeat may help locate a real ordinary planner hot path. No memory
+area was sampled during this focused timing experiment, and neither
+fixture family is a whole production workload.

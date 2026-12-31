@@ -1,0 +1,244 @@
+//! Close the actual tracked input roster for an explicit NuGet leaf branch.
+//! No MSBuild execution, implicit import evaluation or generic staging authority.
+use crate::lockfile::nuget::LeafProposal;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    iter,
+    path::Path,
+};
+
+type Files = BTreeMap<String, String>;
+const BAD: &str = "unsupported NuGet leaf branch layout";
+
+fn lock_name(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .and_then(|name| name.strip_suffix(".lock.json"))
+        .is_some_and(|stem| !stem.is_empty())
+}
+
+// The exact reviewed roster and every ancestor directory participate in
+// alias detection on a case-insensitive checkout. Build only this bounded
+// table rather than allocating all tracked path prefixes in a large tree.
+fn aliases(files: &Files) -> Result<BTreeMap<String, &str>, String> {
+    let mut result = BTreeMap::new();
+    for path in files.keys() {
+        for key in path
+            .match_indices('/')
+            .map(|(end, _)| &path[..end])
+            .chain(iter::once(path.as_str()))
+        {
+            if result
+                .insert(key.to_ascii_lowercase(), key)
+                .is_some_and(|prior| prior != key)
+            {
+                return Err(BAD.into());
+            }
+        }
+    }
+    Ok(result)
+}
+
+// No other project, implicit/explicit MSBuild source, solution, SDK/feed
+// config, lock-looking artifact or legacy package declaration is admitted.
+// Unrelated regular code/document files are still fine in this local scope.
+fn reserved(name: &str) -> bool {
+    name.ends_with(".lock.json")
+        || name.ends_with(".props")
+        || name.ends_with(".targets")
+        || name.ends_with(".nuspec")
+        || name.ends_with(".rsp")
+        || [".sln", ".slnx", ".slnf"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+        || name
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| extension.ends_with("proj"))
+        || matches!(
+            name,
+            "packages.config"
+                | "nuget.config"
+                | "global.json"
+                | "project.assets.json"
+                | "project.nuget.cache"
+        )
+}
+
+fn eligible(
+    path: &str,
+    mode: &str,
+    files: &Files,
+    known: &BTreeMap<String, &str>,
+    folded: &mut String,
+) -> bool {
+    if !matches!(mode, "100644" | "100755")
+        || !path.is_ascii()
+        || !super::valid_path(path)
+        || path.split('/').any(|part| {
+            part.ends_with(['.', ' '])
+                || ["bin", "obj", "packages", ".nuget"]
+                    .iter()
+                    .any(|name| part.eq_ignore_ascii_case(name))
+        })
+    {
+        return false;
+    }
+    folded.clear();
+    folded.push_str(path);
+    folded.make_ascii_lowercase();
+    for end in path
+        .match_indices('/')
+        .map(|(end, _)| end)
+        .chain(iter::once(path.len()))
+    {
+        if known
+            .get(&folded[..end])
+            .is_some_and(|exact| *exact != &path[..end])
+        {
+            return false;
+        }
+    }
+    if files.contains_key(path) {
+        // Every supplied path was independently parsed and selected by the
+        // sealed leaf verifier. The Git capture additionally binds its bytes.
+        // No reviewed file can be hidden inside another reserved input path.
+        return folded
+            .rsplit_once('/')
+            .is_none_or(|(parent, _)| !parent.split('/').any(reserved));
+    }
+    !folded.split('/').any(reserved)
+}
+
+pub(super) fn check(base: &str, proposal: &LeafProposal) -> Result<(), String> {
+    let files = proposal.originals();
+    let changes = proposal.changes();
+    if !(2..=10).contains(&files.len())
+        || changes.len() != 2
+        || !changes.contains_key(proposal.project())
+        || !changes.contains_key(proposal.lock())
+        || !files.contains_key(proposal.project())
+        || !files.contains_key(proposal.lock())
+        || !lock_name(proposal.lock())
+    {
+        return Err(BAD.into());
+    }
+    let known = aliases(files)?;
+    let paths = files.keys().cloned().collect::<Vec<_>>();
+    let (observed, originals) = super::capture(&paths)?;
+    if observed != base || &originals != files {
+        return Err("NuGet leaf snapshot mismatch".into());
+    }
+    let mut folded = String::new();
+    super::check_tree(base, |path, _, mode| {
+        eligible(path, mode, files, &known, &mut folded)
+    })
+}
+
+/// A recovery ref's tree is equivalent to base plus the sealed exact patch
+/// only if its whole raw diff has those same regular-file modifications
+/// (no additions, deletions, renames, mode changes or unrelated paths) and
+/// every selected candidate blob equals the independently reviewed bytes.
+pub(super) fn check_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &LeafProposal,
+) -> Result<(), String> {
+    let raw = super::staged_diff(index, base, commit)?;
+    let text = std::str::from_utf8(&raw).map_err(|_| BAD)?;
+    let mut fields = text.strip_suffix('\0').ok_or(BAD)?.split('\0');
+    let changes = proposal.changes();
+    let mut paths = BTreeSet::new();
+    while let Some(header) = fields.next() {
+        let mut parts = header.strip_prefix(':').ok_or(BAD)?.split(' ');
+        let (Some(old), Some(mode @ ("100644" | "100755")), Some(_), Some(_), Some("M"), None) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            return Err(BAD.into());
+        };
+        let path = fields.next().ok_or(BAD)?;
+        if old != mode || !changes.contains_key(path) || !paths.insert(path.to_owned()) {
+            return Err(BAD.into());
+        }
+    }
+    if paths.len() != 2 || paths.len() != changes.len() {
+        return Err(BAD.into());
+    }
+    let selected = paths.into_iter().collect::<Vec<_>>();
+    let observed = super::read_blobs(index, commit, &selected, 8 * 1024 * 1024)?;
+    if &observed != changes {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closed_leaf_roster_refuses_hidden_owners_controls_aliases_and_modes() {
+        let files = Files::from([
+            ("src/App.csproj".into(), String::new()),
+            ("Directory.Build.props".into(), String::new()),
+            ("src/Directory.Build.props".into(), String::new()),
+            ("locks/App.packages.lock.json".into(), String::new()),
+        ]);
+        let known = aliases(&files).unwrap();
+        let mut folded = String::new();
+        for path in [
+            "src/App.csproj",
+            "Directory.Build.props",
+            "src/Directory.Build.props",
+            "locks/App.packages.lock.json",
+            "src/Program.cs",
+            "README.md",
+            "docs/help.txt",
+        ] {
+            assert!(
+                eligible(path, "100644", &files, &known, &mut folded),
+                "{path}"
+            );
+        }
+        for path in [
+            "src/Other.csproj",
+            "other/Lib.fsproj",
+            "src/Directory.Build.targets",
+            "src/Directory.Packages.props",
+            "other/Directory.Build.props",
+            "src/packages.config",
+            "NuGet.Config",
+            "src/global.json",
+            "src/other.lock.json",
+            "src/project.assets.json",
+            "src/obj/other.txt",
+            "src/bin/other.txt",
+            "packages/pkg.txt",
+            "src/.nuget/file.txt",
+            "src/App.slnx",
+            "src/build.rsp",
+            "src/custom.nuspec",
+            "SRC/other.txt",
+            "Locks/other.txt",
+            "src/app.csproj",
+            "src/App.csproj./file.txt",
+            "src/App.csproj/file.txt",
+            "docs/資料.txt",
+        ] {
+            assert!(
+                !eligible(path, "100644", &files, &known, &mut folded),
+                "{path}"
+            );
+        }
+        for mode in ["120000", "160000", "040000"] {
+            assert!(!eligible("README.md", mode, &files, &known, &mut folded));
+        }
+        assert!(lock_name("lock.json.lock.json"));
+        assert!(!lock_name("arbitrary.json"));
+    }
+}

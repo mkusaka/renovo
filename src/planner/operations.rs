@@ -6,6 +6,7 @@ pub mod age;
 pub mod candidate_groups;
 pub mod candidates;
 pub mod commit_table;
+pub mod composite;
 pub mod groups;
 pub mod limits;
 pub mod post_update;

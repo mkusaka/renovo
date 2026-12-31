@@ -22,9 +22,23 @@ plan, patch, branch, staged edits and restoration cannot edit those
 lock files directly. A shared declaration earlier in a group cannot
 hide a later direct lock edit. Restoring a stale manifest candidate
 also rechecks the original committed NuGet lock scope. Withdrawal
-remains available. Direct ownership of every arbitrary custom
-`NuGetLockFilePath` JSON filename requires additional independent
+remains available. The ordinary direct-write boundary also holds a
+nonempty basename ending in `*.lock.json` (case and trailing-dot/space
+aliases included), the custom suffix supported by the separate reviewed
+local branch. Read-only custom extraction remains available. This is
+conservative artifact-name protection, not a change to implicit sibling
+owner detection; an unrelated custom suffix does not by itself claim a
+project manifest. Direct ownership of every arbitrary custom
+`NuGetLockFilePath` JSON filename still requires additional independent
 repository evidence and is not established by basename checks.
+
+A fixed wave-five native binary accepted a synthetic `locks/App.lock.json`
+custom resolved-only edit even with its owner project committed: plan,
+patch, hidden-owner ordinary branch, generic stage and restore all
+succeeded. The suffix regression holds those direct writes while preserving
+extraction, unrelated ordinary JSON custom updates and independent manifest
+edits with an unrelated lock-looking suffix. The sealed NuGet leaf branch
+is a separate exact receipt-and-owner path.
 
 ### Reserved lock basename guard evidence
 
@@ -95,6 +109,85 @@ version spans, and preserves every untouched lock record. The output is
 not publication approval. If the reviewed layout is incomplete, use
 independent restore and review rather than removing the ordinary hold.
 
+## Explicit local branch for a reviewed leaf
+
+`branch-nuget-lock GROUP BASE_SHA` is a separate opt-in local transaction.
+It accepts exactly the same receipt, archive, group and source request as
+`verify-nuget-lock`, including independently attested leaf metadata. It
+runs that same verifier; only the resulting opaque checked proposal can
+enter the local branch constructor. This does not enable a branch for the
+separate NuGet graph mode. The read-only verifier and ordinary holds retain
+their previous scope.
+
+The branch additionally requires a closed tracked single-project layout:
+
+- The approved revision must be current `HEAD`. Every supplied input blob,
+  including unchanged ancestor `Directory.Build.props`, must exactly match
+  that immutable committed base. The checkout/worktree and normal index
+  do not provide source evidence. Every actual tracked ancestor props must
+  be supplied in the supported unconditional grammar.
+- The single literal `.csproj` and selected lock must both exist as regular
+  files. The selected lock basename must have a nonempty stem ending in
+  `.lock.json`; the supported default and independently reviewed custom
+  `locks/App.lock.json` and central props paths meet this scope. Arbitrary
+  custom `.json` names remain read-only because the branch does not establish
+  arbitrary other file roles.
+- Only a closed ASCII regular-file tree with exact reviewed path and
+  ancestor spellings is accepted. Other .NET/MSBuild projects, additional
+  lock-looking `*.lock.json`, unreviewed props or targets, legacy
+  `packages.config`, `NuGet.Config`, `global.json`, solution files, response
+  files, tracked generated `bin`/`obj`/`packages`/`.nuget` directories and
+  symlinks/submodules are held. Case and trailing dot/space aliases or files
+  nested beneath a reserved input path are held. Ordinary unrelated regular
+  source/document files are allowed. This is a conservative single-project
+  ownership boundary, not a repository-wide MSBuild import evaluator.
+
+The private Git index changes exactly the project and selected lock,
+preserves all other files and index/worktree state, and creates the existing
+content-addressed local branch atomically. A matching retry returns the same
+commit rather than moving an existing ref. The supervisor retains the
+provenance, completeness, and package-metadata trust obligations above,
+including environment settings outside the committed tree. The command
+never invokes a restore, installer, package code or network operation.
+
+Generic staging/remote publication and `restore-local` still hold the
+candidate because a Git commit alone does not carry the independent NuGet
+archive receipts. `withdraw-local` remains available. This applies both to
+standard and supported custom lock paths with their actual checked project
+or props setting. Multiple committed projects, shared lock ownership,
+central version imports, separately reviewed graph branches and a
+receipt-bound publication workflow remain open.
+
+## Explicit reviewed local recovery
+
+`restore-nuget-lock GROUP BASE_SHA TREE COMMIT` takes the complete same
+leaf-review JSON on stdin, not a raw patch or a Git tree authorization.
+The returned recovery is local only. It independently rechecks the old
+project, supplied props and lock, every approved package/leaf/archive
+receipt, and the actual committed single-project roster at the exact
+current base. The recovery ref must already contain the supplied exact
+commit, and the branch ref must be absent.
+
+The complete raw candidate diff must contain only the two independently
+reviewed project and lock modifications, preserving each regular-file
+mode. No additions, deletions, renames, extra paths, mode changes or
+substitute blob bytes are admitted. The candidate's complete two-file
+blob map must equal the freshly verified proposal. This binds the entire
+result tree to the approved base plus exact changes, without generating
+an alternate commit or rewriting objects. The existing Git candidate
+checks still require the supplied tree and the single base parent of
+the recovered commit. Its recovery-to-local-branch ref move verifies
+current `HEAD` and exact source/target identities atomically. No mutation
+occurs on a mismatch; a checked branch can retry its exact now-existing
+commit after successful recovery.
+
+`restore-local` continues to hold the same candidate without a receipt;
+`stage-check` and external publication still lack NuGet receipt authority,
+including after an explicit reviewed recovery. `withdraw-local` remains
+available. This narrowly restores an independently checked local branch;
+it does not implement remote publishing, NuGet graph recovery, or
+arbitrary Git ref restoration.
+
 ## Independent reference
 
 `scripts/nuget_leaf_oracle.py` uses a pinned official .NET SDK 10.0.405.
@@ -108,9 +201,77 @@ empty props shadowing the root declaration. It validates each output
 again with a fresh locked restore and requires unchanged props. The
 native ordinary-plan hold also remains required.
 
+Add `--branch` to `python3 -B scripts/nuget_leaf_oracle.py --dotnet /trusted/dotnet --binary target/release/renovo`
+to compare the explicit reviewed local branch for the same four reference
+layouts. The oracle uses the actual independent old/reference lock bytes,
+commits only the reviewed input roster to a separate disposable Git tree,
+checks the exact new project and lock blobs and unchanged props, repeats the
+branch to confirm its commit identity, preserves a dirty worktree, and
+performs another fresh locked-mode restore of the committed result. Generic
+stage and restore are required to hold while local withdrawal succeeds.
+This is not evidence of automatic restoration or staging on an arbitrary
+real project.
+
+Add `--restore` alongside `--branch` for the explicit local recovery
+comparison. The same exact SDK-derived receipt is supplied after the
+ordinary generic recovery has held, and the exact recovered branch
+commit is checked without changing the index or worktree. The generic
+stage still holds afterwards, and a checked branch retry must return the
+identical commit; a fresh locked-mode SDK restore of its exact bytes is
+still required.
+
+### Explicit leaf branch verification record
+
+At native source `0e8d74bb` (closed local leaf branch plus direct custom-lock
+suffix guard), official Rust 1.101.0 focused Nextest passed 41/41 across five
+NuGet and Git integration targets, with one pre-existing locked-offline
+Cargo worker case skipped. Existing leaf/graph/ordinary lock tests, the four
+reviewed layouts, dirty worktree/index preservation, exact branch retries,
+hidden owners and props, missing archives, stale revision/source, nonregular
+entries, arbitrary read-only `.json` paths, new direct suffix holds and
+unrelated JSON/manifest positives were exercised. Focused all-feature
+Clippy passed with warnings denied. Python static SDK fixture tests passed
+5/5 on each of the local Python 3.12 and 3.13 versions.
+
+The exact native debug binary had SHA-256
+`b9b183a33491352e72b6151761ff68c6ae7ff1b0bb5db3bf7ec33f6b6571ba45`.
+The actual SDK 10.0.405 `--branch` oracle completed all eight independent
+old/reference locks, four read-only exact comparisons, four read-only
+frozen restores and eight negative holds. It additionally created four
+independently reviewed local branches (default, explicit custom, inherited
+central and nearer-shadowed props layouts), checked four exact Git result
+pairs including unchanged props, observed four same-commit retries,
+performed four fresh locked-mode restores of the committed results, and
+confirmed four generic-stage holds, four local withdrawals and four
+generic-restore holds. All feeds and package bytes were synthetic local
+inputs; no general restore worker or production publication was exercised.
+
 ```sh
 python3 -B scripts/nuget_leaf_oracle.py --dotnet /trusted/dotnet --binary target/release/renovo
 ```
+
+### Explicit reviewed local recovery verification record
+
+At combined native source `68c2c5bc` (reviewed local NuGet recovery and the
+independent Bazel/Conan/Swift/Devbox companion guards), focused official Rust
+1.101.0 Nextest passed 58/58 across eight integration targets with one
+pre-existing locked-offline worker case skipped; focused all-feature Clippy
+with warnings denied, formatting and diff checks also passed.
+
+The exact native debug binary SHA-256 was
+`e76b9538eb1678f173e83cae6d7f6a1d857c7686894eea194f95dfa05c231323`.
+The actual SDK 10.0.405 `--branch --restore` oracle retained all previous
+eight independent locks, four native read-only byte matches and frozen
+restores, eight negative holds, four exact local branches, identical
+branch retries, committed frozen restores, withdrawals, generic stage
+holds and generic restore holds. After each of the four withdrawals and
+generic restore holds, the same reviewed input recovered precisely the
+previous candidate. All four restored candidate retries returned the
+same commit; all four restored generic stage requests remained held.
+The regression suite additionally holds wrong receipt/candidate ancestry,
+wrong or extra modified paths, wrong bytes, changed modes and stale HEAD.
+This is local recovery evidence only, not a remote stage or general worker
+certification.
 
 This is not a general NuGet resolver, a package safety guarantee or
 authorization to enable the verified update in unattended operation.

@@ -152,7 +152,11 @@ fn prefixed_actions_and_module_paths_are_not_silently_coerced() {
 #[test]
 fn unsupported_catalogs_and_cargo_lock_or_workspace_snapshots_hold() {
     for mode in ["ruby", "pep440", "maven", "gradle", "cargo"] {
-        for invalid in ["2.0", "2.0.0-rc.1", "9007199254740992.0.0"] {
+        let mut invalid_catalogs = vec!["02.0", "2.0.0-rc.1", "9007199254740992.0.0"];
+        if !matches!(mode, "maven" | "gradle") {
+            invalid_catalogs.push("2.0");
+        }
+        for invalid in invalid_catalogs {
             let output = invoke(
                 &request(mode, "1.2.3", &["2.0.0", invalid]),
                 "plan-evidence",

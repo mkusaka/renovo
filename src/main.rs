@@ -120,6 +120,11 @@ fn run() -> Result<(), String> {
             io::stdin().lock(),
         )?);
     }
+    if command == Some("inspect-best-practices-composite") && args.len() == 1 {
+        let error = "invalid or unsupported composite policy inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::composite::inspect(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-best-practices-post-update") && args.len() == 1 {
         let error = "invalid or unsupported post-update inspection";
         let request = snapshot(io::stdin().lock(), error)?;
@@ -408,6 +413,7 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
                     | "verify-nuget-lock"
+                    | "branch-nuget-lock"
                     | "verify-terraform-provider-lock"
                     | "verify-nuget-graph"
                     | "verify-go-leaf-sums"
@@ -497,6 +503,9 @@ fn run() -> Result<(), String> {
             Some("verify-nuget-lock") => {
                 output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
             }
+            Some("branch-nuget-lock") => {
+                output(&renovo::lockfile::nuget::branch(&bytes, name, base)?)
+            }
             Some("verify-nuget-graph") => {
                 output(&renovo::lockfile::nuget::graph::verify(&bytes, name, base)?)
             }
@@ -574,6 +583,26 @@ fn run() -> Result<(), String> {
         return output(
             &planner::migrate::create_branch(path, base).map_err(|_| "migration branch failed")?,
         );
+    }
+    if command == Some("restore-nuget-lock") && args.len() == 5 {
+        let name = args[1].to_str().ok_or("invalid group")?;
+        let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
+        let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        const LIMIT: usize = 16 * 1024 * 1024;
+        io::stdin()
+            .take(LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "transaction input failed")?;
+        if bytes.len() > LIMIT {
+            return Err("oversized transaction".into());
+        }
+        return output(&renovo::lockfile::nuget::restore(
+            &bytes,
+            name,
+            arg(2)?,
+            arg(3)?,
+            arg(4)?,
+        )?);
     }
     if matches!(command, Some("withdraw-local" | "restore-local")) && args.len() == 4 {
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
@@ -1143,6 +1172,9 @@ fn run() -> Result<(), String> {
                 "maven",
                 "gradle",
                 "github-actions",
+                "composer",
+                "bazel-module",
+                "devbox",
             ],
             evidence: ReportWithEvidence {
                 report,
@@ -1189,7 +1221,7 @@ struct ReportWithEvidence<'a> {
 #[derive(serde::Serialize)]
 struct ProjectedDefaultsReport<'a> {
     scope: &'static str,
-    additional_supported_default_versionings: [&'static str; 9],
+    additional_supported_default_versionings: [&'static str; 12],
     #[serde(flatten)]
     evidence: ReportWithEvidence<'a>,
 }

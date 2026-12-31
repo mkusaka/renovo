@@ -1,6 +1,8 @@
 //! Unsupported solver artifacts must not be silently retained by ordinary edits.
 //! The lock names and owner boundaries come from the pinned managers. Read-only
 //! dependency observations are not lock regeneration or publication authority.
+mod extended;
+pub(crate) use extended::Targets as ExtendedTargets;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const DIRECT: &str = "lock artifact requires paired verification";
@@ -53,7 +55,7 @@ fn kind(path: &str) -> Option<Artifact> {
 }
 
 pub(crate) fn artifact(path: &str) -> bool {
-    kind(path).is_some()
+    kind(path).is_some() || extended::artifact(path)
 }
 
 #[derive(Default)]
@@ -134,8 +136,14 @@ impl<'a> Targets<'a> {
 }
 
 pub(crate) fn check(group: &crate::Group, files: &BTreeMap<String, String>) -> Result<(), String> {
-    let targets = Targets::new(group.updates.iter().map(|update| update.dep.file.as_str()));
-    if !targets.is_empty() && files.keys().any(|path| targets.conflicts(path)) {
+    let paths = group.updates.iter().map(|update| update.dep.file.as_str());
+    let targets = Targets::new(paths.clone());
+    let extended = ExtendedTargets::new(paths);
+    if (!targets.is_empty() || !extended.is_empty())
+        && files
+            .keys()
+            .any(|path| targets.conflicts(path) || extended.conflicts(path))
+    {
         return Err(HOLD.into());
     }
     Ok(())

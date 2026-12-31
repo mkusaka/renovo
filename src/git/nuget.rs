@@ -1,7 +1,7 @@
 //! Bind NuGet lock checks to tracked blobs at the approved revision.
 //! A partial caller snapshot cannot establish the absence of a lock.
 use super::{BTreeMap, Path, check_tree, read_blobs};
-use crate::providers::nuget::{HOLD, Scope, has_lock_setting, manifest, standard_lock};
+use crate::providers::nuget::{HOLD, Scope, direct_lock, has_lock_setting, manifest};
 
 pub(super) fn check(base: &str, changes: &BTreeMap<String, String>) -> Result<(), String> {
     let scope = Scope::collect(changes.keys().map(String::as_str))?;
@@ -43,7 +43,7 @@ pub(super) fn restore<'a>(
 ) -> Result<(), String> {
     let mut selected = Vec::new();
     for path in paths {
-        if standard_lock(path) {
+        if direct_lock(path) {
             return Err(HOLD.into());
         }
         if manifest(path.rsplit('/').next().unwrap_or(path)) {

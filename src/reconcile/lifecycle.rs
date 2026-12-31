@@ -6,6 +6,7 @@ mod presets;
 mod repository_policy;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
+pub(crate) use merge_intent::reviewed_flags;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
