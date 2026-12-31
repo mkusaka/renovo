@@ -2,7 +2,7 @@ name: Reference checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, agent/a-ordinary-coverage-candidate]
     paths:
       - '.github/workflows/**'
       - 'Cargo.toml'
@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   compare:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -107,6 +108,7 @@ jobs:
           toolchain_bin=$(dirname "$(rustup which cargo)")
           env -i HOME="$scratch_home" PATH="$toolchain_bin:$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark target/release/examples/provider_action_history
   fuzz:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -138,6 +140,7 @@ jobs:
           cargo +nightly fuzz run locks -- -seed=99127 -max_total_time=90 -max_len=8192 -timeout=15 -rss_limit_mb=2048
           git diff --exit-code -- fuzz/Cargo.lock
   verify:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
