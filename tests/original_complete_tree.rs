@@ -1,0 +1,566 @@
+//! Offline ordinary original source parity gates. The compact request fixture
+//! contains exact previously measured original source data and canonical
+//! hashes of independent pinned source expectations, not native golden output.
+use renovo::planner::operations::composite::{
+    complete_tree_artifact, complete_tree_candidate, complete_tree_source,
+};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{Seek, Write},
+    path::Path,
+    process::Command,
+    sync::OnceLock,
+};
+
+const RAW: &str = include_str!("support/original_complete_tree_cases.json");
+const RAW_SHA: &str = "4f72665824c4bf9e4e8e48d26111c7bf287465559c50997bb408dd764243b0f9";
+const PI: &str = "pi-speed-mode";
+const ESLINT: &str = "eslint-plugin-with-tsc-error";
+fn sha(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+fn frozen() -> &'static Value {
+    static FIXTURE: OnceLock<Value> = OnceLock::new();
+    FIXTURE.get_or_init(|| {
+        assert_eq!(sha(RAW.as_bytes()), RAW_SHA);
+        serde_json::from_str(RAW).unwrap()
+    })
+}
+fn canonical(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => {
+            let ordered = m
+                .iter()
+                .map(|(k, v)| (k.clone(), canonical(v)))
+                .collect::<BTreeMap<_, _>>();
+            Value::Object(ordered.into_iter().collect())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(canonical).collect()),
+        _ => v.clone(),
+    }
+}
+fn hash(v: &Value) -> String {
+    sha(&serde_json::to_vec(&canonical(v)).unwrap())
+}
+fn array(v: &Value) -> &[Value] {
+    v.as_array().expect("array")
+}
+fn text(v: &Value) -> &str {
+    v.as_str().expect("string")
+}
+fn project(v: &Value, keys: &Value) -> Value {
+    let mut out = Map::new();
+    for key in array(keys) {
+        let key = text(key);
+        out.insert(
+            key.to_owned(),
+            v.get(key)
+                .unwrap_or_else(|| panic!("missing expected source field {key}"))
+                .clone(),
+        );
+    }
+    Value::Object(out)
+}
+fn rows(v: &Value, keys: &Value) -> Value {
+    Value::Array(array(v).iter().map(|r| project(r, keys)).collect())
+}
+fn want_hash(actual: &Value, expected: &Value, label: &str) {
+    assert_eq!(hash(actual), text(expected), "{label}");
+}
+fn source_request(project_name: &str) -> Value {
+    let root = frozen();
+    let source = &root["projects"][project_name];
+    let mut profile = source["profile"].clone();
+    profile["recommended_groups"] = root["recommended_groups"].clone();
+    json!({"schema":1,"profile":profile,"workflow":source["workflow"],"project":project_name,"tree_fixture":root["tree_fixture"]})
+}
+fn candidate_request(project_name: &str, case: &Value) -> Value {
+    let source = &frozen()["projects"][project_name];
+    json!({"schema":1,"extraction":source_request(project_name),"observed":case["observed"],"trusted":source["trusted"]})
+}
+fn check_extraction(report: &Value, expected: &Value) {
+    assert_eq!(report["finite_fixed_tree_extraction_complete"], true);
+    for key in [
+        "generalized_manager_discovery_complete",
+        "full_tree_candidate_scope_complete",
+        "actual_registry_verified",
+        "artifact_complete",
+        "executable",
+    ] {
+        assert_eq!(report[key], false, "{key}");
+    }
+    assert_eq!(report["source_declaration_count"], expected["declarations"]);
+    assert_eq!(
+        report["source_lookup_eligible_count"],
+        expected["lookup_eligible"]
+    );
+    assert_eq!(
+        report["source_extraction_skip_count"],
+        expected["skip_count"]
+    );
+    want_hash(
+        &rows(&report["inventory"], &expected["inventory_keys"]),
+        &expected["inventory_sha256"],
+        "source extraction inventory",
+    );
+    want_hash(
+        &rows(&report["manager_matches"], &expected["match_keys"]),
+        &expected["matches_sha256"],
+        "source manager matching",
+    );
+    want_hash(
+        &rows(&report["package_files"], &expected["file_keys"]),
+        &expected["package_files_sha256"],
+        "source package-file owners",
+    );
+}
+fn check_candidates(actual: &Value, expected: &Value) {
+    assert_eq!(
+        actual["finite_complete_tree_source_candidate_complete"],
+        true
+    );
+    for key in [
+        "full_config_supported",
+        "full_repository_plan",
+        "actual_registry_verified",
+        "artifact_complete",
+        "executable",
+    ] {
+        assert_eq!(actual[key], false, "{key}");
+    }
+    let flat = array(&actual["flattened"]);
+    assert_eq!(flat.len() as u64, expected["flattened"].as_u64().unwrap());
+    assert!(flat.iter().all(|p| p["executable"] == false));
+    want_hash(
+        &rows(&actual["flattened"], &expected["flat_keys"]),
+        &expected["flattened_sha256"],
+        "source flattened members",
+    );
+    let branches = array(&actual["branches"]);
+    assert_eq!(
+        branches.len() as u64,
+        expected["branches"].as_u64().unwrap()
+    );
+    let mut members = 0usize;
+    let mut projected = Vec::new();
+    for branch in branches {
+        assert_eq!(branch["finite_membership_complete"], true);
+        assert_eq!(branch["merge_authorized"], false);
+        assert_eq!(branch["executable"], false);
+        let mut p = project(branch, &expected["branch_keys"]);
+        let selected = array(&branch["member_indices"]);
+        members += selected.len();
+        p["members"] = Value::Array(
+            selected
+                .iter()
+                .map(|i| {
+                    project(
+                        &flat[usize::try_from(i.as_u64().unwrap()).unwrap()],
+                        &expected["member_keys"],
+                    )
+                })
+                .collect(),
+        );
+        projected.push(p);
+    }
+    assert_eq!(members as u64, expected["members"].as_u64().unwrap());
+    want_hash(
+        &Value::Array(projected),
+        &expected["branches_sha256"],
+        "actual source branch/members/order",
+    );
+    let mut occurrences = Vec::new();
+    for row in array(&actual["occurrence_reviews"]) {
+        assert_eq!(row["complete"], true);
+        let mut p = project(row, &expected["occurrence_keys"]);
+        p["proposals"] = rows(&row["proposals"], &expected["update_keys"]);
+        occurrences.push(p);
+    }
+    want_hash(
+        &Value::Array(occurrences),
+        &expected["occurrences_sha256"],
+        "source lookup proposals",
+    );
+    want_hash(
+        &actual["membership_drops"],
+        &expected["drops_sha256"],
+        "source collision/pending handling",
+    );
+    let responses = array(&actual["responses"]);
+    assert_eq!(
+        responses.len() as u64,
+        expected["responses"].as_u64().unwrap()
+    );
+    assert!(
+        responses
+            .iter()
+            .all(|r| r["status"] == "reviewed_finite" && r["actual_registry_verified"] == false)
+    );
+}
+fn check_source_literals(project_name: &str) {
+    let source = &frozen()["projects"][project_name];
+    for (index, case) in array(&source["cases"]).iter().enumerate() {
+        let q = candidate_request(project_name, case);
+        let actual = serde_json::to_value(
+            complete_tree_artifact::inspect(serde_json::from_value(q.clone()).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let candidates = &actual["candidates"];
+        let expected = &case["expected"];
+        check_extraction(&candidates["extraction"], &source["expected_extraction"]);
+        check_candidates(candidates, expected);
+        assert_eq!(actual["finite_complete_tree_literal_review_complete"], true);
+        assert_eq!(
+            actual["all_source_literal_sequences_complete"],
+            expected["all_literal_sequences_complete"]
+        );
+        assert_eq!(actual["artifact_complete"], false);
+        assert_eq!(actual["executable"], false);
+        let literal = &actual["source_literal_artifact_witness"];
+        assert!(
+            array(literal)
+                .iter()
+                .all(|b| !array(&b["operational_holds"]).is_empty()
+                    && b["artifact_complete"] == false
+                    && b["executable"] == false)
+        );
+        want_hash(
+            &rows(literal, &expected["literal_keys"]),
+            &expected["literals_sha256"],
+            "source literal steps and exact file bytes",
+        );
+        if index == 0 {
+            // The direct public library wrappers must reproduce the same
+            // underlying source and candidate results, not only the nested
+            // typed literal path. One documented ordinary case for each.
+            if project_name == ESLINT {
+                let direct = serde_json::to_value(
+                    complete_tree_source::inspect(
+                        serde_json::from_value(q["extraction"].clone()).unwrap(),
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(direct, candidates["extraction"]);
+            } else {
+                let direct = serde_json::to_value(
+                    complete_tree_candidate::inspect(serde_json::from_value(q).unwrap()).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(direct, *candidates);
+            }
+        }
+    }
+}
+#[test]
+fn frozen_original_eslint_source_candidate_and_literals() {
+    check_source_literals(ESLINT);
+}
+#[test]
+fn frozen_original_pi_source_candidate_and_literals() {
+    check_source_literals(PI);
+}
+
+// The actual local Git endpoints depend on current working directory. A
+// separate CLI subprocess avoids mutating the integration test process's cwd
+// and retains only normal PATH plus the trusted coverage runner profile path.
+// No checkout, package install, source execution, remote or provider action.
+fn git(repo: &Path, args: &[&str], input: &[u8]) -> Vec<u8> {
+    let mut file = tempfile::tempfile().unwrap();
+    file.write_all(input).unwrap();
+    file.rewind().unwrap();
+    let output = Command::new("git")
+        .current_dir(repo)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", repo)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env(
+            "GIT_CONFIG_SYSTEM",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .env("GIT_AUTHOR_NAME", "Renovo fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+        .env("GIT_COMMITTER_NAME", "Renovo fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+        .env("GIT_AUTHOR_DATE", "2000-01-01T00:00:00+00:00")
+        .env("GIT_COMMITTER_DATE", "2000-01-01T00:00:00+00:00")
+        .args([
+            "-c",
+            if cfg!(windows) {
+                "core.hooksPath=NUL"
+            } else {
+                "core.hooksPath=/dev/null"
+            },
+        ])
+        .args(args)
+        .stdin(file)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+fn id(repo: &Path, args: &[&str], input: &[u8]) -> String {
+    String::from_utf8(git(repo, args, input))
+        .unwrap()
+        .trim()
+        .to_owned()
+}
+fn make_tree(
+    repo: &Path,
+    blobs: &BTreeMap<String, String>,
+    dirs: &BTreeMap<String, String>,
+    prefix: &str,
+) -> String {
+    let mut entries = Vec::new();
+    let mut subdirs = std::collections::BTreeSet::new();
+    for (path, blob) in blobs {
+        let Some(rest) = path.strip_prefix(prefix) else {
+            continue;
+        };
+        if let Some((sub, _)) = rest.split_once('/') {
+            subdirs.insert(sub.to_owned());
+        } else {
+            entries.extend_from_slice(format!("100644 blob {blob}\t{rest}\0").as_bytes());
+        }
+    }
+    for dir in subdirs {
+        let key = format!("{prefix}{dir}");
+        let child = make_tree(repo, blobs, dirs, &format!("{key}/"));
+        assert_eq!(&child, dirs.get(&key).expect("known source dir"));
+        entries.extend_from_slice(format!("040000 tree {child}\t{dir}\0").as_bytes());
+    }
+    id(repo, &["mktree", "-z"], &entries)
+}
+fn fixture_git(repo: &Path, project_name: &str, expected: &Value) {
+    let root = frozen();
+    let source = &root["projects"][project_name];
+    let profile = &source["profile"];
+    let metadata: Value = serde_json::from_str(text(&root["tree_fixture"])).unwrap();
+    let original = &metadata["repositories"][project_name];
+    let remaining: Value = serde_json::from_str(include_str!(
+        "../fixtures/original-complete-tree-source/remaining-blobs.reference.json"
+    ))
+    .unwrap();
+    let mut files = BTreeMap::from([
+        (
+            "package.json".to_owned(),
+            text(&profile["manifest"]).to_owned(),
+        ),
+        (
+            "renovate.json5".to_owned(),
+            text(&profile["config"]).to_owned(),
+        ),
+        (
+            text(&profile["basis"]["lock_path"]).to_owned(),
+            text(&profile["lock"]).to_owned(),
+        ),
+    ]);
+    if !source["workflow"].is_null() {
+        assert!(
+            files
+                .insert(
+                    text(&source["workflow"]["path"]).to_owned(),
+                    text(&source["workflow"]["contents"]).to_owned()
+                )
+                .is_none()
+        );
+    }
+    for entries in [
+        &original["additional_files"],
+        &remaining["repositories"][project_name]["remaining_files"],
+    ] {
+        for r in array(entries) {
+            assert!(
+                files
+                    .insert(text(&r["path"]).to_owned(), text(&r["content"]).to_owned())
+                    .is_none()
+            );
+        }
+    }
+    assert_eq!(files.len(), 20);
+    let format = if project_name == PI {
+        "--object-format=sha256"
+    } else {
+        "--object-format=sha1"
+    };
+    git(
+        repo,
+        &["init", "--quiet", "--initial-branch=main", format],
+        b"",
+    );
+    let mut blobs = BTreeMap::new();
+    let mut dirs = BTreeMap::new();
+    for row in array(&original["rows"]) {
+        let path = text(&row["path"]);
+        let expected_sha = text(&row["sha"]);
+        assert!(
+            path.split('/')
+                .all(|p| !matches!(p, "" | "." | ".." | ".git"))
+        );
+        match text(&row["type"]) {
+            "blob" => {
+                assert_eq!(row["mode"], "100644");
+                let value = files.get(path).expect("original source blob");
+                assert_eq!(value.len() as u64, row["size"].as_u64().unwrap());
+                let actual = id(repo, &["hash-object", "-w", "--stdin"], value.as_bytes());
+                assert_eq!(actual, expected_sha);
+                assert!(blobs.insert(path.to_owned(), actual).is_none());
+            }
+            "tree" => {
+                assert_eq!(row["mode"], "040000");
+                assert!(
+                    dirs.insert(path.to_owned(), expected_sha.to_owned())
+                        .is_none()
+                );
+            }
+            _ => panic!("unknown fixture mode"),
+        }
+    }
+    assert_eq!(blobs.len(), files.len());
+    let tree = make_tree(repo, &blobs, &dirs, "");
+    assert_eq!(tree, text(&expected["source_tree"]));
+    let local = id(
+        repo,
+        &["commit-tree", &tree],
+        b"Inert original pinned source tree fixture\n",
+    );
+    assert_eq!(local, text(&expected["local_base"]));
+    assert_ne!(local, text(&expected["source_base"]));
+    git(repo, &["update-ref", "refs/heads/main", &local], b"");
+    git(repo, &["read-tree", &local], b"");
+}
+fn invoke(repo: &Path, mode: &str, args: &[&str], request: &Value) -> Value {
+    let mut file = tempfile::tempfile().unwrap();
+    serde_json::to_writer(&mut file, request).unwrap();
+    file.rewind().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    cmd.current_dir(repo)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .arg(mode)
+        .args(args)
+        .stdin(file);
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        cmd.env("LLVM_PROFILE_FILE", profile);
+    }
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{mode}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+fn root_state(repo: &Path) -> (String, Vec<u8>, Vec<u8>) {
+    assert_eq!(fs::read_dir(repo).unwrap().count(), 1);
+    assert!(repo.join(".git").is_dir());
+    (
+        id(repo, &["rev-parse", "HEAD"], b""),
+        git(repo, &["ls-files", "--stage", "-z"], b""),
+        fs::read(repo.join(".git/index")).unwrap(),
+    )
+}
+fn roster(repo: &Path, revision: &str) -> BTreeMap<String, String> {
+    git(repo, &["ls-tree", "-r", "-z", revision], b"")
+        .split(|b| *b == 0)
+        .filter(|r| !r.is_empty())
+        .map(|r| {
+            let s = std::str::from_utf8(r).unwrap();
+            let (meta, path) = s.split_once('\t').unwrap();
+            (path.into(), meta.into())
+        })
+        .collect()
+}
+fn check_typed_local(project_name: &str) {
+    let source = &frozen()["projects"][project_name];
+    let receipt = &source["expected_pin_receipt"];
+    let case = array(&source["cases"])
+        .iter()
+        .find(|c| c["name"] == "common_currents")
+        .unwrap();
+    let mut candidate = candidate_request(project_name, case);
+    let base = text(&receipt["source_base"]);
+    candidate["extraction"]["profile"]["basis"]["base"] = json!(base);
+    if !candidate["extraction"]["workflow"].is_null() {
+        candidate["extraction"]["workflow"]["basis"]["base"] = json!(base);
+    }
+    candidate["observed"]["basis"]["base"] = json!(base);
+    candidate["trusted"]["policy"]["basis"]["base"] = json!(base);
+    let request = json!({"schema":1,"candidate_request":candidate,"local_base":receipt["local_base"],"source_tree":receipt["source_tree"]});
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    fixture_git(repo, project_name, receipt);
+    let initial = root_state(repo);
+    let baseline = roster(repo, &initial.0);
+    assert_eq!(baseline.len(), 20);
+    let suffix = if project_name == PI {
+        "original-tree-pins"
+    } else {
+        "original-eslint-tree-pins"
+    };
+    let run =
+        |prefix: &str, args: &[&str]| invoke(repo, &format!("{prefix}-{suffix}"), args, &request);
+    assert_eq!(run("verify", &[]), *receipt);
+    let digest = text(&receipt["review_sha256"]);
+    let branch = run("branch", &[digest]);
+    let local = &branch["local"];
+    assert_eq!(local["created"], true);
+    assert_eq!(branch["source_branch"], receipt["source_branch"]);
+    assert_eq!(branch["whole_artifact_complete"], false);
+    assert_eq!(branch["remote_stage"], false);
+    let commit = text(&local["commit"]);
+    let tree = id(repo, &["rev-parse", &format!("{commit}^{{tree}}")], b"");
+    assert_eq!(tree, text(&source["expected_pin_target_tree"]));
+    let actual = roster(repo, commit);
+    assert_eq!(actual.len(), baseline.len());
+    let changed = actual
+        .iter()
+        .filter_map(|(k, v)| (baseline.get(k) != Some(v)).then_some(k.as_str()))
+        .collect::<Vec<_>>();
+    let lock = if project_name == PI {
+        "pnpm-lock.yaml"
+    } else {
+        "yarn.lock"
+    };
+    assert_eq!(changed, vec!["package.json", lock]);
+    for (path, digest_key) in [
+        ("package.json", "candidate_manifest_sha256"),
+        (lock, "candidate_lock_sha256"),
+    ] {
+        let contents = git(repo, &["show", &format!("{commit}:{path}")], b"");
+        assert_eq!(sha(&contents), text(&receipt[digest_key]));
+    }
+    let stage = run("stage-check", &[digest, &tree, commit]);
+    assert_eq!(stage["files"], 2);
+    assert_eq!(stage["reviewed_only"], true);
+    assert_eq!(stage["remote_stage"], false);
+    let retry = run("branch", &[digest]);
+    assert_eq!(retry["local"]["created"], false);
+    assert_eq!(retry["local"]["commit"], commit);
+    assert_eq!(run("withdraw", &[digest, &tree, commit])["withdrawn"], true);
+    assert_eq!(run("restore", &[digest, &tree, commit])["restored"], true);
+    assert_eq!(run("stage-check", &[digest, &tree, commit]), stage);
+    assert_eq!(root_state(repo), initial);
+}
+#[test]
+fn frozen_original_pi_typed_local_component() {
+    check_typed_local(PI);
+}
+#[test]
+fn frozen_original_eslint_typed_local_component() {
+    check_typed_local(ESLINT);
+}
