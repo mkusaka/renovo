@@ -234,7 +234,11 @@ pub(crate) fn review_compare_versions(
     }
     let graph = audit(&old_manifest, lock).ok_or(BAD)?;
     let mut ranges = direct_ranges(manifest, lock).ok_or(BAD)?;
-    if ranges.get(PACKAGE) != Some(&("^3.6.0".into(), "3.6.0".into())) {
+    if ranges
+        .get(PACKAGE)
+        .map(|(raw, current)| (raw.as_str(), current.as_str()))
+        != Some(("^3.6.0", "3.6.0"))
+    {
         return Err(BAD.into());
     }
     // The pinned original name occurs exactly once as a selector and once
@@ -303,4 +307,19 @@ pub(crate) fn review_compare_versions(
         graph,
         projection_sha256: format!("{:x}", digest.finalize()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captured_actual_archive_pair_matches_both_exact_receipts() -> Result<(), String> {
+        let frozen = include_str!(
+            "../../../fixtures/original-complete-tree-source/historical-eslint-compare-versions-archives.reference.json"
+        );
+        archives(frozen)?;
+        assert_eq!(sha(frozen.as_bytes()), ARCHIVES);
+        Ok(())
+    }
 }
