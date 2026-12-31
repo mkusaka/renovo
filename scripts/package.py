@@ -5,9 +5,11 @@ import hashlib
 import io
 import json
 import os
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 from pathlib import Path
 import re
+import stat
+import shutil
 import tarfile
 import tomllib
 
@@ -85,11 +87,30 @@ def assemble(binary, lock, license_text, readme):
     return out.getvalue()
 
 
+def link_previous_archive(prior, manifest, backup):
+    files = (prior, manifest)
+    present = [os.path.lexists(path) for path in files]
+    if not any(present):
+        return False
+    if not all(present) or not all(stat.S_ISREG(path.lstat().st_mode) for path in files):
+        raise ValueError("ambiguous previous package outputs")
+    with prior.open("rb") as source, manifest.open("rb") as checksums:
+        if not 0 < os.fstat(source.fileno()).st_size <= 64 << 20:
+            raise ValueError("invalid previous archive size")
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if checksums.read(256) != f"{digest}  renovo.tar.gz\n".encode():
+            raise ValueError("previous package checksum mismatch")
+    os.link(prior, backup, follow_symlinks=False)
+    return True
+
+
 def package(binary, directory):
     directory.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=directory) as work:
-        archive = Path(work) / "renovo.tar.gz"
-        sums = Path(work) / "SHA256SUMS"
+    work = Path(mkdtemp(dir=directory))
+    retain_recovery = False
+    try:
+        archive = work / "renovo.tar.gz"
+        sums = work / "SHA256SUMS"
         with binary.open("rb") as source, archive.open("w+b") as output:
             write_archive(output, source, os.fstat(source.fileno()).st_size,
                           Path("Cargo.lock").read_text(), Path("LICENSE").read_bytes(),
@@ -99,8 +120,26 @@ def package(binary, directory):
             output.seek(0)
             checksum = hashlib.file_digest(output, "sha256").hexdigest()
         sums.write_text(f"{checksum}  renovo.tar.gz\n")
-        archive.replace(directory / archive.name)
-        sums.replace(directory / sums.name)
+        backup = work / "previous.tar.gz"
+        destination = directory / archive.name
+        manifest = directory / sums.name
+        had_previous = link_previous_archive(destination, manifest, backup)
+        archive.replace(destination)
+        try:
+            sums.replace(manifest)
+        except OSError:
+            try:
+                if had_previous:
+                    backup.replace(destination)
+                else:
+                    destination.unlink()
+            except OSError:
+                retain_recovery = True
+                raise
+            raise
+    finally:
+        if not retain_recovery:
+            shutil.rmtree(work)
 
 
 def main():

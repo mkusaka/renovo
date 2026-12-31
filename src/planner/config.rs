@@ -665,6 +665,14 @@ fn normalize(
     layers: &[&str],
     catalog: &BTreeMap<String, String>,
 ) -> Result<(Value, bool, Vec<bool>), String> {
+    normalize_with(layers, catalog, |_| {})
+}
+
+fn normalize_with(
+    layers: &[&str],
+    catalog: &BTreeMap<String, String>,
+    mut transform_layer: impl FnMut(&mut Value),
+) -> Result<(Value, bool, Vec<bool>), String> {
     let mut resolver = Resolver {
         inventory: None,
         recommended_groups: false,
@@ -676,7 +684,8 @@ fn normalize(
     };
     let mut output = Map::new();
     for text in layers {
-        let data = resolver.parse(text)?;
+        let mut data = resolver.parse(text)?;
+        transform_layer(&mut data);
         merge(&mut output, resolver.resolve(data)?)?;
     }
     // Root and manager empty arrays explicitly clear inherited filters.
@@ -713,7 +722,15 @@ pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
 }
 
 pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Config, String> {
-    let (mut value, projected, short_labels) = normalize(layers, catalog)?;
+    read_with(layers, catalog, |_| {})
+}
+
+pub(super) fn read_with(
+    layers: &[&str],
+    catalog: &BTreeMap<String, String>,
+    transform_layer: impl FnMut(&mut Value),
+) -> Result<Config, String> {
+    let (mut value, projected, short_labels) = normalize_with(layers, catalog, transform_layer)?;
     // Extract only the known root manager keys. The derived decoder must
     // still reject unknown fields, including a serialized "managers" map.
     let root = value
@@ -812,6 +829,44 @@ pub(super) fn check_depth(source: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_only_layer_transform_preserves_input_byte_and_depth_limits() -> Result<(), String> {
+        let catalog = BTreeMap::new();
+        let root = "{minimumReleaseAgeBehaviour:'timestamp-optional'}";
+        let mut at_limit = String::from(root);
+        at_limit.extend(std::iter::repeat_n(' ', 1024 * 1024 - root.len()));
+        let mut calls = 0;
+        let mut transform = |layer: &mut Value| {
+            assert_eq!(layer["minimumReleaseAgeBehaviour"], "timestamp-optional");
+            layer["minimumReleaseAgeBehaviour"] = json!("timestamp-required");
+            calls += 1;
+        };
+        read_with(&[&at_limit], &catalog, &mut transform)?;
+
+        let mut oversized = at_limit;
+        oversized.push(' ');
+        assert_eq!(
+            read_with(&[&oversized], &catalog, &mut transform)
+                .err()
+                .as_deref(),
+            Some("configuration exceeds budget")
+        );
+
+        let nested = format!(
+            "{{minimumReleaseAgeBehaviour:'timestamp-optional',description:{}null{}}}",
+            "[".repeat(32),
+            "]".repeat(32)
+        );
+        assert_eq!(
+            read_with(&[&nested], &catalog, &mut transform)
+                .err()
+                .as_deref(),
+            Some("configuration nesting limit exceeded")
+        );
+        assert_eq!(calls, 1);
+        Ok(())
+    }
 
     #[test]
     fn manager_presets_merge_their_own_switch_only() -> Result<(), String> {

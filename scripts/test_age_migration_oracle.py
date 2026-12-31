@@ -31,11 +31,11 @@ class TimestampDecisionTests(unittest.TestCase):
             self.assertEqual(kind, "patch")
             behaviour = config["minimumReleaseAgeBehaviour"]
             if behaviour == "timestamp-optional":
-                self.assertIsNone(elapsed)
-                raise rejection or subprocess.CalledProcessError(
-                    1, ["renovo", "plan"], b"", b"renovo: invalid or unsupported config\n"
-                )
-            self.assertEqual(behaviour, "timestamp-required")
+                if elapsed is None:
+                    return True
+                self.assertFalse(missing_pending)
+            else:
+                self.assertEqual(behaviour, "timestamp-required")
             threshold = 0
             if config.get("minimumReleaseAge"):
                 threshold = 86400 if "minimumReleaseAgeBuffer" in config else 88200
@@ -45,14 +45,16 @@ class TimestampDecisionTests(unittest.TestCase):
 
         with patch.object(oracle, "call", side_effect=migrate), patch.object(
             oracle, "eligible", side_effect=eligible
-        ):
+        ), patch.object(oracle.subprocess, "run", return_value=rejection or subprocess.CompletedProcess(
+            [], 1, b"", b"renovo: migration failed\n"
+        )):
             return oracle.timestamp_decisions("renovo", rows)
 
     def test_counts_only_optional_missing_timestamp_gaps(self):
         self.assertEqual(self.compare(reference_rows()), {
             "required_matches": 12,
-            "optional_gaps": 2,
-            "optional_configs_rejected": 3,
+            "optional_matches": 12,
+            "optional_policy_differences": 2,
         })
 
     def test_rejects_new_or_disappearing_optional_gaps(self):
@@ -64,7 +66,7 @@ class TimestampDecisionTests(unittest.TestCase):
                     self.compare(rows)
 
     def test_rejects_crashes_and_unexpected_diagnostics(self):
-        diagnostic = b"renovo: invalid or unsupported config\n"
+        diagnostic = b"renovo: migration failed\n"
         for code, stdout, stderr in (
             (-11, b"", diagnostic),
             (101, b"", b"panic"),
@@ -72,7 +74,7 @@ class TimestampDecisionTests(unittest.TestCase):
             (1, b"{}", diagnostic),
         ):
             with self.subTest(code=code, stdout=stdout, stderr=stderr):
-                error = subprocess.CalledProcessError(code, ["renovo", "plan"], stdout, stderr)
+                error = subprocess.CompletedProcess(["renovo", "migrate"], code, stdout, stderr)
                 with self.assertRaises(ValueError):
                     self.compare(reference_rows(), error)
 

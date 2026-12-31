@@ -892,8 +892,12 @@ fn run() -> Result<(), String> {
         (snapshot(io::stdin().lock(), "invalid snapshot")?, None)
     };
     drop(data);
-    let (policy, custom) = planner::prepare(&[&input.config], &input.presets)
-        .map_err(|_| "invalid or unsupported config")?;
+    let prepared = if command == Some("plan") && args.len() == 1 {
+        planner::prepare_read_only_plan(&input.config, &input.presets)
+    } else {
+        planner::prepare(&[&input.config], &input.presets)
+    };
+    let (policy, custom) = prepared.map_err(|_| "invalid or unsupported config")?;
     drop(input.config);
     drop(input.presets);
     let mut deps = Vec::new();

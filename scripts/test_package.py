@@ -61,6 +61,129 @@ class Package(unittest.TestCase):
                 write_archive(io.BytesIO(), Bounded(payload), size, self.lock, b"license", b"readme")
         write_archive(io.BytesIO(), Bounded(payload), len(payload), self.lock, b"license", b"readme")
 
+    def test_manifest_replace_failure_restores_old_pair_or_empty_directory(self):
+        import errno
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from package import package
+
+        replace = Path.replace
+
+        def fail_manifest(source, destination):
+            if source.name == "SHA256SUMS":
+                raise OSError(errno.EIO, "synthetic second rename failure")
+            return replace(source, destination)
+
+        for existing in (False, True):
+            with self.subTest(existing=existing), TemporaryDirectory() as temp:
+                base = Path(temp)
+                binary, output = base / "candidate named by operator", base / "selected output"
+                output.mkdir()
+                if existing:
+                    binary.write_bytes(b"old package")
+                    package(binary, output)
+                previous = {p.name: p.read_bytes() for p in output.iterdir()}
+                binary.write_bytes(b"new package")
+                with patch.object(Path, "replace", fail_manifest):
+                    with self.assertRaises(OSError) as error:
+                        package(binary, output)
+                self.assertEqual(error.exception.errno, errno.EIO)
+                self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, previous)
+
+    def test_failed_rollback_keeps_old_bytes_for_manual_recovery_and_retry(self):
+        import errno
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from package import package
+
+        replace = Path.replace
+
+        def fail_manifest_and_rollback(source, destination):
+            if source.name in ("SHA256SUMS", "previous.tar.gz"):
+                raise OSError(errno.EIO, "synthetic replacement failure")
+            return replace(source, destination)
+
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            binary, output = base / "binary", base / "output"
+            binary.write_bytes(b"old package")
+            package(binary, output)
+            archive, sums = output / "renovo.tar.gz", output / "SHA256SUMS"
+            previous = archive.read_bytes()
+            manifest = sums.read_bytes()
+            extra_link = base / "other-name"
+            extra_link.hardlink_to(archive)
+
+            binary.write_bytes(b"new package")
+            with patch.object(Path, "replace", fail_manifest_and_rollback):
+                with self.assertRaises(OSError):
+                    package(binary, output)
+            recovery, = output.glob("*/previous.tar.gz")
+            self.assertTrue(recovery.samefile(extra_link))
+            self.assertEqual(recovery.read_bytes(), previous)
+            self.assertEqual(sums.read_bytes(), manifest)
+            self.assertNotEqual(archive.read_bytes(), previous)
+            with self.assertRaises(ValueError):
+                package(binary, output)
+            self.assertEqual(recovery.read_bytes(), previous)
+
+            recovery.replace(archive)
+            self.assertEqual(archive.read_bytes(), previous)
+            package(binary, output)
+            self.assertEqual(extra_link.read_bytes(), previous)
+            self.assertNotEqual(archive.read_bytes(), previous)
+            self.assertNotEqual(sums.read_bytes(), manifest)
+
+    def test_refuses_ambiguous_previous_outputs(self):
+        from tempfile import TemporaryDirectory
+        from package import package
+
+        for kind in ("partial", "invalid", "symlink", "directory"):
+            with self.subTest(kind=kind), TemporaryDirectory() as temp:
+                base = Path(temp)
+                binary, output = base / "binary", base / "output"
+                binary.write_bytes(b"new package")
+                output.mkdir()
+                archive, sums = output / "renovo.tar.gz", output / "SHA256SUMS"
+                archive.write_bytes(b"prior")
+                if kind == "invalid":
+                    sums.write_bytes(b"invalid checksum")
+                elif kind == "symlink":
+                    sums.symlink_to(binary)
+                elif kind == "directory":
+                    sums.mkdir()
+                    (sums / "sentinel").write_bytes(b"previous directory contents")
+                with self.assertRaises(ValueError):
+                    package(binary, output)
+                self.assertEqual(archive.read_bytes(), b"prior")
+                self.assertEqual(set(output.iterdir()), {archive, sums} if kind != "partial" else {archive})
+                if kind == "invalid":
+                    self.assertEqual(sums.read_bytes(), b"invalid checksum")
+                elif kind == "symlink":
+                    self.assertEqual(sums.readlink(), binary)
+                elif kind == "directory":
+                    self.assertEqual((sums / "sentinel").read_bytes(), b"previous directory contents")
+
+    def test_oversized_previous_archive_is_refused_before_hashing(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import hashlib
+        from package import link_previous_archive
+
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            output = base / "output"
+            output.mkdir()
+            archive = output / "renovo.tar.gz"
+            with archive.open("wb") as stream:
+                stream.truncate((64 << 20) + 1)
+            (output / "SHA256SUMS").write_bytes(b"old manifest")
+
+            with patch.object(hashlib, "file_digest", side_effect=AssertionError("unexpected read")):
+                with self.assertRaisesRegex(ValueError, "previous archive size"):
+                    link_previous_archive(archive, output / "SHA256SUMS", base / "backup")
+            self.assertEqual(archive.stat().st_size, (64 << 20) + 1)
+
     @unittest.skipUnless(sys.platform == "linux", "requires Linux file-size limits")
     def test_archive_write_limit_preserves_previous_pair(self):
         from tempfile import TemporaryDirectory
@@ -91,7 +214,7 @@ except OSError as error:
         raise
     sys.exit(42)
 """
-            result = subprocess.run([sys.executable, "-B", "-c", child, "scripts/package.py",
+            result = subprocess.run([sys.executable, "-B", "-c", child, str(Path(__file__).with_name("package.py")),
                                      "--binary", str(binary), "--out", str(directory)],
                                     capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 42, result.stderr)

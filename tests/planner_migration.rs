@@ -532,3 +532,198 @@ fn legacy_positive_package_wildcards_migrate_and_preserve_exclusions() -> Result
     }
     Ok(())
 }
+
+#[test]
+fn ordinary_exact_npm_plan_admits_optional_timestamps_without_enabling_patch() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    let config = "{minimumReleaseAge:'1 day',minimumReleaseAgeBehaviour:'timestamp-optional'}";
+    let mut request = json!({
+        "config": config,
+        "files": {"package.json":r#"{"dependencies":{"demo":"1.0.0"}}"#},
+        "releases": {"npm:demo":["1.0.1"]},
+        "time": {"now":86400,"published":{}},
+    });
+    for (published, ready) in [
+        (json!({}), true),
+        (json!({"npm:demo":{"1.0.1":1}}), false),
+        (json!({"npm:demo":{"1.0.1":0}}), true),
+    ] {
+        request["time"]["published"] = published;
+        let result = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+        assert!(result.status.success() && result.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&result.stdout)?;
+        assert_eq!(report["warnings"], json!([]));
+        assert_eq!(
+            !report["groups"]
+                .as_array()
+                .ok_or("missing groups")?
+                .is_empty(),
+            ready
+        );
+    }
+    for command in [&["patch", "npm:demo"][..], &["plan-evidence"][..]] {
+        let result = cli(dir, command, &serde_json::to_vec(&request)?)?;
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert_eq!(result.stderr, b"renovo: invalid or unsupported config\n");
+
+        let mut required = request.clone();
+        required["config"] = json!(config.replace("timestamp-optional", "timestamp-required"));
+        let control = cli(dir, command, &serde_json::to_vec(&required)?)?;
+        assert!(control.status.success() && control.stderr.is_empty());
+        assert!(!control.stdout.is_empty());
+    }
+    let mut no_clock = request.clone();
+    no_clock
+        .as_object_mut()
+        .ok_or("missing snapshot object")?
+        .remove("time");
+    let missing_clock = cli(dir, &["plan"], &serde_json::to_vec(&no_clock)?)?;
+    assert_eq!(missing_clock.status.code(), Some(1));
+    assert!(missing_clock.stdout.is_empty());
+    request["files"]["package.json"] = json!(r#"{"dependencies":{"demo":"^1.0.0"}}"#);
+    let range = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+    assert_eq!(range.status.code(), Some(1));
+    assert!(range.stdout.is_empty());
+    request["files"]["package.json"] = json!(r#"{"dependencies":{"demo":"1.0.0"}}"#);
+    request["config"] = json!(
+        "{minimumReleaseAgeBehaviour:'timestamp-optional',patch:{minimumReleaseAgeBehaviour:'timestamp-required'}}"
+    );
+    let scoped = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+    assert_eq!(scoped.status.code(), Some(1));
+    assert!(scoped.stdout.is_empty());
+    Ok(())
+}
+
+#[test]
+fn optional_timestamp_cli_scope_uses_decoded_config_and_direct_npm_identity() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    let config = "{minimumReleaseAge:'1 day',minimumReleaseAgeBehaviour:'timestamp-optional'}";
+    let request = json!({
+        "config": config,
+        "files": {"package.json":r#"{"dependencies":{"demo":"1.0.0"}}"#},
+        "releases": {"npm:demo":["1.0.1"]},
+        "time": {"now":86400,"published":{}},
+    });
+    let original = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+    assert!(original.status.success() && original.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&original.stdout)?["groups"][0]["name"],
+        "npm:demo"
+    );
+    for escaped in [
+        r#"{minimumReleaseAge:'1 day','minimumReleaseAgeBehavi\u006fur':'timestamp-optional'}"#,
+        r#"{minimumReleaseAge:'1 day',minimumReleaseAgeBehaviour:'timestamp-\u006fptional'}"#,
+        r#"{minimumReleaseAge:'1 day','minimumReleaseAgeBehavi\u006fur':'timestamp-\u006fptional'}"#,
+    ] {
+        let mut variant = request.clone();
+        variant["config"] = json!(escaped);
+        let plan = cli(dir, &["plan"], &serde_json::to_vec(&variant)?)?;
+        assert!(plan.status.success() && plan.stderr.is_empty());
+        assert_eq!(plan.stdout, original.stdout);
+    }
+    let mut alias = request.clone();
+    alias["files"]["package.json"] = json!(r#"{"dependencies":{"local-demo":"npm:demo@1.0.0"}}"#);
+    let mut range = request.clone();
+    range["files"]["package.json"] = json!(r#"{"dependencies":{"demo":"~1.0.0"}}"#);
+    let mut mixed = request.clone();
+    mixed["files"]["Cargo.toml"] = json!(
+        "[package]\nname = \"example\"\nversion = \"0.1.0\"\n[dependencies]\nother = \"1.0.0\"\n"
+    );
+    mixed["releases"]["crate:other"] = json!(["2.0.0"]);
+    let mut duplicate = request.clone();
+    duplicate["config"] = json!(
+        r#"{minimumReleaseAge:'1 day',minimumReleaseAgeBehaviour:'timestamp-required','minimumReleaseAgeBehavi\u006fur':'timestamp-optional'}"#
+    );
+    let mut preset = request;
+    preset["config"] = json!("{extends:['local:optional']}");
+    preset["presets"] = json!({"local:optional":config});
+    for (label, variant) in [
+        ("alias", alias),
+        ("range", range),
+        ("mixed managers", mixed),
+        ("duplicate keys", duplicate),
+        ("preset-only policy", preset),
+    ] {
+        let plan = cli(dir, &["plan"], &serde_json::to_vec(&variant)?)?;
+        assert_eq!(plan.status.code(), Some(1), "{label}");
+        assert!(plan.stdout.is_empty(), "{label}");
+        assert_eq!(
+            String::from_utf8(plan.stderr)?,
+            "renovo: invalid or unsupported config\n",
+            "{label}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn optional_npm_timestamp_plan_honors_scoped_ages_and_ignores() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    let root = "minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:'30 minutes'";
+    let manager = "npm:{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:'30 minutes'}";
+    let cases = [
+        (root, None, true),
+        (root, Some(1), false),
+        (root, Some(0), true),
+        (manager, None, true),
+        (manager, Some(1), false),
+        (manager, Some(0), true),
+        ("minimumReleaseAge:'1 day'", Some(90000), false),
+        ("minimumReleaseAge:null", Some(90000), true),
+        ("minimumReleaseAge:'1 day',ignoreDeps:['demo']", None, false),
+    ];
+    let request = |options: &str, timestamp: Option<u64>| {
+        let published =
+            timestamp.map_or_else(|| json!({}), |stamp| json!({"npm:demo":{"1.0.1":stamp}}));
+        json!({
+            "config": format!("{{minimumReleaseAgeBehaviour:'timestamp-optional',{options}}}"),
+            "files": {"package.json":r#"{"dependencies":{"demo":"1.0.0"}}"#},
+            "releases": {"npm:demo":["1.0.1"]},
+            "time": {"now":88200,"published":published},
+        })
+    };
+    for (options, timestamp, ready) in cases {
+        let result = cli(
+            dir,
+            &["plan"],
+            &serde_json::to_vec(&request(options, timestamp))?,
+        )?;
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{options}"
+        );
+        let report: Value = serde_json::from_slice(&result.stdout)?;
+        assert_eq!(report["warnings"], json!([]));
+        assert_eq!(report["dependencies"], 1);
+        let groups = report["groups"].as_array().ok_or("missing groups")?;
+        assert_eq!(groups.len(), usize::from(ready), "{options}, {timestamp:?}");
+        if ready {
+            assert_eq!(
+                groups[0],
+                json!({
+                    "name":"npm:demo",
+                    "checked_files":["package.json"],
+                    "jobs":[{"manager":"npm","workspace":".","updates":[{
+                        "dep":{"manager":"npm","datasource":"npm","name":"demo","current":"1.0.0","file":"package.json"},
+                        "next":"1.0.1"
+                    }]}]
+                })
+            );
+        }
+    }
+    for behaviour in ["timestamp-required", "timestamp-optional"] {
+        let options = format!(
+            "minimumReleaseAge:'1 day',packageRules:[{{matchPackageNames:['demo'],minimumReleaseAgeBehaviour:'{behaviour}'}}]"
+        );
+        let input = request(&options, None);
+        let result = cli(dir, &["plan"], &serde_json::to_vec(&input)?)?;
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert_eq!(result.stderr, b"renovo: invalid or unsupported config\n");
+    }
+    Ok(())
+}

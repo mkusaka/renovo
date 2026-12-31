@@ -211,19 +211,16 @@ def eligible(binary, config, kind, elapsed, *, missing_pending=False):
 
 
 def timestamp_decisions(binary, rows):
-    required_matches = optional_gaps = optional_configs_rejected = 0
+    required_matches = optional_matches = optional_gaps = 0
     for profile, age, cases in zip(TIMESTAMP_PROFILES, (0, 88200, 86400), rows, strict=True):
         config = call(binary, ["migrate", "--renovate-age-buffer"], profile)
         required = dict(config, minimumReleaseAgeBehaviour=TIMESTAMP_MODES[0])
         optional = dict(config, minimumReleaseAgeBehaviour=TIMESTAMP_MODES[1])
-        try:
-            eligible(binary, optional, "patch", None)
-        except subprocess.CalledProcessError as error:
-            require(error.returncode == 1 and error.stdout == b""
-                    and error.stderr == b"renovo: invalid or unsupported config\n")
-        else:
-            raise ValueError("native optional timestamp configuration unexpectedly accepted")
-        optional_configs_rejected += 1
+        migration = subprocess.run(
+            [binary, "migrate", "--renovate-age-buffer"], input=json.dumps(optional).encode(),
+            env={}, capture_output=True, timeout=15)
+        require(migration.returncode == 1 and not migration.stdout
+                and migration.stderr == b"renovo: migration failed\n")
         for case, elapsed in zip(cases, (None, -1, age - 1 if age else 1, age), strict=True):
             require(case["elapsed"] == elapsed and case["age"] == age)
             upstream_required, upstream_optional = case["decisions"]
@@ -231,10 +228,12 @@ def timestamp_decisions(binary, rows):
             actual = not eligible(binary, required, "patch", elapsed, missing_pending=expected_gap)
             require(actual is upstream_required)
             require((actual is not upstream_optional) is expected_gap)
+            require((not eligible(binary, optional, "patch", elapsed)) is upstream_optional)
+            optional_matches += 1
             required_matches += 1
             optional_gaps += expected_gap
-    return dict(required_matches=required_matches, optional_gaps=optional_gaps,
-                optional_configs_rejected=optional_configs_rejected)
+    return dict(required_matches=required_matches, optional_matches=optional_matches,
+                optional_policy_differences=optional_gaps)
 
 
 def current_decisions(binary, installed):

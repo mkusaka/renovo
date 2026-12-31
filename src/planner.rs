@@ -633,6 +633,7 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
 /// Validated, snapshot-local policy. No global cache or reusable authorization.
 pub struct PreparedPlan {
     cfg: Config,
+    optional_npm_timestamp: bool,
     docker_template: crate::custom::DockerTemplates,
 }
 
@@ -642,7 +643,13 @@ pub fn prepare(
     layers: &[&str],
     presets: &BTreeMap<String, String>,
 ) -> Result<(PreparedPlan, crate::custom::CustomManagers), String> {
-    let mut cfg = config::read(layers, presets)?;
+    Ok(prepared_policy(config::read(layers, presets)?, false))
+}
+
+fn prepared_policy(
+    mut cfg: Config,
+    optional_npm_timestamp: bool,
+) -> (PreparedPlan, crate::custom::CustomManagers) {
     let mut custom = std::mem::take(&mut cfg.custom_managers);
     if cfg.enabled == Some(false) {
         custom = crate::custom::CustomManagers::default();
@@ -651,9 +658,46 @@ pub fn prepare(
     }
     let prepared = PreparedPlan {
         cfg,
+        optional_npm_timestamp,
         docker_template: custom.docker(),
     };
-    Ok((prepared, custom))
+    (prepared, custom)
+}
+
+/// Prepare the ordinary read-only plan with the bounded optional npm age policy.
+#[doc(hidden)]
+pub fn prepare_read_only_plan(
+    config: &str,
+    presets: &BTreeMap<String, String>,
+) -> Result<(PreparedPlan, crate::custom::CustomManagers), String> {
+    const BEHAVIOUR: &str = "minimumReleaseAgeBehaviour";
+    let mut optional = false;
+    let cfg = config::read_with(&[config], presets, |layer| {
+        if let Some(value) = layer.get_mut(BEHAVIOUR)
+            && value.as_str() == Some("timestamp-optional")
+        {
+            *value = serde_json::json!("timestamp-required");
+            optional = true;
+        }
+    })?;
+    if optional
+        && ([
+            &cfg.major,
+            &cfg.minor,
+            &cfg.patch,
+            &cfg.digest,
+            &cfg.pin_digest,
+        ]
+        .iter()
+        .any(|kind| kind._minimum_release_age_behaviour.is_some())
+            || cfg
+                .package_rules
+                .iter()
+                .any(|rule| rule._minimum_release_age_behaviour.is_some()))
+    {
+        return Err("unsupported scoped timestamp policy".into());
+    }
+    Ok(prepared_policy(cfg, optional))
 }
 
 pub(crate) fn custom_managers(
@@ -929,6 +973,28 @@ fn plan_eligible(
         Resolution::Preflight(rows) => (&empty, Some(rows)),
     };
     let mut sections = ranges::Sections::default();
+    if prepared.optional_npm_timestamp {
+        if deps.is_empty() || preflight.is_some() {
+            return Err("invalid or unsupported config".into());
+        }
+        for dep in deps {
+            if dep.manager != "npm"
+                || dep.datasource != "npm"
+                || !Version::parse(&dep.current)
+                    .is_ok_and(|version| version.pre.is_empty() && version.build.is_empty())
+                || !matches!(
+                    sections.declaration(dep, files)?,
+                    crate::providers::NpmDeclaration {
+                        alias: None,
+                        section: "dependencies" | "devDependencies",
+                        ..
+                    }
+                )
+            {
+                return Err("optional timestamps require exact npm dependencies".into());
+            }
+        }
+    }
     // Digest-only types are looked up after ordinary declaration labels
     // may already borrow the main index.
     let mut digest_types = crate::providers::declaration_index::Index::default();
@@ -1544,13 +1610,13 @@ fn plan_eligible(
             }
             if policy.age.0 > 0 {
                 let ctx = time.ok_or("missing time context")?;
-                let Some(published) = ctx.published.get(&lookup).and_then(|all| all.get(raw))
-                else {
+                if let Some(published) = ctx.published.get(&lookup).and_then(|all| all.get(raw)) {
+                    if ctx.now.saturating_sub(*published) < policy.age.0 {
+                        continue;
+                    }
+                } else if !prepared.optional_npm_timestamp {
                     warnings.insert(format!("{lookup}: missing release timestamp"));
                     blocked.insert(keys[index].clone());
-                    continue;
-                };
-                if ctx.now.saturating_sub(*published) < policy.age.0 {
                     continue;
                 }
             }
