@@ -259,11 +259,16 @@ def summarize(rows, sampled):
     result = dict(cold=latency(rows), tasks=len(rows), child_count=sum(r["child_count"] for r in rows),
                   child_user_seconds=sum(r["user_seconds"] for r in rows),
                   child_system_seconds=sum(r["system_seconds"] for r in rows),
-                  largest_child_peak_rss_kib=max(r["largest_child_peak_rss_kib"] for r in rows))
+                  largest_child_peak_rss_kib=max(r["largest_child_peak_rss_kib"] for r in rows),
+                  child_total_cpu_seconds=sum(r["user_seconds"]+r["system_seconds"] for r in rows),
+                  child_input_blocks=sum(c["input_blocks"] for r in rows for c in r["children"]),
+                  child_output_blocks=sum(c["output_blocks"] for r in rows for c in r["children"]),
+                  child_output_bytes=sum(c["output_bytes"] for r in rows for c in r["children"]))
     if sampled:
         children = [c["memory"]["observed"] for row in rows for c in row["children"]]
         measured = [c for c in children if c["observed_intervals"]]
         result["memory"] = dict(sampled_children=len(children), observed_children=len(measured),
+            unobserved_children=len(children)-len(measured),
             samples=sum(c["samples"] for c in children), observed_intervals=sum(c["observed_intervals"] for c in measured),
             observed_seconds=sum(c["observed_seconds"] for c in measured), max_gap_ms=max(c["max_gap_ms"] for c in children))
         # Sequential children's observed residence costs sum only over their
@@ -271,6 +276,7 @@ def summarize(rows, sampled):
         if measured:
             for kind in ("rss", "pss"):
                 result["memory"][f"{kind}_gib_seconds"] = sum(c[f"{kind}_gib_seconds"] for c in measured)
+                result["memory"][f"largest_interval_sample_peak_{kind}_kib"] = max(c[f"peak_sample_{kind}_kib"] for c in measured)
     return result
 
 

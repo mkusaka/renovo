@@ -171,3 +171,80 @@ policy and new [CI #250](https://github.com/mkusaka/renovo/actions/runs/53010526
 began. The long-policy change does not prevent cancellation in the
 unchanged fast CI group. No pending coalescing or old Reference terminal
 outcome is claimed until independently recorded.
+
+### Actual pending coalescing and native retention at second follow-up
+
+At 17:44:03 UTC cf043 Reference #93 was still observed pending and
+cf043 native #88 running; the separately verified replacement candidate
+CI #249 was terminal green. Main
+`77bfc97aaf6eaece863a7f08e0ff23d6e013e40aead7436c9fce07b947a7955a`
+was read back at **17:44:19 UTC**. At 17:44:28–38 the connector
+reported old ab47 Reference #92 still running its actual fuzz job,
+intermediate cf043 Reference #93 completed/cancelled and its job list
+still empty, and new [Reference #94](https://github.com/mkusaka/renovo/actions/runs/53010780930)
+explicitly pending with zero listed jobs. Thus intermediate pending
+coalescing is **actually observed**, not merely predicted from docs;
+no intermediate job was observed assigned or executing. This does not
+measure a billing invoice or prove a numeric charge of zero.
+
+The same boundary now supplied actual native running-vs-pending
+observations: old cf043 native #88 retained both architecture jobs
+164138935317 and 164138935589 running Nextest after the new readback,
+and new [native #89](https://github.com/mkusaka/renovo/actions/runs/53010781035)
+was pending with an empty job list. The two long workflows therefore
+each retained an actual running job across an observed new-main event;
+Reference separately coalesced an actual intermediate pending run.
+The required checks, runner configuration and permissions remain
+unchanged. Current latest pending will need its own terminal evidence;
+older terminal success does not transfer to latest main.
+
+### Retained original Reference completes successfully
+
+At 17:45:48 UTC the original ab47 Reference #92 was actually terminal
+**success**, after the 17:42:31 and 17:44:19 follow-up main updates.
+Its retained fuzz job first logged 17:35:03.033 UTC and last logged
+17:45:10.588 UTC: 607.555 active log-seconds, 317.033 seconds wait
+proxy from original main readback. It completed 249,549, 799,423 and
+310,677 bounded campaign iterations, each 91 seconds, after the
+other required Reference jobs (compare/verify/coverage) independently
+succeeded. At the same observation, intermediate cf043 Reference #93
+remained cancelled and latest 77bfc Reference #94 changed from pending
+to queued. No new-Reference first-log or exact queue-wait result is
+claimed before its jobs actually start.
+
+For completeness, the *supplementary* full old Reference after sample
+includes other required jobs beyond the limited three-job before/after
+table: verify 203.249 active log-s, coverage 220.661 active log-s,
+fuzz 607.555 active log-s, plus compare 639.960 = approximately
+1,671.425 active job-s. This full success was retained after two new
+main pushes and is direct evidence that the policy serves its intended
+purpose. It is not a monetary cost estimate, and is not directly
+compared with the earlier truncated *three-job* cost sample. The older
+actual passing result remains bound to ab47; the latest 77bfc needs
+its own validation. Native old cf043 #88 and latest pending #89 still
+needed terminal observation at this point.
+
+### Retained native architecture pair completes successfully
+
+At 17:50:25 UTC old cf043 native #88 was actual terminal **success**
+for both architecture builds, despite the later 77bfc main push.
+Latest native #89 had changed from pending/jobs-empty to x86-64
+actually executing checkout, ARM queued. This establishes both long
+workflow groups retained running work to terminal success, rather than
+merely retaining a job briefly and then cancelling it.
+
+| Main SHA / workflow | Job ID | State | First log | Last log | Wait proxy (s) | Active log span (s) |
+|---|---|---|---|---|---:|---:|
+| cf04390 / native #88 | 164138935317 | x64 success | 17:42:47.578 | 17:50:16.149 | 16.578 | 448.571 |
+| cf04390 / native #88 | 164138935589 | ARM success | 17:42:53.731 | 17:49:45.370 | 22.731 | 411.639 |
+
+Both ran 1,763/1,763 Rust tests +34 documented skips and exact native
+packaged recovery (interrupted exit72, digest refusal, restored prior,
+no retry rename, source unchanged). Aggregate pair active860.210 job-s,
+not billing or a cost-savings estimate. Both arches' actual production
+artifact digests and limited log lines are in the evidence JSON.
+Protected review/attest/verify were conditionally skipped. Library
+availability and external human operations are separate; no deployed
+or signed release asserted. Latest 77bfc native and Reference still
+require their own independent terminal success; old evidence is not
+transferred.
