@@ -1,9 +1,9 @@
 # Original source closed-history lifecycle
 
-Status: independently measured source presentation metadata; source-only
-implementation and eleven ordinary comparison cases prepared. Native build,
-native comparison, strict Clippy, and the fixed source lookup replay are
-pending. No source worker, actual PR creation/reopening, or remote operation
+Status: independently measured source presentation metadata and ordinary
+closed-history implementation verified against eleven fixed source and native
+comparison cases; all fifteen frozen integration tests and strict Clippy
+passed. No source worker, actual PR creation/reopening, or remote operation
 is represented by these intent observations.
 
 Fixed upstream revision: `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`.
@@ -67,3 +67,20 @@ the old unchanged input. Two additional frozen Cargo tests cover the same
 original source positives. Neither is a claim of actual closed history,
 actual PR generation, archive/worker completion, or external authorized
 operations.
+
+## Actual local verification
+
+Exact verified production source:
+`2bbe560c8d7cc0dfb1e0b7bc652149978727390690263556255de6af533a42d3`.
+The independently executed fixed mocked upstream source returned exact results
+and lookup/readback call counts for 11/11 cases; source recreation skipped
+lookup 8/8, and the three historical cases distinguished no match, exact
+closed number 12, and verified missing readback. Native independent CLI
+comparison: 11/11, including unchanged legacy shape and no dashboard update
+for the closed hold. `cargo +ohm nextest run --locked --all-features --test
+original_complete_tree`: 15/15 passed, 0 skipped, one existing slow test.
+Strict Clippy for lib/bin/that integration test passed; same source CLI
+build passed. Saved immutable local CLI SHA-256:
+`7e1be674b56275f365e2993e47d48b8bc34381bb109eb4c7819abb0364b658db`.
+The actual source and native runs were ordinary fixed data only, with no
+real PR/branch action, project runtime, external write, or artifact worker.
