@@ -285,3 +285,61 @@ were selected, including the two NuGet review boundaries, cache scope,
 SCM lifecycle and a complete reference replay. Four synthetic route tests
 and seven drift tests passed. This was read-only planning of what to
 recheck at that candidate revision, not an update to the fixed pin.
+
+## Reproducible inventory refresh and exact local revert gate (AC-12)
+
+The actual public GitHub recursive tree endpoints were reread for the reviewed
+commit `f9ee0f07010bbb1d12c10a3119d24c4d916ff114` and reviewed-but-not-accepted
+candidate `7415feefa29e4967ae73567ed702203db69d6aaf`. Both returned their
+requested full commit IDs, explicit `truncated:false`, and 4,865 / 4,869
+entries. Each fixture preserves every path and object ID as returned, with
+revision and truncation metadata; transport URLs and modes unused by the
+existing fingerprint are deliberately omitted, not invented. The compressed
+projections are fixed regression inputs, not an authenticated Git object graph.
+
+| Fixture | Raw SHA-256 | Raw bytes | gzip SHA-256 |
+| --- | --- | ---: | --- |
+| pinned | `2f3f3172de47b0581c15ae46f5e79d31af14dbcf81fb01cae5991cb733f90ab5` | 507547 | `6eb5325785cef7fb3ad549cbd69653d4dca4e44c0b063ee25a0d45dd8581f7f1` |
+| candidate | `1581fc3c96501d54d135e24d7d4061afb41b2f985481c0bc1f250dd223c01053` | 507945 | `e25894a9d6772884259c67a2cdb29446c91ee0c603b5e8752fd19686ba8fa8d8` |
+
+`python3 -B scripts/upstream_refresh_replay.py` verifies raw bounded lengths,
+hashes, full inventory and deterministic exact route output. Actual baseline
+check and same-revision comparison returned 0; candidate comparison returned
+1 with the ten known module/shared roots and three reference inputs.
+Affected routes are exactly the twelve documented gates, with eight reviewed
+module identities and no new unreviewed IDs; `lib/config` is the one shared
+root. A separate corrupted-projection control rejects before inventory use.
+The checked-in actual route JSON SHA-256 is
+`a5e86ac20cfd3302f81ab5ee7f21c7efb0fd46e0e5dd1cf38950e55d4e7476ab`.
+
+The replay also creates a disposable local Git repository containing **only**
+the generator and original report. It verifies the pinned baseline, changes
+the copied exact pin to the already reviewed candidate, regenerates and checks
+the candidate report, checks that exactly the two expected files changed,
+commits, and normal `git revert --no-edit` restores the exact original tree,
+bytes and empty status. There are no remotes, hooks or source execution. This
+is an actual update/revert rehearsal of inventory maintenance, not approval to
+advance the real pin or evidence of candidate runtime compatibility.
+
+For a real proposed update, independently validate the commit/tree and archive,
+run the affected routes and full pinned-to-candidate reference replay before
+changing the reviewed pin, inspect the dependency/toolchain and generated
+inventories, record exact outcomes and review the normal FF. If a gate fails,
+leave the existing pin in place. If an already accepted pin must be backed out,
+revert the exact reviewed update commit (do not force-rewrite main), regenerate
+and recheck the previous fixed report and provider capability/contract/migration
+replay. Restore the corresponding fixed reference archive/dependency receipt;
+artifact publication or external human authorization remains separate. No real
+pin was advanced by this gate.
+
+Actual local results: both fixed data replay tests passed; the optimized
+integrated source `0db511b94dfb25358bcdb0ee65ab2c68f0b4397b1ca0ad89491e6864721e6a26`
+(binary SHA-256 `c5628edbf92aa0283f203334a21a131f5ecf59f5b2db03ceb7dd511cd4c10c39`)
+then reran actual pinned source/public native migration over 43 snapshots/63
+files, both original policies correctly remained semantically unchanged and
+held for unsupported executable scope. The original policy source comparison
+reconfirmed 793 and 796 resolved rules, all explicit controls, and the
+independent release-age/migration replay passed 69 decisions with zero
+unexpected differences (four documented skips, two explicit optional-policy
+differences). The source pin remains unchanged. This is AC-12's local engineering
+evidence; its final integrated main workflow gate is still separate.
