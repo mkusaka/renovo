@@ -39,6 +39,10 @@ def replay(root, binary, dotnet, source, object_format):
             require(result.returncode == 1 and not result.stdout and result.stderr == hold)
             return None
         require(result.returncode == 0 and not result.stderr)
+        if args == ["extract"]:
+            extracted = json.loads(result.stdout)
+            require(isinstance(extracted, list))
+            return extracted
         return load(result.stdout)
 
     for path, contents in before.items():
