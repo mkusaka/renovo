@@ -1,0 +1,220 @@
+//! Draft ordinary source closed-history matching. Registration is deliberately
+//! pending the independently measured original presentation/recreateClosed
+//! witness. No closed PR is reopened, created, updated or read from a provider.
+use crate::Group;
+use serde::{Deserialize, Serialize};
+
+const MAX_HISTORY: usize = 4096;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Observation {
+    base: String,
+    target_branch: String,
+    source_observation_sha256: String,
+    source_presentation_sha256: String,
+    complete: bool,
+    closed: Vec<ClosedPr>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum NonOpenState {
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Readback {
+    Closed,
+    Merged,
+    Missing,
+    Open,
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClosedPr {
+    number: u64,
+    branch: String,
+    pr_title: String,
+    target_branch: String,
+    // The trusted caller's closed/non-open lookup observation, separate from
+    // a later exact PR readback. A missing readback is not guessed to be closed.
+    state: NonOpenState,
+    readback: Readback,
+}
+
+/// Parsed only from the future fixed actually measured source presentation
+/// witness and independently checked exact source group roster. Never
+/// construct this from a caller's claimed recreateClosed value or title.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct VerifiedPresentation {
+    source_observation_sha256: String,
+    source_presentation_sha256: String,
+    group: Group,
+    branch: String,
+    target_branch: String,
+    pr_title: String,
+    old_branch: Option<String>,
+    recreate_closed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Disposition {
+    Continue,
+    HoldIncomplete,
+    HoldClosed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    PresentationUnavailable,
+    HistoryIncomplete,
+    ScopeMismatch,
+    SourceRecreationAllowed,
+    NoMatchingClosedPr,
+    MatchingClosedPr,
+    MatchingPrMissing,
+    MatchingPrReopened,
+    AmbiguousHistory,
+    ReadbackUnavailable,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Review {
+    status: Status,
+    source_branch: Option<String>,
+    target_branch: Option<String>,
+    pr_title: Option<String>,
+    recreate_closed: Option<bool>,
+    matched_closed_number: Option<u64>,
+}
+
+impl Review {
+    fn new(
+        presentation: Option<&VerifiedPresentation>,
+        status: Status,
+        number: Option<u64>,
+    ) -> Self {
+        Self {
+            status,
+            source_branch: presentation.map(|p| p.branch.clone()),
+            target_branch: presentation.map(|p| p.target_branch.clone()),
+            pr_title: presentation.map(|p| p.pr_title.clone()),
+            recreate_closed: presentation.map(|p| p.recreate_closed),
+            matched_closed_number: number,
+        }
+    }
+}
+
+fn matches(row: &ClosedPr, source: &VerifiedPresentation, branch: &str) -> bool {
+    row.branch == branch
+        && row.pr_title == source.pr_title
+        && row.target_branch == source.target_branch
+        && matches!(row.state, NonOpenState::Closed | NonOpenState::Merged)
+}
+
+/// The fixed verified presentation table is not supplied by the caller.
+/// Source observation identity is separate from the actual local base.
+pub(super) fn review(
+    base: &str,
+    group: &Group,
+    observed: &Observation,
+    verified_presentations: &[VerifiedPresentation],
+) -> (Disposition, Review) {
+    let mut match_presentation = verified_presentations.iter().filter(|p| {
+        p.source_observation_sha256 == observed.source_observation_sha256
+            && p.source_presentation_sha256 == observed.source_presentation_sha256
+            && p.group.name == group.name
+            && super::super::same_updates(&p.group, group)
+    });
+    let Some(presentation) = match_presentation.next() else {
+        return (
+            Disposition::HoldIncomplete,
+            Review::new(None, Status::PresentationUnavailable, None),
+        );
+    };
+    if match_presentation.next().is_some() {
+        return (
+            Disposition::HoldIncomplete,
+            Review::new(None, Status::PresentationUnavailable, None),
+        );
+    }
+    let result = |disposition, status, number| {
+        (disposition, Review::new(Some(presentation), status, number))
+    };
+    if observed.base != base || observed.target_branch != presentation.target_branch {
+        return result(Disposition::HoldIncomplete, Status::ScopeMismatch, None);
+    }
+    if !observed.complete || observed.closed.len() > MAX_HISTORY {
+        return result(Disposition::HoldIncomplete, Status::HistoryIncomplete, None);
+    }
+    if presentation.recreate_closed {
+        // Source prAlreadyExisted skips closed history when recreateClosed is
+        // true. This does not override existing create quota/approval gates.
+        return result(Disposition::Continue, Status::SourceRecreationAllowed, None);
+    }
+    // Match branch/title/base together, then an independently verified old
+    // source prefix if present. Never identify a PR by its title alone.
+    let primary = observed
+        .closed
+        .iter()
+        .filter(|row| matches(row, presentation, &presentation.branch));
+    let mut primary = primary;
+    let first = primary.next();
+    if primary.next().is_some() {
+        return result(Disposition::HoldIncomplete, Status::AmbiguousHistory, None);
+    }
+    let found = if first.is_some() {
+        first
+    } else if let Some(old) = &presentation.old_branch {
+        let mut fallback = observed
+            .closed
+            .iter()
+            .filter(|row| matches(row, presentation, old));
+        let first = fallback.next();
+        if fallback.next().is_some() {
+            return result(Disposition::HoldIncomplete, Status::AmbiguousHistory, None);
+        }
+        first
+    } else {
+        None
+    };
+    let Some(row) = found else {
+        return result(Disposition::Continue, Status::NoMatchingClosedPr, None);
+    };
+    if row.number == 0 {
+        return result(
+            Disposition::HoldIncomplete,
+            Status::ReadbackUnavailable,
+            None,
+        );
+    }
+    match row.readback {
+        Readback::Closed | Readback::Merged => result(
+            Disposition::HoldClosed,
+            Status::MatchingClosedPr,
+            Some(row.number),
+        ),
+        Readback::Missing => result(
+            Disposition::Continue,
+            Status::MatchingPrMissing,
+            Some(row.number),
+        ),
+        Readback::Open => result(
+            Disposition::HoldIncomplete,
+            Status::MatchingPrReopened,
+            Some(row.number),
+        ),
+        Readback::Unknown => result(
+            Disposition::HoldIncomplete,
+            Status::ReadbackUnavailable,
+            Some(row.number),
+        ),
+    }
+}
