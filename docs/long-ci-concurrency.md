@@ -328,3 +328,41 @@ used to claim savings. Additional features and current-run queue
 conditions differ from earlier samples; no invoice or runner capacity
 measurement is available. Raw actual public/formal/coverage/fuzz/native
 evidence with exact source SHA is [retained here](recovery-evidence/repaired-chain-hosted-gates.json).
+
+### Workspace/Pip native retained after metadata; latest Gradle pending
+
+Workspace/Pip `5811ee6acfe5928f85415a4faae87a53e0bb3ef2251654d6005ca35a11868b12`
+main readback18:29:08 UTC; metadata
+`155e939321bbbeb29212857e8796b2b74b95cad95493485b73218bf3cc3451dc`
+main readback18:39:54. At 18:37:49 older workspace/Pip native
+#95 was executing both arches and its Reference #101 had been
+assigned (compare/coverage/verify executing, fuzz queued). At
+18:40:28 both older native jobs were actually active during the
+intermediate metadata main update. By 18:44:38 older workspace/Pip
+both architecture jobs were terminal success, Reference compare/fuzz
+still active, and intermediate metadata native #96 already active.
+Gradle `80bf7cc8c27362084b257f64ee5a856ab7faa9ef742ed0ba04dff11d9073090a`
+new main readback was independently confirmed by 18:46:16 UTC;
+the exact earlier successful tool completion time was not recorded,
+so this is an observation bound, not an exact wait origin.
+At 18:48:57 metadata Reference #102 was cancelled (no assigned jobs
+at the earlier pending observations), metadata native #96 still
+running, and latest Gradle Reference #103/native #97 were pending.
+This records running work retention separately from intermediate
+pending replacement, not a passed latest gate.
+
+Actual old workspace/Pip retained native #95 first/last log proxies,
+relative to the exact original 18:29:08 readback:
+
+| Job ID | First log | Last log | Wait proxy (s) | Active log span (s) |
+|---|---|---|---:|---:|
+| 164162189731 x64 | 18:33:55.305 | 18:42:03.856 | 287.305 | 488.552 |
+| 164162190168 ARM | 18:36:17.196 | 18:43:10.247 | 429.196 | 413.051 |
+
+The two actual successful architecture jobs total ~901.603 active
+log job-seconds, and both independently passed 1783 Rust +34 skips,
+867 Python and native packaged recovery. This is additional
+same-definition job timing evidence, not a scheduler-assigned exact
+delay or actual billed minutes, nor a comparison holding source,
+runner, or workload constant. Raw source-bound artifact/test/recovery
+lines are preserved in the [selected hosted evidence](recovery-evidence/repaired-chain-hosted-gates.json).

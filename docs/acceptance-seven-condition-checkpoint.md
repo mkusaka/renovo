@@ -100,3 +100,52 @@ limited scopes above. The source-policy common-response/whole branch
 authority and actual full registry/runtime are still open. External
 human-required actions explicitly remain excluded from this engineering
 completion scope, not signed/approved/published by the assistant.
+
+### Verified follow-up (2026-12-31 18:52 UTC)
+
+All 18 AC remain Open. Subsequent actual direct same-case cold comparison uses
+the fixed original source and the **post-batch** binary 2395b264… (not
+multiplication of different ratios). For the 512-declaration synthetic case,
+all four balanced unsampled and two separately sampled pairs agreed complete
+normalized outputs and final manifest bytes. Direct p50
+6,127.125 → 26.094 ms (234.81×), p95 7,878.426 → 45.500 ms, serial throughput
+0.1601 → 33.690 tasks/s, child CPU 31.7264 → 0.095906 s/four tasks.
+Original one source process plus additional internal branch metadata,
+native three cold CLI processes, source/import/runtime/cache boundaries and
+sample gaps are distinct. This is not a general Renovate, grouping
+algorithm, worker, cgroup, or all-workload speed claim. The previous
+mixed-colocated adverse CPU and sample/tail caveats are not superseded.
+[Exact raw evidence](benchmark.md).
+
+The bounded direct package-manager all-Boolean-prefix selection through
+length four completed Kani 0/402 failed (seven unreachable); combined
+mathematical sequence specification completed actual Verus 24/0 on exact
+source SHA-256 01d46b315668f2e9ee7d5dc84989b6b46bc3fde28a272d5dce2ae32c7dadb618.
+These are separate production-bound vs mathematical proof scopes, and
+full latest hosted verification remains independent.
+
+The next source-only compatibility witness establishes GitLab CI component
+partial versioning and actual pinned tag schema normalization: 25 profiles,
+24 extraction rows, 18 lookup invocations (17 mocked source calls), 26
+proposals, 18 version controls. Canonical finite source semantics, exact
+manifest preview and explicit alias/digest/flow/coercion/duplicate boundaries
+do not establish native support or actual GitLab/CI authority.
+[Source comparison and holds](gitlab-component-source.md).
+
+Actual Helm pair readonly review now binds explicit HTTPS authority including
+the isolated nondefault fixture port, exact ordered source/index rows and
+artifact byte receipts, with independently successful native and isolated
+SDK positive/negative controls; generic inspector and publication holds
+remain. Source/native raw caret opt-in comparison now covers all 70 finite
+original observations, 70 pin and 61 ordinary proposals with actual
+source metadata, plus older 29 cases and seven raw-current conflicts.
+The joint source membership and native ordinary branch comparisons are
+separate. No wider solver, worker, actual registry or SCM authority claimed.
+
+Latest observed main 19baa52f… at 18:51:36 UTC (four evidence-only commits
+normally fast-forwarded after exact grouped CI #269, 1786/1786 +34 skips,
+Python873, actual package interruption/recovery). Its exact latest longer
+Reference/architecture results remain pending or running; old runs continue
+under unchanged runner, permission and billing settings. External
+human-required review/signing/publishing/provisioning remain excluded
+rather than completed.

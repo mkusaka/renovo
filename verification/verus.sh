@@ -44,4 +44,4 @@ report=$(timeout --kill-after=5s 120s "$verus" --num-threads 1 --time verus_logi
 printf '%s\n' "$report"
 (( status == 0 )) || exit "$status"
 # Do not accept an empty or accidentally reduced proof suite.
-grep -Fqx 'verification results:: 20 verified, 0 errors' <<< "$report"
+grep -Fqx 'verification results:: 24 verified, 0 errors' <<< "$report"

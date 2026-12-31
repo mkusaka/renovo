@@ -49,6 +49,7 @@ for harness in "$@"; do
         composite_release_metadata_freshness|composite_release_metadata_filter) source_file=composite_release_metadata.rs ;;
         composite_package_manager_pending_alternative) source_file=composite_package_manager_selection.rs ;;
         composite_peer_engine_single_no_lock) source_file=composite_peer_engine_current.rs ;;
+        pm_select_fixed_four_prefixes) source_file=composite_current_small.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
@@ -137,6 +138,15 @@ for harness in "$@"; do
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
             sha256sum "project/$counter" ;;
+        composite_current_small.rs)
+            for counter in src/planner/operations/composite/release_metadata/condition.rs \
+                src/planner/operations/composite/release_metadata/package_manager/selection.rs \
+                src/planner/operations/composite/release_metadata/peer_engine/current.rs; do
+                mkdir -p "project/$(dirname "$counter")"
+                cp "$root/$counter" "project/$counter"
+                sha256sum "project/$counter"
+            done
+            cp "$root/verification/$source_file" project/verification/ ;;
         composite_package_manager_selection.rs|composite_peer_engine_current.rs)
             case "$source_file" in
                 composite_package_manager_selection.rs) counter=src/planner/operations/composite/release_metadata/package_manager/selection.rs ;;
@@ -237,7 +247,8 @@ for harness in "$@"; do
           "$source_file" == reviewed_stage_conditions.rs ||
           "$source_file" == composite_replacement.rs || "$source_file" == composite_action.rs ||
           "$source_file" == composite_metadata.rs || "$source_file" == composite_release_metadata.rs ||
-          "$source_file" == composite_package_manager_selection.rs || "$source_file" == composite_peer_engine_current.rs ]]; then
+          "$source_file" == composite_package_manager_selection.rs || "$source_file" == composite_peer_engine_current.rs ||
+          "$source_file" == composite_current_small.rs ]]; then
         environment=(env RUSTFLAGS=--edition=2024)
     fi
     timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \

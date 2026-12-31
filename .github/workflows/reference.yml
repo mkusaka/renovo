@@ -159,6 +159,7 @@ jobs:
           composite_metadata_timestamp
           composite_release_metadata_freshness composite_release_metadata_filter
           composite_package_manager_pending_alternative composite_peer_engine_single_no_lock
+          pm_select_fixed_four_prefixes
           reviewed_stage_widths_and_ascii_byte reviewed_stage_mode_status held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit

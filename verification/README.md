@@ -2948,3 +2948,71 @@ required integration inputs, not duplicated here.
 [Exact combined console](evidence/composite-pm-peer-current-kani.log.gz)
 is deterministic gzip of original bytes, decompressed SHA-256
 `c2ed07573cb24e6bb379f5fe61e303567158cceb8c789263aa2193a91a203f1d`.
+### Arbitrary-length mathematical highest-ready bucket selection
+
+The reviewed current production pure package-manager selector uses
+`rposition(!pending)` with last-pending fallback for a finite input,
+where index order is supplied by the already sorted/version-ranked
+caller. The standalone abstract Verus sequence specification adds
+well-founded recursive `bucket_choose`, two possible winner
+characterizations, proof that a nonempty sequence selects its unique
+highest ready member (or final pending member iff all are pending),
+empty selection iff no members, uniqueness of both index and pending
+flag, and proof any strictly later member after a ready winner must
+be pending. All-pending fallback is necessarily the last index, hence
+has no later alternate. This is an arbitrary-length
+**mathematical specification**, not a proof the Rust iterator
+implementation, upstream rank, semver parsing, runtime or service
+authority conforms.
+
+The same fixed official Verus release 0.2026.12.27.fb52791 with Rust
+1.100.1 and one solver thread actually ran the exact **combined**
+source `verus_logic.rs`, SHA-256
+`01d46b315668f2e9ee7d5dc84989b6b46bc3fde28a272d5dce2ae32c7dadb618`,
+and reported **24 verified, 0 errors**, rc0, 2.947s.
+This includes the previous 20 plus the recursive termination
+check and three proof methods; no independent duplicate counts.
+The mandatory wrapper is updated to exact 24 only after that real
+combined PASS. [Selected actual solver evidence](../docs/recovery-evidence/verus-bucket-choice-24.json).
+Production Kani and concrete source comparison are separately scoped;
+this mathematical result alone does not imply unbounded production
+coverage.
+
+
+### Direct package-manager selector: every symbolic flag pattern through four
+
+The earlier variable-length prefix proof was not reached under its
+combined timeout. The separate fixed-length harness
+[composite_current_small.rs](composite_current_small.rs) SHA-256
+`e7936263fca1e430e54ee16e10cfed5d5394f75878319f93ef0bc19865bb7b5b`
+instantiates one arbitrary `[bool; 4]` (no assumption/guard on the
+symbols) and calls the actual production selection independently for
+every prefix of lengths 0,1,2,3,4. Each is checked against explicit
+highest ready or all-pending fallback expectations. Production
+selection module SHA
+`d0a917c367f2711d0f742ab7297c6c7950819e4ce491d6dbf5dd2e0b95769a0e`,
+independently fixed C source cd8f602 and prior exact native/Clippy
+evidence above. The same harness file includes references to the
+unchanged release current and peer current production modules;
+their hashes are also recorded in the raw output and wrapper.
+
+Pinned official Kani0.69.0/CBMC6.11.0 and compiler
+1.102.0-beta.1 (0330530c0 2026-12-21), exact archive checked,
+`pm_select_fixed_four_prefixes`, unwind6, **0/402 failed**
+(seven unreachable), solver4.694165s, rc0, one harness verified.
+The selected named CI proof is now mandatory using the full exact
+harness source. The other separately named release/peer current
+draft harnesses in that file were **not executed in this run** and
+are not registered. Their prior timeout or unreached status remains
+unproved; the extra concrete test is also not claimed here. Kani
+reports warnings about constructs which would fail if reachable;
+the actual selected harness completed successfully with unwinding
+assertions intact. [Exact solver log](evidence/composite-pm-fixed-four-kani.log.gz)
+preserves all output, decompressed SHA-256
+`7a9f74452576f73219dd67c3cb3b4fc760b9a70c540abb7a1072fe89e7cbc8db`.
+
+This is bounded direct production selection through length4 with all
+Boolean patterns, not arbitrary-length actual iterator verification.
+Separate mathematical Verus sequence/unique-winner results and
+full-width alternate predicate are distinct, and neither implies any
+authorization or release approval.

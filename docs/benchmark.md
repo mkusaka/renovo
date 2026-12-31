@@ -3168,3 +3168,97 @@ second calls the same fixed `large_cases`, `observe_integral` and
 executables reverified after every relevant run. This supports narrow
 batch integration but does not replace current-main full compatibility,
 coverage/proof, synthetic/release safety or performance gates.
+
+### Direct original-versus-post exact 512-declaration cold operation
+
+To avoid multiplying the earlier original-versus-pre ratio by the
+separate native-only acceleration, a **new actual direct paired
+measurement** used the same pinned Renovate source
+`f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, fixed Node24.22.3 SHA
+`a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01`,
+and independently built optimized post-batch source
+`b5e8b2ee82c53d767c1b9e2403dde18f6101fcc1ccf70f7416d8c0ff29566c01`
+(manifest binary SHA
+`2395b26495c9535cc2a150ede5713e75be4fc89b9e4589cdc1b26104df282fcc`).
+The coordinated quiet 18:42:19–18:42:59 UTC run exited0; all four
+unsampled and two separately sampled pairs completed in balanced AB/BA
+order. No other project build/oracle was active by explicit coordination;
+host isolation, clock rates and external background work are not
+guaranteed. Setup validation was separately 0.962s. Each side is
+**cold per task**, not an amortized/warm daemon.
+
+The complete 613-source roster and exact same selected512 roster
+from four fixed public package locks, snapshot, comparator input
+bytes/digests and source-probe digest equal the earlier corresponding
+512 case. Both sides produced the exact normalized declarations,
+changes and resulting manifest observable (SHA
+`b0f85a1197097ee4b148948807210d2d21c224c0cc4217a0a28f3c72c96ad90a`)
+in **every** pair, identical to the earlier 512 case. The actual
+fixture is a synthetic selected direct dependency manifest with
+canonical caret ranges and **bump, locked-plus-catalog** semantics,
+not an actual giant public project or all npm features. The already
+separately verified three no-op modes were not included in this
+speed measurement. All original stderr was the single pinned logger
+notice; all native child stderr was empty. Input sizes were the same
+within each side (84,033 original /105,511 native bytes per task)
+but scheduling and internal transport are not identical.
+
+| Actual unsampled measure (4 tasks per lane) | Pinned original | Optimized candidate |
+|---|---:|---:|
+| Wall p50 per operator task (ms) | 6127.125 | 26.094 |
+| Wall p95 per operator task (ms; maximum of four) | 7878.426 | 45.500 |
+| Serial task throughput (tasks/s) | 0.160076 | 33.689991 |
+| Summed child user CPU (s) | 25.983227 | 0.029658 |
+| Summed child system CPU (s) | 5.743170 | 0.066248 |
+| Summed child CPU (s, four tasks) | 31.726397 | 0.095906 |
+| Largest wait4 child RSS high-water (KiB) | 451288 | 25644 |
+| Reaped child count | 4 | 12 |
+| Total child stdout bytes | 175648 | 967384 |
+
+The directly observed p50 latency ratio is **234.81x**, p95
+173.15x, serial throughput 210.46x, and summed child CPU 330.81x
+for this selected scope. The original takes one fresh Node worker
+per task (including source module import/runtime work), native three
+fresh sequential CLI processes (extract/plan/patch and intermediate
+JSON); each reuses the same frozen input, with no warm result cache,
+external registry request, package installation, Git remote operation
+or platform orchestration. Task outputs are equivalent only in the
+explicit normalized declaration/change/new manifest contract. This
+is not an algorithm-only causal ratio, a full Renovate workflow speed,
+or an estimate for other projects/modes. The same-source causal
+pre/post native pair independently measures the optimization itself.
+The wait4 Native peak includes the measured 25,644 KiB no-op launcher
+floor; it is not the process's exact resident peak or a total tree.
+
+#### Separate sampled pair observations
+
+| Actual sampled measure (2 tasks per lane) | Pinned original | Optimized candidate |
+|---|---:|---:|
+| Valid-interval RSS sample peak (KiB) | 446468 | 11024 |
+| Valid-interval PSS sample peak (KiB) | 445346 | 10425 |
+| Observed RSS GiB-seconds | 3.3835800 | 0.00014219 |
+| Observed PSS GiB-seconds | 3.3706773 | 0.00013135 |
+| Observed child intervals (count) | 1344 | 11 |
+| Observed child residence time (s) | 12.48331 | 0.02553 |
+| Observed children/expected | 2/2 | 6/6 |
+| Largest observed sample gap (ms) | 121.676 | 2.387 |
+
+The gap cap is 50ms; larger original gaps, transitions/launch and
+unobserved lifetime intervals are not integrated. Even six observed
+native children have unknown lifetime portions, so **neither sampled
+area is total resident cost**, and no valid complete lifetime, cgroup,
+or memory-area ratio is inferred. These separate sampled runs do not
+contribute to the unsampled performance ratios.
+
+[Raw result](benchmark-evidence/npm-batch-direct-512.result.json.gz),
+[raw checkpoint](benchmark-evidence/npm-batch-direct-512.checkpoint.jsonl.gz),
+[raw launch metadata](benchmark-evidence/npm-batch-direct-512.meta),
+[progress stderr](benchmark-evidence/npm-batch-direct-512.stderr.gz),
+and [exact decompression/source integrity](benchmark-evidence/npm-batch-direct-512-evidence.json)
+retain all samples and ordering. The raw launch metadata accidentally
+reuses the older driver-commit label 032a8e98; its concurrently captured
+script digest `36c03fa4b6ec1ccdd534c81da54b8593a64cf047f5a5e3ca00ad55d38ba4ba1f`
+identifies **d6070d72b0873e5ac07811d01e764362ec414a85934a5ec0d958346f9c77d569**
+exactly (compared via `git show` with unchanged bytes). The original
+raw label remains preserved and explicitly corrected in the evidence,
+not silently rewritten.

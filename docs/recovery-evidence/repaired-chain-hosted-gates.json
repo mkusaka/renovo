@@ -442,6 +442,101 @@
         "2026-12-31T18:26:20.2840546Z Ran 867 tests in 29.776s",
         "2026-12-31T18:29:20.2803637Z {\"archive_sha256\": \"d365dc4c09ca48ca1ebabb3d7572a1115e957b684757efecc6ed2869151f4330\", \"binary_sha256\": \"f9ea99de5219d8d86d718bc2ab01bb13f501b1d67c1a2f155da9128f58d7d5a1\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
       ]
+    },
+    {
+      "exact_sha": "fd24d06a621906640134eca0c6cfbb6e5526959e1ec51f745e218d3ce71a5fea",
+      "workflow_run_number": 261,
+      "run_id": 53014709451,
+      "job_id": 164152912904,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T18:12:09.2295250Z",
+      "last_log_utc": "2026-12-31T18:22:14.7643432Z",
+      "selected_actual_lines": [
+        "2026-12-31T18:16:03.9590972Z      Summary [  36.529s] 1781 tests run: 1781 passed, 34 skipped",
+        "2026-12-31T18:17:55.7439928Z {\"arch\": \"x86_64\", \"archive_sha256\": \"8dc5241e542d57328362b99d2791c85acf1ccaf5f78e52c6a29c646c778b6927\", \"binary_sha256\": \"63e0e5c3fd8ef03f65e5acfaa975bf54740eec82e712a82375de80b31f3d36b7\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T18:18:01.0764748Z {\"archive_sha256\": \"8dc5241e542d57328362b99d2791c85acf1ccaf5f78e52c6a29c646c778b6927\", \"binary_sha256\": \"63e0e5c3fd8ef03f65e5acfaa975bf54740eec82e712a82375de80b31f3d36b7\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T18:18:54.7766062Z Ran 867 tests in 52.962s"
+      ]
+    },
+    {
+      "exact_sha": "5811ee6acfe5928f85415a4faae87a53e0bb3ef2251654d6005ca35a11868b12",
+      "workflow_run_number": 263,
+      "run_id": 53015386677,
+      "job_id": 164155165417,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T18:16:40.1054707Z",
+      "last_log_utc": "2026-12-31T18:26:34.7889531Z",
+      "selected_actual_lines": [
+        "2026-12-31T18:20:27.3112584Z      Summary [  38.328s] 1783 tests run: 1783 passed, 34 skipped",
+        "2026-12-31T18:22:20.9138647Z {\"arch\": \"x86_64\", \"archive_sha256\": \"1af7bff05d7bae66d03d080df38d918818af345af47a26c7cf36e56c979a170f\", \"binary_sha256\": \"bdcfe27afbe1b3440af7768dc26e0429b54ade7f7098c3886342b9cc6254053d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T18:22:26.6652505Z {\"archive_sha256\": \"1af7bff05d7bae66d03d080df38d918818af345af47a26c7cf36e56c979a170f\", \"binary_sha256\": \"bdcfe27afbe1b3440af7768dc26e0429b54ade7f7098c3886342b9cc6254053d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T18:23:18.1033520Z Ran 867 tests in 50.680s"
+      ]
+    },
+    {
+      "exact_sha": "155e939321bbbeb29212857e8796b2b74b95cad95493485b73218bf3cc3451dc",
+      "workflow_run_number": 265,
+      "run_id": 53016458912,
+      "job_id": 164158740311,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T18:25:27.7920341Z",
+      "last_log_utc": "2026-12-31T18:36:15.0518580Z",
+      "selected_actual_lines": [
+        "2026-12-31T18:30:04.8333120Z      Summary [  32.791s] 1785 tests run: 1785 passed, 34 skipped",
+        "2026-12-31T18:32:03.4426256Z {\"arch\": \"x86_64\", \"archive_sha256\": \"936c3c64ac8968300b17356fdb556898a50154ec202c2186302eff2b2d53a49e\", \"binary_sha256\": \"b9bb376aca987a62fce624a7fc293c9540317847be7ddd14355c966d26538b68\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T18:32:09.1915356Z {\"archive_sha256\": \"936c3c64ac8968300b17356fdb556898a50154ec202c2186302eff2b2d53a49e\", \"binary_sha256\": \"b9bb376aca987a62fce624a7fc293c9540317847be7ddd14355c966d26538b68\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T18:32:57.0151425Z Ran 867 tests in 46.965s"
+      ]
+    },
+    {
+      "exact_sha": "80bf7cc8c27362084b257f64ee5a856ab7faa9ef742ed0ba04dff11d9073090a",
+      "workflow_run_number": 267,
+      "run_id": 53017169219,
+      "job_id": 164161123561,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T18:33:28.0554973Z",
+      "last_log_utc": "2026-12-31T18:41:35.1177965Z",
+      "selected_actual_lines": [
+        "2026-12-31T18:37:10.9278253Z      Summary [  25.705s] 1786 tests run: 1786 passed, 34 skipped",
+        "2026-12-31T18:38:23.1684160Z {\"arch\": \"x86_64\", \"archive_sha256\": \"aa466b6a86f3c1f6233fe7d507baa7f7e7f359ffdaeafabb68742721bc295515\", \"binary_sha256\": \"7bde7945433aec0eb08e8a714512d60f7f2f66363570cf27196e39f7674f624e\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T18:38:27.7053298Z {\"archive_sha256\": \"aa466b6a86f3c1f6233fe7d507baa7f7e7f359ffdaeafabb68742721bc295515\", \"binary_sha256\": \"7bde7945433aec0eb08e8a714512d60f7f2f66363570cf27196e39f7674f624e\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T18:39:02.3302901Z Ran 867 tests in 34.086s"
+      ]
+    },
+    {
+      "exact_sha": "5811ee6acfe5928f85415a4faae87a53e0bb3ef2251654d6005ca35a11868b12",
+      "workflow_run_number": 95,
+      "run_id": 53017165451,
+      "job_id": 164162189731,
+      "kind": "native-x64",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T18:33:55.3045449Z",
+      "last_log_utc": "2026-12-31T18:42:03.8561526Z",
+      "selected_actual_lines": [
+        "2026-12-31T18:37:40.2192873Z      Summary [  38.853s] 1783 tests run: 1783 passed, 34 skipped",
+        "2026-12-31T18:38:09.4755284Z Ran 867 tests in 28.288s",
+        "2026-12-31T18:41:55.9102352Z {\"arch\": \"x86_64\", \"archive_sha256\": \"5b1317f0c3f2d1b84b325683f266137ba837d3f4a9b377aacf5598699cfcbdfb\", \"binary_sha256\": \"b3266bc63086ef03348471856c4643f04e5011e781de788b8b1fc1d8782d8576\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T18:42:03.4184717Z {\"archive_sha256\": \"5b1317f0c3f2d1b84b325683f266137ba837d3f4a9b377aacf5598699cfcbdfb\", \"binary_sha256\": \"b3266bc63086ef03348471856c4643f04e5011e781de788b8b1fc1d8782d8576\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "5811ee6acfe5928f85415a4faae87a53e0bb3ef2251654d6005ca35a11868b12",
+      "workflow_run_number": 95,
+      "run_id": 53017165451,
+      "job_id": 164162190168,
+      "kind": "native-arm",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T18:36:17.1960607Z",
+      "last_log_utc": "2026-12-31T18:43:10.2472971Z",
+      "selected_actual_lines": [
+        "2026-12-31T18:39:45.0721926Z      Summary [  27.677s] 1783 tests run: 1783 passed, 34 skipped",
+        "2026-12-31T18:40:13.9932083Z Ran 867 tests in 27.814s",
+        "2026-12-31T18:43:09.3862228Z {\"archive_sha256\": \"96e2a69a44e1cb3d839ded0b8d45eba80f9aeb0f8f5f58b2889e561ab933f3e1\", \"binary_sha256\": \"5da1d3eae3cf0212619c3fd29335e78b50a6211ce0c64fe40dfa467cd1591f4e\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
     }
   ]
 }

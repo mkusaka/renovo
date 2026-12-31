@@ -424,6 +424,140 @@ pub proof fn stage_exact_final(expected: Set<int>, seen: Set<int>, selected: Set
 {
 }
 
+
+// Flags true=release pending, false=ready. A ready winner is maximal;
+// only if every member is pending does the last pending member win.
+pub open spec fn bucket_winner(flags: Seq<bool>, i: int, pending: bool) -> bool {
+    0 <= i < flags.len() &&
+    flags[i] == pending &&
+    if pending {
+        i + 1 == flags.len() &&
+        forall |j: int| 0 <= j < flags.len() ==> #[trigger] flags[j]
+    } else {
+        forall |j: int| i < j < flags.len() ==> #[trigger] flags[j]
+    }
+}
+
+pub open spec fn bucket_choose(flags: Seq<bool>) -> Option<(int, bool)>
+    decreases flags.len(),
+{
+    if flags.len() == 0 {
+        None
+    } else {
+        let last = flags.len() as int - 1;
+        if !flags[last] {
+            Some((last, false))
+        } else {
+            match bucket_choose(flags.drop_last()) {
+                Some((i, false)) => Some((i, false)),
+                _ => Some((last, true)),
+            }
+        }
+    }
+}
+
+pub proof fn bucket_choose_contract(flags: Seq<bool>)
+    ensures
+        match bucket_choose(flags) {
+            Some((i, pending)) => bucket_winner(flags, i, pending),
+            None => flags.len() == 0,
+        },
+        flags.len() > 0 ==> bucket_choose(flags).is_some(),
+    decreases flags.len(),
+{
+    if flags.len() > 0 {
+        let last = flags.len() as int - 1;
+        let prefix = flags.drop_last();
+        assert(prefix.len() == last);
+        if !flags[last] {
+            assert(bucket_winner(flags, last, false));
+        } else {
+            bucket_choose_contract(prefix);
+            match bucket_choose(prefix) {
+                Some((i, false)) => {
+                    assert(bucket_winner(prefix, i, false));
+                    assert(0 <= i < last);
+                    assert(prefix[i] == flags[i]);
+                    assert(!flags[i]);
+                    assert forall |j: int| i < j < flags.len()
+                        implies #[trigger] flags[j] by {
+                        if j == last {
+                            assert(flags[j]);
+                        } else {
+                            assert(i < j < prefix.len());
+                            assert(prefix[j] == flags[j]);
+                            assert(prefix[j]);
+                        }
+                    }
+                    assert(bucket_winner(flags, i, false));
+                }
+                Some((i, true)) => {
+                    assert(bucket_winner(prefix, i, true));
+                    assert forall |j: int| 0 <= j < flags.len()
+                        implies #[trigger] flags[j] by {
+                        if j == last {
+                            assert(flags[j]);
+                        } else {
+                            assert(0 <= j < prefix.len());
+                            assert(prefix[j] == flags[j]);
+                            assert(prefix[j]);
+                        }
+                    }
+                    assert(bucket_winner(flags, last, true));
+                }
+                None => {
+                    assert(prefix.len() == 0);
+                    assert(last == 0);
+                    assert forall |j: int| 0 <= j < flags.len()
+                        implies #[trigger] flags[j] by {
+                        assert(j == last);
+                    }
+                    assert(bucket_winner(flags, last, true));
+                }
+            }
+        }
+    }
+}
+
+pub proof fn bucket_winner_unique(flags: Seq<bool>, left: int, lp: bool, right: int, rp: bool)
+    requires
+        bucket_winner(flags, left, lp),
+        bucket_winner(flags, right, rp),
+    ensures
+        left == right,
+        lp == rp,
+{
+    if lp {
+        assert(flags[right]);
+        assert(rp);
+        assert(left + 1 == flags.len());
+        assert(right + 1 == flags.len());
+    } else if rp {
+        assert(flags[left]);
+        assert(false);
+    } else if left < right {
+        assert(flags[right]);
+        assert(false);
+    } else if right < left {
+        assert(flags[left]);
+        assert(false);
+    }
+}
+
+// The later pending alternate is not a replacement winner: it cannot be
+// the selected ready member or an earlier member and needs no range solve.
+pub proof fn bucket_pending_alternate_contract(flags: Seq<bool>, selected: int, winner_pending: bool, index: int)
+    requires
+        bucket_winner(flags, selected, winner_pending),
+        0 <= index < flags.len(),
+    ensures
+        (!winner_pending && index > selected && flags[index]) ==> selected < index,
+        !winner_pending && index > selected ==> flags[index],
+        winner_pending ==> !(index > selected),
+{
+}
+
+
 fn main() {}
 
 }

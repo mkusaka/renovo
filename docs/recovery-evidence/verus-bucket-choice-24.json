@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "schema": 1,
+  "scope": "independent recursive mathematical sequence; no Rust production parser, iterator, SCM or authority proof",
+  "selected_actual_lines": [
+    "verification results:: 24 verified, 0 errors",
+    "  Version: 0.2026.12.27.fb52791",
+    "  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "total-time:            2947 ms"
+  ],
+  "solver_log_sha256": "460c55af018f88f469bd9daea40c2629ef9f6cc8f1a5f912637d2c51a7d9297b",
+  "source_sha256": "01d46b315668f2e9ee7d5dc84989b6b46bc3fde28a272d5dce2ae32c7dadb618"
+}

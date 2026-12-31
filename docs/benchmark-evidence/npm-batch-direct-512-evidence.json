@@ -1,0 +1,37 @@
+{
+  "actual_driver_commit": "d6070d72b0873e5ac07811d01e764362ec414a85934a5ec0d958346f9c77d569",
+  "actual_driver_sha256": "36c03fa4b6ec1ccdd534c81da54b8593a64cf047f5a5e3ca00ad55d38ba4ba1f",
+  "checkpoint_completed_pairs": 6,
+  "files": {
+    "npm-batch-direct-512.checkpoint.jsonl.gz": {
+      "decompressed_sha256": "68a09339cd48ce0f249cf6d4c4638197bc99f61fdeb982825a17b059cd60da01",
+      "gzip_bytes": 19804,
+      "raw_bytes": 63763
+    },
+    "npm-batch-direct-512.meta": {
+      "raw_bytes": 361,
+      "sha256": "520dbdbf6466d89746856d484bb1f13254253eb3c7d8878fdc66f2110ad1ceac"
+    },
+    "npm-batch-direct-512.result.json.gz": {
+      "decompressed_sha256": "0bb2d50b048ccdc8afc9305f41bc84163679897f1548c7e356a3d90bddac806b",
+      "gzip_bytes": 23821,
+      "raw_bytes": 239869
+    },
+    "npm-batch-direct-512.stderr.gz": {
+      "decompressed_sha256": "5f6459d03566852c1eed7c86a9df6590bc7afb7ea22d44627ed34f111e11b7c7",
+      "gzip_bytes": 167,
+      "raw_bytes": 950
+    }
+  },
+  "launch_metadata_driver_label_corrected": "The raw launch metadata driver_commit retained the earlier 032a8e98 label; its simultaneously captured script SHA identifies d6070d72 exactly, verified by git show. No raw meta change.",
+  "same_prior_case_pins": {
+    "declarations": 512,
+    "native_input_sha256": "4861144da50126114973dc361eee2949abe1049f234ac5eaf82d353183b86fd2",
+    "normalized_report_sha256": "b0f85a1197097ee4b148948807210d2d21c224c0cc4217a0a28f3c72c96ad90a",
+    "snapshot_sha256": "9197971f8765f91c0a68ba661591b4ddb14ec4df9743578529c618c5642cc231",
+    "source_probe_sha256": "7f75e8d634ca5b8a777138dd2b3a64cf83715612c13cdb0513fcf1a39610d793",
+    "upstream_input_sha256": "13e2f5dbd7376857f8df9f6fe19ee8748d487b498dad68b859c8947883ac9368"
+  },
+  "schema": 1,
+  "scope": "direct same-observable cold synthetic operator, not full Renovate or deployment benchmark"
+}

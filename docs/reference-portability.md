@@ -292,3 +292,29 @@ architecture-specific archive/binary identities, common SBOM and
 mixed-report digests are in the linked raw evidence. Protected
 attest/review/verify/pair were conditionally skipped; no published
 or signed release asserted.
+
+Further repaired-chain branch gates independently completed actual:
+
+| Exact feature SHA prefix | Actual candidate CI | Rust passed/skipped | Python |
+|---|---|---:|---:|
+| fd24d06 reviewed-stage proof | [#261](https://github.com/mkusaka/renovo/actions/runs/53014709451) | 1781/34 | 867 |
+| 5811ee6 workspace/Pip recovery | [#263](https://github.com/mkusaka/renovo/actions/runs/53015386677) | 1783/34 | 867 |
+| 155e939 metadata | [#265](https://github.com/mkusaka/renovo/actions/runs/53016458912) | 1785/34 | 867 |
+| 80bf7cc Gradle | [#267](https://github.com/mkusaka/renovo/actions/runs/53017169219) | 1786/34 | 867 |
+
+All four have actual independently emitted package SHA identities
+and x86-64 interrupted package recovery invariants. Branch
+SCM-observation skipped as expected, not actual publication. Each
+candidate success is bound to the full exact SHA in the attached
+raw evidence.
+
+The exact workspace/Pip main 5811ee6 then actual both x64 and ARM
+[native #95](https://github.com/mkusaka/renovo/actions/runs/53017165451)
+also reached terminal success after the metadata main update.
+Both architecture jobs independently passed all 1,783 Rust tests
++34 skips and 867 Python, then actual native packaged crash
+(exit72) recovery/incorrect digest refusal/restore prior/no
+idempotent retry rename/source unchanged. Architecture-specific
+actual artifact/binary identities and same SBOM and mixed-report
+digests recorded in [selected raw evidence](recovery-evidence/repaired-chain-hosted-gates.json).
+No signing, actual deployment or external authorization inferred.
