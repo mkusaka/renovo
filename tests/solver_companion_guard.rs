@@ -807,6 +807,8 @@ fn extended_artifact_names_are_not_ordinary_custom_manifest_updates() {
         "devbox.lock",
         "mix.lock",
         "nested/rebar.lock",
+        "Manifest.toml",
+        "nested/JuliaManifest-v1.12.toml",
     ];
     let source = "version=1.2.3\n";
     let dir = tempfile::tempdir().unwrap();
@@ -1073,4 +1075,82 @@ fn hex_ancestor_and_hidden_lock_ownership_holds_ordinary_writes() {
         let output = ok(cli(root, &["patch", "weekly"], Some(&input)));
         assert_eq!(output[path], source.replace("1.2.3", "1.4.5"));
     }
+}
+
+const JULIA: &str =
+    "[deps]\nWidget=\"00000000-0000-4000-8000-000000000001\"\n[compat]\nWidget=\"=1.2.3\"\n";
+#[test]
+fn julia_default_lock_and_workspace_ancestor_hold_hidden_ordinary_operations() {
+    for (object, path, marker, contents) in [
+        ("sha1", "Project.toml", "Manifest.toml", "# inert fixture\n"),
+        (
+            "sha256",
+            "app/JuliaProject.toml",
+            "app/JuliaManifest-v1.12.toml",
+            "# inert fixture\n",
+        ),
+        (
+            "sha1",
+            "app/Project.toml",
+            "Manifest-v1.11.toml",
+            "# inert fixture\n",
+        ),
+        (
+            "sha256",
+            "app/Project.toml",
+            "JuliaProject.toml",
+            "[workspace]\nprojects=[\"app\"]\n",
+        ),
+        (
+            "sha1",
+            "Project.toml",
+            "JuliaProject.toml",
+            "[compat]\njulia=\"1.12\"\n",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, JULIA);
+        write(root, marker, contents);
+        let base = init(root, object);
+        let omitted = sample(path, JULIA, "julia-general-metadata:Widget");
+        let mut complete = omitted.clone();
+        complete["files"][marker] = contents.into();
+        assert_eq!(
+            ok(cli(root, &["plan"], Some(&complete)))["groups"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        hold(cli(root, &["patch", "weekly"], Some(&complete)), HOLD);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&complete)),
+            HOLD,
+        );
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&omitted)),
+            LAYOUT,
+        );
+        stage_restore(root, &base, path, &JULIA.replace("1.2.3", "1.4.5"), LAYOUT);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = "app/Project.toml";
+    let marker = "app-other/Manifest-v1.12.toml";
+    write(root, path, JULIA);
+    write(root, marker, "# unrelated\n");
+    let base = init(root, "sha1");
+    let mut request = sample(path, JULIA, "julia-general-metadata:Widget");
+    request["files"][marker] = "# unrelated\n".into();
+    assert!(
+        cli(root, &["patch", "weekly"], Some(&request))
+            .status
+            .success()
+    );
+    assert!(
+        cli(root, &["branch", "weekly", &base], Some(&request))
+            .status
+            .success()
+    );
 }

@@ -32,6 +32,26 @@ pub(super) fn check<'a>(
             return Err(crate::providers::elm::HOLD.into());
         }
     }
+    let julia: Vec<_> = paths
+        .clone()
+        .filter(|path| {
+            path.rsplit('/').next().is_some_and(|name| {
+                ["Project.toml", "JuliaProject.toml"]
+                    .iter()
+                    .any(|p| name.eq_ignore_ascii_case(p))
+            })
+        })
+        .map(str::to_owned)
+        .collect();
+    if !julia.is_empty() {
+        let index = std::path::Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+        if super::read_blobs(index, base, &julia, 16 * 1024 * 1024)?
+            .values()
+            .any(|source| crate::providers::julia_requires_review(source))
+        {
+            return Err(crate::providers::solver_companions::HOLD.into());
+        }
+    }
     // Ordinary candidate trees cannot establish a coherent editor-version
     // and revision pair. Keep generic stage/restore held even for omitted
     // caller state; withdrawal still preserves the unreviewed candidate.

@@ -67,7 +67,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | helm-requirements | charts/requirements.yaml | `helm:chart` | Classic Helm dependency list. Same restrictions as Chart.yaml. |
 | proto | .prototools | `node-version:node` | Top-level pins for recognized runtime tools. |
 | elm | elm.json | `elm-package:elm/core` | Application direct dependencies and test dependencies. Derived indirect entries are ignored. |
-| julia | Project.toml | `julia-general-metadata:Widget` | Direct dependency and Julia runtime compat pins. Skips source overrides. Caller resolves package identity. |
+| julia | Project.toml | `julia-general-metadata:Widget` | Legacy literal adapter only; actual [General exact UUID and manifest preview](julia-identity-reference.md) is separate and read-only. Runtime compat is not a registered package. |
 | mint | Mintfile | `github-tags:org/tool` | One GitHub release tag per line. |
 | puppet | Puppetfile | `puppet-forge:org-widget` | Literal Forge slug and version without source options. |
 | cloudbuild | cloudbuild.yaml | `docker:org/builder` | Block-form Cloud Build steps with literal name properties. |
@@ -246,7 +246,7 @@ The response contract in `tests/registry_matrix.rs` checks 88 datasource IDs aga
 - For CDNJS or Anaconda supply a package document with a versions array. For GitLab packages supply an already filtered, single-package page. Non-default statuses are skipped.
 - Elm release timestamps and stable Julia release maps require semantic version keys. Hackage accepts normal dotted numeric versions, including four-component releases that the planner will skip. Swift registry releases with problem details are skipped.
 - Deno module metadata requires a versions array. Repology package rows and Puppet Forge release pages must be scoped to a single package. Deleted Puppet releases are skipped.
-- Julia General Versions.toml entries must have a tree identifier and a SemVer key. Yanked entries are skipped.
+- The legacy Julia General TOML reader requires a tree identifier and a SemVer key and skips yanked entries. It is not the fixed GeneralMetadata.jl `info.json` plus `versions.json` API. The [separate exact General review](julia-identity-reference.md) binds both responses and preserves current-dependent deprecation semantics.
 - Supply only tags for Azure Repos, one addon for EKS or one database engine for RDS. These readers extract identifiers and do not evaluate platform compatibility.
 - git-refs accepts both branch and tag rows. Supply a filtered list to avoid namespace collisions. No branch tip or commit digest updates are inferred.
 - APKINDEX and Debian Packages text must be prefiltered to one package and architecture. RPM primary XML reads only the upstream version with zero or absent epoch. Distribution-specific ordering, release numbers and architecture constraints are not implemented.

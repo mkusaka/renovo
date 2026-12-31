@@ -33,6 +33,7 @@ LOCK = {
     "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
     "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
+    "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
     "pip_requirements": ("lockfile.md", "reviewed pip hash-set preview and original hash controls; general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal and exact closed local branch; generic stage/restore, registry and additional modules held"),
@@ -202,6 +203,8 @@ def render(root=ROOT):
             manifest = f"[{contract}](../tests/{test})"
         if manager == "unity3d":
             manifest = "[actual editor paired preview](unity-editor.md); legacy package fixture is not editor parity"
+        if manager == "julia":
+            manifest = "[verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity"
         lock = "Unclassified"
         if manager in LOCK:
             evidence, contract = LOCK[manager]
@@ -216,6 +219,8 @@ def render(root=ROOT):
     ]
     for source in sorted(datasources):
         page = "[single-page fixture](../tests/registry_matrix.rs)" if source in fixtures["Datasource"] else "Unclassified"
+        if source in ("julia", "julia-general-metadata"):
+            page = "[paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate"
         public = {manager for manager, sources in PUBLIC.items() if source in sources}
         lines.append(f"| {source} | {page} | {names(by_source[source])} | {names(public)} |")
 
@@ -229,6 +234,8 @@ def render(root=ROOT):
         if mode in VERSION_TESTS:
             test, contract = VERSION_TESTS[mode]
             evidence = f"[{contract}](../{test})"
+        elif mode == "julia":
+            evidence = "[Reviewed exact General package preview](julia-identity-reference.md); ranges and automatic comparator not classified"
         elif mode == "unity3d":
             evidence = "[Reviewed stable editor pair preview](unity-editor.md); automatic full comparator not classified"
         elif mode == "node" and "node-locked-pin" in modes:

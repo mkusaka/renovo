@@ -361,9 +361,18 @@ pub(super) fn package_table(file: &str, content: &str, is_pixi: bool) -> Result<
     Ok(hits)
 }
 
+pub(super) fn julia_requires_review(content: &str) -> bool {
+    ImDocument::parse(content).map_or(true, |doc| {
+        doc.as_table().contains_key("workspace") || doc.as_table().contains_key("manifest")
+    })
+}
+
 pub(super) fn julia(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let doc = ImDocument::parse(content).map_err(|_| "invalid Julia project")?;
     let root = doc.as_table();
+    if root.contains_key("workspace") || root.contains_key("manifest") {
+        return Ok(Vec::new());
+    }
     let mut hits = Vec::new();
     if let Some(compat) = root.get("compat").and_then(Item::as_table_like) {
         for (key, item) in compat.iter() {

@@ -17,6 +17,9 @@ mod actions_types;
 pub mod batect;
 pub(crate) mod bazel_registry_guard;
 mod catalog;
+pub(crate) fn julia_requires_review(content: &str) -> bool {
+    catalog::julia_requires_review(content)
+}
 pub mod copier;
 pub(crate) mod declaration_index;
 mod deployment;

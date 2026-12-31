@@ -45,3 +45,69 @@ it must not equate a union manifest's floor with the selected release
 or silently treat package metadata as runtime versions. No native
 change or full Julia compatibility is claimed by this source-only
 evidence.
+
+## Verified finite native General review
+
+`inspect-julia-general-metadata` accepts a schema-1 read-only request
+with an exact base, one root `Project.toml` or `JuliaProject.toml`, a
+bounded supplied file roster and its independently supplied canonical
+JSON SHA-256, and one direct `[deps]` UUID plus a literal exact
+`[compat]` requirement of `=M.m.p` or `= M.m.p`. Optional `[compat]
+julia` is not interpreted as a registered package. Sources, weak/test
+extras, unions/ranges, alternate project or manifest files, duplicate
+or ambiguous paths, other project graph metadata and noncanonical
+release labels are deliberately held. The complete supplied file-set
+hash is not an attestation of actual Git tree completeness. There is
+no branch or artifact command in this mode.
+
+Both independent `info.json` and `versions.json` observations must
+bind that same `Name=UUID`, base, exact default General route,
+HTTP 200, observation time and body SHA-256; a separate trusted
+ordered observation roster digest pins these fields. UUID comparison
+is case-insensitive while the project identity is preserved. The
+review exposes observed repository/subdirectory metadata (bounded
+HTTPS source and portable relative directory) without granting source
+access. It distinguishes a nonempty yanked string from a normal or
+empty tag, and applies the actual source's current-dependent
+ignoreDeprecated condition. Canonical UTC registration timestamps,
+response freshness, required/optional minimum age, zero-age behavior,
+clock bounds and the 99/100/101-second threshold are separately
+checked. Missing required, stale, future or unsupported observations
+hold all reviewed candidate output rather than guessing.
+
+The finite exact default projection keeps the highest eligible
+non-major and major target, preserves the package identity and
+literal `=` spacing and emits only reviewed manifest preview bytes
+and their SHA-256. It does not calculate installed lock current or
+Pkg graph, arbitrary version ranges, custom registries, the rest of
+the configuration or a publication grant. `projection_complete`
+refers only to the explicit finite review; `full_config_supported`,
+`artifact_complete` and `executable` remain false.
+
+Separate ordinary manifest protections hold known `Manifest.toml`,
+`JuliaManifest.toml` and versioned default names, hidden sibling or
+ancestor companion owners and alternate Julia projects. A manifest
+which explicitly selects a workspace or custom manifest is outside
+the old literal edit/read projection; ordinary Git checks inspect
+committed originals and preserve the hold even when caller state
+omits the owner. Unrelated sibling locks remain independent. This
+is conservative protection, not arbitrary custom-lock discovery or
+Julia environment resolution. The legacy generic `julia` runtime and
+`julia-general-metadata` TOML inventory adapters remain separately
+unclassified compatibility paths and are not the source-authenticated
+General package review.
+
+Final fresh dedicated official Rust 1.101.0 Nextest 664/664 selected,
+16 environment skips; focused all-feature Clippy warnings denied,
+immutable debug binary SHA-256
+`398e1dcca0403f1e5be301cf721066a65733653913ca5c3f025d694bb5cd0326`.
+The actual pinned source/native 15 profiles/34 release rows/11 exact
+manifest previews, five intentional incomplete profiles and 24
+negative controls all matched. The earlier source-only identity
+7/6/13/16 and Hex source/native 28/32/16/20/2 checks remained exact;
+all 21 reviewed preview reports remained unchanged. The first
+ordinary hidden-layout test had expected the snapshot hold diagnostic
+rather than the existing committed-tree layout diagnostic; the
+assertion was corrected without relaxing failure, zero-output,
+withdrawal or ref-state checks. No Julia runtime execution, external
+registry, real project resolver, or remote mutation occurred.
