@@ -45,6 +45,23 @@ class PublicRestart(unittest.TestCase):
         self.output = b'{"schema":1,"groups":[],"warnings":[]}'
         self.calls = []
 
+    def native_probe(self, *, streaming=False):
+        # The selected image is a native test executable, not a copied
+        # platform applet. Its behavior must be independent of argv[0],
+        # distribution wrappers and library lookup relative to an applet.
+        compiler = shutil.which("cc")
+        self.assertIsNotNone(compiler, "Linux restart tests require a native C compiler")
+        body = ("const char bytes[8192] = {0};"
+                "for (;;) { if (write(STDOUT_FILENO, bytes, sizeof bytes) < 0) return 1; }"
+                if streaming else "for (;;) pause();")
+        source = "#include <unistd.h>\nint main(void) {" + body + "}\n"
+        executable = self.root / "native-probe"
+        build = subprocess.run([compiler, "-std=c99", "-Wall", "-Wextra", "-Werror",
+                                "-x", "c", "-", "-o", str(executable)],
+                               input=source.encode(), capture_output=True, timeout=30)
+        self.assertEqual(build.returncode, 0, build.stderr.decode(errors="replace"))
+        return executable.read_bytes()
+
     def answer(self, root, selected, data):
         self.assertEqual(restart.activate.current(root), selected)
         self.calls.append((root, selected, data))
@@ -188,20 +205,15 @@ class PublicRestart(unittest.TestCase):
             self.assertEqual(report["per_cycle"], {"ok": 1})
 
     def test_deadline_kills_and_reaps_child_that_does_not_read_stdin(self):
-        executable = shutil.which("sleep")
-        if not executable:
-            self.skipTest("need a native sleep executable")
         install = self.scratch / "install"
         install.mkdir(mode=0o700)
-        selected = restart.activate.switch(install, "empty", Path(executable).read_bytes())["current"]
+        selected = restart.activate.switch(install, "empty", self.native_probe())["current"]
         launch = subprocess.Popen
         children = []
 
         def blocked(argv, **kwargs):
             self.assertEqual(argv, [install / "current", "plan"])
-            # Multicall coreutils selects the applet from argv[0]. Execute the
-            # installed image while retaining the fixture's applet identity.
-            child = launch(["sleep", "300"], executable=argv[0], **kwargs)
+            child = launch(argv, **kwargs)
             children.append(child)
             return child
 
@@ -216,20 +228,59 @@ class PublicRestart(unittest.TestCase):
             os.waitpid(child.pid, os.WNOHANG)
         self.assertEqual(restart.activate.current(install), selected)
 
-    def test_output_limit_stops_and_reaps_a_streaming_child(self):
-        executable = shutil.which("yes")
-        if not executable:
-            self.skipTest("need a native yes executable")
+    def test_expired_overlap_reaps_old_process_and_requires_observed_selection_for_rollback(self):
         install = self.scratch / "install"
         install.mkdir(mode=0o700)
-        selected = restart.activate.switch(install, "empty", Path(executable).read_bytes())["current"]
+        old = self.native_probe()
+        selected = restart.activate.switch(install, "empty", old)["current"]
+        candidate = b"next synthetic selection"
+        successor = hashlib.sha256(candidate).hexdigest()
+        launch = subprocess.Popen
+        children = []
+
+        def blocked(argv, **kwargs):
+            self.assertEqual(argv, [install / "current", "plan"])
+            child = launch(argv, **kwargs)
+            children.append(child)
+            return child
+
+        def transition():
+            receipt = restart.activate.switch(install, selected, candidate)
+            self.assertEqual(receipt, {"previous": selected, "current": successor})
+
+        # Model the time budget being exhausted by a completed synchronous
+        # switch. The installed executable and child process are real.
+        with patch.object(restart.subprocess, "Popen", side_effect=blocked), \
+                patch.object(restart.activate.time, "monotonic", side_effect=[0.0, 1.0]), \
+                patch.object(restart, "PROCESS_SECONDS", 0.05), \
+                self.assertRaises(subprocess.TimeoutExpired):
+            restart.run_selected(install, selected, b"{}", transition=transition, successor=successor)
+        [child] = children
+        self.assertEqual(child.returncode, -signal.SIGKILL)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(child.pid, os.WNOHANG)
+
+        # A failed planner report does not undo the already completed
+        # selection change or give permission for a stale retry.
+        self.assertEqual(restart.activate.current(install), successor)
+        with patch.object(restart.subprocess, "Popen") as spawn, self.assertRaises(ValueError):
+            restart.run_selected(install, selected, b"{}")
+        spawn.assert_not_called()
+        self.assertEqual(restart.activate.switch(install, successor, old),
+                         {"previous": successor, "current": selected})
+        self.assertEqual(restart.activate.current(install), selected)
+
+    def test_output_limit_stops_and_reaps_a_streaming_child(self):
+        install = self.scratch / "install"
+        install.mkdir(mode=0o700)
+        selected = restart.activate.switch(install, "empty", self.native_probe(streaming=True))["current"]
         launch = subprocess.Popen
         children = []
 
         def streaming(argv, **kwargs):
             self.assertEqual(argv, [install / "current", "plan"])
-            # Preserve the applet name without bypassing the selected image.
-            child = launch(["yes"], executable=argv[0], **kwargs)
+            child = launch(argv, **kwargs)
             children.append(child)
             return child
 

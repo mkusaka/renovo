@@ -89,10 +89,29 @@ queue and must not be waived.
   Its [branch CI](https://github.com/mkusaka/renovo/actions/runs/52930224182)
   failed in two restart fixture tests; subsequent stages were skipped. The
   fixture-only change preserves the installed executable and applet identity;
-  see [the restart fixture evidence](recovery.md#exercise-restart-probes-with-multicall-command-fixtures).
+  see [the restart fixture evidence](recovery.md#exercise-native-restart-probe-fixtures).
 - Rerun the complete CI flow and the three-argument pinned reference suite with
   the integrated tree, plus the public migration, timestamp and shared-lock
   comparisons. A prior successful reference stage is not a final proof.
 - Local development uses Ohm if installed; official stable Rust is an independent
   gate. Use mold on Linux, pinned release binaries and locked dependencies.
   Review workflow pin updates with pinact if workflows change.
+
+### Hosted retry checkpoint
+
+The [d5719cb retry](https://github.com/mkusaka/renovo/actions/runs/52963072453)
+passed formatting, replay, dependency inventory, Clippy, Nextest, doc tests,
+debug build and the path-remapped preview build on the hosted Ubuntu 26.04
+runner. Two restart fixture tests still failed in the Python step; all
+following job steps were skipped. Replacing the command-derived fixtures
+with independent compiled native probes leaves the production assertions
+unchanged. The full Linux-focused fixture suite passed 15 tests in both
+GNU and verified upstream uutils local environments. This is an isolated
+fixture repair; the retry must confirm the full hosted gate.
+
+Separately, the three-argument fixed-reference suite completed on the
+unchanged d5719cb Rust source (release binary SHA-256
+`3aee7324755dc0650eb8104d73a93108ce7f4f68dff76327e2974366f6f8e226`)
+with exit 0 and all 27 public replay stages passing. The release was for
+comparison only, not a signed or path-remapped distribution artifact. The
+omitted npm range strategy comparison remains a known unresolved gate.

@@ -251,7 +251,7 @@ output format. Repeated runs return a single `per_cycle` report, cycle
 count, descriptor count and median and maximum cycle durations in
 milliseconds. Any failure suppresses the aggregate report.
 
-### Exercise restart probes with multicall command fixtures
+### Exercise native restart probe fixtures
 
 Run the Linux restart tests independently before the full CI sequence:
 
@@ -259,13 +259,15 @@ Run the Linux restart tests independently before the full CI sequence:
 python3 -B -m unittest discover -s scripts -p test_rehearse_public_restart.py -v
 ```
 
-The timeout and output-bound cases install copied native applet bytes as
-the disposable selector's executable. Some coreutils implementations
-dispatch an applet according to the process's first argument. A selector
-named `current` is not itself an applet. The fixtures preserve the
-`sleep` or `yes` argument while explicitly launching the selected image.
-The production process, executable identity check, timeout, output bound,
-stderr rejection and child-reaping assertions are unchanged.
+The timeout and output-bound cases compile native test executables with
+`cc` and install those exact bytes as the disposable selector's image.
+One process waits without reading stdin; the other continuously writes
+stdout. Unlike platform applets, neither depends on its invocation
+name or distribution packaging. The driver launches them through the
+unaltered `current plan` arguments. The production process, executable
+identity check, timeout, output bound, stderr rejection and child-reaping
+assertions are unchanged. The Linux focused tests require the native
+compiler rather than skipping these cases when a utility is unavailable.
 
 Local Debian 13 x86-64, Python 3.12.16: all 14 restart tests passed with
 the native standalone commands. A separate synthetic multicall executable
@@ -275,3 +277,26 @@ output-limit read). The adjusted suite passed all 14 cases with the
 synthetic multicall commands too. This establishes the fixture's behavior,
 not verification on the Ubuntu 26.04 hosted runner or a live service.
 The full suite and deployment checks remain separate acceptance gates.
+
+A second comparison used the actual
+[uutils coreutils 0.10.0 upstream multicall release](https://github.com/uutils/coreutils/releases/tag/0.10.0)
+for Linux x86-64 musl, with the published archive SHA-256
+`adc1f8b15b58ee12ca9ac9db032637dc49964551663e5d5f233db72810556cb3`.
+Only the disposable test PATH contained its `sleep` and `yes` applets.
+Invoking the copied executable as `current` directly returned exit 1
+and the diagnostic `coreutils: unknown program 'current'`. The original
+two targeted restart cases failed on those real multicall bytes. The
+earlier applet-name adjustment, including the additional expired-overlap
+case, passed all 15 tests on that upstream archive. However, the
+[hosted retry](https://github.com/mkusaka/renovo/actions/runs/52963072453/job/163980427407)
+on Ubuntu 26.04 still failed the same two cases despite preserving the
+applet names. The tests now use independent native probe fixtures
+instead of relying on the distribution's applet bytes. The upstream
+archive experiment alone did not establish the exact hosted cause
+or successful hosted verification.
+
+The native-fixture suite passed all 15 cases locally with the ordinary
+GNU utilities on PATH and again with the verified upstream uutils
+multicall applets. These tests verify the fixture-independent probe
+behavior. A new hosted run is still required to establish successful
+verification on that runner.

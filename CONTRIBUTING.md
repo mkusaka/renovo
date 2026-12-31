@@ -2,7 +2,8 @@
 
 Use Linux for this walkthrough. Start from a clean checkout with a
 reviewed lockfile, the local Ohm Rust toolchain, mold, cargo-nextest,
-Git and Python 3.11 or newer. The hosted jobs use upstream Cargo.
+Git, a native C compiler (`cc`) for the Linux process fixtures and
+Python 3.11 or newer. The hosted jobs use upstream Cargo.
 Check the compiler and linker selected by your shell before building.
 
 ```sh
