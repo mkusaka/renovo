@@ -1188,7 +1188,11 @@ fn plan_eligible(
         let named_declaration = matches!(
             (dep.manager.as_str(), dep.datasource.as_str()),
             ("cargo", "crate") | ("terraform", "terraform-provider")
-        ) && alias_files.contains(dep.file.as_str());
+        ) && alias_files.contains(dep.file.as_str())
+            || (all_names || !ignored.is_empty())
+                && dep.manager == "elm"
+                && dep.datasource == "github-tags"
+                && dep.name == "elm/compiler";
         let local_alias =
             (all_names || !ignored.is_empty()) && alias_files.contains(dep.file.as_str());
         let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
@@ -1278,6 +1282,7 @@ fn plan_eligible(
                 ("composer", "packagist") => Versioning::Composer,
                 ("bazel-module", "bazel") => Versioning::BazelModule,
                 ("devbox", "devbox") => Versioning::Devbox,
+                ("elm", "elm-package" | "github-tags") => Versioning::Elm,
                 // The pinned ordinary Go datasource defaults to SemVer.
                 // The distinct gomod profile requires an explicit choice.
                 _ => cfg.versioning,
@@ -1346,8 +1351,12 @@ fn plan_eligible(
         }
         let literal_ecosystem = mode.literal_ecosystem();
         if literal_ecosystem.is_some_and(|(manager, datasource)| {
+            let compiler = matches!(mode, Versioning::Elm)
+                && dep.manager == "elm"
+                && dep.datasource == "github-tags"
+                && dep.name == "elm/compiler";
             dep.manager != manager
-                || dep.datasource != datasource
+                || (dep.datasource != datasource && !compiler)
                 || !mode.literal_prefix(prefix)
                 || mode.current(raw).is_none()
         }) {

@@ -1,4 +1,4 @@
-//! Match dev container, Elm, .NET SDK and tool versions in validated, strict JSON.
+//! Match dev container, .NET SDK and tool versions in validated, strict JSON.
 //! Value spans, rather than serialized objects, preserve the surrounding document.
 use super::{Hit, JSON_TOKEN, hit};
 use semver::Version;
@@ -9,11 +9,6 @@ pub(super) fn parse(file: &str, source: &str, manager: &str) -> Result<Vec<Hit>,
         serde_json::from_str(source).map_err(|_| "invalid JSON manifest")?;
     if !value.is_object() {
         return Err("expected JSON manifest object".into());
-    }
-    if manager == "elm"
-        && value.get("type").and_then(serde_json::Value::as_str) != Some("application")
-    {
-        return Ok(Vec::new());
     }
     drop(value);
     let mut stack = Vec::<(String, BTreeSet<String>)>::new();
@@ -54,7 +49,7 @@ pub(super) fn parse(file: &str, source: &str, manager: &str) -> Result<Vec<Hit>,
                     }
                     continue;
                 }
-                if manager != "elm" && key != "version" {
+                if key != "version" {
                     continue;
                 }
                 let Some(raw) = tokens.peek().filter(|v| v.as_str().starts_with('"')) else {
@@ -81,18 +76,6 @@ pub(super) fn parse(file: &str, source: &str, manager: &str) -> Result<Vec<Hit>,
                                 .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)) =>
                     {
                         hits.push(hit(file, source, ("dotnet-tools", "nuget"), tool, span));
-                    }
-                    [_, (section, _), (kind, _)]
-                        if manager == "elm"
-                            && matches!(section.as_str(), "dependencies" | "test-dependencies")
-                            && kind == "direct"
-                            && key.split('/').count() == 2
-                            && key.split('/').all(|part| {
-                                !part.is_empty()
-                                    && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                            }) =>
-                    {
-                        hits.push(hit(file, source, ("elm", "elm-package"), &key, span));
                     }
                     _ => {}
                 }

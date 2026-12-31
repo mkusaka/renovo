@@ -62,7 +62,7 @@ impl<'a> Sections<'a> {
         {
             return image;
         }
-        if matches!(dep.manager.as_str(), "cargo" | "terraform") {
+        if matches!(dep.manager.as_str(), "cargo" | "terraform" | "elm") {
             return self.typed.alias(dep).unwrap_or(&dep.name);
         }
         if matches!(dep.manager.as_str(), "npm" | "bun")

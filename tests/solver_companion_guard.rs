@@ -948,3 +948,71 @@ fn unrelated_bazelrc_and_direct_config_intent_are_not_lock_artifacts() {
             .success()
     );
 }
+
+#[test]
+fn elm_published_graph_is_not_an_unreviewed_manifest_edit() {
+    const APP: &str = r#"{"type":"application","elm-version":"0.19.1","dependencies":{"direct":{"org/widget":"1.2.3"},"indirect":{"org/transitive":"1.2.3"}},"test-dependencies":{"direct":{"org/test":"1.2.3"},"indirect":{"org/helper":"1.2.3"}}}"#;
+    const EMPTY: &str = r#"{"type":"application","elm-version":"0.19.1"}"#;
+    const GRAPH: &[u8] = b"renovo: Elm application requires reviewed published dependency graph\n";
+    for format in ["sha1", "sha256"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "app/elm.json", APP);
+        let base = init(root, format);
+        let mut req = json!({"files":{"app/elm.json":APP}, "config":"{\"versioning\":\"elm\"}","releases":{"github-tags:elm/compiler":["0.19.1"],"elm-package:org/widget":["1.2.3","1.3.0"],"elm-package:org/transitive":["1.2.3"],"elm-package:org/test":["1.2.3"],"elm-package:org/helper":["1.2.3"]}});
+        let report = ok(cli(root, &["plan-evidence"], Some(&req)));
+        assert_eq!(report["dependencies"], 5);
+        let group = report["groups"][0]["name"].as_str().unwrap();
+        hold(cli(root, &["patch", group], Some(&req)), GRAPH);
+        hold(cli(root, &["branch", group, &base], Some(&req)), GRAPH);
+        // A fabricated empty application cannot hide committed package owners.
+        req["files"]["app/elm.json"] = EMPTY.into();
+        req["releases"] = json!({"github-tags:elm/compiler":["0.19.1","0.20.0"]});
+        let empty_plan = ok(cli(root, &["plan-evidence"], Some(&req)));
+        let compiler = empty_plan["groups"][0]["name"].as_str().unwrap();
+        assert!(cli(root, &["patch", compiler], Some(&req)).status.success());
+        assert!(
+            !cli(root, &["branch", compiler, &base], Some(&req))
+                .status
+                .success()
+        );
+        stage_restore(
+            root,
+            &base,
+            "app/elm.json",
+            &APP.replace("1.2.3", "1.3.0"),
+            GRAPH,
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "elm.json", EMPTY);
+    let base = init(root, "sha1");
+    // Even an empty original must not authorize an unreviewed nonempty
+    // candidate reconstructed by an unrelated custom source.
+    stage_restore(root, &base, "elm.json", APP, GRAPH);
+}
+
+#[test]
+fn unity_editor_generic_candidate_staging_and_restore_cannot_claim_pair_authority() {
+    const SOURCE: &str =
+        "m_EditorVersion: 2022.3.11f1\nm_EditorVersionWithRevision: 2022.3.11f1 (abcdef123456)\n";
+    const HOLD: &[u8] = b"renovo: Unity editor requires reviewed version and revision pair\n";
+    for format in ["sha1", "sha256"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = "game/ProjectSettings/ProjectVersion.txt";
+        write(root, path, SOURCE);
+        let base = init(root, format);
+        let observed = ok(cli(
+            root,
+            &["extract"],
+            Some(&json!({"files":{(path):SOURCE},"config":"{}","releases":{}})),
+        ));
+        assert_eq!(observed.as_array().unwrap().len(), 2);
+        let next = SOURCE
+            .replace("2022.3.11f1", "2022.3.12f1")
+            .replace("abcdef123456", "abcdee123456");
+        stage_restore(root, &base, path, &next, HOLD);
+    }
+}

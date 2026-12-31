@@ -141,6 +141,7 @@ fn create_checked_branch(
     terraform::check(patch.revision(), changes)?;
     gradle_companion::check_local(patch.revision(), changes)?;
     solver_companions::check(patch.revision(), changes.keys().map(String::as_str))?;
+    crate::providers::elm::check_candidate(changes)?;
     create_tree_branch(
         patch.revision(),
         patch.files(),
@@ -584,6 +585,7 @@ pub(crate) fn approved_entries(
     gradle_companion::check_staged(base, paths.iter().map(String::as_str))?;
     solver_companions::check(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
+    crate::providers::elm::check_candidate(&files)?;
     nuget::check(base, &files)?;
     go_companion::check(base, &files)?;
     terraform::check(base, &files)?;
@@ -994,6 +996,19 @@ fn move_candidate_checked(
             check_staged_locks(base, paths.clone())?;
             gradle_companion::check_staged(base, paths.clone())?;
             solver_companions::check(base, paths.clone())?;
+            let elm: Vec<_> = paths
+                .clone()
+                .filter(|path| crate::providers::elm::manifest(path))
+                .map(str::to_owned)
+                .collect();
+            if !elm.is_empty() {
+                crate::providers::elm::check_candidate(&read_blobs(
+                    &index,
+                    commit,
+                    &elm,
+                    16 * 1024 * 1024,
+                )?)?;
+            }
             go_companion::restore(&index, base, commit, paths.clone())?;
             nuget::restore(&index, base, commit, paths.clone())?;
             terraform::restore(&index, base, commit, paths)?;

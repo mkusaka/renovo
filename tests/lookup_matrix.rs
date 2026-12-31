@@ -58,6 +58,8 @@ fn dependencies() -> Vec<Dependency> {
         read(".prototools", &format!("{tool} = '1.2.3'\n"));
         read(".mise.toml", &format!("[tools]\n{tool} = '1.2.3'\n"));
     }
+    // A schema-valid Elm application also has its separate compiler lookup.
+    dependencies.extend(providers::extract("elm.json", r#"{"type":"application","elm-version":"0.19.1","dependencies":{"direct":{"elm/core":"1.0.5"}}}"#).unwrap().into_iter().filter(|dep| dep.datasource == "elm-package"));
     dependencies
 }
 

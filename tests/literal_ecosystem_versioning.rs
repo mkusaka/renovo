@@ -141,7 +141,8 @@ fn raw_projection_adopts_only_unconfigured_ecosystem_defaults() {
                 "github-actions",
                 "composer",
                 "bazel-module",
-                "devbox"
+                "devbox",
+                "elm"
             ])
         );
         assert_eq!(updates(&report).is_empty(), config == "{}");

@@ -20,6 +20,7 @@ pub(crate) fn supports(dep: &Dependency) -> bool {
             | "terraform"
             | "nuget"
             | "maven"
+            | "elm"
     )
 }
 
@@ -71,6 +72,7 @@ impl<'a> Index<'a> {
             ("pep621" | "poetry", "pypi") => name == Some("pyproject.toml"),
             ("pipenv", "pypi") => name == Some("Pipfile"),
             ("maven", "maven") => name == Some("pom.xml"),
+            ("elm", "elm-package" | "github-tags") => name == Some("elm.json"),
             ("nuget", "nuget") => {
                 name.is_some_and(|n| n != "packages.config" && super::xml::nuget_file(n))
             }
@@ -117,6 +119,7 @@ impl<'a> Index<'a> {
                         super::catalog::python_declarations(dep, content)?
                     }
                     "nuget" | "maven" => super::xml::declarations(&dep.file, content)?,
+                    "elm" => super::elm::declarations(&dep.file, content)?,
                     "terraform" => terraform(&dep.file, content)?,
                     "gitlabci-include" => repository_refs(
                         content,

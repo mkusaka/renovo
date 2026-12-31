@@ -59,6 +59,7 @@ VERSION_MODES = {
     "Composer": "composer",
     "BazelModule": "bazel-module",
     "Devbox": "devbox",
+    "Elm": "elm",
     "Loose": "loose",
     "Docker": "docker",
     "DockerRounded": "docker-rounded",
@@ -82,6 +83,7 @@ VERSION_TESTS = {
     "composer": ("scripts/literal_manager_profiles_oracle.py", "unlocked canonical Packagist literal/caret manifest projection"),
     "bazel-module": ("scripts/literal_manager_profiles_oracle.py", "canonical stable BCR module label; custom registry held"),
     "devbox": ("scripts/literal_manager_profiles_oracle.py", "canonical stable generic package; explicit tool-specific overrides held"),
+    "elm": ("scripts/elm_manifest_oracle.py", "actual Elm compiler and package identity; canonical stable literal selection, application graph writes held"),
     "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
     "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
     "loose": ("src/planner/versioning.rs", "restricted numeric pins; matching precision"),
@@ -195,6 +197,8 @@ def render(root=ROOT):
         else:
             test, contract = SEPARATE[manager]
             manifest = f"[{contract}](../tests/{test})"
+        if manager == "unity3d":
+            manifest = "[actual editor paired preview](unity-editor.md); legacy package fixture is not editor parity"
         lock = "Unclassified"
         if manager in LOCK:
             evidence, contract = LOCK[manager]
@@ -222,6 +226,8 @@ def render(root=ROOT):
         if mode in VERSION_TESTS:
             test, contract = VERSION_TESTS[mode]
             evidence = f"[{contract}](../{test})"
+        elif mode == "unity3d":
+            evidence = "[Reviewed stable editor pair preview](unity-editor.md); automatic full comparator not classified"
         elif mode == "node" and "node-locked-pin" in modes:
             evidence = "Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline"
         lines.append(f"| {mode} | {'Present' if mode in modes else 'Not classified as a separate mode'} | {evidence} |")

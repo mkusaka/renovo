@@ -22,10 +22,29 @@ fn every_scoped_manager_can_filter_its_own_manifest() -> Result<(), String> {
     assert!(managers::IDS.windows(2).all(|pair| pair[0] < pair[1]));
     for &manager in managers::IDS {
         let dep = &records[manager];
+        // The reviewed Elm compiler uses the package lookup identity
+        // elm/compiler and the distinct declaration name elm. The original
+        // compiler manifest is required to resolve the local alias.
+        let elm_files = BTreeMap::from([(
+            dep.file.clone(),
+            matrix["files"][&dep.file].as_str().unwrap().to_owned(),
+        )]);
         let run = |options: Value| {
             let config = json!({"ignorePaths":["**"], (manager):options}).to_string();
             assert_eq!(inspect(&config), Report::default());
-            planner::plan_with_diagnostics(&config, std::slice::from_ref(dep), &BTreeMap::new())
+            if manager == "elm" {
+                planner::plan_with_files(
+                    &[&config],
+                    &BTreeMap::new(),
+                    std::slice::from_ref(dep),
+                    &BTreeMap::new(),
+                    None,
+                    None,
+                    Some(&elm_files),
+                )
+            } else {
+                planner::plan_with_diagnostics(&config, std::slice::from_ref(dep), &BTreeMap::new())
+            }
         };
         assert!(!run(json!({"ignorePaths":[]}))?.1.is_empty(), "{manager}");
         assert!(
@@ -36,10 +55,25 @@ fn every_scoped_manager_can_filter_its_own_manifest() -> Result<(), String> {
             json!({"ignorePaths":[], "enabled":false}),
             json!({"ignorePaths":[dep.file]}),
             json!({"ignorePaths":[], "includePaths":["absent/**"]}),
-            json!({"ignorePaths":[], "ignoreDeps":[dep.name]}),
+            json!({"ignorePaths":[], "ignoreDeps":[if manager == "elm" { "elm" } else { dep.name.as_str() }]}),
         ] {
             let (groups, warnings) = run(filtered)?;
             assert!(groups.is_empty() && warnings.is_empty(), "{manager}");
+        }
+        if manager == "elm" {
+            assert!(
+                !run(json!({"ignorePaths":[], "ignoreDeps":["elm/compiler"]}))?
+                    .1
+                    .is_empty()
+            );
+            assert!(
+                planner::plan_with_diagnostics(
+                    r#"{"elm":{"ignoreDeps":["elm"]}}"#,
+                    std::slice::from_ref(dep),
+                    &BTreeMap::new(),
+                )
+                .is_err()
+            );
         }
     }
     Ok(())

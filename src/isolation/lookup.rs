@@ -127,6 +127,7 @@ allow_pairs! {
     ("dotnet-tools", "nuget"),
     ("droneci", "docker"),
     ("elm", "elm-package"),
+    ("elm", "github-tags"),
     ("fleet", "helm"),
     ("flux", "helm"),
     ("fvm", "flutter-version"),
@@ -486,6 +487,9 @@ fn approved_route(job: &Scope<'_>, grant: &Grant<'_>) -> Result<Url, Denied> {
         || !super::scope_path(job.repository)
         || (job.workspace != "." && !super::scope_path(job.workspace))
         || !supported(job.manager, job.datasource)
+        || (job.manager == "elm"
+            && job.datasource == "github-tags"
+            && job.package != "elm/compiler")
         || job.package.trim().is_empty()
         || job.package.chars().any(char::is_control)
         || !(1..=30).contains(&grant.ttl_seconds)
@@ -902,6 +906,11 @@ mod tests {
                         mode,
                     };
                     let approved = approved_route(&grant.scope, &grant);
+                    if manager == "elm" && datasource == "github-tags" && package != "elm/compiler"
+                    {
+                        assert_eq!(approved, Err(Denied::OutsideJob));
+                        continue;
+                    }
                     let expected = datasource == source
                         && (!matches!(
                             source,

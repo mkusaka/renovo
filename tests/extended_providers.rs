@@ -668,12 +668,28 @@ fn explicit_package_tables_and_quadlet_images() -> Result<(), String> {
 
 #[test]
 fn ignore_derived_or_alternate_sources() -> Result<(), String> {
-    roundtrip(
-        "elm.json",
-        r#"{"type":"application","test-dependencies":{"direct":{"org/widget":"1.2.3"},"indirect":{"other/lib":"2.0.0"}}}"#,
-        "elm",
-        "elm-package:org/widget",
-    )?;
+    // The pinned source requires the compiler version; an incomplete
+    // application document cannot be counted as a real Elm manifest.
+    assert!(
+        extract(
+            "elm.json",
+            r#"{"type":"application","test-dependencies":{"direct":{"org/widget":"1.2.3"}}}"#
+        )?
+        .is_empty()
+    );
+    let elm = r#"{"type":"application","elm-version":"0.19.1","test-dependencies":{"direct":{"org/widget":"1.2.3"},"indirect":{"other/lib":"2.0.0"}}}"#;
+    let rows = extract("elm.json", elm)?;
+    assert_eq!(rows.len(), 3);
+    let dep = rows
+        .iter()
+        .find(|dep| dep.name == "org/widget")
+        .unwrap()
+        .clone();
+    let update = Update {
+        dep,
+        next: "1.4.5".into(),
+    };
+    assert_eq!(edit(elm, &update)?, elm.replace("1.2.3", "1.4.5"));
     roundtrip(
         "Project.toml",
         "[deps]\nWidget='00000000-0000-4000-8000-000000000001'\n[sources]\nWidget={path='widget'}\n[compat]\nWidget='2.0.0'\njulia='1.2.3'\n",

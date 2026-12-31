@@ -2681,3 +2681,21 @@ original aggregate magnitude (throughput -5.99%, CPU +2.27%, p95
 +17.12%); residual variation, order sensitivity and general performance
 acceptance remain open. See [recovery](recovery.md) and
 [benchmark evidence](benchmark.md).
+
+Independently verified the next Elm/Unity identity and typed proposal slice.
+A dedicated new official target was necessary after the shared
+cross-checkout artifact cache was observed linking an older ordinary
+binary despite new test-source compilation. The exact fresh production
+source, CLI SHA-256 `c258a85f4aec678a9ea3b9fd407883285e10c9a22cdcd3cc3829460545f88707`,
+passed all 654 selected tests with 16 environment skips and focused
+all-feature Clippy. Actual pinned Elm source nine schemas/14 lookups
+and native 28 decisions, three exact application-graph proposals
+(12 holds, ten actual source artifact comparisons), Unity eight
+native-source lookup decisions/six native paired previews with 13
+negative controls all passed. Each reviewed proposal remains explicitly
+non-executable. The single corrected Elm provider-matrix identity is the
+only changed preview baseline: the entire normalized plan and the other
+20 of 21 preview cases matched exactly. See
+[Elm reviewed scope](elm-manifest.md) and [Unity editor review](unity-editor.md).
+This slice is ready to enter its independent candidate CI; no hosted
+or full upstream parity claim.

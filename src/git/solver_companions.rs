@@ -15,6 +15,29 @@ pub(super) fn check<'a>(
     if paths.clone().any(artifact) {
         return Err(DIRECT.into());
     }
+    // An application dependency graph is not a companion file: the
+    // pinned artifact verifier reads published metadata for every package.
+    // Check the actual committed original even for an omitted caller snapshot.
+    let elm: Vec<_> = paths
+        .clone()
+        .filter(|path| crate::providers::elm::manifest(path))
+        .map(str::to_owned)
+        .collect();
+    if !elm.is_empty() {
+        let index = std::path::Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+        if super::read_blobs(index, base, &elm, 16 * 1024 * 1024)?
+            .values()
+            .any(|source| crate::providers::elm::requires_review(source))
+        {
+            return Err(crate::providers::elm::HOLD.into());
+        }
+    }
+    // Ordinary candidate trees cannot establish a coherent editor-version
+    // and revision pair. Keep generic stage/restore held even for omitted
+    // caller state; withdrawal still preserves the unreviewed candidate.
+    if paths.clone().any(crate::providers::unity_editor::manifest) {
+        return Err(crate::providers::unity_editor::HOLD.into());
+    }
     let targets = Targets::new(paths.clone());
     let reviewed = reviewed_companions::Targets::new(paths.clone());
     let extended = ExtendedTargets::new(paths.clone());

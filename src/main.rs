@@ -102,6 +102,16 @@ fn run() -> Result<(), String> {
         check_sandbox_launcher()?;
         return supervised(mode, std::path::Path::new(&args[1]));
     }
+    if command == Some("verify-elm-application") && args.len() == 1 {
+        let error = "invalid or inconsistent reviewed Elm application graph";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&renovo::providers::elm::graph::review(request).map_err(|_| error)?);
+    }
+    if command == Some("preview-unity-editor-pair") && args.len() == 1 {
+        let error = "invalid or unsupported paired Unity editor preview";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&renovo::providers::unity_editor::review(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-gradle-version-metadata") && args.len() == 1 {
         let error = "invalid reviewed Gradle metadata";
         let request = snapshot(io::stdin().lock(), error)?;
@@ -1175,6 +1185,7 @@ fn run() -> Result<(), String> {
                 "composer",
                 "bazel-module",
                 "devbox",
+                "elm",
             ],
             evidence: ReportWithEvidence {
                 report,
@@ -1221,7 +1232,7 @@ struct ReportWithEvidence<'a> {
 #[derive(serde::Serialize)]
 struct ProjectedDefaultsReport<'a> {
     scope: &'static str,
-    additional_supported_default_versionings: [&'static str; 12],
+    additional_supported_default_versionings: [&'static str; 13],
     #[serde(flatten)]
     evidence: ReportWithEvidence<'a>,
 }

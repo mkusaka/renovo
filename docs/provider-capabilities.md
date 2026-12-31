@@ -56,7 +56,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | docker-compose | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | dockerfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | droneci | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
-| elm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | elm-package | None recorded | Unclassified |
+| elm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | elm-package, github-tags | None recorded | Unclassified |
 | fleet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | flux | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | fvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | flutter-version | None recorded | Unclassified |
@@ -134,7 +134,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | tflint-plugin | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | travis | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | typst | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | typst | None recorded | Unclassified |
-| unity3d | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | unity3d | None recorded | Unclassified |
+| unity3d | [actual editor paired preview](unity-editor.md); legacy package fixture is not editor parity | unity3d | None recorded | Unclassified |
 | velaci | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | vendir | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | woodpecker | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
@@ -186,7 +186,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | github-release-attachments | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-releases | [single-page fixture](../tests/registry_matrix.rs) | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
 | github-runners | [single-page fixture](../tests/registry_matrix.rs) | github-actions | None recorded |
-| github-tags | [single-page fixture](../tests/registry_matrix.rs) | apm, bazel, buildkite, github-actions, jsonnet-bundler, mint, nix, pre-commit, renovate-config, swift, terragrunt, xcodegen | None recorded |
+| github-tags | [single-page fixture](../tests/registry_matrix.rs) | apm, bazel, buildkite, elm, github-actions, jsonnet-bundler, mint, nix, pre-commit, renovate-config, swift, terragrunt, xcodegen | None recorded |
 | gitlab-packages | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | gitlab-releases | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | gitlab-tags | [single-page fixture](../tests/registry_matrix.rs) | gitlabci-include | None recorded |
@@ -249,7 +249,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | deno | Not classified as a separate mode | Unclassified separate comparator |
 | devbox | Present | [canonical stable generic package; explicit tool-specific overrides held](../scripts/literal_manager_profiles_oracle.py) |
 | docker | Present | [tag ordering and planner controls](../scripts/docker_calendar_oracle.py) |
-| elm | Not classified as a separate mode | Unclassified separate comparator |
+| elm | Present | [actual Elm compiler and package identity; canonical stable literal selection, application graph writes held](../scripts/elm_manifest_oracle.py) |
 | exact | Present | [literal nonadvancing selection and incomplete catalogs](../scripts/exact_versioning_oracle.py) |
 | git | Not classified as a separate mode | Unclassified separate comparator |
 | github-actions | Present | [canonical stable full/floating GitHub tag, observed fallback only; precision reduction held](../scripts/ecosystem_literal_more_oracle.py) |
@@ -290,7 +290,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | semver-partial | Not classified as a separate mode | Unclassified separate comparator |
 | swift | Not classified as a separate mode | Unclassified separate comparator |
 | ubuntu | Not classified as a separate mode | Unclassified separate comparator |
-| unity3d | Not classified as a separate mode | Unclassified separate comparator |
+| unity3d | Not classified as a separate mode | [Reviewed stable editor pair preview](unity-editor.md); automatic full comparator not classified |
 | unity3d-packages | Not classified as a separate mode | Unclassified separate comparator |
 | vcpkg | Not classified as a separate mode | Unclassified separate comparator |
 

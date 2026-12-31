@@ -89,6 +89,9 @@ fn check_path(file: &str) -> Result<(), String> {
     {
         return Err("invalid manifest path".into());
     }
+    if providers::unity_editor::manifest(file) {
+        return Err(providers::unity_editor::HOLD.into());
+    }
     if ordinary_solver_artifact(file) {
         return Err("lock artifact requires paired verification".into());
     }
@@ -204,6 +207,7 @@ pub(crate) fn reconstruct_observed(
     crate::lockfile::gradle::guard::ordinary(group, files)?;
     providers::solver_companions::check(group, files)?;
     providers::bazel_registry_guard::check(group, files)?;
+    providers::elm::check(group, files)?;
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for update in &group.updates {
@@ -218,6 +222,7 @@ pub(crate) fn reconstruct_observed(
         let changed = transform(files, custom, current, update, &mut observe)?;
         staged.insert(file.clone(), changed);
     }
+    providers::elm::check_candidate(&staged)?;
     Ok(staged)
 }
 

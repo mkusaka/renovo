@@ -67,7 +67,7 @@
     ".tflint.hcl": "plugin \"sample\" {\n  source = \"github.com/org/sample\"\n  version = \"1.2.3\"\n}\n",
     "charts/requirements.yaml": "dependencies:\n- name: chart\n  version: 1.2.3\n",
     ".prototools": "node = \"1.2.3\"\n",
-    "elm.json": "{\"type\":\"application\",\"dependencies\":{\"direct\":{\"elm/core\":\"1.2.3\"},\"indirect\":{}}}\n",
+    "elm.json": "{\"type\":\"application\",\"elm-version\":\"1.2.3\"}\n",
     "Project.toml": "[deps]\nWidget=\"00000000-0000-4000-8000-000000000001\"\n[compat]\nWidget=\"=1.2.3\"\n",
     "Mintfile": "org/tool@v1.2.3\n",
     "Puppetfile": "mod 'org-widget', '1.2.3'\n",
@@ -285,7 +285,7 @@
     "helm:chart": [
       "1.4.5"
     ],
-    "elm-package:elm/core": [
+    "github-tags:elm/compiler": [
       "1.4.5"
     ],
     "julia-general-metadata:Widget": [

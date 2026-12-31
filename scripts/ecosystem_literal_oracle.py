@@ -122,7 +122,7 @@ def replay(binary):
             require(not proc.stderr)
             report = load(proc.stdout)
             if command == "plan-renovate-defaults":
-                require(report["additional_supported_default_versionings"] == ["helm", "hashicorp", "nuget", "cargo", "ruby", "pep440", "maven", "gradle", "github-actions", "composer", "bazel-module", "devbox"])
+                require(report["additional_supported_default_versionings"] == ["helm", "hashicorp", "nuget", "cargo", "ruby", "pep440", "maven", "gradle", "github-actions", "composer", "bazel-module", "devbox", "elm"])
             require(report["dependencies"] == 1 and report["complete"] == bool(releases))
             updates = [u for g in report["groups"] for job in g["jobs"] for u in job["updates"]]
             require(all(u["dep"]["manager"] == manager and u["dep"]["name"] == name for u in updates))

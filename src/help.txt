@@ -26,6 +26,8 @@ Planning, provider and SCM data
   plan
   plan-evidence
   plan-renovate-defaults
+  preview-unity-editor-pair
+  verify-elm-application
   provider
   receipt
   reconcile

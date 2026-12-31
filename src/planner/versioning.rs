@@ -99,6 +99,7 @@ pub(super) enum Versioning {
     #[serde(rename = "bazel-module")]
     BazelModule,
     Devbox,
+    Elm,
     Loose,
     Docker,
     #[serde(rename = "docker-rounded")]
@@ -150,6 +151,7 @@ impl Versioning {
             Self::Composer => Some(("composer", "packagist")),
             Self::BazelModule => Some(("bazel-module", "bazel")),
             Self::Devbox => Some(("devbox", "devbox")),
+            Self::Elm => Some(("elm", "elm-package")),
             _ => None,
         }
     }
@@ -178,7 +180,8 @@ impl Versioning {
             | Self::Gomod
             | Self::Composer
             | Self::BazelModule
-            | Self::Devbox => npm_pin(raw).map(|v| (v, 3)),
+            | Self::Devbox
+            | Self::Elm => npm_pin(raw).map(|v| (v, 3)),
             Self::Maven | Self::Gradle | Self::GithubActions => js_numeric(raw),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
@@ -201,7 +204,8 @@ impl Versioning {
             | Self::Pep440
             | Self::Composer
             | Self::BazelModule
-            | Self::Devbox => npm_pin(raw),
+            | Self::Devbox
+            | Self::Elm => npm_pin(raw),
             Self::Maven | Self::Gradle => js_numeric(raw).map(|(version, _)| version),
             Self::GithubActions => {
                 let value = raw.strip_prefix(prefix)?;

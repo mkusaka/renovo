@@ -24,6 +24,7 @@ pub mod digest;
 pub mod docker_digest;
 mod dockerfile;
 mod dotnet;
+pub mod elm;
 pub(crate) mod go_companion;
 mod go_tools;
 pub mod hermit;
@@ -40,6 +41,7 @@ pub(crate) mod solver_companions;
 mod sources;
 pub(crate) mod terraform;
 mod text;
+pub mod unity_editor;
 mod wrapper;
 mod xml;
 
@@ -1093,6 +1095,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(hits);
         }
         Some("deno.json") => return json_sections(file, content, ("deno", "npm"), &["imports"]),
+        Some("ProjectVersion.txt") if unity_editor::exact_manifest(file) => {
+            return unity_editor::extract(file, content);
+        }
         Some("manifest.json")
             if file == "Packages/manifest.json" || file.ends_with("/Packages/manifest.json") =>
         {
@@ -1113,7 +1118,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         }
         Some(".fvmrc") => return Ok(literal::configuration(file, content, true)),
         Some(".scalafmt.conf") => return Ok(literal::configuration(file, content, false)),
-        Some("elm.json") => return dotnet::parse(file, content, "elm"),
+        Some("elm.json") => return elm::extract(file, content),
         Some("Project.toml" | "JuliaProject.toml") => return catalog::julia(file, content),
         Some(".prototools") => return runtime::tools(file, content, "proto"),
         Some("Mintfile") => (("mint", "github-tags"), &*literal::MINT),
