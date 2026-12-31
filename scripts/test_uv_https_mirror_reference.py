@@ -9,6 +9,15 @@ import uv_https_mirror_reference as oracle
 
 
 class UvPrivateHttpsMirror(unittest.TestCase):
+    def test_typed_local_fixture_binds_existing_actual_raw_pair(self):
+        captured=json.loads(oracle.CAPTURE.read_bytes())
+        expected=oracle.pair_request(captured,oracle.FIXTURE)
+        fixture=oracle.CAPTURE.with_name("uv_https_leaf_local_review.json")
+        sealed=json.loads(fixture.read_bytes())
+        self.assertEqual(sealed["request"],dict(revision="a"*40,review=expected))
+        self.assertEqual(sealed["expected"],{"pyproject.toml":expected["candidate"]["manifest"],
+                                             "uv.lock":expected["candidate"]["lock"]})
+
     def test_exact_six_inert_wheels_and_hash_bound_index(self):
         with tempfile.TemporaryDirectory() as temp:
             mirror=Path(temp)/"mirror"

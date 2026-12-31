@@ -356,3 +356,33 @@ Static Python 3.12 and 3.13 UV fixture checks each passed 5/5. The
 separate runtime tests and raw-span/receipt checks do not imply general
 solver equivalence, archive content metadata authentication, or any
 registry, Git branch or publication authority.
+
+### Pending typed local private HTTPS pair
+
+The existing HTTPS read-only inspector retains its report and authority
+scope. A separate base-bound request wraps the same complete receipt
+under `review` plus exact `revision`, as shown in
+[the observed pair fixture](../tests/support/uv_https_leaf_local_review.json).
+Only the independently exercised synthetic TLS authority
+`https://wheels.example.invalid:18443/simple` qualifies for this new typed
+local route. The byte- and hash-bound original/candidate pair, exact
+index/metadata receipts and fixed tool identity are rechecked; no
+network connection, registry authorization, production source
+provenance or archive metadata certification is implied.
+
+`verify-uv-https-leaf-lock-pair BASE_SHA`,
+`branch-uv-https-leaf-lock-pair BASE_SHA`,
+`stage-check-uv-https-leaf-lock-pair BASE_SHA TREE_SHA COMMIT_SHA` and
+`restore-uv-https-leaf-lock-pair BASE_SHA TREE_SHA COMMIT_SHA` bind the
+complete committed root `pyproject.toml` and `uv.lock` pair. Both
+candidate blobs must exactly match; only these two regular content
+modifications are allowed. Nested projects, hidden UV/alternate Python
+configuration, local archive paths, aliases, symlinks, submodules and
+nonportable entries are held. Existing generic stage and recovery hold
+remain unchanged and local withdrawal remains available. This is not a
+remote publication authority. The local find-links read-only pair lacks
+lock-bound artifact hashes and is not admitted through this boundary.
+
+The typed candidate needs official native tests and actual fixed private
+TLS source plus local Git lifecycle replay (optional `--typed-binary`
+on the existing isolated reference wrapper).

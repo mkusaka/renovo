@@ -252,6 +252,78 @@ def native_pair(binary, captured, fixture):
             "stale_hold": 1, "missing_receipt_hold": 1, "substituted_archive_hold": 1,
             "independent_index_hash_hold": 1, "publication_authorized": False}
 
+def typed_local(binary,captured,fixture):
+    from copy import deepcopy
+    receipt=pair_request(captured,fixture)
+    counts={"typed_branches":0,"typed_stage_checks":0,"typed_restores":0,
+            "bad_receipt_holds":0,"generic_stage_restore_holds":0}
+    for object_format in ("sha1","sha256"):
+        with tempfile.TemporaryDirectory(prefix="renovo-uv-reviewed-") as temp:
+            root=Path(temp)
+            repo,home=root/"repo",root/"home"
+            repo.mkdir()
+            home.mkdir()
+            env={"PATH":"/usr/bin:/bin","HOME":str(home),"GIT_CONFIG_NOSYSTEM":"1",
+                 "GIT_CONFIG_GLOBAL":"/dev/null","GIT_TERMINAL_PROMPT":"0",
+                 "GIT_AUTHOR_NAME":"Fixture","GIT_AUTHOR_EMAIL":"fixture@example.invalid",
+                 "GIT_COMMITTER_NAME":"Fixture","GIT_COMMITTER_EMAIL":"fixture@example.invalid"}
+            def git(*args):
+                return subprocess.run(["/usr/bin/git",*args],cwd=repo,env=env,input=b"",
+                                      capture_output=True,check=True,timeout=10).stdout
+            def call(args,data=None,hold=False):
+                run=subprocess.run([str(binary),*args],cwd=repo,env=env,
+                    input=json.dumps(data).encode() if data is not None else b"",
+                    capture_output=True,timeout=15)
+                if hold:
+                    require(run.returncode==1 and not run.stdout)
+                    return None
+                require(run.returncode==0 and not run.stderr)
+                return load(run.stdout)
+            git("init","-q","-b","main","--object-format="+object_format)
+            original={"pyproject.toml":receipt["original"]["manifest"],"uv.lock":receipt["original"]["lock"]}
+            expected={"pyproject.toml":receipt["candidate"]["manifest"],"uv.lock":receipt["candidate"]["lock"]}
+            for path,body in original.items():
+                (repo/path).write_text(body)
+            (repo/"README.md").write_text("inert unchanged fixture")
+            git("add",".")
+            git("commit","-qm","base")
+            base=git("rev-parse","HEAD").decode().strip()
+            request=dict(revision=base,review=receipt)
+            bad=deepcopy(request)
+            bad["review"]["original"]["trusted"][0]["data_base64"]="UEsDBAAAAA=="
+            before=git("show-ref")
+            require(call(["verify-uv-https-leaf-lock-pair",base],request)==expected)
+            call(["branch-uv-https-leaf-lock-pair",base],bad,hold=True)
+            require(git("show-ref")==before)
+            branch=call(["branch-uv-https-leaf-lock-pair",base],request)
+            commit=branch["commit"]
+            tree=git("rev-parse",commit+"^{tree}").decode().strip()
+            require(set(git("diff-tree","--no-commit-id","--name-only","-r",base,commit).decode().splitlines())==set(expected))
+            for path,body in expected.items():
+                require(git("show",commit+":"+path)==body.encode())
+            counts["typed_branches"]+=1
+            stage=["stage-check-uv-https-leaf-lock-pair",base,tree,commit]
+            restore=["restore-uv-https-leaf-lock-pair",base,tree,commit]
+            accepted=call(stage,request)
+            require(accepted["files"]==2 and accepted["publication_authorized"] is False)
+            counts["typed_stage_checks"]+=1
+            call(stage,bad,hold=True)
+            call(["stage-check",base,tree,commit],hold=True)
+            call(["withdraw-local",base,tree,commit])
+            call(restore,bad,hold=True)
+            call(["restore-local",base,tree,commit],hold=True)
+            counts["bad_receipt_holds"]+=3
+            counts["generic_stage_restore_holds"]+=2
+            require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}").decode().strip()==commit)
+            require(call(restore,request)["restored"] is True)
+            counts["typed_restores"]+=1
+            require(call(stage,request)==accepted)
+            retry=call(["branch-uv-https-leaf-lock-pair",base],request)
+            require(retry["created"] is False and retry["commit"]==commit)
+            require(git("rev-parse","HEAD").decode().strip()==base and not git("status","--porcelain"))
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--uv", type=Path, required=True)
@@ -260,6 +332,7 @@ def main():
     parser.add_argument("--fixture", type=Path, default=FIXTURE)
     parser.add_argument("--binary", type=Path, help="confirm existing strict local UV inspector holds HTTPS")
     parser.add_argument("--review-binary", type=Path, help="also check the distinct read-only HTTPS pair")
+    parser.add_argument("--typed-binary", type=Path, help="also check the exact private-source typed local lifecycle")
     parser.add_argument("--check-capture", action="store_true",
                         help="compare exact raw manifest/lock/index and receipt shape to frozen capture")
     parser.add_argument("--capture", type=Path, help="write exact actual synthetic capture to a new file")
@@ -280,6 +353,8 @@ def main():
     if args.review_binary:
         observed["review"] = native_pair(args.review_binary.resolve(strict=True), observed,
                                          args.fixture.resolve(strict=True))
+    if args.typed_binary:
+        observed["typed_local"] = typed_local(args.typed_binary.resolve(strict=True), observed, args.fixture.resolve(strict=True))
     if args.capture:
         with args.capture.open("x", encoding="utf-8") as handle:
             json.dump(observed, handle, indent=2, sort_keys=True)

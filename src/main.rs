@@ -556,6 +556,42 @@ fn run() -> Result<(), String> {
     if command == Some("preview-yarn-dev-pins") && args.len() == 1 {
         return output(&renovo::lockfile::yarn::pins::preview(io::stdin().lock())?);
     }
+    if (matches!(
+        command,
+        Some("verify-uv-https-leaf-lock-pair" | "branch-uv-https-leaf-lock-pair")
+    ) && args.len() == 2)
+        || (matches!(
+            command,
+            Some("stage-check-uv-https-leaf-lock-pair" | "restore-uv-https-leaf-lock-pair")
+        ) && args.len() == 4)
+    {
+        let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
+        let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        const LIMIT: usize = 8 * 1024 * 1024;
+        io::stdin()
+            .take(LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "transaction input failed")?;
+        if bytes.len() > LIMIT {
+            return Err("oversized transaction".into());
+        }
+        let base = arg(1)?;
+        return match command {
+            Some("verify-uv-https-leaf-lock-pair") => output(
+                &renovo::lockfile::uv::https_pair::verify_local(&bytes, base)?,
+            ),
+            Some("branch-uv-https-leaf-lock-pair") => output(
+                &renovo::lockfile::uv::https_pair::branch_local(&bytes, base)?,
+            ),
+            Some("stage-check-uv-https-leaf-lock-pair") => output(
+                &renovo::lockfile::uv::https_pair::stage_local(&bytes, base, arg(2)?, arg(3)?)?,
+            ),
+            Some("restore-uv-https-leaf-lock-pair") => output(
+                &renovo::lockfile::uv::https_pair::restore_local(&bytes, base, arg(2)?, arg(3)?)?,
+            ),
+            _ => Err("invalid command".into()),
+        };
+    }
     if (command == Some("branch-yarn-dedupe-highest") && args.len() == 2)
         || (matches!(
             command,
