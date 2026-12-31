@@ -289,7 +289,8 @@ original = getattr(os, sys.argv[3])
 def stop_after(*args):
     original(*args)
     os._exit(71)
-with patch("activate.os." + sys.argv[3], side_effect=stop_after):
+import errno
+with patch("activate.open_unnamed", side_effect=OSError(errno.EOPNOTSUPP, "unsupported")), patch("activate.os." + sys.argv[3], side_effect=stop_after):
     switch(Path(sys.argv[1]), sys.argv[2], b"second")
 """
         second = hashlib.sha256(b"second").hexdigest()

@@ -1,0 +1,169 @@
+"""Exercise selector identity and restart report comparisons in disposable installations."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+import rehearse_public_restart as restart
+from rollout_shadow import PUBLIC_SHADOW_LIMITS, inventory
+from upstream import REVISION
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux procfs executable identities")
+class PublicRestart(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.builds = (self.root / "before", self.root / "after")
+        for build in self.builds:
+            build.write_bytes(build.name.encode())
+        self.corpus = self.root / "corpus"
+        self.corpus.mkdir()
+        self.snapshots = []
+        for i in range(16):
+            data = json.dumps({"case": i}).encode()
+            self.snapshots.append(data)
+            (self.corpus / f"{i:02}.snapshot.json").write_bytes(data)
+            (self.corpus / f"{i:02}.reference.json").write_text(json.dumps(dict(
+                schema=1, revision=REVISION, snapshot_sha256=hashlib.sha256(data).hexdigest(),
+                groups=[], warnings=[],
+            )))
+        pin = inventory(self.corpus, *PUBLIC_SHADOW_LIMITS)[0]["sha256"]
+        self.enterContext(patch.object(restart, "PUBLIC_SHADOW_PIN", pin))
+        self.enterContext(patch.object(restart.activate, "service_uid", return_value=1000))
+        self.enterContext(patch("rollout_shadow.validate"))
+        self.scratch = self.root / "scratch"
+        self.scratch.mkdir()
+        self.output = b'{"schema":1,"groups":[],"warnings":[]}'
+        self.calls = []
+
+    def answer(self, root, selected, data):
+        self.assertEqual(restart.activate.current(root), selected)
+        self.calls.append((root, selected, data))
+        return self.output
+
+    def trial(self):
+        return restart.rehearse(*self.builds, self.corpus, self.scratch)
+
+    def test_fresh_calls_follow_the_three_verified_selections(self):
+        with patch.object(restart, "run_selected", side_effect=self.answer):
+            report = self.trial()
+        self.assertEqual(report, dict(schema=1, cases=16, fresh_processes=48, verified_selections=3,
+                                      rollback_exact_reports=16, upgrade_exact_reports=16))
+        before, after = (hashlib.sha256(build.read_bytes()).hexdigest() for build in self.builds)
+        self.assertEqual([(key, data) for _, key, data in self.calls],
+                         [(key, data) for key in (before, after, before) for data in self.snapshots])
+        self.assertFalse(list(self.scratch.iterdir()))
+
+    def test_normalized_rollback_reports_must_match_the_original_bytes(self):
+        def report(root, key, data):
+            output = self.answer(root, key, data)
+            return output + b"\n" if len(self.calls) == 33 else output
+
+        with patch.object(restart, "run_selected", side_effect=report), self.assertRaises(ValueError):
+            self.trial()
+        self.assertEqual(len(self.calls), 48)
+        self.assertFalse(list(self.scratch.iterdir()))
+
+    def test_rejects_corpus_drift_after_the_last_restart(self):
+        def report(root, key, data):
+            output = self.answer(root, key, data)
+            if len(self.calls) == 48:
+                (self.corpus / "00.snapshot.json").write_bytes(b"{}")
+            return output
+
+        with patch.object(restart, "run_selected", side_effect=report), self.assertRaises(ValueError):
+            self.trial()
+        self.assertFalse(list(self.scratch.iterdir()))
+
+    def test_deadline_kills_and_reaps_child_that_does_not_read_stdin(self):
+        executable = shutil.which("sleep")
+        if not executable:
+            self.skipTest("need a native sleep executable")
+        install = self.scratch / "install"
+        install.mkdir(mode=0o700)
+        selected = restart.activate.switch(install, "empty", Path(executable).read_bytes())["current"]
+        launch = subprocess.Popen
+        children = []
+
+        def blocked(argv, **kwargs):
+            self.assertEqual(argv, [install / "current", "plan"])
+            child = launch([argv[0], "300"], **kwargs)
+            children.append(child)
+            return child
+
+        with patch.object(restart.subprocess, "Popen", side_effect=blocked), \
+                patch.object(restart, "PROCESS_SECONDS", 0.05), \
+                self.assertRaises(subprocess.TimeoutExpired):
+            restart.run_selected(install, selected, bytes(2 << 20))
+        [child] = children
+        self.assertEqual(child.returncode, -signal.SIGKILL)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(child.pid, os.WNOHANG)
+        self.assertEqual(restart.activate.current(install), selected)
+
+    def test_output_limit_stops_and_reaps_a_streaming_child(self):
+        executable = shutil.which("yes")
+        if not executable:
+            self.skipTest("need a native yes executable")
+        install = self.scratch / "install"
+        install.mkdir(mode=0o700)
+        selected = restart.activate.switch(install, "empty", Path(executable).read_bytes())["current"]
+        launch = subprocess.Popen
+        children = []
+
+        def streaming(argv, **kwargs):
+            self.assertEqual(argv, [install / "current", "plan"])
+            child = launch(argv[:1], **kwargs)
+            children.append(child)
+            return child
+
+        read = os.read
+        read_sizes = []
+
+        def observe_read(fd, size):
+            read_sizes.append(size)
+            return read(fd, size)
+
+        with patch.object(restart.subprocess, "Popen", side_effect=streaming), \
+                patch.object(restart, "OUTPUT_LIMIT", 4096), \
+                patch.object(os, "read", side_effect=observe_read), self.assertRaises(ValueError):
+            restart.run_selected(install, selected, b"{}")
+        [child] = children
+        self.assertIn(4097, read_sizes)
+        self.assertEqual(child.returncode, -signal.SIGKILL)
+        self.assertTrue(child.stdin.closed and child.stdout.closed and child.stderr.closed)
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(child.pid, os.WNOHANG)
+        self.assertEqual(restart.activate.current(install), selected)
+
+    def test_wrong_process_image_stops_the_child_before_feeding_input(self):
+        install = self.scratch / "install"
+        install.mkdir(mode=0o700)
+        selected = restart.activate.switch(install, "empty", b"first")["current"]
+        child = MagicMock()
+        child.pid = 123
+        child.returncode = None
+        with patch.object(restart.subprocess, "Popen", return_value=child) as spawn, \
+                patch.object(Path, "samefile", return_value=False) as image, \
+                patch.object(os, "killpg") as kill, \
+                patch("activate.selectors.DefaultSelector") as events, self.assertRaises(ValueError):
+            restart.run_selected(install, selected, b"{}")
+        self.assertEqual(spawn.call_args.args[0], [install / "current", "plan"])
+        image.assert_called_once_with(install / selected)
+        events.assert_not_called()
+        kill.assert_called_once_with(child.pid, signal.SIGKILL)
+        child.wait.assert_called_once_with(timeout=5)
+
+
+if __name__ == "__main__":
+    unittest.main()

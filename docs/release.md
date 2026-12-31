@@ -663,7 +663,23 @@ and preservation of the prior installation on failure.
 
 ### Process loss while linking a verified binary
 
-The switch holds the directory lock while linking the staged file under
+On supported Linux filesystems the switch writes to an unnamed inode
+with `O_TMPFILE`. It links the open descriptor under its digest after
+checking and syncing the complete stream. A process exit before linking
+releases the inode when the last descriptor closes. A process exit
+immediately after linking leaves the verified file with a single name.
+The retry checks the existing file and repeats all requested probes.
+Permission, I/O and storage failures stop activation.
+
+A disposable local trial with two Ohm builds and 16 approved public
+shadow pairs exited 12 times after the file sync and once after linking.
+The old selection survived every interruption. No staging names
+remained and the subsequent switch and rollback both succeeded.
+
+For compatibility on filesystems that reject unnamed files, the
+switch retains named staging. An exit before linking can leave a
+partial staging file that requires operator inspection. The switch
+holds the directory lock while linking the staged file under
 its digest and removing its temporary name. If the process exits between
 those operations, a retry for the same authenticated digest can finish
 the interrupted unlink. This is limited to one matching staging name,

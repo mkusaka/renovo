@@ -151,3 +151,80 @@ fn stable_pair_under_refund_during_cancellation() {
         }
     }
 }
+
+// Two independent worker drops can occur at any pair of cancellation
+// callbacks. Retain an arbitrary subset and drain it through the real FIFO.
+#[test]
+fn cancellation_subsets_with_two_worker_refunds() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    let size = |n| NonZeroU64::new(n).unwrap();
+    let workers = [0, 1].map(|_| {
+        let (send, permits) = channel::<Permit>();
+        let (done, receive) = channel();
+        let thread = std::thread::spawn(move || {
+            for permit in permits {
+                drop(permit);
+                done.send(()).unwrap();
+            }
+        });
+        (send, receive, thread)
+    });
+    for capacity in [15, u64::MAX] {
+        let costs = [capacity / 3, capacity / 5];
+        let remaining = capacity - costs[0] - costs[1];
+        for mask in 0..64_u32 {
+            for left in 0..6 {
+                for right in 0..6 {
+                    let mut queue = Scheduler::with_pending_capacity(size(capacity), 6);
+                    let mut permits = costs.map(|cost| {
+                        queue.enqueue(6, size(cost)).unwrap();
+                        Some(queue.dispatch().unwrap().1)
+                    });
+                    for id in 0..6 {
+                        queue.enqueue(id, size(capacity - id)).unwrap();
+                    }
+                    let balance = Arc::clone(&queue.available);
+                    let mut expected = remaining;
+                    let mut seen = 0;
+                    queue.cancel_pending(|&id| {
+                        assert_eq!(id, seen);
+                        seen += 1;
+                        for (i, at) in [left, right].into_iter().enumerate() {
+                            if id == at {
+                                workers[i].0.send(permits[i].take().unwrap()).unwrap();
+                                expected += costs[i];
+                            }
+                        }
+                        for (i, at) in [left, right].into_iter().enumerate() {
+                            if id == at {
+                                workers[i].1.recv_timeout(Duration::from_secs(30)).unwrap();
+                            }
+                        }
+                        assert_eq!(balance.load(Ordering::Acquire), expected);
+                        mask & (1_u32 << id) == 0
+                    });
+                    assert_eq!(seen, 6);
+                    assert_eq!(queue.available(), capacity);
+                    assert_eq!(queue.pending(), mask.count_ones() as usize);
+                    for id in 0..6 {
+                        if mask & (1_u32 << id) != 0 {
+                            let (job, permit) = queue.dispatch().unwrap();
+                            assert_eq!(job, id);
+                            assert_eq!(queue.available(), id);
+                            assert!(queue.dispatch().is_none());
+                            drop(permit);
+                        }
+                    }
+                    assert_eq!(queue.available(), capacity);
+                    assert_eq!(queue.pending(), 0);
+                }
+            }
+        }
+    }
+    for (send, _, thread) in workers {
+        drop(send);
+        thread.join().unwrap();
+    }
+}

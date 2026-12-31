@@ -1,5 +1,7 @@
 """Exercise a real process exit during recovery of a staged candidate."""
+import errno
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -34,7 +36,67 @@ raise AssertionError("the recovery sync was not reached")
 """
 
 
+INTERRUPT_STAGING = """
+import os
+from pathlib import Path
+import sys
+from unittest.mock import patch
+
+from activate import switch
+
+operation = sys.argv[3]
+original = getattr(os, operation)
+
+def stop(*args, **kwargs):
+    original(*args, **kwargs)
+    os._exit(72)
+
+with patch("activate.os." + operation, side_effect=stop):
+    switch(Path(sys.argv[1]), sys.argv[2], b"x" * 131073)
+"""
+
+
 class ActivationInterruption(unittest.TestCase):
+    def test_unnamed_staging_survives_process_exit_without_stray_names(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            try:
+                os.close(os.open(root, os.O_TMPFILE | os.O_WRONLY, 0o500))
+            except OSError as error:
+                if error.errno in (errno.EOPNOTSUPP, errno.EISDIR, errno.EINVAL):
+                    self.skipTest("filesystem lacks unnamed temporary files")
+                raise
+            previous = switch(root, "empty", b"first")["current"]
+            candidate = b"x" * 131073
+            selected = hashlib.sha256(candidate).hexdigest()
+            names = {"current", previous}
+            for operation in ("fsync", "fsync", "link"):
+                child = subprocess.run(
+                    [sys.executable, "-B", "-c", INTERRUPT_STAGING, str(root),
+                     previous, operation], cwd=Path(__file__).resolve().parent,
+                    capture_output=True, timeout=15,
+                )
+                self.assertEqual(child.returncode, 72, child.stderr)
+                self.assertEqual(current(root), previous)
+                if operation == "link":
+                    names.add(selected)
+                    self.assertEqual((root / selected).stat().st_nlink, 1)
+                    self.assertEqual((root / selected).read_bytes(), candidate)
+                self.assertEqual(set(os.listdir(root)), names)
+            self.assertEqual(switch(root, previous, candidate)["current"], selected)
+            self.assertEqual(switch(root, selected, b"first")["current"], previous)
+
+    def test_failed_private_staging_does_not_fall_back_on_permission_or_space_errors(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for code in (errno.EACCES, errno.ENOSPC, errno.EIO):
+                with patch("activate.open_unnamed", side_effect=OSError(code, "failed")):
+                    with self.assertRaises(OSError) as caught:
+                        switch(root, "empty", b"candidate")
+                self.assertEqual(caught.exception.errno, code)
+                self.assertEqual(os.listdir(root), [])
+
+
     def test_process_exit_after_removing_staging_link_preserves_selection(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

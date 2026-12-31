@@ -94,3 +94,38 @@ It accepts a later verification attempt for a complete signing pair,
 rejects a run that changes during review and rejects an inconsistent
 inventory before the first remote query. It makes no network requests
 and creates no real signatures.
+
+## Fresh planner processes across local rollback
+
+Use the approved 16-pair public npm corpus and two distinct trusted local
+Linux builds. Run as an unprivileged user with a private scratch parent.
+
+```sh
+python3 -B scripts/rehearse_public_restart.py "$PREVIOUS" "$CANDIDATE" "$PUBLIC_SHADOW" \
+  --scratch "$SCRATCH"
+```
+
+The rehearsal activates the previous build in a temporary directory,
+switches to the candidate and rolls back. Each selection first passes the
+approved public shadow audit. The driver then starts a fresh process
+through `current` for each pair, checks its executable inode through
+`/proc` before sending input, and verifies its report and the selected
+digest again. The rollback's report digests must match the original
+selection. The output counts processes and exact matches. On a local
+run all 48 processes succeeded, with 16 exact matches after upgrading
+and 16 after rolling back.
+
+Each fresh process has a 15-second deadline and a 16 MiB stdout
+limit. Any stderr output fails the check. The driver enforces the
+limit while reading, kills the process group on failure and reaps the
+child. The focused tests use native processes that leave stdin unread
+or continuously write stdout. Both checks verify closed pipes, reaping
+and the unchanged selected digest.
+
+```sh
+PYTHONPATH=scripts python3 -B -m unittest -v test_rehearse_public_restart
+```
+
+This restarts individual planner processes in disposable storage. It
+does not restart a service supervisor, replay production traffic, sign
+an archive or authorize deployment.

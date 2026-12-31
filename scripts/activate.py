@@ -1,5 +1,7 @@
 """Activate a verified Linux CLI in a private operator-owned directory."""
 import argparse
+from contextlib import contextmanager
+import errno
 import fcntl
 import gzip
 import hashlib
@@ -87,13 +89,16 @@ def approved_policy(stream, digest):
     return data, len(profiles), uid
 
 
-def run_probe(argv, *, input, env, timeout):
-    """Bound streams and lifetime of this probe and its attached helpers."""
+def run_probe(argv, *, input, env, timeout, output_limit=256, before_io=None):
+    """Bound the probe and its helpers, optionally checking the child before I/O."""
+    require(type(output_limit) is int and output_limit > 0)
     deadline = time.monotonic() + timeout
     child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, cwd="/", env=env,
                              close_fds=True, start_new_session=True, bufsize=0)
     try:
+        if before_io is not None:
+            before_io(child)
         output = bytearray()
         pending = memoryview(input)
         with selectors.DefaultSelector() as events:
@@ -112,9 +117,10 @@ def run_probe(argv, *, input, env, timeout):
                         if pending:
                             continue
                     else:
-                        chunk = os.read(key.fd, 257 - len(output))
+                        limit = min(65536, output_limit + 1 - len(output)) if stream is child.stdout else 1
+                        chunk = os.read(key.fd, limit)
                         if chunk:
-                            require(stream is child.stdout and len(output) + len(chunk) <= 256)
+                            require(stream is child.stdout and len(output) + len(chunk) <= output_limit)
                             output.extend(chunk)
                             continue
                     events.unregister(stream)
@@ -186,6 +192,30 @@ def finish_staging(directory, target, size, fd):
     raise ValueError("Unexpected link to staged executable")
 
 
+def open_unnamed(fd):
+    return os.open(".", os.O_TMPFILE | os.O_WRONLY, mode=0o500, dir_fd=fd)
+
+
+@contextmanager
+def stage_output(directory, fd):
+    """Use an unnamed Linux inode until the complete stream has been verified."""
+    try:
+        raw = open_unnamed(fd)
+    except OSError as error:
+        if error.errno not in (errno.EOPNOTSUPP, errno.EISDIR, errno.EINVAL):
+            raise
+        # Preserve activation on filesystems without O_TMPFILE support.
+        temp = directory / ("staging-" + secrets.token_hex(16))
+        with temp.open("xb") as output:
+            try:
+                yield output, temp
+            finally:
+                temp.unlink()
+    else:
+        with os.fdopen(raw, "wb") as output:
+            yield output, None
+
+
 def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None, promote=None):
     """Stage the binary only if its verified digest is not already installed."""
     require(0 < size <= 64 << 20 and re.fullmatch("[0-9a-f]{64}", key))
@@ -201,24 +231,26 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
         require(previous == expected)
         target = directory / key
         if not target.exists():
-            temp = directory / ("staging-" + secrets.token_hex(16))
-            with temp.open("xb") as output:
-                try:
-                    os.fchmod(output.fileno(), 0o500)
-                    digest = hashlib.sha256()
-                    remaining = size
-                    while remaining:
-                        chunk = stream.read(min(65536, remaining))
-                        require(0 < len(chunk) <= remaining)
-                        digest.update(chunk)
-                        output.write(chunk)
-                        remaining -= len(chunk)
-                    require(not stream.read(1) and digest.hexdigest() == key)
-                    output.flush()
-                    os.fsync(output.fileno())
+            with stage_output(directory, fd) as (output, temp):
+                os.fchmod(output.fileno(), 0o500)
+                digest = hashlib.sha256()
+                remaining = size
+                while remaining:
+                    chunk = stream.read(min(65536, remaining))
+                    require(0 < len(chunk) <= remaining)
+                    digest.update(chunk)
+                    output.write(chunk)
+                    remaining -= len(chunk)
+                require(not stream.read(1) and digest.hexdigest() == key)
+                output.flush()
+                os.fsync(output.fileno())
+                if temp is None:
+                    # dst_dir_fd selects linkat with AT_SYMLINK_FOLLOW for
+                    # the proc descriptor. The destination must be absent.
+                    os.link(f"/proc/self/fd/{output.fileno()}", key,
+                            dst_dir_fd=fd, follow_symlinks=True)
+                else:
                     os.link(temp, target)
-                finally:
-                    temp.unlink()
             os.fsync(fd)
         else:
             finish_staging(directory, target, size, fd)

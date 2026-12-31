@@ -934,3 +934,15 @@ Run `bash verification/models.sh` for the model and
 against the actual Rust implementation. The arithmetic model abstracts
 the queue, permit identities and atomics. It does not discharge the
 combined Kani proof for Rust or cover overlapping dispatchers.
+
+### Two refunds during arbitrary subset cancellation
+
+The [scheduler replay](queue_history.rs) enumerates all 64 survivor sets
+of a six-job queue, all 36 pairs of callback positions for two worker
+refunds and capacities 15 and u64::MAX. The 4,608 histories use actual
+permits. When both releases occur at the same callback, both workers
+receive their permit before the owner waits for either acknowledgment.
+The replay checks the balance after each callback, stable survivor order,
+head blocking and full restoration on drain. The callback positions are
+exhaustive for this fixture. The OS chooses the worker interleaving.
+Run `bash verification/retry_replay.sh` to exercise the production code.
