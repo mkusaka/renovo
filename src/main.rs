@@ -230,6 +230,12 @@ fn run() -> Result<(), String> {
                 .map_err(|_| error)?,
         );
     }
+    if command == Some("inspect-best-practices-original-complete-tree-literals") && args.len() == 1
+    {
+        let error = "invalid or unsupported original complete-tree literal artifact review";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::composite::complete_tree_artifact::inspect(request)?);
+    }
     if command == Some("inspect-best-practices-original-complete-tree-candidates")
         && args.len() == 1
     {
