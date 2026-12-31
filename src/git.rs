@@ -315,6 +315,46 @@ pub(crate) fn check_yarn_dedupe_stage(
     )
 }
 
+fn check_npm_lock_only(
+    base: &str,
+    proposal: &crate::lockfile::npm::LockOnlyProposal,
+) -> Result<(), String> {
+    yarn_dedupe::check_pair(
+        base,
+        proposal.originals(),
+        proposal.changes(),
+        "package-lock.json",
+        "unsupported reviewed npm lock-only branch layout",
+    )
+}
+
+pub(crate) fn create_npm_lock_only_branch(
+    base: &str,
+    proposal: &crate::lockfile::npm::LockOnlyProposal,
+) -> Result<Published, String> {
+    check_npm_lock_only(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed npm lock resolutions\n",
+    )
+}
+
+pub(crate) fn check_npm_lock_only_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::npm::LockOnlyProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::NpmLockOnly(proposal),
+    )
+}
+
 fn create_checked_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
@@ -673,6 +713,34 @@ fn check_companion_locks<'a>(
 
 // Only a transaction changing the root lock can represent an explicit
 // workspace update. Never waive checks for intermediate workspace owners.
+const NPM_LOCK_ONLY: &str = "npm lock-only candidate requires reviewed local verification";
+
+/// Preserve existing same-directory paired and root shared-workspace
+/// transactions. A lock-only generic candidate cannot replay its receipt.
+fn check_npm_lock_pairs<'a>(
+    paths: impl Iterator<Item = &'a str> + Clone,
+    shared_root: bool,
+) -> Result<(), String> {
+    let manifests: std::collections::BTreeSet<_> = paths
+        .clone()
+        .filter_map(|path| match path.rsplit_once('/') {
+            Some((dir, "package.json")) => Some(dir),
+            None if path == "package.json" => Some(""),
+            _ => None,
+        })
+        .collect();
+    for path in paths {
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if name.eq_ignore_ascii_case("package-lock.json")
+            && !manifests.contains(dir)
+            && !(path == "package-lock.json" && shared_root && !manifests.is_empty())
+        {
+            return Err(NPM_LOCK_ONLY.into());
+        }
+    }
+    Ok(())
+}
+
 fn check_staged_locks<'a>(
     base: &str,
     paths: impl Iterator<Item = &'a str> + Clone,
@@ -682,6 +750,7 @@ fn check_staged_locks<'a>(
         && paths.clone().all(|path| {
             matches!(path, "package-lock.json" | "package.json") || path.ends_with("/package.json")
         });
+    check_npm_lock_pairs(paths.clone(), shared_root)?;
     check_companion_locks(base, paths, shared_root, true)
 }
 
@@ -1184,6 +1253,7 @@ enum CandidateMove<'a> {
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
     ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
+    ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
     ReviewedYarnDedupeRestore(&'a crate::lockfile::yarn::dedupe::DedupeProposal),
 }
 
@@ -1313,6 +1383,20 @@ pub(crate) fn restore_yarn_dedupe(
     )
 }
 
+pub(crate) fn restore_npm_lock_only(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::npm::LockOnlyProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNpmLockOnlyRestore(proposal),
+    )
+}
+
 fn move_candidate_checked(
     base: &str,
     tree: &str,
@@ -1428,6 +1512,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedGradleRestore(proposal) => {
             gradle_companion::check_reviewed(base, proposal)?;
             reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNpmLockOnlyRestore(proposal) => {
+            check_npm_lock_only(base, proposal)?;
+            reviewed_stage::check_npm_lock_only_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedYarnDedupeRestore(proposal) => {
             yarn_dedupe::check(base, proposal)?;

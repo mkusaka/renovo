@@ -874,6 +874,84 @@ pub fn review_lock_only(bytes: &[u8], name: &str, base: &str) -> Result<Files, &
     artifact_update(&req, true).ok_or(BAD)
 }
 
+/// Sealed local-only proposal includes the unchanged manifest in both
+/// rosters, even though the existing read-only preview emits only the lock.
+pub(crate) struct LockOnlyProposal {
+    originals: Files,
+    changes: Files,
+}
+
+impl LockOnlyProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn lock_only_proposal(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<LockOnlyProposal, &'static str> {
+    let req = check_request(bytes, name, base)?;
+    if req.locked_only.is_some() {
+        return Err(BAD);
+    }
+    let mut changes = artifact_update(&req, true).ok_or(BAD)?;
+    if changes.len() != 1
+        || changes
+            .get(LOCK)
+            .is_none_or(|lock| req.files.get(LOCK) == Some(lock))
+    {
+        return Err(BAD);
+    }
+    changes.insert(MANIFEST.into(), req.files.get(MANIFEST).ok_or(BAD)?.clone());
+    Ok(LockOnlyProposal {
+        originals: req.files,
+        changes,
+    })
+}
+
+pub fn branch_lock_only(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<crate::git::Published, &'static str> {
+    let proposal = lock_only_proposal(bytes, name, base)?;
+    crate::git::create_npm_lock_only_branch(base, &proposal)
+        .map_err(|_| "npm lock-only publication failed")
+}
+
+pub fn stage_check_lock_only(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = lock_only_proposal(bytes, name, base)?;
+    let files = crate::git::check_npm_lock_only_stage(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(
+        json!({"files":files,"revision":base,"tree":tree,"commit":commit,"publication_authorized":false}),
+    )
+}
+
+pub fn restore_lock_only(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = lock_only_proposal(bytes, name, base)?;
+    crate::git::restore_npm_lock_only(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(json!({"restored":true,"commit":commit}))
+}
+
 #[cfg(test)]
 mod observation {
     use super::*;

@@ -564,6 +564,7 @@ fn run() -> Result<(), String> {
             Some(
                 "verify-npm-update"
                     | "verify-npm-lock-only"
+                    | "branch-npm-lock-only"
                     | "branch-npm-update"
                     | "verify-gradle"
                     | "branch-gradle"
@@ -615,6 +616,9 @@ fn run() -> Result<(), String> {
         }
         return match command {
             Some("verify-npm-lock-only") => output(&renovo::lockfile::npm::review_lock_only(
+                &bytes, name, base,
+            )?),
+            Some("branch-npm-lock-only") => output(&renovo::lockfile::npm::branch_lock_only(
                 &bytes, name, base,
             )?),
             Some("verify-npm-update" | "branch-npm-update") => {
@@ -787,6 +791,8 @@ fn run() -> Result<(), String> {
                 | "stage-check-terraform-provider-lock"
                 | "restore-terraform-provider-lock"
                 | "stage-check-pnpm-workspace"
+                | "stage-check-npm-lock-only"
+                | "restore-npm-lock-only"
                 | "restore-pnpm-workspace"
                 | "stage-check-gradle"
                 | "restore-gradle"
@@ -841,6 +847,12 @@ fn run() -> Result<(), String> {
             }
             Some("restore-terraform-provider-lock") => {
                 renovo::lockfile::terraform::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-npm-lock-only") => {
+                renovo::lockfile::npm::stage_check_lock_only(&bytes, name, base, tree, commit)
+            }
+            Some("restore-npm-lock-only") => {
+                renovo::lockfile::npm::restore_lock_only(&bytes, name, base, tree, commit)
             }
             Some("stage-check-pnpm-workspace") => {
                 renovo::publish::stage_check_pnpm_workspace(&bytes, name, base, tree, commit)

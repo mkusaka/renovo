@@ -116,6 +116,9 @@ Preview and verification
   verify-npm-dev-pins [--head BASE_SHA] [--selected]
   verify-npm-graph
   verify-npm-lock-only GROUP BASE_SHA
+  branch-npm-lock-only GROUP BASE_SHA
+  stage-check-npm-lock-only GROUP BASE TREE COMMIT
+  restore-npm-lock-only GROUP BASE TREE COMMIT
   verify-npm-update GROUP BASE_SHA
   verify-nuget-graph GROUP BASE_SHA
   verify-nuget-lock GROUP BASE_SHA

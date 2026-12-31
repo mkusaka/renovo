@@ -73,7 +73,7 @@ fn portable(part: &str) -> bool {
             .is_some_and(|value| value.len() == 1 && value.as_bytes()[0].is_ascii_digit())
 }
 
-fn eligible(path: &str, mode: &str) -> bool {
+fn eligible(path: &str, mode: &str, lock_name: &str) -> bool {
     if !matches!(mode, "100644" | "100755")
         || path.len() > 512
         || !super::valid_path(path)
@@ -82,7 +82,7 @@ fn eligible(path: &str, mode: &str) -> bool {
     {
         return false;
     }
-    matches!(path, MANIFEST | LOCK) || !path.to_ascii_lowercase().split('/').any(reserved)
+    (path == MANIFEST || path == lock_name) || !path.to_ascii_lowercase().split('/').any(reserved)
 }
 
 #[derive(Default)]
@@ -94,8 +94,13 @@ struct Roster {
 }
 
 impl Roster {
+    #[cfg(test)]
     fn admit(&mut self, path: &str, mode: &str) -> bool {
-        if self.tracked >= MAX_TRACKED || !eligible(path, mode) {
+        self.admit_for(path, mode, LOCK)
+    }
+
+    fn admit_for(&mut self, path: &str, mode: &str, lock_name: &str) -> bool {
+        if self.tracked >= MAX_TRACKED || !eligible(path, mode, lock_name) {
             return false;
         }
         let folded = path.to_ascii_lowercase();
@@ -124,7 +129,7 @@ impl Roster {
             }
         }
         self.tracked += 1;
-        if matches!(path, MANIFEST | LOCK) {
+        if path == MANIFEST || path == lock_name {
             self.reviewed += 1;
         }
         true
@@ -132,28 +137,40 @@ impl Roster {
 }
 
 pub(super) fn check(base: &str, proposal: &DedupeProposal) -> Result<(), String> {
-    let originals = proposal.originals();
-    let changes = proposal.changes();
+    check_pair(base, proposal.originals(), proposal.changes(), LOCK, BAD)
+}
+
+/// Common closed standalone Node roster for sealed read-only-derived
+/// lock-only transactions, with exactly one selected root lock.
+pub(super) fn check_pair(
+    base: &str,
+    originals: &BTreeMap<String, String>,
+    changes: &BTreeMap<String, String>,
+    lock_name: &str,
+    bad: &'static str,
+) -> Result<(), String> {
     if originals.len() != 2
         || changes.len() != 2
         || !originals.contains_key(MANIFEST)
         || originals.get(MANIFEST) != changes.get(MANIFEST)
-        || !originals.contains_key(LOCK)
+        || !originals.contains_key(lock_name)
         || changes
-            .get(LOCK)
-            .is_none_or(|lock| originals.get(LOCK) == Some(lock))
+            .get(lock_name)
+            .is_none_or(|lock| originals.get(lock_name) == Some(lock))
     {
-        return Err(BAD.into());
+        return Err(bad.into());
     }
     let paths = originals.keys().cloned().collect::<Vec<_>>();
     let (observed, captured) = super::capture(&paths)?;
     if observed != base || &captured != originals {
-        return Err(BAD.into());
+        return Err(bad.into());
     }
     let mut roster = Roster::default();
-    super::check_tree(base, |path, _, mode| roster.admit(path, mode))?;
+    super::check_tree(base, |path, _, mode| {
+        roster.admit_for(path, mode, lock_name)
+    })?;
     if roster.reviewed != 2 {
-        return Err(BAD.into());
+        return Err(bad.into());
     }
     Ok(())
 }

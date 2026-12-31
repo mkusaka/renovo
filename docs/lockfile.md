@@ -2302,3 +2302,93 @@ npm/Cargo/Bundler, npm workspace, Yarn/Bun/pnpm/core Git fixtures.
 No real repository or actual remote publication was used. Rejected
 existing pending artifacts require a reviewed paired regeneration
 before publication, not any action merely to retain the local candidate.
+#### Explicit reviewed standalone npm lock-only local candidate
+
+The read-only `verify-npm-lock-only GROUP BASE` response remains an
+exact replacement map containing only the updated package-lock.json.
+Distinct `branch-npm-lock-only GROUP BASE` consumes the very same
+reviewed old/new artifact receipts and graph-preserving selected
+resolution proposal, then binds both exact committed input blobs and a
+closed portable standalone root roster. It creates a content-addressed
+private-index local candidate whose **only modified path is the lock**;
+the immutable manifest is checked, remains byte-identical and carries
+no new policy or package execution authority.
+
+`stage-check-npm-lock-only GROUP BASE TREE COMMIT` performs read-only
+inspection of the exact candidate after rerunning the entire review and
+closed committed roster; both candidate blobs are read. It reports
+`publication_authorized: false`. `restore-npm-lock-only` uses the same
+review and exact candidate bytes before compare-and-swap recovery.
+Withdrawal remains the existing local operation. No runtime worker,
+external source, GitHub approval or production publication is granted.
+
+Generic `stage-check`/`github-stage` and `restore-local` now hold
+package-lock-only candidates without a changed same-directory manifest
+(or the existing root shared npm workspace transaction with modified
+member declarations). This is an intentional conservative difference:
+generic Git identities alone cannot reestablish the reviewed resolution
+receipt. Use the explicit typed local path above for reviewed lock-only
+inspection/recovery. Existing paired and shared workspace paths retain
+their original contract; no generic remote authorization is introduced.
+
+The existing fixed actual npm 11.21.3 inert lock-only comparator can
+also compare the selected typed local branch and recovery operations
+with its actual generated old/new lock bytes:
+
+```sh
+python3 -B scripts/npm_lock_only_artifacts.py --npm FIXED_NPM \
+  --binary RENOVO --review-binary RENOVO
+```
+
+Run this within the isolated private loopback-only reference runtime.
+The new typed comparison uses separate disposable SHA-1 and SHA-256 Git
+repositories, not the solver's temporary project, and checks the exact
+canonicalized reference lock and untouched manifest, stale-receipt
+holds, generic stage/recovery denial, withdrawal, exact typed recovery
+and idempotent retry. The existing separate frozen synthetic package
+installation remains inert, with no scripts, external registry,
+repository or publication authority.
+
+The standalone official npm 11.21.3 archive was independently pinned
+to SHA-512
+`sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1Es3DY227Ac14+SLrlYJwkBicbTg==`,
+SHA-256
+`ee5fc68e724c4bdba38db9d96d9c661d4e736e4be7001ae44d2fbbaa52159514`
+and 3,023,371 bytes. The safe extractor
+`scripts/npm_lock_only_tool_pin.py --archive ARCHIVE --destination NEW_DIR`
+admitted exactly 1,944 regular members (12,305,084 expanded bytes),
+with exact path uniqueness, no directory aliases, traversal, symlinks
+or special modes; file roster SHA-256
+`252b665287d53f50882aeec36d05f2a8d4177c4508be09698187d07e0f18b83b`.
+No npm install or lifecycle invocation was used to bootstrap the tool.
+The independently verified fixed official Node 24.22.3 distribution
+then reported Node v24.22.3 and npm 11.21.3 from the extracted CLI.
+
+Final exact native verification (official Rust 1.101.0): targeted
+Nextest **759/759 pass**, 14 skipped across 15 binaries; Clippy
+`-D warnings`, fmt and diff passed. Native executable SHA-256
+`0ca06c5bc31b4bab04b9126713da398929ea267fcae8019eb414598964519474`.
+The exact pinned npm11.21.3 tool, official Node24.22.3 and fixed
+CPython3.12.16 ran the independent actual comparator from a verified
+fresh network/mount/PID namespace with only private loopback routes,
+caps dropped, no inherited environment credentials or mounted host
+workspace/trust paths, and only read-only trusted tool/source mounts:
+
+```sh
+python3 -B scripts/npm_lock_only_private_reference.py \
+  --archive FIXED_NPM_TGZ --npm-root CHECKSUMMED_EXTRACTED_NPM \
+  --node PINNED_NODE --python PINNED_PYTHON --binary RENOVO
+```
+
+Actual private solver update selected two compatible caret/tilde records
+and retained one unrelated record; one native lock-only output matched
+byte-for-byte after existing synthetic locator normalization, one stale
+input held, both advisory replans became unchanged, and one frozen
+install validated only inert metadata with scripts disabled. The typed
+local comparator independently used that actual derived receipt in
+both SHA-1 and SHA-256 disposable Git repositories: exact local
+branches 2, unchanged manifest bytes, generic stage/restore holds 4,
+wrong receipt holds 6, exact typed withdrawal/recovery/idempotent
+retry. No external registry, real repository publication, credentials
+or package code execution. This remains bounded independent reviewed
+layer coverage, not unrestricted npm graph or remote authority.

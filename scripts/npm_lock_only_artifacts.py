@@ -163,10 +163,82 @@ def request(manifest, before, after, packages):
                 group=dict(name="lock-only", updates=updates), trusted=receipts)
 
 
-def replay(npm, binary):
-    version = subprocess.run([str(npm), "--version"], env={"PATH": str(npm.parent) + ":/usr/bin:/bin"},
-                            check=True, capture_output=True, timeout=10)
-    require(version.stdout == b"11.21.3\n" and not version.stderr)
+
+def reviewed_local(binary, req, expected):
+    """Actual solver output and receipt, independently checked in local Git."""
+    from copy import deepcopy
+    results = []
+    for object_format in ("sha1", "sha256"):
+        with TemporaryDirectory(prefix="renovo-npm-reviewed-lock-") as tmp:
+            parent = Path(tmp)
+            repo = parent / "repo"
+            home = parent / "home"
+            repo.mkdir()
+            home.mkdir()
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(home),
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+                   "GIT_TERMINAL_PROMPT": "0"}
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=Fixture", "-c",
+                    "user.email=fixture@example.invalid", *args], cwd=repo, env=env,
+                    capture_output=True, check=True, timeout=15).stdout
+            def cli(args, data=None, held=False):
+                result = subprocess.run([binary, *args], cwd=repo, env=env,
+                    input=json.dumps(data).encode() if data is not None else b"",
+                    capture_output=True, timeout=20)
+                if held:
+                    require(result.returncode == 1 and not result.stdout)
+                    return None
+                require(result.returncode == 0 and not result.stderr)
+                return load(result.stdout)
+            git("init", "-q", "-b", "main", f"--object-format={object_format}")
+            for filename, body in req["files"].items():
+                (repo / filename).write_bytes(body.encode())
+            (repo / "README.md").write_text("inert unchanged fixture")
+            git("add", ".")
+            git("commit", "-qm", "synthetic actual npm old lock")
+            original = deepcopy(req)
+            base = git("rev-parse", "HEAD").decode().strip()
+            original["revision"] = base
+            refs = git("show-ref")
+            view = cli(["verify-npm-lock-only", "lock-only", base], original)
+            require(view == {LOCK: expected} and git("show-ref") == refs)
+            bad = deepcopy(original)
+            bad["trusted"][0]["new"]["tgz_base64"] = "H4sIAAAA"
+            cli(["branch-npm-lock-only", "lock-only", base], bad, held=True)
+            require(git("show-ref") == refs)
+            branch = cli(["branch-npm-lock-only", "lock-only", base], original)
+            commit = branch["commit"]
+            tree = git("rev-parse", f"{commit}^{{tree}}").decode().strip()
+            require(git("diff-tree", "--no-commit-id", "--name-only", "-r", base, commit) == b"package-lock.json\n")
+            require(git("show", f"{commit}:{MANIFEST}") == original["files"][MANIFEST].encode())
+            require(git("show", f"{commit}:{LOCK}") == expected.encode())
+            stage = ["stage-check-npm-lock-only", "lock-only", base, tree, commit]
+            restore = ["restore-npm-lock-only", "lock-only", base, tree, commit]
+            checked = cli(stage, original)
+            require(checked["files"] == 1 and checked["publication_authorized"] is False)
+            cli(stage, bad, held=True)
+            cli(["stage-check", base, tree, commit], held=True)
+            cli(["withdraw-local", base, tree, commit])
+            cli(["restore-local", base, tree, commit], held=True)
+            cli(restore, bad, held=True)
+            require(git("rev-parse", f"refs/renovo/recovery/{base}/{tree}").decode().strip() == commit)
+            cli(restore, original)
+            require(cli(stage, original) == checked)
+            retry = cli(["branch-npm-lock-only", "lock-only", base], original)
+            require(retry["commit"] == commit and retry["created"] is False)
+            require(git("rev-parse", "HEAD").decode().strip() == base and git("status", "--porcelain") == b"")
+            results.append(object_format)
+    return {"local_exact_branches": len(results), "git_object_formats": results,
+            "unchanged_manifest": True, "generic_stage_restore_holds": len(results) * 2,
+            "stale_receipt_holds": len(results) * 3, "publication_authorized": False}
+
+def replay(npm, binary, review_binary=None):
+    with TemporaryDirectory(prefix="renovo-npm-version-") as home:
+        version = subprocess.run([str(npm), "--version"],
+                                 env={"PATH": str(npm.parent) + ":/usr/bin:/bin", "HOME": home},
+                                 check=True, capture_output=True, timeout=10)
+        require(version.stdout == b"11.21.3\n" and not version.stderr)
     packages = generated()
     server, thread, state = serve(packages)
     try:
@@ -174,6 +246,7 @@ def replay(npm, binary):
             root = Path(work)
             manifest, before, after = reference(npm, root, server.registry, state)
             req = request(manifest, before, after, packages)
+            reviewed = reviewed_local(review_binary, req, after) if review_binary else None
             if binary:
                 command = [binary, "verify-npm-lock-only", "lock-only", REVISION]
                 original = {name: (root / name).read_bytes() for name in (MANIFEST, LOCK)}
@@ -212,21 +285,26 @@ def replay(npm, binary):
         server.shutdown()
         server.server_close()
         thread.join()
-    return dict(reference_npm="11.21.3", selected_updates=2, unchanged_records=1,
+    report = dict(reference_npm="11.21.3", selected_updates=2, unchanged_records=1,
                 canonical_locator_normalization=True, frozen_installs=1,
                 native_byte_matches=int(binary is not None), stale_holds=int(binary is not None),
                 advisory_candidates=2 * int(binary is not None),
                 unchanged_advisory_replans=2 * int(binary is not None))
+    if reviewed is not None:
+        report["reviewed_local"] = reviewed
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--npm", type=Path, default=Path(shutil.which("npm") or "npm"))
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--review-binary", type=Path, help="also replay exact typed local branch/stage/withdraw/restore")
     args = parser.parse_args()
     try:
         binary = args.binary.resolve(strict=True) if args.binary else None
-        print(json.dumps(replay(args.npm.absolute(), binary), sort_keys=True))
+        reviewed = args.review_binary.resolve(strict=True) if args.review_binary else None
+        print(json.dumps(replay(args.npm.absolute(), binary, reviewed), sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Synthetic npm lock-only replay failed\n")
 

@@ -3,6 +3,7 @@
 use crate::lockfile::{
     go_sums::leaf::GoLeafProposal,
     gradle::GradleProposal,
+    npm::LockOnlyProposal,
     nuget::{LeafProposal, graph::GraphProposal},
     pip::{LegacyProposal, hash_set::HashSetProposal},
     terraform::MirrorProposal,
@@ -28,6 +29,7 @@ pub(super) enum Pair<'a> {
     TerraformMirror(&'a MirrorProposal),
     Gradle(&'a GradleProposal),
     YarnDedupe(&'a DedupeProposal),
+    NpmLockOnly(&'a LockOnlyProposal),
 }
 
 impl Pair<'_> {
@@ -51,6 +53,10 @@ impl Pair<'_> {
             }
             Pair::Gradle(proposal) => {
                 super::gradle_companion::check_reviewed(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::NpmLockOnly(proposal) => {
+                super::check_npm_lock_only(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::YarnDedupe(proposal) => {
@@ -374,6 +380,22 @@ pub(super) fn check_yarn_dedupe_candidate(
     base: &str,
     commit: &str,
     proposal: &DedupeProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 1).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_npm_lock_only_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &LockOnlyProposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,
