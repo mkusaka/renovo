@@ -1,6 +1,5 @@
-//! Source-only draft: exact original historical ESLint ordinary range leaf
-//! source candidate → literal → independent archive-bound graph component.
-//! Unregistered until the separate current-pin gate has been verified. This
+//! Exact original historical ESLint ordinary range leaf source candidate
+//! → literal → independent archive-bound graph component. This
 //! is read-only; no local or external branch, runtime or worker authority.
 use super::{INVALID, complete_tree_artifact, complete_tree_candidate, digest, groups};
 use crate::lockfile::yarn::{self, original_range::ReviewedHistoricalRangeLeaf};

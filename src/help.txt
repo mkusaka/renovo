@@ -140,6 +140,7 @@ Preview and verification
   verify-original-tree-pins
   verify-original-eslint-tree-pins
   verify-original-eslint-mixed-tree-pins
+  verify-original-eslint-historical-range
   stage-check-original-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
   stage-check-original-eslint-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
   stage-check-original-eslint-mixed-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT

@@ -1,6 +1,5 @@
-//! Source-only finite historical original Yarn Classic range-leaf projector.
-//! This module intentionally remains unregistered until an independently
-//! computed original source candidate and literal branch can invoke it.
+//! Finite historical original Yarn Classic range-leaf projector.
+//! Invoked by the read-only source-bound historical graph component.
 //! It is not the generic exact-pin leaf path, a source post-update worker,
 //! an installed package, a full artifact or a local/remote publication proof.
 use super::{Report, audit, direct_ranges, parse, provenance};

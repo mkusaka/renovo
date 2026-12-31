@@ -2,6 +2,7 @@
 //! Registry locators and digest fields are claims, never archive verification.
 pub mod dedupe;
 pub mod leaf;
+pub(crate) mod original_range;
 pub mod pins;
 pub(crate) mod workspace;
 use super::{package_name, parse};

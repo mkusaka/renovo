@@ -230,6 +230,13 @@ fn run() -> Result<(), String> {
                 .map_err(|_| error)?,
         );
     }
+    if command == Some("verify-original-eslint-historical-range") && args.len() == 1 {
+        let error = "invalid original historical ESLint range graph component request";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &planner::operations::composite::original_historical_range::verify(request)?,
+        );
+    }
     if let Some(
         mode @ ("verify-original-tree-pins"
         | "branch-original-tree-pins"

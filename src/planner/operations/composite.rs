@@ -16,6 +16,7 @@ pub mod joint_source;
 pub mod maintenance_branch;
 pub mod metadata_stage;
 pub mod ordinary_source_branch;
+pub mod original_historical_range;
 pub mod original_tree_pins;
 pub mod raw_pin;
 mod release_metadata;
