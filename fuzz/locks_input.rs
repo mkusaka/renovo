@@ -10,6 +10,9 @@ use renovo::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "receipt_inputs.rs"]
+mod receipt_inputs;
+
 type Files = BTreeMap<String, String>;
 const FILE: &str = "web/package.json";
 const MEMBER: &str = "api/package.json";
@@ -169,6 +172,9 @@ pub fn check(input: &[u8]) {
     let Some((&selector, data)) = input.split_first() else {
         return;
     };
+    if matches!(selector, b'S' | b'T' | b'F') {
+        return receipt_inputs::check(selector, data);
+    }
     if matches!(selector, b'N' | b'C') {
         return nuget(data);
     }

@@ -24,6 +24,9 @@ const SEEDS: &[&[u8]] = &[
     include_bytes!("../fuzz/seeds/locks/file"),
     include_bytes!("../fuzz/seeds/locks/name"),
     include_bytes!("../fuzz/seeds/locks/version"),
+    include_bytes!("../fuzz/seeds/locks/swift_receipt"),
+    include_bytes!("../fuzz/seeds/locks/terraform_receipt"),
+    include_bytes!("../fuzz/seeds/locks/pip_receipt"),
 ];
 
 #[test]
@@ -47,7 +50,7 @@ fn all_lock_selectors_and_field_mutations_are_exercised() {
         }
     }
     selectors.sort_unstable();
-    assert_eq!(selectors, b"ABCGJKNPYbfhimnprsuvw");
+    assert_eq!(selectors, b"ABCFGJKNPSTYbfhimnprsuvw");
 }
 
 #[test]
@@ -65,7 +68,7 @@ fn malformed_json_and_input_boundaries_remain_bounded() {
     let pnpm = include_str!("../fuzz/seeds/locks/pnpm");
     let extra = pnpm.replace("  excludeLinks", "  dedupePeers: true\n  excludeLinks");
     locks_input::check(extra.as_bytes());
-    for selector in *b"wbrpABCGJKNPY" {
+    for selector in *b"wbrpABCFGJKNPSTY" {
         let mut data = vec![b'['; 8193];
         data[0] = selector;
         for len in [8191, 8192, 8193] {
@@ -98,5 +101,20 @@ fn synthetic_nuget_seeds_reach_verified_edits() {
         )
         .unwrap();
         assert_eq!(patch.as_object().unwrap().len(), 2);
+    }
+}
+
+#[test]
+fn all_fixed_receipt_rosters_and_field_modes_are_exercised() {
+    for (selector, cases) in [(b'S', 4u8), (b'T', 3), (b'F', 1)] {
+        for case in 0..cases {
+            for mode in 0..10u8 {
+                for slot in 0..=2u8 {
+                    let mut input = vec![selector, case, mode, slot];
+                    input.extend_from_slice(b"not-a-bound-fixture-value");
+                    locks_input::check(&input);
+                }
+            }
+        }
     }
 }
