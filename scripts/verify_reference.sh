@@ -173,7 +173,7 @@ compare_stage scripts/schedule_oracle.py --reference "$work/utc.capture.json" --
 compare_stage scripts/gomod_oracle.py "$work" --binary "$binary"
 compare_stage scripts/go_directive_native_oracle.py "$work" --binary "$binary"
 compare_stage scripts/gitlab_component_native_oracle.py "$work" --binary "$binary"
-compare_stage scripts/typst_coerced_source_oracle.py "$work"
+compare_stage scripts/typst_coerced_native_oracle.py "$work" --binary "$binary"
 compare_stage scripts/gomod_types_oracle.py "$work" --binary "$binary"
 compare_stage scripts/ruby_oracle.py "$work" --binary "$binary"
 compare_stage scripts/dep_types_oracle.py --reference "$work/dep-types.capture.json" --binary "$binary"

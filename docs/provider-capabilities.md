@@ -133,7 +133,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | terragrunt-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | tflint-plugin | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | travis | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
-| typst | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | typst | None recorded | Unclassified |
+| typst | [reviewed canonical literal Typst preview](typst-coerced-source.md); raw coercion and runtime held | typst | None recorded | Unclassified |
 | unity3d | [actual editor paired preview](unity-editor.md); legacy package fixture is not editor parity | unity3d | None recorded | Unclassified |
 | velaci | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | vendir | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
@@ -226,7 +226,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | swift-package-registry | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | terraform-module | [single-page fixture](../tests/registry_matrix.rs) | terraform | None recorded |
 | terraform-provider | [single-page fixture](../tests/registry_matrix.rs) | terraform | None recorded |
-| typst | [single-page fixture](../tests/registry_matrix.rs) | typst | None recorded |
+| typst | [reviewed complete finite dated index](typst-coerced-source.md); actual transport and installation held | typst | None recorded |
 | unity3d | [single-page fixture](../tests/registry_matrix.rs) | unity3d | None recorded |
 | unity3d-packages | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | unpkg | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -285,7 +285,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | rust-release-channel | Not classified as a separate mode | [Reviewed finite canonical stable/beta/nightly channel preview](rust-toolchain-release-reference.md); general automatic comparator/runtime not classified |
 | same-major | Present | [canonical stable npm major-only selection; other coercions held](../scripts/same_major_oracle.py) |
 | semver | Present | [SemVer selection controls](../scripts/semver_oracle.py) |
-| semver-coerced | Not classified as a separate mode | Unclassified separate comparator |
+| semver-coerced | Not classified as a separate mode | [Reviewed canonical exact/partial Typst preview](typst-coerced-source.md); raw coercion and automatic comparator not classified |
 | semver-extended | Not classified as a separate mode | Unclassified separate comparator |
 | semver-partial | Not classified as a separate mode | [Reviewed canonical exact/partial/latest GitLab component preview](gitlab-component-source.md); general automatic comparator/runtime not classified |
 | swift | Not classified as a separate mode | Unclassified separate comparator |

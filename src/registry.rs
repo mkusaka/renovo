@@ -18,6 +18,7 @@ mod packages;
 pub mod pvp_review;
 mod quay_pages;
 pub mod rust_toolchain_review;
+pub mod typst_coerced_review;
 use crate::unique_json::{Unique, from_object};
 pub(crate) use buildpacks::releases as buildpack;
 pub(crate) use cocoapods::releases as pod_versions;

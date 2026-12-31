@@ -72,3 +72,25 @@ ambiguous source and unsupported runtime validation. No live registry,
 archive authenticity, Typst execution, generic artifact/write/worker or
 publication authority is implied. This source-only result does not yet
 classify `semver-coerced` as a verified native comparator.
+
+## Independent native review and actual comparison
+
+The separate `inspect-typst-coerced` draft checks a closed single
+literal preview import, finite supplied index identity, ordered canonical
+positive-major numeric release rank and explicit stability (source
+coercion, selected raw label and literal remain distinct). Unknown
+noncanonical requested rows, same numeric rank duplicates, inconsistent
+repository, unsupported file scope and unknown authority are rejected.
+Only identifiable unrelated malformed rows are counted separately; they
+never establish requested package absence. Canonical exact/partial/current
+prefix conventions, source selected literal and read-only exact byte
+preview, source milliseconds and independent freshness/age remain
+separate. No runtime, artifact or publication authority.
+
+Exact independent source `4d25dd7e589bc590970ddc56c35664a033fd22c0f6b3c8e7622b48f9562d880a` passed official Rust 1.101.0 locked/offline Nextest **623/623 with 13 explicit skips**, fmt and Clippy `-D warnings` (library, binary and five selected integration suites). The immutable 70,862,432-byte debug binary SHA-256 is `2d22c822b88ccb5e48695569814cf246e614b1c1a077624131a1c053dd6b4327`; production module SHA-256 `7733af14d92a55ff9c1d73542fea6ab7db922a3b5f52addea48c2d684e676137`. Exact pinned Node reference comparison then passed 24 source profiles/24 proposals, 10 admitted native profiles/12 exact proposals, 14 explicit scope holds, 26 negative controls and three freshness/age controls. Source comparison is deliberately narrowed, not general semver coercion parity.
+
+```sh
+python3 -B scripts/typst_coerced_native_oracle.py RENOVATE_ROOT --binary RENOVO
+```
+
+The initial isolated Python `-I` invocation could not import the checked-in comparator; normal repository `-B` invocation passed without source or test changes.

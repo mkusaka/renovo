@@ -112,6 +112,13 @@ fn run() -> Result<(), String> {
         let request = snapshot(io::stdin().lock(), error)?;
         return output(&renovo::providers::unity_editor::review(request).map_err(|_| error)?);
     }
+    if command == Some("inspect-typst-coerced") && args.len() == 1 {
+        let error = "invalid reviewed Typst package metadata";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &renovo::registry::typst_coerced_review::inspect(request).map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-gitlab-component") && args.len() == 1 {
         let error = "invalid reviewed GitLab component metadata";
         let request = snapshot(io::stdin().lock(), error)?;

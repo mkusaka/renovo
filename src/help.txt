@@ -48,6 +48,7 @@ Configuration and inspection
   inspect-best-practices-composite
   inspect-best-practices-raw-pin-stage
   inspect-best-practices-original-npm-branch-stage
+  inspect-best-practices-original-source-joint
   inspect-best-practices-maintenance-branch
   inspect-best-practices-replacement-stage
   inspect-best-practices-action-stage
@@ -63,6 +64,7 @@ Configuration and inspection
   inspect-go-sums
   inspect-go-module-directive
   inspect-gitlab-component
+  inspect-typst-coerced
   inspect-hackage-pvp
   inspect-conan-registry
   inspect-rust-toolchain-channel
