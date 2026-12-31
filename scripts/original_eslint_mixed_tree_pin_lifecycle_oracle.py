@@ -169,7 +169,7 @@ def actual(root,tree,public,supplied,dedupe,observation,binary):
         target=git(repo,"rev-parse",commit+"^{tree}").decode().strip();equal(target,TARGET_TREE)
         equal(git(repo,"show","--no-patch","--format=%P",commit).decode().strip(),LOCAL_BASE)
         actual_roster=roster(repo,commit)
-        equal(set(actual_roster),set(source_roster))
+        equal(sorted(actual_roster),sorted(source_roster))
         equal(sorted(k for k in actual_roster if actual_roster[k]!=source_roster[k]),sorted(pair))
         for path,content in pair.items():
             equal(git(repo,"show",commit+":"+path).decode(),content)
