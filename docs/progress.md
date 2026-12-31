@@ -2322,3 +2322,21 @@ selector has changed. A retry with the old digest fails. A retry against
 the observed candidate also fails while the simulated main ref has moved.
 Only a new successful review permits an acknowledgement without renaming
 the selector again.
+
+### pnpm workspace age selection
+
+Two members with the same declared caret range and different installed
+versions previously failed age-based grouping. The new read-only path
+validates each importer against its own manifest and checks the common
+lock graph once per owner. Eight decisions agreed with the pinned lock
+reader and package rules. Reordering importer blocks preserved both
+groups. Missing owner locks and conflicting ancestor locks prevented
+the plan. No shared lock edit is enabled by this change.
+
+Run `python3 -B scripts/workspace_scale.py --profile pnpm-age --binary "$BINARY"`
+on Linux to exercise 64 importers with 64 declarations each. Half the
+members have reached the exact one-day threshold. The other half are one
+second short. The profile verifies both complete groups, their checked
+files and the shared lock hold. One local Ohm release build peaked at
+24,960 KiB RSS with a five-run median of 166.605 ms. This is a synthetic
+planner workload with no resolver, registry or SCM operations.

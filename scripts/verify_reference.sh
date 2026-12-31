@@ -136,6 +136,7 @@ compare_stage scripts/fixed_zone_oracle.py "$work" --binary "$binary"
 compare_stage scripts/fixed_zone_oracle.py "$work" --binary "$binary" --regional
 compare_stage scripts/docker_calendar_oracle.py "$work" --binary "$binary"
 compare_stage scripts/age_migration_oracle.py "$work" --binary "$binary"
+compare_stage scripts/pnpm_age_oracle.py "$work" --binary "$binary"
 compare_stage scripts/peer_oracle.py "$work" --binary "$binary"
 compare_stage scripts/maintenance_oracle.py "$work" --binary "$binary"
 compare_stage scripts/maintenance_targets_oracle.py "$work" --binary "$binary"

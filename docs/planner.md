@@ -924,8 +924,14 @@ the importer matches the manifest, package integrity fields are present
 and each complete peer context has a matching snapshot. Deeper transitive
 metadata stays opaque. The two public pnpm comparisons cover 15 direct
 ranges in total, including mixed runtime and development declarations.
-Missing, stale and
-competing lockfiles fail this check. This only selects the timestamp for
+A shared pnpm v9 lock can provide separate installed labels for up to
+64 importers in one unambiguous workspace. Every importer must match
+its own manifest. The read-only comparison uses the pinned manager to
+load two different versions of the same declared range and evaluates
+eight grouping decisions around a one-day boundary. The fixtures are
+synthetic. They cover the lock lookup and rule application separately
+from registry fetch and branch creation. Shared resolution remains
+disabled. Missing, stale and competing lockfiles fail this check. This only selects the timestamp for
 grouping and grants no lockfile edit authority. Other ranges and managers
 require additional resolution context and fail when targeted by this selector.
 Only group names and slugs can be changed by these rules. The pinned

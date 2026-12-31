@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -54,32 +55,57 @@ def serial(binary, inputs, max_rss_kib, max_serial_ms):
 
 
 def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_total_kib, *,
-            max_concurrent_ms=None):
+            max_concurrent_ms=None, repeats=1):
     if any(type(n) is not int or n <= 0 for n in (max_rss_kib, max_serial_ms, max_total_kib)):
         raise ValueError("invalid benchmark budget")
     if max_concurrent_ms is not None and (type(max_concurrent_ms) is not int or max_concurrent_ms <= 0):
         raise ValueError("invalid concurrent duration budget")
+    if type(repeats) is not int or repeats <= 0:
+        raise ValueError("repeat count must be a positive integer")
     inputs = snapshots(root, catalog)
     candidate, _, candidate_version = executable(binary)
     baseline, _, baseline_version = executable(baseline)
-    before, baseline_serial = serial(baseline, inputs, max_rss_kib, max_serial_ms)
-    after, candidate_serial = serial(candidate, inputs, max_rss_kib, max_serial_ms)
-    if before != after:
-        raise ValueError("unmatched public reports")
-    workloads = list(zip(inputs, before, strict=True))
+    builds = {"baseline": (baseline, baseline_version), "candidate": (candidate, candidate_version)}
+    rounds = {"baseline": [], "candidate": []}
+    expected = None
 
-    def concurrent(target):
+    def concurrent(target, workloads):
         row = concurrent_batch(target, workloads, max_rss_kib,
                                max_total_kib=max_total_kib, output_limit=OUTPUT_LIMIT,
                                max_concurrent_ms=max_concurrent_ms)
         return dict(peak_rss_kib=max(row["child_peaks_kib"]),
                     sum_child_peaks_kib=row["sum_child_peaks_kib"], slowest_ms=row["slowest_ms"])
 
-    baseline_metrics = dict(serial=baseline_serial, concurrent=concurrent(baseline))
-    candidate_metrics = dict(serial=candidate_serial, concurrent=concurrent(candidate))
-    verify_executable(baseline, baseline_version)
-    verify_executable(candidate, candidate_version)
-    return dict(cases=len(inputs), baseline=baseline_metrics, candidate=candidate_metrics)
+    for index in range(repeats):
+        order = ("candidate", "baseline") if index % 2 else ("baseline", "candidate")
+        serial_metrics = {}
+        for label in order:
+            target, _ = builds[label]
+            digests, serial_metrics[label] = serial(target, inputs, max_rss_kib, max_serial_ms)
+            if expected is None:
+                expected = tuple(digests)
+            if tuple(digests) != expected:
+                raise ValueError("unmatched public reports")
+        workloads = list(zip(inputs, expected, strict=True))
+        for label in order:
+            target, _ = builds[label]
+            rounds[label].append(dict(serial=serial_metrics[label], concurrent=concurrent(target, workloads)))
+        for target, version in builds.values():
+            verify_executable(target, version)
+    if repeats == 1:
+        return dict(cases=len(inputs), baseline=rounds["baseline"][0], candidate=rounds["candidate"][0])
+    return dict(cases=len(inputs), repeats=repeats, baseline=summarize(rounds["baseline"]),
+                candidate=summarize(rounds["candidate"]))
+
+
+def summarize(rounds):
+    summary = {}
+    for phase, metrics in rounds[0].items():
+        summary[phase] = {}
+        for name in metrics:
+            values = [row[phase][name] for row in rounds]
+            summary[phase][name] = dict(min=min(values), median=median(values), max=max(values))
+    return summary
 
 
 def main():
@@ -93,13 +119,15 @@ def main():
     parser.add_argument("--max-total-kib", type=int, required=True)
     parser.add_argument("--max-concurrent-ms", type=int,
                         help="maximum observed wall time per concurrent planner child")
+    parser.add_argument("--repeats", type=int, default=1,
+                        help="number of paired rounds, alternating the first build (default: 1)")
     args = parser.parse_args()
     if sys.platform != "linux":
         parser.error("requires Linux")
     try:
         result = measure(args.root, args.frozen_catalog, args.binary, args.baseline,
                          args.max_rss_kib, args.max_serial_ms, args.max_total_kib,
-                         max_concurrent_ms=args.max_concurrent_ms)
+                         max_concurrent_ms=args.max_concurrent_ms, repeats=args.repeats)
     except (KeyError, OSError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Public mixed performance comparison failed.\n")
     print(json.dumps(result, sort_keys=True))

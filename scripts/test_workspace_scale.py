@@ -151,3 +151,34 @@ class WorkspaceScale(unittest.TestCase):
                         dict(row, dependencies=2), dict(row, workspaces=[dict(owner, members=[])])]:
             with self.assertRaises(ValueError):
                 scale.check_ownership(json.dumps(invalid), "wide", 1, 1)
+
+    def test_pnpm_range_age_profile_uses_importer_specific_locks(self):
+        raw, count, declarations = scale.ownership("pnpm-age")
+        self.assertEqual((count, declarations), (64, 4096))
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "2dedf24ce11bc7e0f369bd8b4301fce4b934b6ee516df14465c42735d9f021a9")
+        snapshot = json.loads(raw)
+        lock = snapshot["files"]["pnpm-lock.yaml"]
+        self.assertEqual(lock.count("        version: 1.1.0\n"), 2048)
+        self.assertEqual(lock.count("        version: 1.0.1\n"), 2048)
+        self.assertEqual(len(snapshot["releases"]), 64)
+        members = ["apps/pkg-00/package.json", "apps/pkg-01/package.json"]
+        affected = {"recent": members[:1], "aged": members[1:]}
+        shared = dict(affected_groups=affected, conflicts=[], blockers=["shared_resolution_disabled"])
+        owner = dict(manager="pnpm", root=".", manifest="pnpm-workspace.yaml",
+                     lockfile="pnpm-lock.yaml", members=members, shared_lock=shared)
+        report = dict(schema=1, dependencies=128, groups=[], warnings=[], workspaces=[owner])
+        for label, (path,) in affected.items():
+            updates = [dict(dep=dict(manager="npm", datasource="npm", name=key[4:],
+                                     current="^1.0.0", file=path), next="^1.2.0")
+                       for key in snapshot["releases"]]
+            job = dict(manager="npm", workspace=path.rsplit("/", 1)[0], updates=updates)
+            report["groups"].append(dict(name=label, checked_files=[path], jobs=[job]))
+        scale.check_ownership(json.dumps(report), "pnpm-age", 2, 128)
+        shared["blockers"].clear()
+        with self.assertRaises(ValueError):
+            scale.check_ownership(json.dumps(report), "pnpm-age", 2, 128)
+        shared["blockers"].append("shared_resolution_disabled")
+        report["groups"][0]["name"] = "aged"
+        with self.assertRaises(ValueError):
+            scale.check_ownership(json.dumps(report), "pnpm-age", 2, 128)

@@ -109,6 +109,52 @@ class PublicMixedPerformance(unittest.TestCase):
                 mixed.measure(Path("corpus"), Path("catalog"), Path("new"), Path("old"), 20, 10, 50)
         concurrent.assert_not_called()
 
+    @patch.object(mixed, "verify_executable")
+    @patch.object(mixed, "concurrent_batch")
+    @patch.object(mixed, "serial")
+    @patch.object(mixed, "executable")
+    @patch.object(mixed, "snapshots")
+    def test_repeats_alternate_both_phases_and_summarize_by_build(
+            self, snapshots, executable, serial, concurrent, verify):
+        inputs = (b"npm", b"go", b"cargo", b"ruby")
+        expected = ("a", "b", "c", "d")
+        snapshots.return_value = inputs
+        executable.side_effect = [("new", "new-digest", "new-version"), ("old", "old-digest", "old-version")]
+        serial.side_effect = [
+            (expected, dict(peak_rss_kib=5, slowest_ms=value)) for value in (2, 1, 3, 4, 8, 6)
+        ]
+        concurrent.side_effect = [
+            dict(child_peaks_kib=[1, 2, 3, 4], sum_child_peaks_kib=10, slowest_ms=value)
+            for value in (20, 10, 30, 40, 80, 60)
+        ]
+        result = mixed.measure(Path("corpus"), Path("catalog"), Path("new"), Path("old"), 20, 10, 50, repeats=3)
+        order = ("old", "new", "new", "old", "old", "new")
+        self.assertEqual(serial.call_args_list, [call(target, inputs, 20, 10) for target in order])
+        self.assertEqual(concurrent.call_args_list, [
+            call(target, list(zip(inputs, expected)), 20, max_total_kib=50,
+                 output_limit=mixed.OUTPUT_LIMIT, max_concurrent_ms=None) for target in order
+        ])
+        snapshots.assert_called_once()
+        self.assertEqual(executable.call_count, 2)
+        self.assertEqual(verify.call_args_list, [call("old", "old-version"), call("new", "new-version")] * 3)
+        self.assertEqual((result["cases"], result["repeats"]), (4, 3))
+        self.assertEqual(result["baseline"]["serial"]["slowest_ms"], dict(min=2, median=4, max=8))
+        self.assertEqual(result["candidate"]["concurrent"], dict(
+            peak_rss_kib=dict(min=4, median=4, max=4),
+            sum_child_peaks_kib=dict(min=10, median=10, max=10),
+            slowest_ms=dict(min=10, median=30, max=60)))
+
+    def test_report_drift_between_pairs_stops_before_next_batch(self):
+        row = dict(child_peaks_kib=[1, 1, 1, 1], sum_child_peaks_kib=4, slowest_ms=1)
+        with patch.object(mixed, "snapshots", return_value=(b"a", b"b", b"c", b"d")), \
+                patch.object(mixed, "executable", return_value=("binary", "hash", "version")), \
+                patch.object(mixed, "verify_executable"), \
+                patch.object(mixed, "serial", side_effect=[(["a"] * 4, {}), (["a"] * 4, {}), (["b"] * 4, {})]), \
+                patch.object(mixed, "concurrent_batch", return_value=row) as concurrent:
+            with self.assertRaisesRegex(ValueError, "unmatched public reports"):
+                mixed.measure(Path("corpus"), Path("catalog"), Path("new"), Path("old"), 20, 10, 50, repeats=2)
+        self.assertEqual(concurrent.call_count, 2)
+
     def test_empty_plan_is_not_a_meaningful_performance_control(self):
         raw = b'{"schema":1,"groups":[],"warnings":[]}'
         with patch.object(mixed, "run_plan", return_value=({}, raw)):

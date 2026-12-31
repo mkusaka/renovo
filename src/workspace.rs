@@ -700,7 +700,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     discover_indexed(files, |_, _| {})
 }
 
-pub(crate) use locks::attach;
+pub(crate) use locks::{PnpmAgeInputs, attach};
 
 // Move each workspace's validation index directly to the planner. A folder
 // fallback can detect duplicate members but never establishes an internal name.

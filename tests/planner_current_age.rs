@@ -303,3 +303,150 @@ fn ignored_and_disabled_declarations_need_no_timestamp_or_lock() -> Result<(), S
     );
     Ok(())
 }
+
+#[test]
+fn pnpm_workspace_age_uses_each_verified_importer_and_preserves_the_shared_hold()
+-> Result<(), String> {
+    let lock_path = "pnpm-lock.yaml";
+    let api = "apps/api/package.json";
+    let web = "apps/web/package.json";
+    let integrity = format!("sha512-{}==", "A".repeat(86));
+    let lock = format!(
+        "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  apps/api:\n    devDependencies:\n      demo:\n        specifier: ^1.0.0\n        version: 1.1.0\n\n  apps/web:\n    devDependencies:\n      demo:\n        specifier: ^1.0.0\n        version: 1.0.1\n\npackages:\n\n  demo@1.1.0:\n    resolution: {{integrity: {integrity}}}\n\n  demo@1.0.1:\n    resolution: {{integrity: {integrity}}}\n\nsnapshots:\n\n  demo@1.1.0: {{}}\n\n  demo@1.0.1: {{}}\n"
+    );
+    let manifest = r#"{"devDependencies":{"demo":"^1.0.0"}}"#;
+    let files = BTreeMap::from([
+        (
+            "pnpm-workspace.yaml".into(),
+            "packages: ['apps/*']\n".into(),
+        ),
+        (api.into(), manifest.into()),
+        (web.into(), manifest.into()),
+        (lock_path.into(), lock.clone()),
+    ]);
+    let time = TimeContext {
+        now: NOW,
+        published: BTreeMap::from([(
+            "npm:demo".into(),
+            BTreeMap::from([
+                ("1.0.0".into(), NOW - 1),
+                ("1.0.1".into(), NOW - 1),
+                ("1.1.0".into(), NOW - 86400),
+                ("1.2.0".into(), NOW),
+            ]),
+        )]),
+    };
+    let releases = BTreeMap::from([(
+        "npm:demo".into(),
+        vec![
+            "1.0.0".into(),
+            "1.0.1".into(),
+            "1.1.0".into(),
+            "1.2.0".into(),
+        ],
+    )]);
+    let mut deps = providers::extract(api, manifest)?;
+    deps.extend(providers::extract(web, manifest)?);
+    let config = RULE.replace(
+        "groupName:'recent'",
+        "rangeStrategy:'bump',groupName:'recent'",
+    );
+    let check = |files: &BTreeMap<String, String>| {
+        plan_with_files(
+            &[&config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&time),
+            None,
+            Some(files),
+        )
+    };
+    let (groups, warnings) = check(&files)?;
+    assert!(warnings.is_empty());
+    let group_members = groups
+        .iter()
+        .map(|group| {
+            assert_eq!(group.updates.len(), 1);
+            assert_eq!(group.updates[0].next, "^1.2.0");
+            (group.name.as_str(), group.updates[0].dep.file.as_str())
+        })
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(
+        group_members,
+        BTreeMap::from([("old", api), ("recent", web)])
+    );
+    let graph = renovo::workspace::discover_for_plan(&files, &groups)?;
+    let report = serde_json::to_value(&graph.workspaces[0]).map_err(|err| err.to_string())?;
+    assert_eq!(
+        report["shared_lock"]["blockers"],
+        json!(["shared_resolution_disabled"])
+    );
+    assert_eq!(
+        report["shared_lock"]["affected_groups"],
+        json!({"old":[api],"recent":[web]})
+    );
+
+    let (header, importers) = lock
+        .split_once("  apps/api:\n")
+        .ok_or("missing fixture API importer")?;
+    let (api_importer, remainder) = importers
+        .split_once("  apps/web:\n")
+        .ok_or("missing fixture web importer")?;
+    let (web_importer, packages) = remainder
+        .split_once("packages:\n")
+        .ok_or("missing fixture package records")?;
+    let reordered = format!(
+        "{header}  apps/web:\n{web_importer}  apps/api:\n{api_importer}packages:\n{packages}"
+    );
+    let mut files_with_reordered_importers = files.clone();
+    files_with_reordered_importers.insert(lock_path.into(), reordered);
+    assert_eq!(
+        check(&files_with_reordered_importers)?,
+        (groups.clone(), vec![])
+    );
+
+    let mut files_with_sibling_lock = files.clone();
+    files_with_sibling_lock.insert("apps/other/pnpm-lock.yaml".into(), lock.clone());
+    assert_eq!(check(&files_with_sibling_lock)?, (groups, vec![]));
+
+    let mut files_with_ancestor_lock = files.clone();
+    files_with_ancestor_lock.insert("apps/pnpm-lock.yaml".into(), lock.clone());
+    assert_eq!(
+        check(&files_with_ancestor_lock).unwrap_err(),
+        "current age requires a verified direct npm range"
+    );
+    let mut files_without_owner_lock = files.clone();
+    files_without_owner_lock.remove(lock_path);
+    assert_eq!(
+        check(&files_without_owner_lock).unwrap_err(),
+        "current age requires a verified direct npm range"
+    );
+
+    for broken in [
+        lock.replace("apps/web:", "apps/api:"),
+        lock.replace("apps/web:", "apps/other:"),
+        lock.replace("specifier: ^1.0.0", "specifier: ~1.0.0"),
+        lock.replace("1.0.1", "2.0.0"),
+        lock.replace(
+            &format!("\n\n  demo@1.0.1:\n    resolution: {{integrity: {integrity}}}"),
+            "",
+        ),
+        lock.replace("\n\n  demo@1.0.1: {}", ""),
+    ] {
+        let mut invalid = files.clone();
+        invalid.insert(lock_path.into(), broken);
+        assert!(check(&invalid).is_err());
+    }
+    for companion in [
+        "pnpm-workspace.yml",
+        "apps/api/pnpm-workspace.yaml",
+        "apps/web/PNPM-LOCK.YAML",
+        "package-lock.json",
+    ] {
+        let mut invalid = files.clone();
+        invalid.insert(companion.into(), "packages: ['other']\n".into());
+        assert!(check(&invalid).is_err(), "companion {companion}");
+    }
+    Ok(())
+}

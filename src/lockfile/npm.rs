@@ -536,6 +536,44 @@ impl DirectRanges {
         super::pnpm::pins::direct_ranges(manifest, lock).map(Self)
     }
 
+    pub(crate) fn pnpm_workspace(
+        owner: &crate::workspace::Workspace,
+        files: &BTreeMap<String, String>,
+    ) -> Option<BTreeMap<String, Self>> {
+        let mut manifests = BTreeMap::new();
+        if owner.manifest.rsplit('/').next() == Some("package.json") {
+            manifests.insert(
+                ".",
+                (
+                    owner.manifest.as_str(),
+                    files.get(&owner.manifest)?.as_str(),
+                ),
+            );
+        }
+        for member in &owner.members {
+            let (directory, _) = member.rsplit_once('/')?;
+            let importer = if owner.root == "." {
+                directory
+            } else {
+                directory.strip_prefix(&owner.root)?.strip_prefix('/')?
+            };
+            if manifests
+                .insert(importer, (member.as_str(), files.get(member)?.as_str()))
+                .is_some()
+            {
+                return None;
+            }
+        }
+        super::pnpm::pins::workspace_direct_ranges(files.get(&owner.lockfile)?, manifests).map(
+            |ranges| {
+                ranges
+                    .into_iter()
+                    .map(|(path, ranges)| (path, Self(ranges)))
+                    .collect()
+            },
+        )
+    }
+
     pub(crate) fn yarn(manifest: &str, lock: &str) -> Option<Self> {
         super::yarn::direct_ranges(manifest, lock).map(Self)
     }

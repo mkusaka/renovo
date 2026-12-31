@@ -22,7 +22,7 @@ struct Manifest<'a> {
     prod: BTreeMap<&'a str, &'a str>,
     #[serde(rename = "optionalDependencies", default, borrow)]
     optional: BTreeMap<&'a str, &'a str>,
-    #[serde(rename = "devDependencies", borrow)]
+    #[serde(rename = "devDependencies", default, borrow)]
     dev: BTreeMap<&'a str, &'a str>,
 }
 
@@ -276,13 +276,7 @@ fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> 
     index.values().all(Option::is_none).then_some(())
 }
 
-// Validate all direct importer rows, including exact peer contexts. No
-// registry completeness or package-install permission follows from this walk.
-fn walk<'a>(
-    manifest: &'a str,
-    lock: &'a str,
-    mut visit: impl FnMut(&str, &'a str, &'a str, &'a str, bool),
-) -> Option<()> {
+fn declarations(manifest: &str) -> Option<(Manifest<'_>, Option<String>)> {
     let raw = parse(manifest).ok()?;
     let fields = raw.as_object()?;
     if [
@@ -306,12 +300,11 @@ fn walk<'a>(
         super::tool_version(tool).ok()?;
     }
     let Manifest {
-        mut dev,
-        mut prod,
-        mut optional,
+        dev,
+        prod,
+        optional,
     } = serde_json::from_str(manifest).ok()?;
-    if dev.is_empty()
-        || dev.len() + prod.len() + optional.len() > 256
+    if dev.len() + prod.len() + optional.len() > 256
         || optional
             .keys()
             .any(|name| prod.contains_key(name) || dev.contains_key(name))
@@ -333,6 +326,17 @@ fn walk<'a>(
             return None;
         }
     }
+    Some((
+        Manifest {
+            dev,
+            prod,
+            optional,
+        },
+        tool.map(str::to_owned),
+    ))
+}
+
+fn project_sections<'a>(lock: &'a str, tool: Option<&str>) -> Option<(&'a str, &'a str, &'a str)> {
     let raw = project_document(lock, || tool)?;
     let (raw, sep) = if let Some(body) = raw.strip_prefix(super::PREFIX) {
         (body, "\n\n")
@@ -345,29 +349,41 @@ fn walk<'a>(
         .strip_prefix(super::DEDUPE)
         .unwrap_or(raw)
         .strip_prefix(IMPORTERS)?
-        .strip_prefix(sep)?
-        .strip_prefix("  .:\n")?;
-    let (importer, graph) = raw.split_once("\n\npackages:")?;
+        .strip_prefix(sep)?;
+    let (importers, graph) = raw.split_once("\n\npackages:")?;
     let (packages, snapshots) = graph.strip_prefix(sep)?.split_once("\n\nsnapshots:")?;
-    let snapshots = snapshots.strip_prefix(sep)?;
-    let (importer, opt) = if optional.is_empty() {
-        (importer, "")
-    } else {
-        importer.split_once("\n    optionalDependencies:\n")?
-    };
-    let (runtime, development) = if prod.is_empty() {
-        ("", importer.strip_prefix("    devDependencies:\n")?)
-    } else {
-        importer
-            .strip_prefix("    dependencies:\n")?
-            .split_once("\n    devDependencies:\n")?
-    };
-    let mut bindings = Bindings::default();
-    for (section, declarations, edit, kind) in [
-        (runtime, &mut prod, false, PathKind::Required),
-        (development, &mut dev, true, PathKind::Required),
-        (opt, &mut optional, false, PathKind::Optional),
+    Some((importers, packages, snapshots.strip_prefix(sep)?))
+}
+
+fn importer_rows<'a>(
+    mut importer: &'a str,
+    Manifest {
+        dev,
+        prod,
+        optional,
+    }: Manifest<'a>,
+    bindings: &mut Bindings<'a>,
+    mut visit: impl FnMut(&str, &'a str, &'a str, &'a str, bool),
+) -> Option<()> {
+    for (header, mut declarations, edit, kind) in [
+        ("    dependencies:", prod, false, PathKind::Required),
+        ("    devDependencies:", dev, true, PathKind::Required),
+        (
+            "    optionalDependencies:",
+            optional,
+            false,
+            PathKind::Optional,
+        ),
     ] {
+        if declarations.is_empty() {
+            continue;
+        }
+        let rows = importer.strip_prefix(header)?.strip_prefix('\n')?;
+        let boundary = rows.match_indices("\n    ").find_map(|(offset, _)| {
+            (rows.as_bytes().get(offset + 5) != Some(&b' ')).then_some(offset)
+        });
+        let section = boundary.map_or(rows, |offset| &rows[..offset]);
+        importer = boundary.map_or("", |offset| &rows[offset + 1..]);
         let mut entries = section.lines();
         while let Some(row) = entries.next() {
             let name = unquote(row.strip_prefix("      ")?.strip_suffix(':')?)?;
@@ -392,8 +408,96 @@ fn walk<'a>(
             return None;
         }
     }
+    importer.is_empty().then_some(())
+}
+
+// Validate all direct importer rows, including exact peer contexts. No
+// registry completeness or package-install permission follows from this walk.
+fn walk<'a>(
+    manifest: &'a str,
+    lock: &'a str,
+    visit: impl FnMut(&str, &'a str, &'a str, &'a str, bool),
+) -> Option<()> {
+    let (manifest, tool) = declarations(manifest)?;
+    if manifest.dev.is_empty() {
+        return None;
+    }
+    let (importer, packages, snapshots) = project_sections(lock, tool.as_deref())?;
+    let mut bindings = Bindings::default();
+    importer_rows(
+        importer.strip_prefix("  .:\n")?,
+        manifest,
+        &mut bindings,
+        visit,
+    )?;
     snapshot_edges(snapshots, &mut bindings)?;
     package_records(packages, bindings.packages)
+}
+
+pub(in crate::lockfile) type DirectRangeLabels = BTreeMap<String, (String, String)>;
+
+fn importer_path(scalar: &str) -> Option<&str> {
+    let key = unquote(scalar)?;
+    if !key
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"._-/@+".contains(&byte))
+    {
+        return None;
+    }
+    // Avoid treating a YAML boolean, null, or number as a directory name.
+    let plain = key == "."
+        || (!key.starts_with('@') && key.contains('/'))
+        || (key.starts_with(|ch: char| ch.is_ascii_alphabetic())
+            && !["true", "false", "null", "on", "off", "yes", "no"]
+                .iter()
+                .any(|word| key.eq_ignore_ascii_case(word)));
+    (scalar != key || plain).then_some(key)
+}
+
+pub(in crate::lockfile) fn workspace_direct_ranges<'a>(
+    lock: &'a str,
+    mut manifests: BTreeMap<&'a str, (&'a str, &'a str)>,
+) -> Option<BTreeMap<String, DirectRangeLabels>> {
+    if manifests.len() > 64
+        || lock.len() > 8 * 1024 * 1024
+        || manifests
+            .values()
+            .any(|(_, manifest)| manifest.len() > 1024 * 1024)
+    {
+        return None;
+    }
+    let tool = if let Some((_, root)) = manifests.get(".") {
+        declarations(root)?.1
+    } else {
+        None
+    };
+    let (importers, packages, snapshots) = project_sections(lock, tool.as_deref())?;
+    let mut bindings = Bindings::default();
+    let mut labels = BTreeMap::new();
+    for importer in importers.split("\n\n") {
+        let (header, body) = importer.split_once('\n').unwrap_or((importer, ""));
+        let header = header.strip_prefix("  ")?;
+        let scalar = header
+            .strip_suffix(": {}")
+            .or_else(|| header.strip_suffix(':'))?;
+        let key = importer_path(scalar)?;
+        if header.ends_with(": {}") != body.is_empty() {
+            return None;
+        }
+        let (path, manifest) = manifests.remove(key)?;
+        let (manifest, _) = declarations(manifest)?;
+        let mut ranges = BTreeMap::new();
+        importer_rows(body, manifest, &mut bindings, |name, spec, _, base, _| {
+            ranges.insert(name.to_owned(), (spec.to_owned(), base.to_owned()));
+        })?;
+        labels.insert(path.to_owned(), ranges);
+    }
+    if !manifests.is_empty() {
+        return None;
+    }
+    snapshot_edges(snapshots, &mut bindings)?;
+    package_records(packages, bindings.packages)?;
+    Some(labels)
 }
 
 pub(in crate::lockfile) fn direct_ranges(

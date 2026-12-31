@@ -92,12 +92,22 @@ def measure(binary):
                 peak_rss_kib=peak, median_ms=result["repeated_median_wall_ns"] / 1_000_000)
 
 
-PROFILES = ("mixed-internal", "sparse", "wide", "unnamed", "external", "dense")
+PROFILES = ("mixed-internal", "sparse", "wide", "unnamed", "external", "dense", "pnpm-age")
 
 
 def ownership(profile):
     """Omit release data for internal edges, including the dense cycle."""
     require(profile in PROFILES)
+    if profile == "pnpm-age":
+        from pnpm_age_oracle import fixture as age_fixture, NOW, RULES
+        pins = {f"apps/pkg-{i:02d}/package.json": "1.1.0" if i % 2 else "1.0.1" for i in range(64)}
+        names = [f"demo-{i:03d}" for i in range(64)]
+        releases = {"npm:" + name: ["1.2.0"] for name in names}
+        history = {key: {"1.1.0": NOW - 86400, "1.0.1": NOW - 86399} for key in releases}
+        payload = dict(files=age_fixture(pins, names), releases=releases,
+                       config=json.dumps(dict(rangeStrategy="bump", groupName="recent", packageRules=RULES)),
+                       time=dict(now=NOW, published=history))
+        return json.dumps(payload, separators=(",", ":")).encode(), len(pins), len(pins) * len(names)
     if profile == "mixed-internal":
         return fixture(internal=True), COUNT, COUNT * (len(ROOTS) + 1)
     count, width = (64, 128) if profile == "dense" else (8192, 1)
@@ -129,6 +139,19 @@ def check_ownership(data, profile, count, declarations):
     report = load(data)
     require(type(report["schema"]) is int and report["schema"] == 1)
     require(type(report["dependencies"]) is int and report["dependencies"] == declarations)
+    if profile == "pnpm-age":
+        from compare import normalize
+        groups, warnings = normalize(report, reference=False, require_checked_files=True)
+        members = [f"apps/pkg-{i:02d}/package.json" for i in range(count)]
+        affected = {"aged": members[1::2], "recent": members[::2]}
+        expected = {(label, tuple(sorted(("npm", "npm", f"demo-{i:03d}", "^1.0.0", path, "^1.2.0")
+                                        for path in paths for i in range(64)))): 1
+                    for label, paths in affected.items()}
+        require(not warnings and groups == expected)
+        require(report["workspaces"] == [dict(manager="pnpm", root=".", manifest="pnpm-workspace.yaml",
+                lockfile="pnpm-lock.yaml", members=members, shared_lock=dict(affected_groups=affected,
+                conflicts=[], blockers=["shared_resolution_disabled"]))])
+        return
     require(report["warnings"] == [] and report["groups"] == [])
     if profile == "sparse":
         require("workspaces" not in report)

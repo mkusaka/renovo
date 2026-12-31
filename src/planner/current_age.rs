@@ -1,7 +1,7 @@
 //! Compare the exact installed release with the trusted snapshot clock.
 //! Candidate release stability uses its own timestamp in the upgrade loop.
 use super::{Age, TimeContext};
-use crate::Dependency;
+use crate::{Dependency, lockfile::npm::DirectRanges, workspace};
 use serde::{
     Deserialize, Deserializer,
     de::{Error, value::StrDeserializer},
@@ -66,24 +66,55 @@ fn stable_tag(raw: &str, prefixed: bool) -> bool {
     })
 }
 
+type WorkspaceRanges = BTreeMap<String, DirectRanges>;
+
 // Each cache is scoped to a single immutable planning snapshot.
 #[derive(Default)]
 pub(super) struct Index<'a> {
     tags: BTreeSet<(&'a str, &'a str, bool)>,
-    npm: BTreeMap<&'a str, crate::lockfile::npm::DirectRanges>,
+    npm: BTreeMap<&'a str, DirectRanges>,
+    pnpm_inputs: Option<workspace::PnpmAgeInputs<'a>>,
+    pnpm_graph: Option<Result<workspace::Graph, String>>,
+    pnpm_ranges: BTreeMap<&'a str, Option<WorkspaceRanges>>,
 }
 impl<'a> Index<'a> {
     fn npm_label(
         &mut self,
         dep: &'a Dependency,
-        files: Option<&BTreeMap<String, String>>,
+        files: Option<&'a BTreeMap<String, String>>,
     ) -> Option<&str> {
+        let files = files?;
+        let inputs = self
+            .pnpm_inputs
+            .get_or_insert_with(|| workspace::PnpmAgeInputs::new(files));
+        if let Some(root) = inputs.root(&dep.file) {
+            let ranges = self.pnpm_ranges.entry(root).or_insert_with(|| {
+                let graph = self
+                    .pnpm_graph
+                    .get_or_insert_with(|| workspace::discover(files));
+                let graph = graph.as_ref().ok()?;
+                if !graph.warnings.is_empty() {
+                    return None;
+                }
+                let owner = graph
+                    .workspaces
+                    .iter()
+                    .find(|owner| owner.manager == "pnpm" && owner.root == root)?;
+                if !inputs.verified(owner) {
+                    return None;
+                }
+                DirectRanges::pnpm_workspace(owner, files)
+            });
+            return ranges
+                .as_ref()?
+                .get(&dep.file)?
+                .label(&dep.name, &dep.current);
+        }
         use std::collections::btree_map::Entry;
         let index = match self.npm.entry(&dep.file) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
                 let dir = dep.file.strip_suffix("package.json")?;
-                let files = files?;
                 if (!dir.is_empty() && !dir.ends_with('/'))
                     || [
                         "npm-shrinkwrap.json",
@@ -97,7 +128,6 @@ impl<'a> Index<'a> {
                     return None;
                 }
                 let manifest = files.get(&dep.file)?;
-                use crate::lockfile::npm::DirectRanges;
                 let labels = match (
                     files.get(&format!("{dir}package-lock.json")),
                     files.get(&format!("{dir}yarn.lock")),
@@ -124,7 +154,7 @@ impl<'a> Index<'a> {
         key: &str,
         time: Option<&TimeContext>,
         releases: &BTreeMap<String, Vec<String>>,
-        files: Option<&BTreeMap<String, String>>,
+        files: Option<&'a BTreeMap<String, String>>,
     ) -> Result<Option<i128>, String> {
         let time = time.ok_or("matchCurrentAge requires a trusted time context")?;
         let mut raw = dep.current.as_str();

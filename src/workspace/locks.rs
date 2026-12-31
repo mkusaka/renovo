@@ -72,6 +72,63 @@ fn pnpm_roots(files: &Files) -> BTreeSet<&str> {
         .collect()
 }
 
+// Nearest observed marker, including case variants. An unsupported marker
+// must prevent a fallback to a sibling standalone lock.
+pub(crate) struct PnpmAgeInputs<'a> {
+    markers: BTreeMap<&'a str, Vec<&'a str>>,
+    node_locks: BTreeMap<&'a str, Vec<&'a str>>,
+}
+
+impl<'a> PnpmAgeInputs<'a> {
+    pub(crate) fn new(files: &'a Files) -> Self {
+        let mut inputs = Self {
+            markers: BTreeMap::new(),
+            node_locks: BTreeMap::new(),
+        };
+        for path in files.keys() {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            if is_pnpm_marker(name) {
+                inputs
+                    .markers
+                    .entry(directory(path))
+                    .or_default()
+                    .push(path);
+            } else if lock_manager(name) == Some("npm") {
+                inputs
+                    .node_locks
+                    .entry(directory(path))
+                    .or_default()
+                    .push(path);
+            }
+        }
+        inputs
+    }
+
+    pub(crate) fn root(&self, manifest: &str) -> Option<&'a str> {
+        ancestors(manifest)
+            .filter_map(|dir| self.markers.get_key_value(dir).map(|(&key, _)| key))
+            .last()
+    }
+
+    pub(crate) fn verified(&self, owner: &Workspace) -> bool {
+        let mut conflicts = BTreeSet::new();
+        if marker_conflicts(owner, &self.markers, &mut conflicts, &mut 4_000_000).is_err()
+            || !conflicts.is_empty()
+        {
+            return false;
+        }
+        std::iter::once(&owner.manifest)
+            .chain(&owner.members)
+            .all(|path| {
+                ancestors(path).all(|dir| {
+                    self.node_locks
+                        .get(dir)
+                        .is_none_or(|locks| locks.as_slice() == [owner.lockfile.as_str()])
+                })
+            })
+    }
+}
+
 fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     std::iter::once(".").chain(path.match_indices('/').map(move |(i, _)| &path[..i]))
 }
