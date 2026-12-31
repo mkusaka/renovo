@@ -397,10 +397,31 @@ fn approved_hashes(
         .collect()
 }
 
-/// Read-only mirror lock replacement for one complete reviewed provider
-/// project. The trusted supervisor authenticates the full configuration
-/// root, selected platform set, registry and archive evidence.
-pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+/// Exact independently verified provider mirror pair. Only the private
+/// verifier can construct this authority; a raw file map cannot.
+pub(crate) struct MirrorProposal {
+    manifest: String,
+    lock: String,
+    originals: Files,
+    changes: Files,
+}
+
+impl MirrorProposal {
+    pub(crate) fn manifest(&self) -> &str {
+        &self.manifest
+    }
+    pub(crate) fn lock(&self) -> &str {
+        &self.lock
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked(input: &[u8], name: &str, base: &str) -> Result<MirrorProposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -500,5 +521,30 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
         return Err(BAD);
     }
     let lock = render(&records)?;
-    serde_json::to_value(Files::from([(file.clone(), edited), (lock_name, lock)])).map_err(|_| BAD)
+    let manifest = file.clone();
+    let changes = Files::from([(manifest.clone(), edited), (lock_name.clone(), lock)]);
+    Ok(MirrorProposal {
+        manifest,
+        lock: lock_name,
+        originals: request.files,
+        changes,
+    })
+}
+
+/// Read-only mirror lock replacement for one complete reviewed provider
+/// project. The trusted supervisor authenticates the full configuration
+/// root, selected platform set, registry and archive evidence.
+pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+    serde_json::to_value(checked(input, name, base)?.changes).map_err(|_| BAD)
+}
+
+/// Explicit create-only local branch for the same sealed reviewed mirror
+/// proposal, on a separately closed committed Terraform root. No provider
+/// command, generic stage or recovery authority is introduced.
+pub fn branch(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Terraform mirror branch publication failed";
+    let proposal = checked(input, name, base)?;
+    let published =
+        crate::git::create_terraform_mirror_branch(base, &proposal).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
 }

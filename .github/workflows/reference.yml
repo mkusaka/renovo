@@ -50,13 +50,13 @@ jobs:
       - name: Compare verified NuGet leaf updates with offline restores
         run: python3 -B scripts/nuget_leaf_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --binary target/release/renovo --branch --restore --stage-check
       - name: Compare verified NuGet graph updates with offline restores
-        run: python3 -B scripts/nuget_graph_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --graph --binary target/release/renovo --branch
+        run: python3 -B scripts/nuget_graph_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --graph --binary target/release/renovo --branch --stage-check --restore
       - name: Compare reviewed npm lock-only artifacts with fixed npm
         run: bash scripts/npm_lock_only_reference.sh --binary target/release/renovo
       - name: Compare reviewed Go leaf checksums with the fixed Go SDK
         run: bash scripts/go_leaf_reference.sh --binary target/release/renovo --branch --stage-check --restore
       - name: Compare reviewed Terraform mirror locks with the fixed Terraform CLI
-        run: bash scripts/terraform_lock_reference.sh --binary target/release/renovo
+        run: bash scripts/terraform_lock_reference.sh --binary target/release/renovo --branch
       - name: Compare reviewed Pip and uv artifacts with fixed offline tools
         run: bash scripts/python_artifact_reference.sh --binary target/release/renovo
       - name: Compare reviewed Cargo owner locks with the official offline toolchain

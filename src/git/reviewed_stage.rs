@@ -1,6 +1,9 @@
 //! Read-only local reviewed pair inspection. No GitHub approval, token,
 //! remote calls, ref mutations or generic stage-policy exceptions.
-use crate::lockfile::{go_sums::leaf::GoLeafProposal, nuget::LeafProposal};
+use crate::lockfile::{
+    go_sums::leaf::GoLeafProposal,
+    nuget::{LeafProposal, graph::GraphProposal},
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -13,6 +16,7 @@ const BAD: &str = "reviewed local candidate mismatch";
 /// local inspection. This enum is private to the Git implementation.
 pub(super) enum Pair<'a> {
     Nuget(&'a LeafProposal),
+    NugetGraph(&'a GraphProposal),
     Go(&'a GoLeafProposal),
 }
 
@@ -21,6 +25,10 @@ impl Pair<'_> {
         match self {
             Pair::Nuget(proposal) => {
                 super::nuget_leaf::check(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::NugetGraph(proposal) => {
+                super::nuget_leaf::check_graph(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::Go(proposal) => {
@@ -146,6 +154,25 @@ pub(super) fn check_go_candidate(
         proposal.changes(),
     )
     .map(|_| ())
+}
+
+/// Explicit graph-preserving recovery requires a separate sealed graph
+/// proposal. The caller checks the closed committed roster and recovery
+/// identity before the CAS; the candidate must change precisely both files.
+pub(super) fn check_graph_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &GraphProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
 /// Compare an exact live immutable pair against a sealed receipt. The

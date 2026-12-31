@@ -35,8 +35,8 @@ LOCK = {
     "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
     "pip_requirements": ("lockfile.md", "reviewed pip hash-set preview and original hash controls; general resolver held"),
-    "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal and direct lock guard; registry and additional module scopes held"),
-    "nuget": ("nuget.md", "explicit single-project reviewed leaf branch, recovery and stage observation; graph-preserving verified local branch; generic stage/restore held"),
+    "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal and exact closed local branch; generic stage/restore, registry and additional modules held"),
+    "nuget": ("nuget.md", "explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held"),
 }
 
 # The enum is deliberately small. Other pinned versioning modules require

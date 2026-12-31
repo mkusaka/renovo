@@ -137,7 +137,7 @@ def mixed_fixture(root, dotnet):
     return env, config, deps, blobs, locks
 
 
-def graph_branch_replay(root, binary, label, request, patch, index):
+def graph_branch_replay(root, binary, label, request, patch, index, *, reviewed_stage=False, reviewed_restore=False):
     # Actual local Git candidate, using only the independently reviewed
     # original pair. No SDK cache/obj/feed metadata enters the repository.
     directory=root/label
@@ -192,17 +192,36 @@ def graph_branch_replay(root, binary, label, request, patch, index):
         candidate[path]=observed
     repeated=native(["branch-nuget-graph","graph",base],body)
     require(repeated["created"] is False and repeated["commit"]==commit)
+    reviewed=["stage-check-nuget-graph","graph",base,tree,commit]
+    recover=["restore-nuget-graph","graph",base,tree,commit]
+    stage_receipt=dict(files=2,tree=tree,commit=commit,revision=base,reviewed_only=True,remote_stage=False)
+    if reviewed_stage:
+        refs=git("show-ref")
+        require(native(reviewed,body)==stage_receipt and git("show-ref")==refs)
+    if reviewed_restore:
+        native(recover,body,hold=b"renovo: NuGet graph restoration failed\n")
     native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
     require(native(["withdraw-local",base,tree,commit])["restored"] is False)
+    if reviewed_stage:
+        native(reviewed,body,hold=b"renovo: NuGet graph reviewed local stage check failed\n")
     native(["restore-local",base,tree,commit],hold=b"renovo: NuGet lock verification required\n")
     require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}")==commit)
     native(["branch-nuget-graph","graph",base],body,hold=b"renovo: NuGet graph branch publication failed\n")
+    if reviewed_restore:
+        require(native(recover,body)==dict(restored=True,commit=commit))
+        if reviewed_stage:
+            require(native(reviewed,body)==stage_receipt)
+        native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+        repeated=native(["branch-nuget-graph","graph",base],body)
+        require(repeated["created"] is False and repeated["commit"]==commit)
+        native(recover,body,hold=b"renovo: NuGet graph restoration failed\n")
     require(git("status","--porcelain")==status and git("write-tree")==index_tree
             and git("rev-parse","HEAD")==base)
     return candidate
 
 
-def replay(root, dotnet, binary=None, graph=False, *, branch=False):
+def replay(root, dotnet, binary=None, graph=False, *, branch=False, reviewed_stage=False, reviewed_restore=False):
+    require(not (reviewed_stage or reviewed_restore) or branch)
     env, config, packages, blobs, locks = fixtures(root, dotnet)
     mixed_root = root / "mixed"
     mixed_env, mixed_config, mixed_deps, mixed_blobs, mixed_locks = mixed_fixture(mixed_root, dotnet)
@@ -265,7 +284,8 @@ def replay(root, dotnet, binary=None, graph=False, *, branch=False):
         invoke("verify-nuget-graph", dict(request, files=patch), "graph", leaf.REVISION,
                hold=graph_hold)
         if branch:
-            candidate=graph_branch_replay(root,binary,f"graph-local-{target}-{direct}",request,patch,branch_count)
+            candidate=graph_branch_replay(root,binary,f"graph-local-{target}-{direct}",request,patch,branch_count,
+                                          reviewed_stage=reviewed_stage,reviewed_restore=reviewed_restore)
             require(leaf.restore(root,dotnet,env,config,f"graph-local-frozen-{target}-{direct}",
                                  candidate,LOCK,locked=True)==candidate)
             branch_count+=1
@@ -290,7 +310,8 @@ def replay(root, dotnet, binary=None, graph=False, *, branch=False):
         require(leaf.restore(mixed_root, dotnet, mixed_env, mixed_config, "mixed-native-frozen",
                              patch, LOCK, locked=True) == patch)
         if branch:
-            candidate=graph_branch_replay(mixed_root,binary,"mixed-local",request,patch,branch_count)
+            candidate=graph_branch_replay(mixed_root,binary,"mixed-local",request,patch,branch_count,
+                                          reviewed_stage=reviewed_stage,reviewed_restore=reviewed_restore)
             require(leaf.restore(mixed_root,dotnet,mixed_env,mixed_config,"mixed-local-frozen",
                                  candidate,LOCK,locked=True)==candidate)
             branch_count+=1
@@ -303,6 +324,13 @@ def replay(root, dotnet, binary=None, graph=False, *, branch=False):
         metrics.update(reviewed_local_graph_branches=4,branch_exact_pairs=4,branch_frozen=4,
                        branch_retries=4,generic_stage_holds=4,withdrawals=4,
                        generic_restore_holds=4,withdrawn_republish_holds=4,changed_graph_branch_hold=1)
+    if reviewed_stage:
+        metrics.update(reviewed_graph_stage_checks=4,withdrawn_reviewed_graph_stage_holds=4)
+    if reviewed_restore:
+        metrics.update(reviewed_graph_restores=4,restored_generic_graph_stage_holds=4,
+                       restored_graph_commit_retries=4,live_graph_restore_holds=8)
+        if reviewed_stage:
+            metrics.update(restored_reviewed_graph_stage_checks=4)
     return metrics
 
 
@@ -312,14 +340,19 @@ def main():
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--graph", action="store_true")
     parser.add_argument("--branch",action="store_true",help="also compare explicit reviewed graph local branches")
+    parser.add_argument("--stage-check",action="store_true",help="also compare reviewed local graph inspection (requires --branch)")
+    parser.add_argument("--restore",action="store_true",help="also compare reviewed local graph recovery (requires --branch)")
     args = parser.parse_args()
+    if (args.stage_check or args.restore) and not args.branch:
+        parser.error("--stage-check or --restore requires --branch")
     if args.branch and (not args.graph or args.binary is None):
         parser.error("--branch requires --graph and --binary")
     try:
         require(not args.graph or args.binary is not None)
         with tempfile.TemporaryDirectory() as root:
             result = replay(Path(root), args.dotnet.resolve(strict=True),
-                            args.binary.resolve(strict=True) if args.binary else None, args.graph, branch=args.branch)
+                            args.binary.resolve(strict=True) if args.binary else None, args.graph, branch=args.branch,
+                            reviewed_stage=args.stage_check,reviewed_restore=args.restore)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "NuGet graph replay failed\n")

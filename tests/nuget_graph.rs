@@ -253,6 +253,8 @@ fn lock_graph_must_be_complete_reachable_acyclic_and_canonical() {
 const BRANCH_HOLD: &[u8] = b"renovo: NuGet graph branch publication failed\n";
 const GRAPH_HOLD: &[u8] = b"renovo: invalid NuGet graph transaction\n";
 const LEAF_HOLD: &[u8] = b"renovo: invalid NuGet leaf transaction\n";
+const STAGE_HOLD: &[u8] = b"renovo: NuGet graph reviewed local stage check failed\n";
+const RESTORE_HOLD: &[u8] = b"renovo: NuGet graph restoration failed\n";
 const NESTED: &str = "src/app/App.csproj";
 const INHERITED: &str = "locks/App.packages.lock.json";
 const CENTRAL: &str = "<Project><PropertyGroup><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><NuGetLockFilePath>$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath></PropertyGroup></Project>";
@@ -360,6 +362,19 @@ fn branch_held(root: &Path, data: &Value, base: &str, diagnostic: &[u8]) {
     assert_eq!(git(root, &["write-tree"]), index);
 }
 
+fn typed_held(root: &Path, data: &Value, args: &[&str], diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let out = invoke(root, args, data);
+    assert_eq!(out.status.code(), Some(1), "{args:?}");
+    assert_eq!(out.stderr, diagnostic);
+    assert!(out.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
 fn custom_request() -> Value {
     let mut data = request(false);
     let source = data["files"][FILE].as_str().unwrap().replace(
@@ -454,6 +469,14 @@ fn graph_local_branches_preserve_exact_graph_and_closed_props_and_dirty_state() 
             assert_eq!(out.stderr, LEAF_HOLD);
             assert!(out.stdout.is_empty());
         }
+        let reviewed = ["stage-check-nuget-graph", "graph", &base, &tree, commit];
+        let recovery = ["restore-nuget-graph", "graph", &base, &tree, commit];
+        let stage_value = json!({"files":2,"tree":tree,"commit":commit,"revision":base,
+                                "reviewed_only":true,"remote_stage":false});
+        let refs = git(root, &["show-ref"]);
+        assert_eq!(ok(invoke(root, &reviewed, &data)), stage_value);
+        assert_eq!(git(root, &["show-ref"]), refs);
+        typed_held(root, &data, &recovery, RESTORE_HOLD);
         let stage = no_input(root, &["stage-check", &base, &tree, commit]);
         assert_eq!(stage.status.code(), Some(1));
         assert_eq!(
@@ -463,6 +486,7 @@ fn graph_local_branches_preserve_exact_graph_and_closed_props_and_dirty_state() 
         assert!(stage.stdout.is_empty());
         let withdrawn = ok(no_input(root, &["withdraw-local", &base, &tree, commit]));
         assert_eq!(withdrawn["restored"], false);
+        typed_held(root, &data, &reviewed, STAGE_HOLD);
         let restored = no_input(root, &["restore-local", &base, &tree, commit]);
         assert_eq!(restored.status.code(), Some(1));
         assert_eq!(
@@ -478,6 +502,22 @@ fn graph_local_branches_preserve_exact_graph_and_closed_props_and_dirty_state() 
             commit
         );
         branch_held(root, &data, &base, BRANCH_HOLD);
+        assert_eq!(
+            ok(invoke(root, &recovery, &data)),
+            json!({"restored":true,"commit":commit})
+        );
+        assert_eq!(ok(invoke(root, &reviewed, &data)), stage_value);
+        typed_held(root, &data, &recovery, RESTORE_HOLD);
+        let again = ok(branch(root, &data, &base));
+        assert_eq!(again["created"], false);
+        assert_eq!(again["commit"], commit);
+        let stage = no_input(root, &["stage-check", &base, &tree, commit]);
+        assert_eq!(stage.status.code(), Some(1));
+        assert_eq!(
+            stage.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        assert!(stage.stdout.is_empty());
         assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
         assert_eq!(git(root, &["status", "--porcelain"]), status);
         assert_eq!(git(root, &["write-tree"]), index);
@@ -534,6 +574,164 @@ fn graph_branch_rejects_unreported_committed_controls_and_mismatched_graph_recei
     git(root, &["add", "README.md"]);
     git(root, &["commit", "-qm", "moved"]);
     branch_held(root, &data, &base, BRANCH_HOLD);
+}
+
+#[test]
+fn graph_typed_stage_and_restore_require_exact_candidate_tree_and_current_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut data = inherited_request();
+    let base = init(root, &mut data, "sha256");
+    let patch = ok(invoke(root, &["verify-nuget-graph", "graph", &base], &data));
+    // Each alternate committed candidate is in this disposable repository.
+    // The original independently reviewed graph remains unchanged.
+    for kind in [
+        "extra",
+        "missing",
+        "stale",
+        "mode",
+        "wrong-path",
+        "wrong-parent",
+    ] {
+        git(root, &["reset", "--hard", &base]);
+        write(root, NESTED, patch[NESTED].as_str().unwrap());
+        if !matches!(kind, "missing" | "wrong-path") {
+            let content = patch[INHERITED].as_str().unwrap();
+            if kind == "stale" {
+                write(root, INHERITED, &content.replace("1.1.0", "1.0.0"));
+            } else {
+                write(root, INHERITED, content);
+            }
+        }
+        if kind == "extra" {
+            write(root, "Directory.Build.props", &format!("{CENTRAL}\n"));
+        }
+        if kind == "wrong-path" {
+            write(
+                root,
+                "locks/Other.lock.json",
+                patch[INHERITED].as_str().unwrap(),
+            );
+        }
+        git(root, &["add", "."]);
+        if kind == "mode" {
+            git(root, &["update-index", "--chmod=+x", NESTED]);
+        }
+        let tree = git(root, &["write-tree"]);
+        let commit = if kind == "wrong-parent" {
+            git(root, &["commit-tree", &tree, "-m", "other parent"])
+        } else {
+            git(
+                root,
+                &["commit-tree", &tree, "-p", &base, "-m", "other fixture"],
+            )
+        };
+        let live = format!("refs/heads/renovo/{base}/{tree}");
+        let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+        git(root, &["update-ref", &live, &commit]);
+        typed_held(
+            root,
+            &data,
+            &["stage-check-nuget-graph", "graph", &base, &tree, &commit],
+            STAGE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &live, &commit]);
+        git(root, &["update-ref", &recovery, &commit]);
+        typed_held(
+            root,
+            &data,
+            &["restore-nuget-graph", "graph", &base, &tree, &commit],
+            RESTORE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &recovery, &commit]);
+    }
+    git(root, &["reset", "--hard", &base]);
+    let result = ok(branch(root, &data, &base));
+    let commit = result["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    let live = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery_ref = format!("refs/renovo/recovery/{base}/{tree}");
+    let review = ["stage-check-nuget-graph", "graph", &base, &tree, commit];
+    let recovery = ["restore-nuget-graph", "graph", &base, &tree, commit];
+    // A separately valid graph transaction that changes the inherited
+    // props bytes cannot match the actual committed original project.
+    let mut stale = data.clone();
+    stale["files"]["Directory.Build.props"] = format!("{CENTRAL}\n").into();
+    ok(invoke(
+        root,
+        &["verify-nuget-graph", "graph", &base],
+        &stale,
+    ));
+    typed_held(root, &stale, &review, STAGE_HOLD);
+    for (pointer, value) in [
+        ("/trusted/0/content_hash", json!("invalid")),
+        ("/trusted/0/dependencies/Demo.Middle", json!("[2.1.0]")),
+        ("/archives/0/nupkg_base64", json!("UEsDBA==")),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut invalid = data.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value;
+        typed_held(root, &invalid, &review, GRAPH_HOLD);
+        typed_held(root, &invalid, &recovery, GRAPH_HOLD);
+    }
+    let mut leaf = data.clone();
+    leaf["trusted"] = json!([{"file":NESTED,"package":TOP,"version":"1.1.0","content_hash":NEW_HASH,"leaf":true}]);
+    typed_held(
+        root,
+        &leaf,
+        &["stage-check-nuget-lock", "graph", &base, &tree, commit],
+        LEAF_HOLD,
+    );
+    typed_held(
+        root,
+        &leaf,
+        &["restore-nuget-lock", "graph", &base, &tree, commit],
+        LEAF_HOLD,
+    );
+    for (bad_tree, bad_commit) in [
+        ("HEAD", commit),
+        (tree.as_str(), base.as_str()),
+        (&base, commit),
+    ] {
+        typed_held(
+            root,
+            &data,
+            &[
+                "stage-check-nuget-graph",
+                "graph",
+                &base,
+                bad_tree,
+                bad_commit,
+            ],
+            STAGE_HOLD,
+        );
+    }
+    // Resolving aliases and even dangling recovery aliases do not count
+    // as a direct live candidate with no recovery.
+    let alias = "refs/heads/fixture-graph-alias";
+    git(root, &["update-ref", alias, commit]);
+    git(root, &["update-ref", "-d", &live, commit]);
+    git(root, &["symbolic-ref", &live, alias]);
+    typed_held(root, &data, &review, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &live]);
+    git(root, &["update-ref", &live, commit]);
+    git(
+        root,
+        &["symbolic-ref", &recovery_ref, "refs/heads/absent-graph"],
+    );
+    typed_held(root, &data, &review, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &recovery_ref]);
+    ok(invoke(root, &review, &data));
+    ok(no_input(root, &["withdraw-local", &base, &tree, commit]));
+    typed_held(root, &stale, &recovery, RESTORE_HOLD);
+    // A different HEAD with unchanged proposal files makes the old
+    // receipts insufficient for either local check or exact recovery.
+    write(root, "README.md", "next base\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "next base"]);
+    typed_held(root, &data, &review, STAGE_HOLD);
+    typed_held(root, &data, &recovery, RESTORE_HOLD);
+    assert_eq!(git(root, &["rev-parse", &recovery_ref]), commit);
 }
 
 #[cfg(unix)]

@@ -96,7 +96,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and bounded Yarn preview](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf branch, recovery and stage observation; graph-preserving verified local branch; generic stage/restore held](nuget.md) |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held](nuget.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
@@ -127,7 +127,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | sveltos | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | swift | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | [read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held](swift-exact-pin.md) |
 | tekton | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
-| terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal and direct lock guard; registry and additional module scopes held](providers.md) |
+| terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal and exact closed local branch; generic stage/restore, registry and additional modules held](providers.md) |
 | terraform-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | terragrunt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | terragrunt-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
