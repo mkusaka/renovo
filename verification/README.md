@@ -2358,3 +2358,228 @@ planner. Production regression tests and identical paired native report
 bytes/exit/denial evidence remain separate required checks; performance
 must be measured on exact before/after builds, not inferred from the
 invariant alone.
+
+### Independent Go leaf full-tree roster invariant
+
+The [Go leaf roster model](go_leaf_roster.smt2) accompanies the verified
+explicit local branch feature at
+`4a1c4ccf470c83742c6c4a157504a63e53b5881ae7a54e2ac44779814894a261`,
+[production roster](../src/git/go_leaf.rs) SHA-256
+`b5d340869fd5589fa1535efc8bf041a82369b418d3d9a76ba79bc1ffbf97cbd0`.
+For each equal normalized prefix key, the independent transition distinguishes
+absent, directory and file entries and verifies that only a directory with
+exactly equal spelling can be visited again. A differing alias, duplicate
+file or file/directory ancestor clash cannot enter a successful roster.
+New entries preserve exact spelling and file kind. The allowed path length
+bounds each prefix name charge to `2*512` bytes, ruling out saturation even
+on 32-bit arithmetic; newly stored original/folded name bytes conserve a
+nonnegative 8 MiB budget, existing directory reuse does not charge again,
+and insufficient budget holds. The independent reviewed/unreviewed
+eligibility partition also holds reserved parent/environment paths and Go
+sources outside the exact module scope, while preserving unrelated ordinary
+documents. The complete-path count step proves `reviewed<=tracked<=4096`
+and at most two distinct sealed identities. Successful complete admission
+requires both exact identities, exact captured base/bytes and the whole
+declared eligible tree. Two proposal entries are not a promise of two
+modified blobs: the pre-existing-target sum may validly be byte-identical.
+
+This is a pointwise abstract transition model of an arbitrary normalized
+key; ASCII folding, `valid_path`, portable-name classification, exact
+module scope, parser results and Git capture are explicit premises.
+It is not a direct proof of the Rust BTreeMap, native path parser,
+cryptographic hashes, actual Git tree traversal, allocator overhead or OS.
+In particular the production `admit` can insert earlier prefixes before a
+later prefix rejects. The full check aborts immediately on failure; the
+model deliberately does not assert rollback or a reusable unchanged alias
+map after such a failure. The independent negative and count controls
+retain alias collision, duplicate leaf, file/dir clash, budget/count
+exhaustion, foreign module source and incomplete identity cases.
+
+Both independently pinned Z3 4.8.12 and 5.5.0 returned the complete ordered
+**26 unsatisfiable obligations and 12 satisfiable controls** for this
+model (SHA-256
+`0dd8870ad4cc2abd36df5da3bc8040194261f02f8c8f0fba29b8c45e6addaac6`).
+The registered combined 23-model runner then passed on both versions
+with 297 ordered unsatisfiable obligations and 166 satisfiable controls;
+its per-model result lines were identical. This is combined mathematical
+model evidence, not additional native source or runtime proof.
+The actual independently verified native source/evidence
+`f8ba4035aeaba0c88b127d797e672b6df54e3a01ea6ffd12d80551fa113ac206`
+records official Nextest 60/60 (targeted integration and pure tests;
+550 filtered/historical skips), Clippy, dual Python fixtures and actual
+Go SDK 1.27.5 local-only four exact reviewed local branches across
+SHA-1/SHA-256, four exact committed pairs, four same-commit retries,
+locked fresh SDK repeats and ordinary/alias/extra module/remote-stage
+holds. [Native evidence](../docs/go-leaf-local-branch.md) and explicit
+local branch/receipt tests are separate from the mathematical model;
+no remote publication, general Go graph or worker/runtime proof follows.
+
+### Independent bounded Swift raw scanner and nonoverlapping splice
+
+The [independent raw spans model](swift_raw_spans.smt2) accompanies fixed
+Swift exact preview source
+`4a1c4ccf470c83742c6c4a157504a63e53b5881ae7a54e2ac44779814894a261`,
+[production Swift verifier](../src/lockfile/swift.rs) SHA-256
+`814412d3fe74fff43d923849b35a46655aed40e75bd85ddd1ed56a975f25d352`.
+The bounded mathematical scanner tracks input index/depth (at most the
+actual caller's 1 MiB), quote and escape state and ≤64 emitted pin
+spans. A ghost last-emitted end makes the interval invariant explicit:
+accepted scanner steps preserve nonnegative bounded depth, escape
+implies a string is active, quoted braces and escaped quotes never act
+structurally, emitted spans are nonempty, within the source and after
+or at the previous emitted end. Closing underflow and exceeding the
+pin count are held; the next byte and depth increments fit even a
+32-bit index within this bounded source. This is an inductive
+per-byte mathematical model rather than a fixed small example array.
+The production prior strict JSON parse, exact root-key shape, raw row
+and semantic row equality and independently selected pin identities
+remain separate premises. The scanner alone is not a proof of JSON
+syntax validity or complete source pin correspondence.
+
+The separate raw splice transition assumes exact source/output bytes,
+valid UTF-8 boundaries and one proposed edit at a time. It requires a
+nonempty in-bounds range at or after the previous cursor, advances the
+cursor strictly, preserves all previously copied bytes and the current
+untouched source prefix exactly in order, appends replacement bytes
+only after the prefix, and preserves the untouched tail when finished.
+A length-delta invariant composes across an arbitrary number of accepted
+edits. Invalid UTF-8 boundaries, empty/reversed ranges, overlapping
+ranges (including equal-start nonempty edits) and out-of-bounds ends
+are rejected. Mathematical array witnesses represent arbitrary untouched
+bytes; this does not prove Rust String allocation or parser behavior,
+cryptographic receipts, actual SwiftPM resolution or remote writes.
+
+Both independent Z3 4.8.12 and 5.5.0 returned the exact ordered
+**27 unsatisfiable obligations and 13 satisfiable controls** for this
+model (SHA-256
+`0e30ea5fc493eed66d2eabacde63a54fb833793664ff4b1198d52003cd713db7`).
+The complete 24-model registered runner then passed on both versions,
+with identical per-model result lines (**324 obligations, 179 witness
+controls**). The actual native source/evidence at
+`f8ba4035aeaba0c88b127d797e672b6df54e3a01ea6ffd12d80551fa113ac206`
+records focused official Nextest 60/60 and Clippy, actual pinned source
+nine inputs, four admitted exact native byte pairs and five deliberate
+wider holds, four ordinary patch holds and empty replans. This separate
+[exact preview evidence](../docs/swift-exact-pin.md) does not assert full
+SwiftPM resolution, and the abstract model is not a direct production
+source proof. Any subsequent extraction and bounded direct scanner or
+splice harness is independently verified before claiming such proof.
+
+### Independent exact reviewed local pair / candidate inspection
+
+The [independent finite reviewed-stage model](reviewed_stage.smt2)
+accompanies the verified local typed stage/restore source
+`fbc7bba1e1e16858b7dd2f374558dc65f4f737c059465c2b53793d9bfd784c3c`,
+[production exact pair inspection](../src/git/reviewed_stage.rs)
+SHA-256 `ed267e59a5039899388a499bc5869809126c2fe88692ddcea7a6b56f246df173`.
+It models exactly two distinct sealed proposal keys, both present in the
+original map, with at least one changed value. Expected modified paths
+are precisely those two keys whose new bytes differ. An unchanged Go
+checksum pair may cause just one modification, but both candidate
+blobs (including the unchanged lock) must still equal the sealed input.
+
+The finite raw record model separates framing, exact field count,
+regular old/new identical mode, strictly `M` status, membership and
+uniqueness. Once the expected roster has at most two paths, an arbitrary
+longer list cannot pass: three distinct accepted entries would require
+three distinct path identities in the two-key set. A complete admitted
+list equals exactly the changed set, never a missing/extra/duplicated
+path or a change of mode/status. The identity model uses a common
+40/64-character width, lowercase-hex and nonzero constraints for the
+base/tree/commit. Individual live and parent/tree checks and both
+observed blobs remain mandatory in the admitted result. Observations
+before and after are not a continuous concurrent lease, remotely
+verified approval or authority for a future write.
+
+Both independent Z3 4.8.12 and 5.5.0 returned the exact ordered
+**20 unsatisfiable obligations and 11 satisfiable controls**
+(SHA-256 `bc32dc39681bb77a2670c4a695663e054b162f730953c5567fd58adc4aa2d8f0`).
+The full registered 25-model runner passed on both versions with
+identical output SHA-256
+`32486c28398269746345503615381342e36bb0ccab023da72c3b01dca2e10d4b`
+(344 obligations, 190 witnesses). One valid modified path, two modified
+paths, exact SHA-1/SHA-256-width observations and an accepted read-only
+check without publication authorization are satisfiable controls;
+framing, duplicate/mode, byte and live-check failures are separate
+negative controls. The source's strict UTF-8/NUL/header parser,
+independent receipt creation, Git-produced object IDs and actual blob
+reads and OS/ref compare-and-swap are distinct native/trust boundaries,
+not formal consequences of this typed abstraction. Follow-up direct
+production-source proofs of extracted pure helpers are separately
+pending, not claimed here. The separate verified native evidence at
+`1c0f0eaa95ff56145f9371bf18e569f60e0e95b7f7292105d506bd6f15f2921a`
+records native 96/96, Clippy, actual local .NET leaf reviewed check and
+restore, Go exact local staged/restore four cases including the
+unchanged sum path, and four graph candidates/frozen matches.
+
+### Exact composite bucket, raw-pin floor, branch membership and maintenance conditions
+
+The next four independent direct finite/full-width harnesses import these
+fixed, independently native-verified C production pure files, without
+copying them into the tracked proof source:
+
+| Production condition (independent verified commit) | SHA-256 |
+| --- | --- |
+| `composite/bucket.rs` (`51c0bf3f3ea1a2f3e62d89a7116cfaf13c6f687faff9e30ede3b361d0d412908`) | `fb71417ff4c50a484470aebbc0ea4d0baf998ba0f59d908bd06e5a656a41f925` |
+| `composite/raw_pin/condition.rs` (`e314fdc76daba11316cbf76828dcf4a552439a5935f7876862a56caf16fab628`) | `e6292bfc17381f6dbc915ed5252b802a2af47de35e1ecd785987ea239f0709f5` |
+| `composite/branch_scope/gate.rs` (`8cc6374f86c422e0f222a52add9ef2f25d7ffa7dcfe36e13c13d8eea404dc000`) | `f7473a2201a95486ff718a7bd56c94fb60b1e80bc0c308d8a5ba68aa25bc43cf` |
+| `composite/maintenance_branch/condition.rs` (`212535a33415c0674c6d07f06171376d838e9eb7595f464bc1c415eb96d2ac74`) | `688bb1f6175117acceff81b9c72c134199d154a59441cab8f3eb3df445a9f67f` |
+
+Bucket/raw native fixed comparison: Ohm584/584 + Clippy, mixed actual
+10/16/10 negatives and raw29/53/20 negatives. Branch scope: Ohm588/588
+and Clippy plus pinned actual major16/16, separate32/24/6 negatives.
+Maintenance: fresh native596/596 +13 documented skips, Clippy and
+actual22 schedule/2 trust/22 negative observations. Those actual
+source/native comparisons are separate, not implied by model checking.
+
+**Direct verified (registered)**, official Kani 0.69.0 / CBMC 6.11.0,
+Rust 2024, pinned archive/toolchain, no restrictions excluding full-width
+`usize`/`u64` input values:
+
+| Standalone harness | Result |
+| --- | --- |
+| [`composite_branch_membership_conditions`](composite_branch_gate.rs) | 0/31 failed (unwind4). Known membership exactly nonempty/same typed identity/same raw labels and singleton or explicit group; complete review/operation requires independent checks, and major stage rejects nonmajor when configured. |
+| [`composite_bucket_conditions`](composite_bucket.rs) | 0/31 failed (unwind8). All finite major/minor/patch and explicit nonmajor admission partitions. |
+| [`composite_maintenance_conditions`](composite_maintenance.rs) | 0/89 failed (unwind2). Full rule-class precedence; exact optional synchronized age `None` when disabled, otherwise max of both full-width thresholds, commutative and monotone. |
+| [`composite_raw_pin_floor_conditions`](composite_raw_pin.rs) | 0/69 failed, one unreachable verifier check reported (unwind8). Full-width source arithmetic widened-independent case partition of raw floor and update-kind symmetry/first differing component. No overflow or restriction to known release versions. |
+
+The first three exact harnesses exited 0 in a shared 12-second wrapper
+run. Raw floor completed successfully in a separate explicitly bounded
+16-second wrapper; the wrapper then returned exit124 before the next
+lookup proof completed. **Do not claim that lookup, bounded selection
+or the bucket three-item greatest candidate are proved.** An earlier
+combined bucket harness encountered an unwind failure in verifier
+library static-label string comparison; those finite labels are now
+checked exhaustively by concrete controls, while the direct symbolic
+harness checks the actual typed decisions without hiding failures.
+Another combined raw attempt timed out. Draft additional harnesses in
+these same exact files are not registered as required successful proof
+lanes. Current source/harness bytes remained exact when the four
+listed successful harnesses were run. Official Rust1.101.0 separately
+compiled the exact standalone imports and all ten concrete tests
+(branch2, bucket3, raw3, maintenance2) passed, including raw lookup and
+candidate-selection concrete controls; this is not a symbolic proof
+of those uncompleted obligations.
+
+The direct proof establishes only these finite/full-width production
+condition functions with caller identity/coverage/floor premises. It
+does not establish source parsing, repository membership completeness,
+registry responses, authorization, execution, actual lifecycle branch
+writes, manager age enforcement or maintenance lockfile semantics.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Branch harness | `6f1e550df0ff6bd03039e238632913ea435a47b7c9d8cf5dc726b3d46dd8ca15` |
+| Bucket harness | `09023fed878320ad18ee6a505499905f586cc86adcacf6fe04992410ffc37e79` |
+| Maintenance harness | `8b4c723b7033abefb89d4ada5c9101715d4db8fa7e130b2ba78a4d13db8a3d2a` |
+| Raw-pin harness | `63276711d9873a926fc69fcfa08f8c212ccc7bb0522cbbc1684649a9d2d755b9` |
+| [Three direct successful raw console logs](evidence/composite-direct-short.log.gz) | `d164471ea01635c58bb14cad1965c3d8b3c0946ac2f707ac460c33ad49585616` |
+| [Raw-floor successful then lookup interrupted console log](evidence/composite-raw-short.log.gz) | `8c6853e4bcc80f6210f9dddeb8ecfb2c851444ff32c064e3ddb086f1904a735e` |
+
+The two console evidence files are deterministic gzip of the exact
+verifier bytes; the digests in the table are of decompressed logs.
+CI registers only these four proven exact names. Both prior workflow
+and new workflow action pin lines are unchanged; the earlier anonymous
+Pinact rate-limit remains distinct from this local comparison. The
+existing verified source changes above must be integrated before the
+new direct harnesses run (no duplicate production source in commit).

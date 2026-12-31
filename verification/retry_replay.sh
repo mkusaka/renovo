@@ -56,6 +56,16 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/node_lts_cond
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_conditions.rs -o "$work/composite"
 "$work/composite" --exact concrete_composite_review_conditions
 
+# Check exact composite bucket and reviewed raw-pin source-stage conditions.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_bucket.rs -o "$work/composite-bucket"
+"$work/composite-bucket" --exact concrete_composite_bucket_conditions
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_raw_pin.rs -o "$work/composite-raw-pin"
+"$work/composite-raw-pin" --exact concrete_composite_raw_pin_conditions
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_branch_gate.rs -o "$work/composite-branch-gate"
+"$work/composite-branch-gate" --exact concrete_composite_branch_membership_conditions
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_maintenance.rs -o "$work/composite-maintenance"
+"$work/composite-maintenance" --exact concrete_composite_maintenance_conditions
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

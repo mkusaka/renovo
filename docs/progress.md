@@ -2872,3 +2872,27 @@ explicit minimum release age and exact literal replacement. Ordinary
 default lock/workspace/alternate-owner holds are independently tested.
 No Pkg execution or full Julia/legacy route parity is claimed. See
 [reviewed Julia boundary](julia-identity-reference.md).
+
+Separate verification/evidence candidate: genuine fixed upstream
+and Renovo optimized grouping-projection workers ran both small and
+dense fixtures in four alternating unsampled pairs plus two alternating
+separate memory-sampling pairs per workload, with exact normalized
+output and all resident budget gates. The actual measured warm small
+p50 47.063/0.185 ms and dense p50 1913.869/1.261 ms (upstream/native)
+are strictly restricted worker request ratios, **not equal internal
+work or all-Renovate runtime improvements**. The actual original does
+more branch configuration/metadata and is supplied candidate updates;
+the native computes finite candidates and does not return that full
+metadata. OS cache temperature, JIT/AOT, input reuse, child invocation,
+IPC/serialization, external I/O exclusions, each sampling unit and the
+exact compared output projection are audited explicitly in
+[benchmark evidence](benchmark.md). Raw four gzip members preserve
+complete original report and checkpoint bytes; cold comparable public
+npm operator input preflight completed, actual pair measurement remains
+pending. The independent Go portable roster, Swift raw spans and
+reviewed-stage pair abstract models extend the dual-version Z3 suite to
+25 models (344 unsat proofs / 190 sat controls). Four additional direct
+Kani condition proofs (bucket, raw floor, branch membership and
+maintenance) passed with exact integrated source SHA; uncompleted
+symbolic raw lookup/selection and generalized properties remain held.
+See [verification ledger](../verification/README.md).

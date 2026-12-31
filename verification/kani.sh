@@ -38,6 +38,10 @@ for harness in "$@"; do
         github_action_tag_conditions) source_file=github_action_conditions.rs ;;
         node_lts_schedule_conditions) source_file=node_lts_conditions.rs ;;
         composite_review_conditions) source_file=composite_conditions.rs ;;
+        composite_bucket_conditions) source_file=composite_bucket.rs ;;
+        composite_raw_pin_floor_conditions) source_file=composite_raw_pin.rs ;;
+        composite_branch_membership_conditions) source_file=composite_branch_gate.rs ;;
+        composite_maintenance_conditions) source_file=composite_maintenance.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
@@ -100,6 +104,17 @@ for harness in "$@"; do
                 sha256sum "project/$counter"
             done
             cp "$root/verification/$source_file" project/verification/ ;;
+        composite_bucket.rs|composite_raw_pin.rs|composite_branch_gate.rs|composite_maintenance.rs)
+            case "$source_file" in
+                composite_bucket.rs) counter=src/planner/operations/composite/bucket.rs ;;
+                composite_raw_pin.rs) counter=src/planner/operations/composite/raw_pin/condition.rs ;;
+                composite_branch_gate.rs) counter=src/planner/operations/composite/branch_scope/gate.rs ;;
+                *) counter=src/planner/operations/composite/maintenance_branch/condition.rs ;;
+            esac
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
         node_lts_conditions.rs)
             counter=src/node_lts.rs
             cp "$root/$counter" "project/$counter"
@@ -185,7 +200,9 @@ for harness in "$@"; do
     # The production Gradle calendar relies on 2024's TryFrom prelude.
     environment=()
     if [[ "$source_file" == gradle_calendar.rs || "$source_file" == github_action_conditions.rs ||
-          "$source_file" == node_lts_conditions.rs || "$source_file" == composite_conditions.rs ]]; then
+          "$source_file" == node_lts_conditions.rs || "$source_file" == composite_conditions.rs ||
+          "$source_file" == composite_bucket.rs || "$source_file" == composite_raw_pin.rs ||
+          "$source_file" == composite_branch_gate.rs || "$source_file" == composite_maintenance.rs ]]; then
         environment=(env RUSTFLAGS=--edition=2024)
     fi
     timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \
