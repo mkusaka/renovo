@@ -22,3 +22,10 @@ Exact tested source `5b5968bd20a37951ba23b94cdaceffe11c80c694df5558fa447948af3b6
 Actual independent `scripts/original_whole_lifecycle_oracle.py --binary …` **2/2 passed**: ESLint 3 exact source branches / 13 exact ordered members / 2 actual typed local components / 1 explicit unverified hold / 1 maintenance owner / 3 actual refs; Pi 4 / 7 / 1 / 3 / 2 maintenance source proposals sharing one owner / 2 actual refs. Every source member, literal outcome, separate receipt observation and checked stage, incomplete lifecycle hold, full fixture ref roster, same-source maintenance schedule/age/options/root quota and source dashboard state matched; original HEAD and raw index and complete actual fixture refs unchanged. No omitted source branch, fake dependency or live provider PR. Actual registry, common live source plan, source artifact/worker and remote stage remain false.
 
 Actual ordinary `cargo +ohm nextest run --locked --test original_complete_tree --all-features --no-fail-fast --status-level fail --final-status-level fail --test-threads 4`: **9 passed, 0 skipped** (92.716s). Two new exact full original controller cases, prior seven ordinary cases passed unchanged in the same binary. Strict `cargo +ohm clippy --locked --lib --bin renovo --test original_complete_tree --all-features -- -D warnings`: passed (17.65s). These are ordinary scoped actual outcomes; aggregate instrumented coverage and whole upstream worker/real SCM remain separate.
+
+## Opt-in original branch presentation
+
+The [source presentation comparison](original-branch-presentation.md)
+covers all seven common-current branches and twenty ordered members. The
+default report shape is unchanged. This optional observation does not turn
+the held branches into executable plans or grant PR publication authority.
