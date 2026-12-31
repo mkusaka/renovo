@@ -65,6 +65,10 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_bra
 "$work/composite-branch-gate" --exact concrete_composite_branch_membership_conditions
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_maintenance.rs -o "$work/composite-maintenance"
 "$work/composite-maintenance" --exact concrete_composite_maintenance_conditions
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_replacement.rs -o "$work/composite-replacement"
+"$work/composite-replacement" --exact concrete_composite_replacement_conditions
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_action.rs -o "$work/composite-action"
+"$work/composite-action" --exact concrete_composite_action_conditions
 
 # Direct bounded concrete checks of the extracted local reviewed-stage conditions.
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/reviewed_stage_conditions.rs -o "$work/reviewed-stage"

@@ -2608,3 +2608,111 @@ The independent typed SMT model for the two-path roster has its own
 separate proof scope. These delegates do not establish Git oid
 provenance, arbitrary remote authorization, OS/SCM snapshots or full
 parser/set correctness.
+
+### Exact composite replacement and Action member proposal conditions
+
+The direct standalone [replacement](composite_replacement.rs) and
+[Action](composite_action.rs) harnesses include fixed independently
+native-verified production sources:
+
+| Production source / verified feature commit | SHA-256 |
+|---|---|
+| `composite/replacement_stage/condition.rs`, `fada317de90b7b0ac071cd19f69f26d1fbd5703bc98df56d0b64553d5803b566` | `8166289459d9ae1af6f4f51df7715a2cdf1efcca67def3c8e61bf7f4360d743f` |
+| `composite/action_stage/condition.rs`, `258535da8c454bf7297da4f16e468af3bb79a5437134b79a58cbcd87d7046f14` | `683ed93f09d493f714e84a624a1bf14c114a594baec181451c458a1490b10472` |
+| Replacement harness | `da65c90b6df58497a45956e5e0f985eddf0761ed3c63ca74cbfd42d4d37c765f` |
+| Action harness | `1518dfd09d0c5e8531bf96462abc728ac3e75638c152f0ed19d451eaaa1e6c43` |
+
+Pinned official Kani0.69.0 / CBMC6.11.0 verified the exact named
+`composite_replacement_conditions` at unwind2, **0/11 failed**. A
+source replacement proposal occurs iff at least one of name or raw
+value differs, proposed visibility requires unoccupied destination,
+and shared destination classification uses strictly greater than one
+for full-width `usize`. These are proposal/visibility predicates, not
+proof that the ordinary update lane can be suppressed or any actual
+source/manifest write may proceed.
+
+`composite_action_member_conditions`, unwind2, **0/50 failed**: the
+ordinary update wins over a digest for the same Action whenever
+present, both absent yields none, and filtered pending selected members
+are not themselves fallback selections. When any ready member exists,
+pending chosen members are filtered; the pure member choice and filter
+are distinct (not a proof of the caller's complete grouping). The
+pending alternate predicate requires a ready selected member and a
+strictly later pending candidate over arbitrary full-width indices;
+presentation group requires grouped input and more than one final
+member. The separate bounded 8-flag highest ready/otherwise highest
+pending `composite_action_bucket_conditions` reached `Checking harness`
+but the combined wrapper exited124 after its outside33s limit. It is
+**not registered or claimed proved**. The other two successful results
+precede that interruption. Exact [compressed console](evidence/composite-replacement-action-kani.log.gz) preserves original
+bytes; decompressed SHA-256
+`091f1199551bfcd03eb92e401f2b75ef2e3673e20acae5383397ccabfc92dbac`.
+
+Official Rust1.101 standalone direct includes passed 4/4, including
+40 replacement controls and the Action full finite flags/boundary
+counts and 2,304 bounded bucket flag/length controls. The latter are
+concrete, not a symbolic proof. Native replacement was separately
+598/598 + Clippy, actual20/10/alias1/22 negatives; native Action599/599
++13 documented skips + Clippy, exact pinned11/63 lookup/28 branches/45
+members/19 negatives. Neither actual execution, registry semantics,
+branch identity completeness, arbitrary consent nor remote publication
+is established by these pure predicates. CI mandatory registration
+includes only the two independently successful harnesses; action pin
+lines unchanged. The fixed native production source commits are
+required inputs and are not duplicated in this proof commit.
+
+### Independent reviewed shared-pnpm workspace stage (dynamic roster)
+
+The [independent workspace-stage model](pnpm_workspace_stage.smt2)
+accompanies fixed individually native/SDK-verified production source
+`647a53b04425b9d92cf332520ddb21e884583b73a13175f0949942778a358711`,
+`src/git/reviewed_stage.rs::check_pnpm_workspace_candidate`, source
+SHA-256 `241475f74cceb50ac37828bae92d8b1fbc761ce550afc36d112f66a6a321a89c`.
+Unlike the earlier two-path pair model, this exact typed workspace
+candidate accepts a source-reviewed map of **2..66** changed paths
+(one root `pnpm-lock.yaml` plus one to 65 selected package manifests)
+only. Every selected key must be an allowed manifest/lock identity,
+present in the captured original map, and actually differ from that
+original; an unselected original marker or member cannot be smuggled
+into the changed set. The mathematical array model treats canonical
+identities, selected finite map cardinality and per-entry origin checks
+as explicit native input/representation obligations; it does not equate
+arbitrary array length with BTreeMap cardinality.
+
+The independently verified arbitrary-point row transition checks exact
+record framing/header, same regular mode + `M` status, membership in
+the expected changed set, and no prior duplicate. If the prior seen set
+is a subset of expected, a successful insertion preserves that
+invariant for every arbitrary path identity, retains all previously
+seen members, changes only the selected new key, rejects a repeat and
+retains state on a failed row. This is an inductive set transition
+rather than proof only of two or three concrete paths. Before accepting
+the final report, exact seen/expected equality (not just subset) is
+required. With separate complete Git diff and exact observed candidate
+blob/immutable original bindings, selected paths are exactly the
+observed modified set and unselected paths must remain unchanged.
+Common exact current base, original roster, parent/tree and live
+before/after observations remain premises, not continuous leases or
+remote authorization. This is an independent mathematical membership
+and boundary model; actual arbitrary-length Rust UTF-8/NUL/raw parser,
+BTreeSet/BTreeMap, byte reads and cryptographic/Git/OS semantics are not
+proved by it. The previously verified direct primitive header mode and
+identity width/byte proofs similarly do not establish that entire
+parser/roster loop.
+
+Both independent Z3 4.8.12 and 5.5.0 returned the exact ordered **16
+unsatisfiable obligations and 10 satisfiable controls** for this model,
+SHA-256 `12f980508cf7ecaef9b8f68d4d950252ba3c2143a06c18a6af4508b2d7b0b0f1`.
+The complete registered 26-model runner passed identically on both
+solvers (**360 obligations, 200 controls**), output SHA-256
+`2da2ac3f91cef5747866afa2dece7459af78da6f61a8973dac4c931c03ff4ea1`.
+The satisfiable controls include both allowed count extrema (as checked
+finite map cardinality input), a fresh expected member, a duplicate,
+unknown path, mode-change, missing or extra final path, unchanged
+candidate and read-only stage success without publication authority.
+Separate actual E native/reference evidence at `647a53b0` and its
+docs-only follow-up proves focused native142/142, Clippy, fixed pnpm
+11.29.1 actual local reviewed/frozen/withdraw-restore/generic-held
+rehearsals on five cases (three observed four-path candidates, two
+observed two-path candidates). It does not claim actual exhaustive
+N=66 workspace exercise or general dependency graph resolution.
