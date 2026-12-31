@@ -57,6 +57,38 @@ def records(raw, mirror):
     return output
 
 
+def preflight_version(command, project, env):
+    """Report only bounded fixed phase/status; never run without the namespace."""
+    try:
+        result=subprocess.run(command+["--version"],cwd=project,env=env,capture_output=True,
+                              input=b"",timeout=10,check=False)
+    except FileNotFoundError:
+        raise RuntimeError("uv schema ordinary preflight: launcher_missing") from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("uv schema ordinary preflight: timeout") from None
+    except OSError:
+        raise RuntimeError("uv schema ordinary preflight: launcher_failed") from None
+    if result.returncode:
+        message=result.stderr[:4096].lower()
+        reason="unclassified"
+        if b"unshare:" in message:
+            if b"permission denied" in message or b"operation not permitted" in message:
+                reason="namespace_unavailable"
+            elif b"no such file" in message or b"failed to execute" in message:
+                reason="runtime_launch_unavailable"
+            else:
+                reason="namespace_launcher_failed"
+        status=result.returncode if -255<=result.returncode<=255 else 1
+        raise RuntimeError(f"uv schema ordinary preflight: {reason}, status={status}") from None
+    try:
+        version=result.stdout.decode().split()[1]
+    except (UnicodeDecodeError, IndexError):
+        raise RuntimeError("uv schema ordinary preflight: invalid_version_output") from None
+    if version!=VERSION:
+        raise RuntimeError("uv schema ordinary preflight: fixed_version_mismatch") from None
+    return version
+
+
 def replay(uv, python, fixture):
     with tempfile.TemporaryDirectory(prefix="renovo-e-uv-schema-") as tmp:
         root=Path(tmp)
@@ -70,9 +102,7 @@ def replay(uv, python, fixture):
              "UV_CACHE_DIR":str(root/"cache"),"GIT_CONFIG_NOSYSTEM":"1",
              "GIT_CONFIG_GLOBAL":os.devnull,"GIT_TERMINAL_PROMPT":"0"}
         command=["/usr/bin/unshare","-Urn","--",str(uv)]
-        version=subprocess.run(command+["--version"],cwd=project,env=env,capture_output=True,
-                               input=b"",timeout=10,check=True).stdout.decode().split()[1]
-        require(version==VERSION)
+        preflight_version(command,project,env)
         command+=["lock","--offline","--no-index","--find-links","../mirror",
                   "--no-build","--no-managed-python","--no-python-downloads",
                   "--python",str(python),"--no-cache"]

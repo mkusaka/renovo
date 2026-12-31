@@ -3,6 +3,8 @@ import hashlib
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
+import subprocess
 from pathlib import Path
 
 from compare import load
@@ -57,3 +59,25 @@ class UvLeafCapture(unittest.TestCase):
             with self.assertRaises(ValueError):
                 oracle.records(oracle.FIXTURE.read_bytes()+b" ",mirror)
             self.assertFalse(list(mirror.iterdir()))
+
+    def test_host_preflight_failure_has_fixed_reason_and_no_fallback(self):
+        command=["/usr/bin/unshare","-Urn","--","/fixture/uv"]
+        env={"PATH":"/usr/bin:/bin"}
+        with patch.object(oracle.subprocess,"run") as run:
+            cases=[
+                (1,b"unshare: unshare failed: Operation not permitted", "namespace_unavailable"),
+                (126,b"unshare: failed to execute /fixture/uv: No such file", "runtime_launch_unavailable"),
+                (1,b"unshare: unexpected result", "namespace_launcher_failed"),
+                (7,b"suppressed arbitrary stderr value", "unclassified"),
+            ]
+            for status,stderr,reason in cases:
+                run.reset_mock()
+                run.return_value=subprocess.CompletedProcess(command,status,b"",stderr)
+                with self.assertRaisesRegex(RuntimeError,rf"uv schema ordinary preflight: {reason}, status={status}$"):
+                    oracle.preflight_version(command,Path("/fixture"),env)
+                run.assert_called_once_with(command+["--version"],cwd=Path("/fixture"),env=env,
+                                            capture_output=True,input=b"",timeout=10,check=False)
+            run.reset_mock()
+            run.return_value=subprocess.CompletedProcess(command,0,b"uv 0.13.15\n",b"")
+            self.assertEqual(oracle.preflight_version(command,Path("/fixture"),env),oracle.VERSION)
+            run.assert_called_once()
