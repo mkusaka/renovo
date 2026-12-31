@@ -2822,3 +2822,20 @@ identity/General metadata/compat evidence has seven declarations,
 six datasource profiles and 13 lookup profiles/16 transformations,
 all exact against the pinned actual source. No Julia native scope
 is claimed yet. See [Julia source boundary](julia-identity-reference.md).
+
+The next independent artifact stage extends only explicitly sealed
+local scopes: fresh E official 85/85 selected tests, focused Clippy
+and immutable native SHA-256
+`54e05d2570848e496b8bcecd233ff47ec64134933fd1e955cbb6d3744f74f7bb`.
+The actual fixed .NET 10.0.405 graph source independently generated
+nine lock/frozen comparisons; four admitted native graph local
+branches, reviewed stage observations, explicit recoveries, restored
+observations and retries all matched, with changed-topology and
+receipt-less generic operations held. Actual official Terraform 1.17.3
+inert provider mirror generated seven independent lock/repeat controls,
+three admitted exact local branch pairs and locked/retry/withdraw
+controls; incomplete platform and generic authority held. All explicit
+SDK reference flags now replay these verified local cases. No remote
+stage, arbitrary Terraform provider execution, or broad resolver
+claim. See [NuGet graph](nuget-graph-local-branch.md) and
+[Terraform local mirror](terraform-mirror-local-branch.md).

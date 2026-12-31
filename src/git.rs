@@ -8,6 +8,7 @@ mod pnpm_workspace;
 mod reviewed_stage;
 mod solver_companions;
 mod terraform;
+mod terraform_mirror;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
 use std::{
@@ -176,6 +177,20 @@ pub(crate) fn check_nuget_leaf_stage(
     reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Nuget(proposal))
 }
 
+pub(crate) fn check_nuget_graph_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::graph::GraphProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::NugetGraph(proposal),
+    )
+}
+
 pub(crate) fn check_go_leaf_stage(
     base: &str,
     tree: &str,
@@ -183,6 +198,22 @@ pub(crate) fn check_go_leaf_stage(
     proposal: &crate::lockfile::go_sums::leaf::GoLeafProposal,
 ) -> Result<usize, String> {
     reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Go(proposal))
+}
+
+/// Separate local-only checked provider mirror branch. Ordinary artifact
+/// guards remain unchanged; only the sealed receipt and exact committed
+/// root may reach the private create-only tree publisher.
+pub(crate) fn create_terraform_mirror_branch(
+    base: &str,
+    proposal: &crate::lockfile::terraform::MirrorProposal,
+) -> Result<Published, String> {
+    terraform_mirror::check(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified Terraform mirror providers\n",
+    )
 }
 
 fn create_checked_branch(
@@ -976,11 +1007,12 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
 }
 
 // The reviewed exception is private and cannot be constructed from a caller's
-// raw file map, tree, or boolean. It must carry the sealed exact leaf receipt.
+// raw file map, tree, or boolean. It must carry the sealed exact typed receipt.
 enum CandidateMove<'a> {
     Withdraw,
     GenericRestore,
     ReviewedNugetRestore(&'a crate::lockfile::nuget::LeafProposal),
+    ReviewedNugetGraphRestore(&'a crate::lockfile::nuget::graph::GraphProposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
 }
 
@@ -995,6 +1027,20 @@ pub(crate) fn restore_nuget_leaf(
         tree,
         commit,
         CandidateMove::ReviewedNugetRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_graph(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::graph::GraphProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetGraphRestore(proposal),
     )
 }
 
@@ -1089,6 +1135,12 @@ fn move_candidate_checked(
             // creating a new object or publishing a different commit.
             nuget_leaf::check(base, proposal)?;
             nuget_leaf::check_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetGraphRestore(proposal) => {
+            // The graph-preserving receipt and closed original project
+            // are rechecked separately from the legacy leaf authority.
+            nuget_leaf::check_graph(base, proposal)?;
+            reviewed_stage::check_graph_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedGoRestore(proposal) => {
             // The exact selected pair and every original tracked boundary

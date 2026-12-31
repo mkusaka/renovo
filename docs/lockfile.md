@@ -1647,7 +1647,9 @@ patches when a sibling or owning ancestor lock exists, and local
 branch, staging and restoration retain their independent Git-tree
 checks. This explicit mode never contacts a registry, installs or
 executes a provider, runs Terraform, writes a repository or authorizes
-publication.
+publication. The separate [explicit reviewed local mirror branch](terraform-mirror-local-branch.md)
+requires the same sealed provider receipt and a verified closed committed
+single-root layout; generic stage and recovery remain held.
 
 The supervisor must authenticate the exact original revision, the full
 root configuration and provider requirements, the provider registry and

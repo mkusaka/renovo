@@ -5,12 +5,13 @@ without granting remote publishing or recovery authority:
 
 ```text
 stage-check-nuget-lock GROUP BASE_SHA TREE COMMIT
+stage-check-nuget-graph GROUP BASE_SHA TREE COMMIT
 stage-check-go-leaf-sums GROUP BASE_SHA TREE COMMIT
 ```
 
 Private stdin must contain the **same complete independent receipt and
-original snapshot** accepted by the corresponding explicit NuGet or Go
-leaf verifier and local branch constructor. A successful observation
+original snapshot** accepted by the corresponding explicit NuGet leaf,
+NuGet graph or Go leaf verifier and local branch constructor. A successful observation
 returns the revision, tree, commit, number of modified files,
 `reviewed_only: true` and `remote_stage: false`. It does not return
 replacement content, a credential, a signature or a transferable
@@ -20,13 +21,16 @@ stage an index, check out a candidate or run a package manager.
 ## Admission and scope
 
 The input's selected group, revision, release/archives and exact bytes
-must construct the existing private sealed leaf proposal. The actual
+must construct the corresponding private sealed typed proposal. The actual
 base HEAD and complete committed project roster must still satisfy that
 proposal's ordinary explicit local boundary:
 
 - [NuGet leaf](nuget.md#explicit-local-branch-for-a-reviewed-leaf)
   rechecks the single project, its exact lock and reviewed unchanged
   props, including hidden tracked inputs and portable path constraints.
+- [NuGet graph](nuget-graph-local-branch.md) independently rechecks the
+  complete graph-preserving receipt and the same closed immutable
+  project/lock/props roster; both selected files must be modified.
 - [Go leaf](go-leaf-local-branch.md) rechecks the standalone project,
   the exact go.mod/sum pair, the complete committed-tree owner, control,
   nonregular and portable alias boundary.
@@ -56,13 +60,16 @@ remote staging, platform credential admission, or generic restore is
 introduced. In particular, a withdrawn candidate cannot receive a
 reviewed observation. An explicitly re-verified and restored NuGet
 or Go candidate can be inspected again. Generic restore remains held for
-both artifact-specific candidates.
+these artifact-specific candidates.
 
 ## Reproducible independent fixtures
 
 ```sh
 python3 -B scripts/nuget_leaf_oracle.py --dotnet /trusted/dotnet \
   --binary target/release/renovo --branch --restore --stage-check
+
+python3 -B scripts/nuget_graph_oracle.py --dotnet /trusted/dotnet \
+  --binary target/release/renovo --graph --branch --restore --stage-check
 
 python3 -B scripts/go_leaf_oracle.py --go /trusted/go/bin/go \
   --binary target/release/renovo --branch --restore --stage-check
@@ -116,3 +123,17 @@ local inert sources. The native forged candidate, stale receipt/HEAD,
 symbolic alias and recovery-ref controls passed. This is point-in-time
 local inspection evidence; neither remote staging nor a reusable
 approval credential has been added.
+
+### Separate verified graph inspection
+
+The NuGet graph-specific mode is separately verified at the combined
+native source `049ff548`, with debug-binary SHA-256
+`54e05d2570848e496b8bcecd233ff47ec64134933fd1e955cbb6d3744f74f7bb`:
+official targeted Nextest 85/85, focused all-feature Clippy, formatting
+and diff checks. The fixed .NET SDK replay matched four exact live
+graph observations, denied four withdrawn observations, restored
+all four exact graph candidates by their complete original graph
+receipts, then rechecked each restored live graph candidate. All four
+generic stage checks after restoration still held. The full source,
+receipt, immutable candidate and SDK evidence is in
+[the typed graph record](nuget-graph-local-branch.md#verified-typed-graph-local-inspectionrecovery).

@@ -76,6 +76,7 @@ Preview and verification
   stage-check BASE TREE COMMIT
   stage-check-go-leaf-sums GROUP BASE TREE COMMIT
   stage-check-nuget-lock GROUP BASE TREE COMMIT
+  stage-check-nuget-graph GROUP BASE TREE COMMIT
   verify-bun GROUP BASE_SHA
   verify-bun-graph
   verify-bundler
@@ -145,6 +146,7 @@ Local Git writes
   branch-pnpm GROUP BASE_SHA
   branch-pnpm-workspace GROUP BASE_SHA
   branch-pnpm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
+  branch-terraform-provider-lock GROUP BASE_SHA
   branch-verified GROUP BASE_SHA
   branch-workspace GROUP BASE_SHA
   branch-yarn GROUP BASE_SHA
@@ -153,6 +155,7 @@ Local Git writes
   restore-go-leaf-sums GROUP BASE_SHA TREE COMMIT
   restore-local BASE TREE COMMIT
   restore-nuget-lock GROUP BASE_SHA TREE COMMIT
+  restore-nuget-graph GROUP BASE_SHA TREE COMMIT
   withdraw-local BASE TREE COMMIT
 
 GitHub writes

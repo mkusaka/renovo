@@ -484,13 +484,51 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static st
 }
 
 /// Create only an explicit local branch from the sealed graph-preserving
-/// proposal and exact closed committed project. Ordinary/stage/restore
+/// proposal and exact closed committed project. Generic stage/restore
 /// authority and graph-changing updates remain held.
 pub fn branch(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
     const ERROR: &str = "NuGet graph branch publication failed";
     let proposal = checked_graph(input, name, base)?;
     let published = crate::git::create_nuget_graph_branch(base, &proposal).map_err(|_| ERROR)?;
     serde_json::to_value(published).map_err(|_| ERROR)
+}
+
+/// Recover only the exact local immutable graph-preserving candidate.
+/// Recheck the complete graph receipt and closed base layout before the
+/// existing local ref CAS; grant no generic restoration/remote authority.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "NuGet graph restoration failed";
+    let proposal = checked_graph(input, name, base)?;
+    crate::git::restore_nuget_graph(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
+}
+
+/// Read-only observation of the graph-preserving receipt's exact live
+/// local candidate, not authorization for generic external staging.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "NuGet graph reviewed local stage check failed";
+    let proposal = checked_graph(input, name, base)?;
+    let files =
+        crate::git::check_nuget_graph_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    if files != 2 {
+        return Err(ERROR);
+    }
+    Ok(
+        serde_json::json!({"files":files,"tree":tree,"commit":commit,"revision":base,
+        "reviewed_only":true,"remote_stage":false}),
+    )
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ from copy import deepcopy
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -177,7 +178,73 @@ def observe(root, terraform, mirror, config, label, manifest, platforms, existin
     return observed
 
 
-def replay(root, terraform, binary=None):
+def branch_replay(root,terraform,mirror,config,binary,case,index):
+    repo=root/("branch-"+case["name"])
+    repo.mkdir()
+    git_env=dict(PATH=os.environ["PATH"],GIT_CONFIG_NOSYSTEM="1",
+                 GIT_CONFIG_GLOBAL=os.devnull,GIT_TERMINAL_PROMPT="0")
+    def git_bytes(*args):
+        out=subprocess.run(["git","-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+                            "-c","commit.gpgSign=false",*args],cwd=repo,env=git_env,
+                           capture_output=True,check=True,timeout=30)
+        return out.stdout
+    def git(*args):
+        return git_bytes(*args).decode().strip()
+    def write(path,raw):
+        dest=repo/path
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(raw.encode())
+    def native(args,body=None,hold=None):
+        out=subprocess.run([binary,*args],cwd=repo,env={"PATH":os.environ["PATH"]},
+                           input=json.dumps(body).encode() if body is not None else b"",
+                           capture_output=True,timeout=30)
+        if hold:
+            require(out.returncode==1 and out.stderr==hold and not out.stdout)
+            return None
+        require(not out.returncode and not out.stderr)
+        return load(out.stdout)
+    git("init","-q","-b","main","--object-format="+("sha1" if index%2==0 else "sha256"))
+    request=deepcopy(case["payload"])
+    manifest,lockfile=case["manifest"],case["lock"]
+    for path,raw in request["files"].items():
+        write(path,raw)
+    write("README.md","base\n")
+    write("notes.txt","base\n")
+    git("add",".")
+    git("commit","-qm","independent mirror original")
+    base=git("rev-parse","HEAD")
+    request["revision"]=base
+    write(manifest,"dirty mirror manifest\n")
+    write(lockfile,"dirty mirror lock\n")
+    write("README.md","dirty readme\n")
+    write("notes.txt","staged note\n")
+    git("add","notes.txt")
+    status,index_tree=git("status","--porcelain"),git("write-tree")
+    first=native(["branch-terraform-provider-lock","mirror",base],request)
+    require(first["created"] is True)
+    commit=first["commit"]
+    tree=git("rev-parse",commit+"^{tree}")
+    require(git("rev-parse",commit+"^")==base and first["branch"]==f"renovo/{base}/{tree}")
+    require(set(git("diff","--name-only",base,commit).splitlines())=={manifest,lockfile})
+    candidate={path:git_bytes("show",f"{commit}:{path}").decode() for path in [manifest,lockfile]}
+    require(candidate==case["expected"])
+    repeated=native(["branch-terraform-provider-lock","mirror",base],request)
+    require(repeated["created"] is False and repeated["commit"]==commit)
+    # Independently replay only the provider-lock command on the exact
+    # committed bytes, against the inert mirror and complete platform set.
+    # No provider executable, Terraform init/plan/apply or remote operation.
+    require(observe(root,terraform,mirror,config,case["name"]+"-branch-verified",
+                    candidate[manifest],request["platforms"],existing=candidate[lockfile])==candidate[lockfile])
+    native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+    require(native(["withdraw-local",base,tree,commit])["restored"] is False)
+    native(["restore-local",base,tree,commit],hold=b"renovo: Terraform provider lock verification required\n")
+    require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}")==commit)
+    native(["branch-terraform-provider-lock","mirror",base],request,hold=b"renovo: Terraform mirror branch publication failed\n")
+    require(git("status","--porcelain")==status and git("write-tree")==index_tree
+            and git("rev-parse","HEAD")==base)
+
+
+def replay(root, terraform, binary=None, *, branch=False):
     version = subprocess.run([terraform, "version", "-json"], cwd=root,
                              env=dict(HOME=str(root), CHECKPOINT_DISABLE="1", TF_IN_AUTOMATION="1"),
                              capture_output=True, check=True, timeout=20)
@@ -210,7 +277,7 @@ def replay(root, terraform, binary=None):
         require(not out.returncode and not out.stderr)
         return load(out.stdout)
 
-    for case in fixtures:
+    for index,case in enumerate(fixtures):
         request, expected = case["payload"], case["expected"]
         manifest, lockfile = case["manifest"], case["lock"]
         releases = {}
@@ -235,11 +302,18 @@ def replay(root, terraform, binary=None):
         require(not native(["plan"], dict(snapshot, files=proposal))["groups"])
         native(["verify-terraform-provider-lock", "mirror", BASE],
                dict(request, files=proposal), hold=BAD)
+        if branch:
+            branch_replay(root,terraform,mirror,config,binary,case,index)
     invalid = deepcopy(first["payload"])
     invalid["files"][first["lock"]] = incomplete
     native(["verify-terraform-provider-lock", "mirror", BASE], invalid, hold=BAD)
     metrics.update(native_byte_matches=3, native_repeat_verified=3, ordinary_holds=3,
                    empty_replans=3, stale_holds=3, incomplete_platform_hold=1)
+    if branch:
+        native(["branch-terraform-provider-lock","mirror",BASE],invalid,hold=BAD)
+        metrics.update(reviewed_local_branches=3,branch_exact_pairs=3,branch_repeat_verified=3,
+                       same_commit_retries=3,generic_stage_holds=3,withdrawals=3,generic_restore_holds=3,
+                       withdrawn_republish_holds=3,incomplete_platform_branch_hold=1)
     return metrics
 
 
@@ -247,12 +321,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--terraform", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--branch",action="store_true",help="also compare explicit reviewed local provider branches")
     args = parser.parse_args()
+    if args.branch and args.binary is None:
+        parser.error("--branch requires --binary")
     try:
         require(load(CAPTURE.read_bytes()) == fixture_document())
         with tempfile.TemporaryDirectory() as directory:
             result = replay(Path(directory), args.terraform.resolve(strict=True),
-                            args.binary.resolve(strict=True) if args.binary else None)
+                            args.binary.resolve(strict=True) if args.binary else None, branch=args.branch)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Terraform mirror lock replay failed\n")

@@ -445,6 +445,7 @@ fn run() -> Result<(), String> {
                     | "verify-nuget-lock"
                     | "branch-nuget-lock"
                     | "verify-terraform-provider-lock"
+                    | "branch-terraform-provider-lock"
                     | "verify-nuget-graph"
                     | "branch-nuget-graph"
                     | "verify-go-leaf-sums"
@@ -539,6 +540,9 @@ fn run() -> Result<(), String> {
             Some("verify-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::verify(&bytes, name, base)?)
             }
+            Some("branch-terraform-provider-lock") => {
+                output(&renovo::lockfile::terraform::branch(&bytes, name, base)?)
+            }
             Some("verify-nuget-lock") => {
                 output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
             }
@@ -630,8 +634,10 @@ fn run() -> Result<(), String> {
         command,
         Some(
             "restore-nuget-lock"
+                | "restore-nuget-graph"
                 | "restore-go-leaf-sums"
                 | "stage-check-nuget-lock"
+                | "stage-check-nuget-graph"
                 | "stage-check-go-leaf-sums"
         )
     ) && args.len() == 5
@@ -652,11 +658,17 @@ fn run() -> Result<(), String> {
             Some("restore-nuget-lock") => {
                 renovo::lockfile::nuget::restore(&bytes, name, base, tree, commit)
             }
+            Some("restore-nuget-graph") => {
+                renovo::lockfile::nuget::graph::restore(&bytes, name, base, tree, commit)
+            }
             Some("restore-go-leaf-sums") => {
                 renovo::lockfile::go_sums::leaf::restore(&bytes, name, base, tree, commit)
             }
             Some("stage-check-nuget-lock") => {
                 renovo::lockfile::nuget::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-nuget-graph") => {
+                renovo::lockfile::nuget::graph::stage_check(&bytes, name, base, tree, commit)
             }
             Some("stage-check-go-leaf-sums") => {
                 renovo::lockfile::go_sums::leaf::stage_check(&bytes, name, base, tree, commit)
