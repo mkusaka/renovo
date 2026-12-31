@@ -1,0 +1,51 @@
+{
+  "files": {
+    "repaired-cold-npm-currdir-mcp-server.checkpoint.jsonl.gz": {
+      "decompressed_sha256": "9444f5b0037c974cec1969a1af18fe0d8408e6530cecba8035afd25d5a2fa0fe",
+      "gzip_bytes": 17721,
+      "raw_bytes": 56022
+    },
+    "repaired-cold-npm-currdir-mcp-server.result.json.gz": {
+      "decompressed_sha256": "a313bd5bbebe0f371f302a77de863a03dfdac0a6a4fdc9df096543f41e7611c6",
+      "gzip_bytes": 21302,
+      "raw_bytes": 214430
+    },
+    "repaired-cold-npm-run.meta": {
+      "raw_bytes": 361,
+      "sha256": "a80accf1e62a30989ea765c6c28cd454945f30e4f68801da3a3777cf11023552"
+    },
+    "repaired-cold-npm-synthetic-128.checkpoint.jsonl.gz": {
+      "decompressed_sha256": "7bce19a722491ed43d8f25922a4e96691220913ce5b705c111ca8502b7422fcd",
+      "gzip_bytes": 21208,
+      "raw_bytes": 66101
+    },
+    "repaired-cold-npm-synthetic-128.result.json.gz": {
+      "decompressed_sha256": "f36edfbc597555c286abc09d1530e4ea25feb73bfd4a6c382b326f29a14c80ba",
+      "gzip_bytes": 25295,
+      "raw_bytes": 257255
+    },
+    "repaired-cold-npm-synthetic-32.checkpoint.jsonl.gz": {
+      "decompressed_sha256": "169cba2754ae4713328a06da128a91772cc1f47aa1c97b14f1b3146a6fbdaee2",
+      "gzip_bytes": 17806,
+      "raw_bytes": 55822
+    },
+    "repaired-cold-npm-synthetic-32.result.json.gz": {
+      "decompressed_sha256": "28ba6951c6779c9c5cefb896c0ae4e34f314bd9b0a44f5a122c11f8cde5a2626",
+      "gzip_bytes": 21564,
+      "raw_bytes": 211655
+    },
+    "repaired-cold-npm-synthetic-512.checkpoint.jsonl.gz": {
+      "decompressed_sha256": "5a0cf9d93fcc3173ad718c7123f716232211d8e1c6bcc8b14a8855bdded00235",
+      "gzip_bytes": 25013,
+      "raw_bytes": 82528
+    },
+    "repaired-cold-npm-synthetic-512.result.json.gz": {
+      "decompressed_sha256": "23ffa4c8c3a25dddb159c64d20e64a70d1f13f07689a47a9360ff5afb100af9f",
+      "gzip_bytes": 29467,
+      "raw_bytes": 334410
+    }
+  },
+  "raw_checkpoint_matches_final_all_pairs": true,
+  "schema": 1,
+  "scope": "real pinned equivalent cold tasks, fixed public plus synthetic scale"
+}

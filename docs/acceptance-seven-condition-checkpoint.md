@@ -47,3 +47,24 @@ criterion only as directed; record them as excluded, not completed. Automated
 code, supported build/verification, safe operational procedures, isolated
 synthetic/disposable evidence and all unsupported-behavior classification
 remain in scope.
+
+### Subsequent actual measurement (completed 17:54 UTC)
+
+All four quiet cold operator tasks completed with four balanced non-sampled
+and two separately sampled pairs, actual source and executable identities
+rechecked and exact full normalized output/manifest bytes in every pair.
+Source→native unsampled p50: one public six-declaration case 5,965.94→12.08 ms;
+synthetic 32 5,780.94→22.22 ms; 128 7,537.90→80.48 ms; 512
+7,857.85→560.90 ms. This measures a one-process original source task vs
+three native CLI children (extract, plan, patch), including each runtime
+startup and subprocess I/O; internal work is not identical. On the largest
+case native plan and patch each take about 276 ms p50, versus about 35/28 ms
+at 128, and native total CPU rises 0.286→2.272 s across four tasks. Source
+static analysis identifies the exact same-prefix caret fallback: the batch
+fast path currently admits only exact numeric pins, so each caret edit
+re-locates/parses the whole manifest and clones it. A narrow same-canonical
+prefix batch candidate must prove sequential byte equivalence and existing
+holds before paired exact pre/post timing. Thus P15 remains open; no general
+Renovate workflow multiplier or proven correction yet. [Raw reports and
+measurement limits](benchmark.md) retain actual CPU, latency, RSS/PSS sample
+coverage, I/O and excluded gaps.

@@ -2838,3 +2838,126 @@ Actual quiet balanced timings and sampled memory are still pending:
 no throughput, latency, memory residence, full workload or performance
 improvement claim is made. Eight unit controls pass, including fail-closed
 mismatching normalized report and synthetic alias/link/nested exclusions.
+
+### Actual latest optimized equivalent cold public + synthetic scale
+
+The isolated quiet run with A/C/E stopped (explicit handoff), 17:51:14–
+17:54:13 UTC, completed **exit0 in 179 seconds**. The fixed candidate
+release is commit
+`6fc215d2d50e4aee43bd3cd30bdb33f915c98e7d229c3783d59a8960a44df122`,
+locked official Rust1.101/mold optimized executable, size 18,579,680,
+SHA-256 `0ab144e68ec02aea3377774103a1b131bb501b5c8369b5d09b187996cd270217`.
+It is the candidate artifact, not a deployed or signed production
+release. Original pinned f9ee source and exact Node24.22.3, same scope
+as previously described. Driver `public_npm_operator_cost.py` SHA-256
+`21fcc43a1aecfac32b4d951df2e8bd17fb30b0a1366605f64fd2212cbbae55e5`,
+measurement commit `032a8e9800ff7595a78805985e59e390b4f1747b6ea6351b19cdb771c030984d`.
+One original public project (currdir-mcp-server, six declarations/four
+edits) and the three inert synthetic direct counts each ran the single
+`bump_both` approved mode. **All 24 actual pairs** completed: per case
+four independent unsampled balanced AB/BA pairs and two additional
+independent sampled AB/BA pairs. Every pair matched full canonical
+declaration identities, changes and resulting manifest-byte digest;
+all repetition normalized report digests matched the prior actual
+correctness evidence. The source and executable digests were reverified
+before/after each case. No pair was discarded, timed out or converted
+into a result. The four final reports and four checkpoints match every
+raw pair exactly; [manifest of exact decompressed evidence hashes](benchmark-evidence/repaired-cold-npm-evidence.json)
+links deterministic gzip evidence (179,376 compressed bytes for 1,278,223
+raw result/checkpoint bytes), plus [run metadata](benchmark-evidence/repaired-cold-npm-run.meta).
+The driver measures the complete cold observable task, including Node's
+actual source import, manager extraction, current/filter/bucket and edit
+logic versus native's three real CLI launches. It is not bundled Renovate
+performance, cache-cold disk, equal internal algorithm work, full
+package-manager installation/lock solver, network, SCM, or real service
+throughput. OS cache/background work outside our agents was not controlled.
+
+#### Unsampled cold task wall, CPU and wait4 peak
+
+Wall p50/p95 are milliseconds per completed task; four data points per
+side (p95 is the maximum). Throughput = four serial actual tasks divided
+by their summed task wall time, not concurrency or warm throughput.
+CPU is summed user+system seconds across all reaped children for four
+tasks, separate from wall. Wait4 peak is largest child high-water KiB,
+not summed across native's 12 sequential children, and native inherits
+a roughly 25,400–25,576 KiB launch floor (recorded no-op), not a
+subtracted estimate of its real resident memory. Each original side
+uses four children; native uses 12 because every selected case changes
+its manifest and runs extract/plan/patch.
+
+| Scope | Original/native p50 (ms) | Original/native p95 (ms) | Original/native task/s | Original/native total CPU (s) | Original/native wait4 peak KiB |
+|---|---:|---:|---:|---:|---:|
+| Public currdir 6 | 5965.94 / 12.08 | 6598.10 / 15.40 | 0.1735 / 81.9701 | 31.2998 / 0.04154 | 430980 / 25400 |
+| Synthetic 32 | 5780.94 / 22.22 | 7692.77 / 35.25 | 0.1620 / 42.3041 | 33.1419 / 0.06456 | 448636 / 25548 |
+| Synthetic 128 | 7537.90 / 80.48 | 9016.13 / 88.49 | 0.1363 / 13.0787 | 41.1014 / 0.28635 | 447816 / 25416 |
+| Synthetic 512 | 7857.85 / 560.90 | 8021.85 / 678.69 | 0.1322 / 1.7396 | 39.2057 / 2.27151 | 451796 / 25576 |
+
+Observed serial task throughput ratios are ~472.5x, 261.1x, 95.9x and
+13.16x respectively, with p50 latency ratio ~494.0x/260.2x/93.7x/14.0x.
+These are only the chosen same-observable cold task at these sizes;
+the Node startup/import cost and extra original source work, native
+three-launch cost, native intermediate JSON bytes and distinct runtime
+memory patterns all materially affect the ratios. The raw per-side
+user/sys times, input/output block counts and transport bytes are
+retained. No causal algorithm-only, universal, or exact invoice
+claim is made. In particular the 512 improvement is smaller and its
+native scaling warrants an optimization, not a completed P15 gate.
+
+#### Separate sampled resident-cost observations
+
+Only contiguous valid child intervals (maximum 50ms allowed gap) are
+integrated, never across process launches or unknown intervals. The
+largest interval-observation sample peaks are actual RSS/PSS readings
+on those intervals, not an exact true peak or global process-tree RSS.
+The two sampled pairs perturb task timing and are not folded into the
+unsampled table. `children observed/expected` indicates whether valid
+area was observed for each sequential child. A missing child remains
+unknown; even the fully observed-children cases have unobserved time
+gaps, so the area is a lower-bound observation, not a complete RSS
+residence integral or reliable ratio for total task cost.
+
+| Scope | Original/native RSS peak (KiB) | Original/native PSS peak (KiB) | Original/native RSS GiB-s observed | Original/native PSS GiB-s observed | Original/native children observed/expected |
+|---|---:|---:|---:|---:|---|
+| Public currdir 6 | 431268 / 11324 | 430131 / 10728 | 2.613679 / 0.00009357 | 2.601649 / 0.00008174 | 2/2 ; 3/6 |
+| Synthetic 32 | 445628 / 11976 | 444491 / 11363 | 2.761442 / 0.00011708 | 2.749323 / 0.00010688 | 2/2 ; 5/6 |
+| Synthetic 128 | 443860 / 12104 | 442723 / 11501 | 3.948029 / 0.00093057 | 3.930005 / 0.00088182 | 2/2 ; 6/6 |
+| Synthetic 512 | 441728 / 12708 | 440591 / 12105 | 3.924183 / 0.02112384 | 3.907751 / 0.02009823 | 2/2 ; 6/6 |
+
+Original/native valid observed seconds per two tasks were respectively
+11.751/0.0283, 11.764/0.0247, 17.486/0.0907, 15.904/1.7907. Largest
+observed timestamp gaps (ms, including skipped intervals) were
+69.308/2.612, 138.200/2.876, 106.758/16.561, 79.441/59.743; above
+50ms never contribute estimated area. Especially short public and
+32-input native children have missing intervals. Do not draw a total
+memory-residence reduction ratio from these incomplete samples.
+
+#### Native scaling diagnosis: stage timing and exact source call path
+
+| Scope | Native extract p50 ms | Native plan p50 ms | Native patch p50 ms | Four plan CPU s | Four patch CPU s |
+|---|---:|---:|---:|---:|---:|
+| Public currdir 6 | 5.098 | 3.431 | 2.830 | 0.01504 | 0.01104 |
+| Synthetic 32 | 5.688 | 7.800 | 5.491 | 0.02240 | 0.02248 |
+| Synthetic 128 | 7.464 | 35.390 | 27.583 | 0.14892 | 0.10976 |
+| Synthetic 512 | 5.191 | 276.281 | 275.393 | 1.11829 | 1.13251 |
+
+At 4x input from128→512, native plan and patch time grow ~7.8x/~10.0x,
+while isolated extract does not increase in these samples. This is
+consistent with the exact candidate source path: CLI plan uses
+`publish::check_plan`; patch repeats extraction/planning and uses
+`publish::reconstruct_with`. `providers::npm_batch::visit` currently
+accepts only unprefixed canonical exact three numeric components and
+therefore rejects **all** synthetic caret declarations from its fast
+path (the three frozen selected rosters contain no excluded tool
+registry identities). Both fallback paths then sequentially call
+`transform` → `edit_scoped` → `locate`/JSON scan of the entire evolving
+manifest and copy it for each update, so a single N-update manifest
+has N full scans/copies rather than one. The static branch/call count
+is established; no performance causation is claimed for a new change
+until same-source, same-flags pre/post reproduction. The narrow proposed
+optimization would keep existing unprefixed exact fast path and allow
+only same canonical caret/tilde prefixes on stable numeric3 old/new
+labels, preserving existing one-manifest/non-Bun/non-tool guards,
+full raw matched spans, stale/ambiguity checks, exact source output and
+sequential fallback for unsupported/complex changes and observer vetoes.
+Paired native-only measurements and exact full source/native equality
+must follow before a performance claim for the optimization.
