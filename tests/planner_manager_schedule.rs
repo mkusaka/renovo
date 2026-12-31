@@ -90,6 +90,85 @@ fn manager_windows_override_root_until_kind_or_rule_supersedes_them() {
 }
 
 #[test]
+fn manager_timezone_uses_local_hours_without_changing_other_managers() {
+    for npm in [
+        "npm:{timezone:'Asia/Tokyo',schedule:'* 9 * * MON'}",
+        "npm:{timezone:'Asia/Tokyo'}",
+    ] {
+        let config = format!("{{timezone:'UTC',schedule:'* 9 * * MON',{npm}}}");
+        for (now, expected) in [
+            (MONDAY - 1, vec![]),
+            (MONDAY, vec!["npm:tool"]),
+            (MONDAY + 3599, vec!["npm:tool"]),
+            (MONDAY + 3600, vec![]),
+            (MONDAY + 9 * 3600 - 1, vec![]),
+            (MONDAY + 9 * 3600, vec!["crate:leaf"]),
+            (MONDAY + 10 * 3600 - 1, vec!["crate:leaf"]),
+            (MONDAY + 10 * 3600, vec![]),
+        ] {
+            assert_eq!(names(plan(&config, Some(now))), expected, "{config} at {now}");
+        }
+    }
+}
+
+#[test]
+fn manager_timezone_can_enter_monday_while_the_root_is_still_on_sunday() {
+    let config = "{timezone:'UTC',schedule:'* 0 * * MON',npm:{timezone:'Asia/Tokyo'}}";
+    let sunday = MONDAY - 9 * 3600;
+    for (now, expected) in [
+        (sunday - 1, vec![]),
+        (sunday, vec!["npm:tool"]),
+        (sunday + 3599, vec!["npm:tool"]),
+        (sunday + 3600, vec![]),
+        (MONDAY, vec!["crate:leaf"]),
+        (MONDAY + 3600, vec![]),
+    ] {
+        assert_eq!(names(plan(config, Some(now))), expected, "at {now}");
+    }
+}
+
+#[test]
+fn manager_timezone_skips_and_repeats_local_hours_at_dst_transitions() {
+    const SPRING: u64 = 1_710_054_000;
+    const FALL: u64 = 1_730_613_600;
+    for (hour, now, expected) in [
+        (1, SPRING - 1, vec!["npm:tool"]),
+        (2, SPRING - 1, vec![]),
+        (2, SPRING, vec![]),
+        (2, SPRING + 3599, vec![]),
+        (3, SPRING - 4 * 3600, vec!["crate:leaf"]),
+        (3, SPRING - 1, vec![]),
+        (3, SPRING, vec!["npm:tool"]),
+        (3, SPRING + 3599, vec!["npm:tool"]),
+        (3, SPRING + 3600, vec![]),
+        (1, FALL - 3601, vec![]),
+        (1, FALL - 3600, vec!["npm:tool"]),
+        (1, FALL - 1, vec!["npm:tool"]),
+        (1, FALL, vec!["npm:tool"]),
+        (1, FALL + 3599, vec!["npm:tool"]),
+        (1, FALL + 3600, vec![]),
+    ] {
+        let config = format!(
+            "{{timezone:'UTC',schedule:'* {hour} * * SUN',npm:{{timezone:'America/New_York'}}}}"
+        );
+        assert_eq!(names(plan(&config, Some(now))), expected, "{config} at {now}");
+    }
+}
+
+#[test]
+fn unrestricted_manager_does_not_require_regional_clock_conversion() {
+    let cutoff = Some(4_102_444_800);
+    for config in [
+        "{npm:{timezone:'Asia/Tokyo'}}",
+        "{npm:{timezone:'Asia/Tokyo',schedule:[]}}",
+    ] {
+        assert_eq!(names(plan(config, cutoff)), ["crate:leaf", "npm:tool"]);
+    }
+    let restricted = "{npm:{timezone:'Asia/Tokyo',schedule:'* 9 * * MON'}}";
+    assert!(!plan(restricted, cutoff).status.success());
+}
+
+#[test]
 fn manager_clear_is_distinct_from_inheritance_and_preserves_migration() {
     assert!(names(plan("{schedule:'* 0 * * MON',npm:{}}", Some(MONDAY + 3600))).is_empty());
     for clear in ["[]", "null", "'at any time'"] {
@@ -132,6 +211,8 @@ fn schedule_requires_a_clock_and_invalid_manager_options_remain_rejected() {
         "{schedule:null}",
         "{patch:{schedule:null}}",
         "{npm:{schedule:[0]}}",
+        "{npm:{timezone:'No/Such_Zone'}}",
+        "{npm:{timezone:42}}",
         "{npm:{schedule:'17 0 * * MON'}}",
         "{npm:{schedule:'* 0 * * MON',automerge:true}}",
         "{unrecognized:{schedule:'* 0 * * MON'}}",
@@ -156,18 +237,21 @@ fn actions_digest_review_obeys_the_manager_window() -> Result<(), String> {
     };
     let config = "{schedule:'* 0 * * MON','github-actions':{schedule:'* 1 * * MON'}}";
     let metadata = br#"{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}"#;
-    for (now, expected) in [
-        (MONDAY + 3599, Status::OutsideSchedule),
-        (MONDAY + 3600, Status::ChecksPassed),
-    ] {
-        let time = TimeContext {
-            now,
-            published: BTreeMap::new(),
-        };
-        assert_eq!(
-            review(config, workflow, &approval, "v1.2.3", metadata, &time)?.status,
-            expected
-        );
+    let tokyo = "{schedule:'* 10 * * MON','github-actions':{timezone:'Asia/Tokyo'}}";
+    for policy in [config, tokyo] {
+        for (now, expected) in [
+            (MONDAY + 3599, Status::OutsideSchedule),
+            (MONDAY + 3600, Status::ChecksPassed),
+        ] {
+            let time = TimeContext {
+                now,
+                published: BTreeMap::new(),
+            };
+            assert_eq!(
+                review(policy, workflow, &approval, "v1.2.3", metadata, &time)?.status,
+                expected
+            );
+        }
     }
     Ok(())
 }

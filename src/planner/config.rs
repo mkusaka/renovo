@@ -317,6 +317,10 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                         "updateInternalDeps" if !npm => {
                             return Err("unsupported manager option".into());
                         }
+                        "timezone" if entry.is_string() => {
+                            validate_replacement(&field, &entry)?;
+                            previous.insert(field, entry);
+                        }
                         "schedule" if entry.is_null() => {
                             // An explicit manager null clears the inherited window.
                             previous.insert(field, json!([]));

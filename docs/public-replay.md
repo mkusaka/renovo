@@ -651,12 +651,20 @@ commit with the same tree and a different parent.
 
 ### Withdrawing the first group
 
-For each nonempty repository in both object formats the same trial now
-withdraws its first candidate after the simulated writer restores the
-original tip. It checks the exact recovery ref, requires a retry to fail
-without output and checks both refs again. Restoration must consume the
-recovery ref and allow reuse of the original commit without recreating
-the branch. Only the disposable local repository is modified.
+For each nonempty repository in both object formats, the trial withdraws
+its first candidate after the simulated writer restores the original tip.
+The candidate branch must be absent, the recovery ref must name the
+approved commit, and staging and branch retry must fail without writing
+a result.
+
+The trial then recreates the absent branch at the approved commit to model
+an interrupted external restoration. With both direct refs at that commit,
+withdrawal, restoration, staging and branch retry must all reject the state
+with empty standard output. Both refs must still name the approved commit.
+The trial deletes the branch it created only if the tip still matches.
+Restoration must then consume the recovery ref and allow reuse of the
+original commit without recreating the branch. Only the disposable local
+repository is modified.
 
 ### Contention replay
 
@@ -698,6 +706,17 @@ The sum of child peaks bounds the batch conservatively. It cannot show
 that all four peaks coincided. The slowest concurrent duration is an
 observation, outside the serial median gate. This exercise does not
 authorize activation.
+
+For a second pass with Linux process sampling, append
+`--observe-overlap-if-available`. The reference driver uses this mode.
+The sampler checks all four output digests again. It reports the
+number of batches with samples and the total complete sweeps. RSS
+and proportional set size (PSS) sums appear only when at least one
+sweep covers all four children. Each maximum may come from a different
+sweep. Short processes can exit between reads, so these observations
+can miss a peak. Use `--observe-overlap` to require at least one complete
+sweep in every batch. Both modes retain the independent child peak
+limits and reject changed output.
 
 ### Concurrent local recovery
 

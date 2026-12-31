@@ -38,6 +38,10 @@ class ManagerScheduleOracleTests(unittest.TestCase):
         self.reference[1][3] = [npm]
         self.reference[4][0] = [npm]
         self.reference[6][7] = [npm]
+        self.reference[8][1] = [npm]
+        self.reference[8][11] = [cargo]
+        self.reference[12][15] = [npm]
+        self.reference[12][16] = [npm]
         self.responses = [
             native_response(groups) for windows in self.reference for groups in windows
         ]
@@ -47,10 +51,22 @@ class ManagerScheduleOracleTests(unittest.TestCase):
         run.side_effect = self.responses
         files = {"package.json": "original npm bytes", "Cargo.toml": "original Cargo bytes"}
         report = oracle.replay("renovo", files, self.configs, self.reference)
-        self.assertEqual(report, dict(revision=oracle.REVISION, profiles=8, decisions=160, different=0))
+        self.assertEqual(report, dict(revision=oracle.REVISION, profiles=13, decisions=468, different=0))
         snapshots = [json.loads(call.kwargs["input"]) for call in run.call_args_list]
         self.assertTrue(all(snapshot["files"] == files for snapshot in snapshots))
         stride = len(oracle.INSTANTS)
+        self.assertEqual([instant - oracle.MONDAY for instant in oracle.INSTANTS[10:14]],
+                         [32399, 32400, 35999, 36000])
+        self.assertEqual([instant - oracle.MONDAY for instant in oracle.INSTANTS[14:]],
+                         [-32401, -32400, -28801, -28800])
+        zones = [json.loads(snapshots[i * stride]["config"]) for i in range(8, 13)]
+        for policy in zones:
+            self.assertEqual(policy["timezone"], "UTC")
+            self.assertEqual(policy["npm"]["timezone"], "Asia/Tokyo")
+        self.assertNotIn("schedule", zones[0]["npm"])
+        self.assertEqual(zones[1]["npm"]["schedule"], zones[0]["schedule"])
+        self.assertEqual(zones[2]["patch"]["schedule"], [zones[0]["schedule"]])
+        self.assertEqual(zones[3]["packageRules"][-1]["schedule"], [zones[0]["schedule"]])
         self.assertEqual([snap["time"]["now"] for snap in snapshots[:stride]], oracle.INSTANTS)
         self.assertEqual(
             [json.loads(snapshots[i * stride]["config"])["npm"]["schedule"] for i in (2, 3, 4)],

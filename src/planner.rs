@@ -29,7 +29,7 @@ pub(crate) use matching::Patterns;
 use matching::{Constraint, Current, PathFilter};
 use semver::Version;
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 pub use time::TimeContext;
 use time::{Age, Schedule};
 use versioning::{Versioning, format_pin, rounded_image_cmp};
@@ -87,6 +87,7 @@ struct Config {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ManagerOptions {
     schedule: Option<Schedule>,
+    timezone: Option<time::Zone>,
     #[serde(default, deserialize_with = "time::age_override")]
     minimum_release_age: Option<Age>,
     #[serde(default, deserialize_with = "time::age_override")]
@@ -265,6 +266,10 @@ impl Config {
         self.managers
             .get(manager)
             .and_then(|opts| opts.range_strategy)
+    }
+
+    fn manager_zone(&self, manager: &str) -> Option<time::Zone> {
+        self.managers.get(manager).and_then(|opts| opts.timezone)
     }
 
     // Return the manager-local exclusions only for eligible manifests.
@@ -969,9 +974,10 @@ fn plan_eligible(
     if source_rules && sources.is_none() {
         return Err("source URL rules require explicit metadata".into());
     }
-    let clock = time
+    let root_clock = time
         .map(|t| cfg.timezone.unwrap_or_default().clock(t.now))
         .transpose()?;
+    let mut manager_clocks = BTreeMap::new();
     let mut display_names =
         (cfg.group_single_updates.is_some() || cfg.scoped_display()).then(BTreeMap::new);
     if cfg.enabled == Some(false) {
@@ -1234,11 +1240,27 @@ fn plan_eligible(
         if let Some(policy) = &mut digest_policy {
             policy.discard_unused_slug(policies.iter().filter_map(|p| p.group.and(p.slug)));
         }
+        let mut permits = |schedule: &Schedule| -> Result<bool, String> {
+            if schedule.unrestricted() {
+                return Ok(true);
+            }
+            let Some(zone) = cfg.manager_zone(&dep.manager) else {
+                return schedule.permits(root_clock);
+            };
+            let Some(time) = time else {
+                return schedule.permits(None);
+            };
+            let clock = match manager_clocks.entry(dep.manager.as_str()) {
+                Entry::Occupied(entry) => *entry.get(),
+                Entry::Vacant(entry) => *entry.insert(zone.clock(time.now)?),
+            };
+            schedule.permits(Some(clock))
+        };
         for policy in &mut policies {
             if policy.enabled
                 && let Some(schedule) = policy.schedule
             {
-                policy.enabled = schedule.permits(clock)?;
+                policy.enabled = permits(schedule)?;
                 // This window may suppress a desired update before lookup.
                 // That absence alone cannot establish that an open PR is stale.
                 schedule_filtered |= !policy.enabled;
@@ -1580,7 +1602,7 @@ fn plan_eligible(
                     }
                 }
                 if let Some(schedule) = policy.schedule
-                    && !schedule.permits(clock)?
+                    && !permits(schedule)?
                 {
                     schedule_filtered = true;
                     continue;
@@ -1817,6 +1839,107 @@ mod tests {
     const GO_OLDER: &str = "v0.0.0-20231107155348-4ab92cf65dd2";
     const GO_LOOKUP: &str = "go:github.com/motemen/go-loghttp";
     const GO_NOW: u64 = 1_704_067_200; // Monday 00:00 UTC
+
+    #[test]
+    fn manager_timezone_controls_planning_and_preflight() -> Result<(), String> {
+        const CONFIG: &str = "{schedule:'* 9 * * MON',npm:{timezone:'Asia/Tokyo'}}";
+        let files = BTreeMap::<String, String>::from([
+            (
+                "package.json".into(),
+                r#"{"dependencies":{"tool":"1.0.0"}}"#.into(),
+            ),
+            (
+                "Cargo.toml".into(),
+                "[package]\nname = 'demo'\nversion = '0.1.0'\n[dependencies]\nserde = '=1.0.0'\n"
+                    .into(),
+            ),
+        ]);
+        let mut deps = crate::providers::extract("package.json", &files["package.json"])?;
+        deps.extend(crate::providers::extract("Cargo.toml", &files["Cargo.toml"])?);
+        assert_eq!(deps.len(), 2);
+        let releases = BTreeMap::from([
+            ("npm:tool".into(), vec!["1.0.1".into()]),
+            ("crate:serde".into(), vec!["1.0.1".into()]),
+        ]);
+        let (prepared, _) = prepare(&[CONFIG], &BTreeMap::new())?;
+        for (now, manager, eligible) in [
+            (GO_NOW - 1, None, [false, false]),
+            (GO_NOW, Some("npm"), [true, false]),
+            (GO_NOW + 3599, Some("npm"), [true, false]),
+            (GO_NOW + 3600, None, [false, false]),
+            (GO_NOW + 9 * 3600, Some("cargo"), [false, true]),
+        ] {
+            let time = TimeContext {
+                now,
+                published: BTreeMap::new(),
+            };
+            let result = plan_eligible(
+                &prepared,
+                &deps,
+                Resolution::Catalog(&releases),
+                Some(&time),
+                None,
+                Some(&files),
+                &[],
+            )?;
+            assert_eq!(result.report.groups.len(), usize::from(manager.is_some()));
+            assert_eq!(
+                result
+                    .report
+                    .groups
+                    .first()
+                    .map(|group| group.updates[0].dep.manager.as_str()),
+                manager
+            );
+            let mut rows = [false, false];
+            plan_eligible(
+                &prepared,
+                &deps,
+                Resolution::Preflight(&mut rows),
+                Some(&time),
+                None,
+                Some(&files),
+                &[],
+            )?;
+            assert_eq!(rows, eligible);
+        }
+
+        let config = r#"{
+            timezone:'UTC', schedule:'* 9 * * MON', npm:{timezone:'Asia/Tokyo'},
+            packageRules:[{matchManagers:['npm'],matchUpdateTypes:['patch'],schedule:'* 10 * * MON'}]
+        }"#;
+        let time = TimeContext {
+            now: GO_NOW + 3600,
+            published: BTreeMap::new(),
+        };
+        let (groups, warnings) = plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&time),
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates[0].dep.manager, "npm");
+        Ok(())
+    }
+
+    #[test]
+    fn manager_timezone_is_retained_by_inspection() {
+        let valid = "{npm:{timezone:'Asia/Tokyo',schedule:'* 9 * * MON'}}";
+        assert_eq!(inspect::inspect(valid), inspect::Report::default());
+        for invalid in [
+            "{npm:{timezone:'unavailable'}}",
+            "{npm:{timezone:null}}",
+            "{packageRules:[{timezone:'Asia/Tokyo'}]}",
+        ] {
+            // Unknown rule fields are reported separately from malformed retained values.
+            assert_ne!(inspect::inspect(invalid), inspect::Report::default());
+        }
+    }
 
     fn go_pseudo_plan(
         config: &str,

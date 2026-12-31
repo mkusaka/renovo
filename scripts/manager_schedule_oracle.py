@@ -20,7 +20,8 @@ MANAGERS = {
                   name="rustix", current="1.1.7", target="1.1.8"),
 }
 MONDAY = 1704067200
-INSTANTS = [MONDAY + delta for delta in (-1, 0, 3599, 3600, 7199, 7200, 10799, 10800, 14399, 14400)]
+INSTANTS = [MONDAY + delta for delta in (-1, 0, 3599, 3600, 7199, 7200, 10799, 10800, 14399, 14400,
+                                           32399, 32400, 35999, 36000, -32401, -32400, -28801, -28800)]
 ROOT = "* 0 * * MON"
 MANAGER = "* 1 * * MON"
 KIND = "* 2 * * MON"
@@ -96,6 +97,13 @@ def policies():
     yield dict(base, npm=dict(schedule=MANAGER), patch=dict(schedule=[KIND]),
                packageRules=[*base_rules, override])
     yield dict(base, npm=dict(schedule=[MANAGER]), cargo=dict(schedule=[RULE]))
+    tokyo = dict(timezone="Asia/Tokyo")
+    morning = "* 9 * * MON"
+    yield dict(base, schedule=morning, npm=tokyo)
+    yield dict(base, npm=dict(tokyo, schedule=morning))
+    yield dict(base, npm=tokyo, patch=dict(schedule=[morning]))
+    yield dict(base, npm=tokyo, packageRules=[*base_rules, dict(override, schedule=[morning])])
+    yield dict(base, npm=tokyo)
 
 
 def public_files(public):
@@ -140,7 +148,7 @@ def replay(binary, files, configs, reference):
             expected = dict(schema=1, groups=groups, warnings=[])
             require(normalize(load(proc.stdout), reference=False, require_checked_files=True)
                     == normalize(expected, reference=True))
-    require(len(configs) == len(reference) == 8)
+    require(len(configs) == len(reference) == 13)
     return dict(revision=REVISION, profiles=len(configs),
                 decisions=len(configs) * len(INSTANTS) * len(MANAGERS), different=0)
 

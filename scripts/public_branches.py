@@ -146,6 +146,20 @@ def trial(binary, files, object_format="sha1", *, contested=False):
                         rejected_stage(tree, tip)
                         require(git("rev-parse", recovery) == tip)
                         require(not git("for-each-ref", "--format=%(refname)", ref))
+                        # An interrupted external restoration can leave two
+                        # direct refs at the same approved commit.
+                        git("update-ref", "--no-deref", ref, tip, "0" * len(tip))
+                        for blocked_action in ("restore-local", "withdraw-local"):
+                            held = subprocess.run((binary, blocked_action, base, tree, tip),
+                                                  cwd=root, env=env, input=b"",
+                                                  capture_output=True, timeout=25)
+                            require(held.returncode == 1 and not held.stdout and
+                                    held.stderr == b"renovo: conflicting candidate or recovery ref\n")
+                            require(git("rev-parse", ref) == git("rev-parse", recovery) == tip)
+                        rejected_stage(tree, tip)
+                        rejected_retry(name, b"conflicting candidate or recovery ref")
+                        require(git("rev-parse", ref) == git("rev-parse", recovery) == tip)
+                        git("update-ref", "--no-deref", "-d", ref, tip)
                 require(json.loads(run(binary, "stage-check", base, tree, tip)) == inspected)
                 reused = command("branch", name, base)
                 require(not reused["created"] and reused["commit"] == tip)

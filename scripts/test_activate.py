@@ -275,6 +275,37 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
             self.assertFalse(list(self.root.glob("staging-*")))
             self.assertEqual(switch(self.root, second, b"first")["current"], self.first)
 
+    def test_staging_recovery_sync_failure_is_safe_to_retry(self):
+        binary = b"second"
+        selected = hashlib.sha256(binary).hexdigest()
+        target = self.root / selected
+        staging = self.root / ("staging-" + "a" * 32)
+        target.write_bytes(binary)
+        target.chmod(0o500)
+        os.link(target, staging)
+        self.assertEqual(target.stat().st_nlink, 2)
+
+        def fail_after_unlink(fd):
+            self.assertTrue(os.path.samestat(os.fstat(fd), self.root.stat()))
+            self.assertFalse(staging.exists())
+            self.assertEqual(target.stat().st_nlink, 1)
+            self.assertEqual(current(self.root), self.first)
+            raise OSError("staging recovery sync unavailable")
+
+        with patch("activate.os.fsync", side_effect=fail_after_unlink) as sync:
+            with self.assertRaisesRegex(OSError, "staging recovery sync unavailable"):
+                switch(self.root, self.first, binary)
+        sync.assert_called_once()
+        self.assertEqual(current(self.root), self.first)
+        self.assertEqual(target.read_bytes(), binary)
+        self.assertFalse(list(self.root.glob("pending-*")))
+
+        self.assertEqual(switch(self.root, self.first, binary),
+                         {"previous": self.first, "current": selected})
+        with patch("activate.os.replace", side_effect=AssertionError("unexpected rename")):
+            self.assertEqual(switch(self.root, selected, binary),
+                             {"previous": selected, "current": selected})
+
     def test_unrelated_hard_link_is_not_recovered(self):
         second = self.root / hashlib.sha256(b"second").hexdigest()
         second.write_bytes(b"second")

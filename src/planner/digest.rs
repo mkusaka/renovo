@@ -172,6 +172,8 @@ pub fn review(
             .checked_add(policy.buffer.0)
             .ok_or("minimum release age overflow")?
     };
+    let local = cfg.manager_zone(&dep.manager);
+    let zone = local.or(cfg.timezone).unwrap_or_default();
     let status = if cfg.enabled == Some(false)
         || cfg
             .enabled_managers
@@ -186,7 +188,8 @@ pub fn review(
     {
         Status::Disabled
     } else if let Some(schedule) = policy.schedule
-        && !schedule.permits(Some(cfg.timezone.unwrap_or_default().clock(time.now)?))?
+        && !schedule.unrestricted()
+        && !schedule.permits(Some(zone.clock(time.now)?))?
     {
         Status::OutsideSchedule
     } else if age > 0 {

@@ -1020,6 +1020,15 @@ use the 01:00 hour, and npm patches use the 02:00 hour. Supply a trusted
 clock for a restricted window. An allowed window does not bypass version
 selection, minimum release age or the approval requirements for a write.
 
+A manager can override the root `timezone` for its effective window.
+For example, with root UTC and schedule `* 9 * * MON`, adding
+`"npm": {"timezone": "Asia/Tokyo"}` lets npm run at 00:00 UTC on
+Monday while Cargo waits until 09:00 UTC. The same manager clock applies
+when a patch or package rule replaces the schedule. A Tokyo midnight window on Monday starts at 15:00 UTC on Sunday.
+Both managers use the same trusted timestamp. A manager override
+only needs a regional clock when an enabled schedule has a window.
+An explicit wildcard cron still requires a valid instant. Release age is an elapsed duration.
+
 The specialized npm, Yarn and pnpm development pin previews have no
 trusted clock. They reject manager schedules, path filters, exclusions
 and disabled npm configuration. They still accept the reviewed
@@ -1027,8 +1036,8 @@ and disabled npm configuration. They still accept the reviewed
 
 The [manager schedule comparison](../scripts/manager_schedule_oracle.py)
 uses declarations from the pinned public Pi and Lunox manifests with
-synthetic policies and proposed patches. It checks eight profiles at
-ten UTC instants, including the seconds on either side of each boundary.
+synthetic policies and proposed patches. It checks thirteen profiles at
+eighteen UTC instants, including the seconds on either side of each boundary.
 
 `schedule` accepts one schedule string or an array (OR). The examples
 below use the default UTC clock. A schedule can use five-field cron

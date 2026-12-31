@@ -2199,3 +2199,43 @@ and other project stems remain independent. The group indexes proposed
 paths once, so a group with several projects needs a single inventory
 scan. Separate groups still scan separately. Formatting passed. The new
 CLI cases await hosted execution.
+
+### Main verification at 984cbf4
+
+[CI](https://github.com/mkusaka/renovo/actions/runs/52858728449)
+passed 1,501 Nextest cases with 34 skipped and 630 Python tests.
+Both NuGet snapshot CLI regressions passed.
+[Preview builds](https://github.com/mkusaka/renovo/actions/runs/52858728510)
+passed on x86_64 and aarch64. Push builds skipped signing.
+
+[Reference checks](https://github.com/mkusaka/renovo/actions/runs/52858728505)
+passed all 16 Kani harnesses, 1,403,262 fuzz iterations and coverage
+floors (93.01% lines, 94.31% functions, 90.22% regions).
+The pinned comparison passed all 27 public replay stages. Manager
+schedule and age decisions matched in 160 and 192 comparisons respectively.
+All 16 npm history pairs matched without warnings or budget violations.
+Four mixed batches peaked at 17,436 KiB per child and 69,488 KiB for
+the largest sum of child peaks. The slowest concurrent child took 2.94 ms.
+These observations do not include mixed-batch overlap sampling.
+
+### Next compatibility and recovery checks
+
+The timezone extension adds five policies and eight additional instants
+to the public schedule comparison. The Linux sampler checks overlapping
+resident memory for different inputs. The activation regression injects
+a recovery directory sync failure after removing a staging hard link
+and before switching the active pointer. It exercises retry semantics
+without simulating a power cut. These changes await hosted validation.
+
+The new Python checks passed 47 focused tests locally. Five runs of the
+13 mixed sampler tests also passed. A Python echo fixture exercised
+four distinct reports of 2, 8 and 16 MiB each in separate trials. The
+sampler recorded 8, 24 and 37 complete sweeps respectively. A combined
+1 KiB limit rejected the batch. These controls exercise the measurement
+code and do not establish Renovo memory usage.
+
+The Git recovery fixture also creates an ambiguous state with both
+direct refs at the same tip. Local Git controls for SHA-1 and SHA-256
+confirmed stale lease refusal and exact-tip cleanup while preserving
+the recovery ref, HEAD, index and work tree. Native command behavior
+in that state remains subject to the public replay.

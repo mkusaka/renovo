@@ -2,11 +2,14 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import call, patch
 
 import mixed_shadow
+from parallel_memory import NoOverlappingSample
 from rollout_shadow import inspect
 
 
@@ -63,6 +66,108 @@ class MixedShadow(unittest.TestCase):
                  self.max_rss, max_total_kib=self.max_total, output_limit=mixed_shadow.OUTPUT_LIMIT)
             for ordered in (self.snapshots[:4], self.snapshots[4:])
         ])
+
+    def test_overlap_uses_distinct_inputs_and_aggregates_sampled_maxima(self):
+        with patch.object(mixed_shadow, "observe", side_effect=[
+            dict(simultaneous_plans=4, complete_sweeps=2,
+                 sampled_peak_sum_rss_kib=40, sampled_peak_sum_pss_kib=31),
+            dict(simultaneous_plans=4, complete_sweeps=1,
+                 sampled_peak_sum_rss_kib=43, sampled_peak_sum_pss_kib=28),
+        ]) as observe:
+            report = self.measure(observe_overlap=True)
+        self.assertEqual(report["overlap"], dict(
+            batches_sampled=2, complete_sweeps=3,
+            sampled_peak_sum_rss_kib=43, sampled_peak_sum_pss_kib=31,
+        ))
+        self.assertEqual(observe.call_args_list, [
+            call(self.binary, [(data, bytes.fromhex(self.report_digest(data))) for data in batch],
+                 output_limit=mixed_shadow.OUTPUT_LIMIT)
+            for batch in (self.snapshots[:4], self.snapshots[4:])
+        ])
+        self.assertEqual(self.concurrent.call_count, 2)
+
+    def test_optional_missing_overlap_omits_memory_estimates(self):
+        with patch.object(mixed_shadow, "observe", side_effect=NoOverlappingSample()):
+            report = self.measure(observe_overlap=True, allow_missing_overlap=True)
+        self.assertEqual(report["overlap"], dict(batches_sampled=0, complete_sweeps=0))
+        self.assertEqual(self.concurrent.call_count, 2)
+
+    def test_optional_missing_overlap_retains_other_batches_samples(self):
+        with patch.object(mixed_shadow, "observe", side_effect=[
+            NoOverlappingSample(),
+            dict(simultaneous_plans=4, complete_sweeps=1,
+                 sampled_peak_sum_rss_kib=43, sampled_peak_sum_pss_kib=28),
+        ]):
+            report = self.measure(observe_overlap=True, allow_missing_overlap=True)
+        self.assertEqual(report["overlap"], dict(
+            batches_sampled=1, complete_sweeps=1,
+            sampled_peak_sum_rss_kib=43, sampled_peak_sum_pss_kib=28,
+        ))
+
+    def test_strict_missing_overlap_stops_after_first_batch(self):
+        with patch.object(mixed_shadow, "observe", side_effect=NoOverlappingSample()):
+            with self.assertRaises(NoOverlappingSample):
+                self.measure(observe_overlap=True)
+        self.assertEqual(self.audit.call_count, 4)
+        self.concurrent.assert_called_once()
+
+    def test_optional_overlap_propagates_report_drift(self):
+        with patch.object(mixed_shadow, "observe", side_effect=ValueError("concurrent report drift")):
+            with self.assertRaisesRegex(ValueError, "concurrent report drift"):
+                self.measure(observe_overlap=True, allow_missing_overlap=True)
+        self.assertEqual(self.audit.call_count, 4)
+        self.concurrent.assert_called_once()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux procfs observation")
+    def test_real_linux_observer_verifies_distinct_reports_and_reaps_children(self):
+        self.binary = Path(sys.executable).resolve()
+        children = []
+        spawn = subprocess.Popen
+        with TemporaryDirectory() as work:
+            Path(work, "plan").write_text(
+                "import sys, time\n"
+                "payload = sys.stdin.buffer.read()\n"
+                "time.sleep(0.05)\n"
+                "sys.stdout.buffer.write(b'report/' + payload)\n",
+                encoding="utf-8",
+            )
+
+            def launch(argv, **options):
+                self.assertEqual(argv, [self.binary, "plan"])
+                child = spawn(argv, cwd=work, **options)
+                children.append(child)
+                return child
+
+            with patch("parallel_memory.subprocess.Popen", side_effect=launch):
+                report = self.measure(observe_overlap=True, allow_missing_overlap=True)
+                self.assertEqual(len(children), 8)
+                self.assertTrue(all(child.poll() == 0 and child.stdout.closed for child in children))
+                overlap = report["overlap"]
+                self.assertIn(overlap["batches_sampled"], (0, 1, 2))
+                if overlap["batches_sampled"]:
+                    self.assertGreaterEqual(overlap["complete_sweeps"], overlap["batches_sampled"])
+                    self.assertGreater(overlap["sampled_peak_sum_pss_kib"], 0)
+                    self.assertLessEqual(overlap["sampled_peak_sum_pss_kib"],
+                                         overlap["sampled_peak_sum_rss_kib"])
+                else:
+                    self.assertEqual(overlap, dict(batches_sampled=0, complete_sweeps=0))
+
+                self.audit.reset_mock()
+                first, second, *_ = self.snapshots
+                swapped = {first: second, second: first}
+                self.audit.side_effect = lambda data, *_: (
+                    self.good, self.report_digest(swapped.get(data, data))
+                )
+                with self.assertRaisesRegex(ValueError, "concurrent report drift"):
+                    self.measure(observe_overlap=True, allow_missing_overlap=True)
+                self.assertEqual(self.audit.call_count, 4)
+                self.assertEqual(len(children), 12)
+                self.assertTrue(all(child.poll() is not None and child.stdout.closed for child in children))
+
+    def test_overlap_is_disabled_by_default(self):
+        with patch.object(mixed_shadow, "observe") as observe:
+            self.assertNotIn("overlap", self.measure())
+        observe.assert_not_called()
 
     def test_rejects_wrong_approval_invalid_limits_and_incomplete_batches_before_audit(self):
         for overrides in (
