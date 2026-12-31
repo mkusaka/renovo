@@ -133,6 +133,26 @@ def podman_env():
     return env
 
 
+def check_inspected_image(status, raw, expected):
+    # Podman CLI/formatted output can spell the same content ID as bare
+    # lowercase hex or sha256:<hex>. Compare the full identity, not the
+    # spelling, for both required local inspections.
+    if status != 0:
+        raise FixtureFailure(CURRENT_STAGE, "image_inspect_command_failed", status)
+    try:
+        rows = json.loads(raw)
+        if type(rows) is not list or len(rows) != 1 or type(rows[0]) is not dict:
+            raise ValueError
+        identity = rows[0].get("Id")
+        if type(identity) is not str or not re.fullmatch(r"(?:sha256:)?[a-f0-9]{64}", identity):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise FixtureFailure(CURRENT_STAGE, "image_inspect_identity_shape") from None
+    canonical = "sha256:" + identity.removeprefix("sha256:")
+    if canonical != expected:
+        raise FixtureFailure(CURRENT_STAGE, "image_inspect_identity_mismatch")
+
+
 def verify_image(image, env):
     stage("rootless_identity")
     checked(os.getuid()!=0 and re.fullmatch(r"sha256:[a-f0-9]{64}",image),"expected rootless preloaded image ID")
@@ -144,17 +164,13 @@ def verify_image(image, env):
     checked(host["security"]["rootless"] is True and host["cgroupVersion"]=="v2","rootless cgroup-v2 required")
     stage("local_image_inspect")
     status,out,_=bounded([PODMAN,"image","inspect",image],env)
-    checked(status==0,"pinned local Ruby image absent")
-    row,=json.loads(out)
-    checked(row["Id"]==image,"preloaded Ruby image identity mismatch")
+    check_inspected_image(status,out,image)
     # A multiarch pull may store a platform digest plus the requested
     # manifest alias. Resolve the fixed digest as a second local inspect;
     # no pull or network operation is allowed here.
     stage("fixed_digest_inspect")
     status,out,_=bounded([PODMAN,"image","inspect",PIN],env)
-    checked(status==0,"pinned Ruby digest not available locally")
-    fixed,=json.loads(out)
-    checked(fixed["Id"]==image,"pinned Ruby digest does not match the selected image")
+    check_inspected_image(status,out,image)
 
 
 def run_isolated(image, source, env):
