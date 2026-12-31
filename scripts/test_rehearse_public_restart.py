@@ -157,6 +157,36 @@ class PublicRestart(unittest.TestCase):
             restart.rehearse(*self.builds, self.corpus, self.scratch, packages=("old", "new"))
         self.assertFalse(list(self.scratch.iterdir()))
 
+    def test_repeat_requires_paired_packages_and_overlap(self):
+        with patch.object(restart, "rehearse") as rehearse:
+            for cycles, packages, overlap in [(0, (), True), (21, (), True), (True, (), True),
+                                               (2, None, True), (2, ("a", "b"), False)]:
+                with self.assertRaises(ValueError):
+                    restart.repeat(MagicMock(cycles=cycles, packages=packages, overlap=overlap))
+            rehearse.assert_not_called()
+
+    def test_repeat_rejects_drift_and_remaining_children(self):
+        args = MagicMock(cycles=2, packages=("a", "b"), overlap=True)
+        with patch.object(restart, "rehearse", side_effect=[{"ok": 1}, {"ok": 2}]), \
+                patch.object(os, "waitid", side_effect=ChildProcessError), self.assertRaises(ValueError):
+            restart.repeat(args)
+        with patch.object(restart, "rehearse", return_value={"ok": 1}), \
+                patch.object(os, "waitid", return_value=None), self.assertRaises(ValueError):
+            restart.repeat(args)
+        with patch.object(restart, "rehearse", return_value={"ok": 1}), \
+                patch.object(os, "listdir", side_effect=[[], ["leak"]]), self.assertRaises(ValueError):
+            restart.repeat(args)
+
+    def test_repeat_keeps_the_single_cycle_format(self):
+        args = MagicMock(cycles=1, packages=None, overlap=False)
+        with patch.object(restart, "rehearse", return_value={"ok": 1}):
+            self.assertEqual(restart.repeat(args), {"ok": 1})
+            args.cycles, args.packages, args.overlap = 2, ("a", "b"), True
+            with patch.object(os, "waitid", side_effect=ChildProcessError):
+                report = restart.repeat(args)
+            self.assertEqual(report["cycles"], 2)
+            self.assertEqual(report["per_cycle"], {"ok": 1})
+
     def test_deadline_kills_and_reaps_child_that_does_not_read_stdin(self):
         executable = shutil.which("sleep")
         if not executable:

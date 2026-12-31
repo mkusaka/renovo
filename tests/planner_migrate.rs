@@ -65,3 +65,27 @@ fn duplicate_options_and_non_finite_numbers_do_not_disappear() {
         assert!(migrate(input).is_err());
     }
 }
+
+#[test]
+fn legacy_manager_and_datasource_arrays_use_current_rule_keys() -> Result<(), String> {
+    let input = "{packages:[{managers:['regex'],datasources:['node'],groupName:'tools'},{managers:['npm'],datasources:['npm'],groupName:'npm'}]}";
+    let output = migrate(input)?;
+    let doc: Value = serde_json::from_str(&output).map_err(|err| err.to_string())?;
+    assert_eq!(
+        doc,
+        json!({"packageRules":[
+            {"matchManagers":["custom.regex"],"matchDatasources":["node-version"],"groupName":"tools"},
+            {"matchManagers":["npm"],"matchDatasources":["npm"],"groupName":"npm"}
+        ]})
+    );
+    assert_eq!(migrate(&output)?, output);
+    for invalid in [
+        "{packageRules:[{managers:['npm'],matchManagers:['npm']}]}",
+        "{packageRules:[{datasources:['npm'],matchDatasources:['npm']}]}",
+        "{packageRules:[{managers:'npm'}]}",
+        "{packageRules:[{datasources:[null]}]}",
+    ] {
+        assert!(migrate(invalid).is_err(), "{invalid}");
+    }
+    Ok(())
+}

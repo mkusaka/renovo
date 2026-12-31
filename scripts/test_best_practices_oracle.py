@@ -192,7 +192,13 @@ class PublicMigration(unittest.TestCase):
         case = dict(self.case, project=PI, raw=self.canonical.decode())
         for result in [self.canonical, b"{}"]:
             replies = self.results()
-            replies.insert(2, subprocess.CompletedProcess([], 0, result, b""))
+            nested = {"npm": {"packageRules": [{"managers": ["npm"], "datasources": ["npm"]}]}}
+            replies[2:2] = [
+                subprocess.CompletedProcess([], 0, result, b""),
+                self.invalid, self.invalid, self.invalid,
+                subprocess.CompletedProcess([], 0, json.dumps(nested).encode(), b""),
+                self.denied,
+            ]
             run.reset_mock()
             run.side_effect = replies
             if result == self.canonical:
@@ -203,7 +209,7 @@ class PublicMigration(unittest.TestCase):
             legacy = json.loads(run.call_args_list[2].kwargs["input"])
             self.assertEqual(legacy, dict(stabilityDays=7, regexManagers=[
                 dict(fileMatch=["^a\\.txt$", "b"], matchStrings=["original"])],
-                packages=[dict(matchManagers=[name], stabilityDays=7) for name in ("npm", "regex")]))
+                packages=[dict(managers=[name], stabilityDays=7) for name in ("npm", "regex")]))
             self.assertEqual(self.original, json.loads(self.canonical))
 
 

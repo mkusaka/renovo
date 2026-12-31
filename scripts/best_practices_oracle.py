@@ -29,6 +29,7 @@ ESLINT_AGES = (None, 260999, 261000)
 # Resolve only digest-checked public policies and the pinned fixture matrix.
 PROBE = r"""
 import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {mock} from 'node:test';
 import {classifyRelease} from './lib/workers/repository/process/lookup/update-type.ts';
 import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
@@ -36,6 +37,7 @@ import npmVersioning from './lib/modules/versioning/npm/index.ts';
 import json5 from 'json5';
 import {toMs} from './lib/util/pretty-time.ts';
 import {getConfig} from './lib/config/defaults.ts';
+import {migrateConfig} from './lib/config/migration.ts';
 import {getOptions} from './lib/config/options/index.ts';
 import {getManagerConfig} from './lib/config/index.ts';
 import {extractPackageJson} from './lib/modules/manager/npm/extract/common/package-file.ts';
@@ -147,6 +149,63 @@ for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync
     // Resolve presets on the other copy. Only the hash-pinned public
     // configurations need an independent, unexpanded migration baseline.
     output[project].original = json5.parse(raw);
+    if(project==='pi-speed-mode') {
+      const {packageRules}=output[project].original;
+      const legacy=structuredClone(packageRules);
+      for(const rule of legacy) {
+        if(rule.matchManagers) {
+          rule.managers=rule.matchManagers.map(value=>value==='custom.regex'?'regex':value);
+          delete rule.matchManagers;
+        }
+        if(rule.matchDatasources) {
+          rule.datasources=rule.matchDatasources;
+          delete rule.matchDatasources;
+        }
+      }
+      for(const rule of legacy) {
+        if(rule.matchDepTypes) {
+          rule.depTypeList=rule.matchDepTypes;
+          delete rule.matchDepTypes;
+        }
+        if(rule.matchUpdateTypes) {
+          rule.updateTypes=rule.matchUpdateTypes;
+          delete rule.matchUpdateTypes;
+        }
+      }
+      const migratedRules=migrateConfig({packageRules:legacy}).migratedConfig.packageRules;
+      if(!isDeepStrictEqual(migratedRules,packageRules)) throw Error('legacy public rules changed');
+      const legacySelector={depTypeList:['devDependencies'],updateTypes:['patch'],groupName:'tools'};
+      const {migratedConfig:selectors}=migrateConfig({packageRules:[legacySelector]});
+      if(!isDeepStrictEqual(selectors.packageRules,
+          [{matchDepTypes:['devDependencies'],matchUpdateTypes:['patch'],groupName:'tools'}]))
+        throw Error('legacy selector mapping differs');
+      for(const [depType,updateType,expected] of [
+        ['dependencies','patch',undefined],
+        ['devDependencies','patch','tools'],
+        ['devDependencies','minor',undefined],
+      ]) {
+        const resolved=await applyPackageRules({manager:'npm',datasource:'npm',depType,updateType,
+          packageName:'builder',packageRules:selectors.packageRules});
+        if(resolved.groupName!==expected) throw Error('legacy selector decision differs');
+      }
+      const scopedCases = [
+        {packageRules:[{managers:'regex',datasources:'node'}]},
+        {npm:{packageRules:[{managers:['npm'],datasources:['npm']}]}},
+        {packageRules:[{managers:['regex'],matchManagers:['npm'],
+                        datasources:['node'],matchDatasources:['npm']}]},
+        {packageRules:[{matchManagers:['npm'],managers:['regex'],
+                        matchDatasources:['npm'],datasources:['node']}]},
+      ];
+      const scopedExpected = [
+        {packageRules:[{matchManagers:'regex',matchDatasources:'node'}]},
+        {npm:{packageRules:[{matchManagers:['npm'],matchDatasources:['npm']}]}},
+        {packageRules:[{matchManagers:['npm'],matchDatasources:['npm']}]},
+        {packageRules:[{matchManagers:['custom.regex'],matchDatasources:['node-version']}]},
+      ];
+      if(!scopedCases.every((row,index)=>
+          isDeepStrictEqual(migrateConfig(row).migratedConfig,scopedExpected[index])))
+        throw Error('legacy selector boundary changed');
+    }
     if (inspection.custom_managers) {
       const names = ['dockerSidecarImage','binarySource','allowedCommands','allowedEnv','exposeAllEnv'];
       output[project].worker_options = names.map(name => {
@@ -396,6 +455,14 @@ def legacy_pi(original):
         scope["stabilityDays"] = 7
         if scope.get("matchManagers") == ["custom.regex"]:
             scope["matchManagers"] = ["regex"]
+        if "matchManagers" in scope:
+            scope["managers"] = scope.pop("matchManagers")
+        if "matchDatasources" in scope:
+            scope["datasources"] = scope.pop("matchDatasources")
+        if "matchDepTypes" in scope:
+            scope["depTypeList"] = scope.pop("matchDepTypes")
+        if "matchUpdateTypes" in scope:
+            scope["updateTypes"] = scope.pop("matchUpdateTypes")
     return legacy
 
 
@@ -418,6 +485,19 @@ def check_migration(binary, case, original):
     if case["project"] == PI:
         legacy = json.dumps(legacy_pi(original)).encode()
         require(run(legacy, "migrate") == canonical)
+        for policy in [
+            {"packageRules": [{"managers": "regex", "datasources": "node"}]},
+            {"packageRules": [{"managers": ["regex"], "matchManagers": ["npm"],
+                               "datasources": ["node"], "matchDatasources": ["npm"]}]},
+            {"packageRules": [{"matchManagers": ["npm"], "managers": ["regex"],
+                               "matchDatasources": ["npm"], "datasources": ["node"]}]},
+        ]:
+            run(json.dumps(policy).encode(), "migrate", denied=b"renovo: migration failed\n")
+        nested = {"npm": {"packageRules": [{"managers": ["npm"], "datasources": ["npm"]}]}}
+        nested_raw = json.dumps(nested).encode()
+        equal(load(run(nested_raw, "migrate")), nested)
+        nested_snapshot = json.dumps(dict(config=nested_raw.decode(), files={}, releases={})).encode()
+        run(nested_snapshot, "plan", denied=b"renovo: invalid or unsupported config\n")
     inspection = load(run(raw, "inspect-config"))
     equal(load(run(canonical, "inspect-config")), inspection)
     for source in (raw, canonical):

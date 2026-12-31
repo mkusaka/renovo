@@ -5,8 +5,10 @@ import json
 import os
 from pathlib import Path
 import platform
+import statistics
 import subprocess
 import tarfile
+import time
 import sys
 
 import activate
@@ -127,6 +129,36 @@ def rehearse(previous, candidate, directory, scratch, *, overlap=False, packages
     return report
 
 
+def repeat(args):
+    """Compare package receipts between complete, disposable installations."""
+    require(type(args.cycles) is int and 1 <= args.cycles <= 20)
+    require(args.cycles == 1 or (args.packages is not None and args.overlap))
+    durations = []
+    expected = None
+    if args.cycles > 1:
+        descriptors = len(os.listdir("/proc/self/fd"))
+    for _ in range(args.cycles):
+        start = time.monotonic_ns()
+        report = rehearse(args.previous, args.candidate, args.corpus, args.scratch,
+                          overlap=args.overlap, packages=args.packages)
+        if args.cycles == 1:
+            return report
+        require(expected is None or report == expected)
+        expected = report
+        require(len(os.listdir("/proc/self/fd")) == descriptors)
+        # This single-threaded CLI owns its children. Observe without reaping.
+        try:
+            os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            pass
+        else:
+            raise ValueError("remaining child")
+        durations.append(time.monotonic_ns() - start)
+    return dict(schema=1, cycles=args.cycles, per_cycle=expected, descriptors=descriptors,
+                median_ms=round(statistics.median(durations) / 1e6, 3),
+                max_ms=round(max(durations) / 1e6, 3))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path, help="trusted previous local build")
@@ -136,10 +168,11 @@ def main():
     parser.add_argument("--overlap", action="store_true", help="keep a planner open across each switch")
     parser.add_argument("--packages", type=Path, nargs=2, metavar=("OLD_DIST", "NEW_DIST"),
                         help="check both local preview directories before and after rehearsal")
+    parser.add_argument("--cycles", type=int, default=1, choices=range(1, 21), metavar="1..20",
+                        help="repeat the paired package and overlap check")
     args = parser.parse_args()
     try:
-        print(json.dumps(rehearse(args.previous, args.candidate, args.corpus, args.scratch,
-                                  overlap=args.overlap, packages=args.packages), sort_keys=True))
+        print(json.dumps(repeat(args), sort_keys=True))
         return 0
     except (KeyError, OSError, EOFError, tarfile.TarError, TypeError, ValueError, RecursionError, subprocess.SubprocessError):
         print("Public restart rehearsal failed", file=sys.stderr)

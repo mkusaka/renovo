@@ -47,6 +47,36 @@ The full bundle requires manual review.
 "$RENOVO" inspect-config < "$SNAPSHOTS/pi-speed-mode/renovate.json5"
 ```
 
+### Legacy manager selectors
+
+In package rules, legacy `managers` and `datasources` arrays migrate to
+`matchManagers` and `matchDatasources`. Existing identifier conversions
+apply after the rename. For example, `["regex"]` becomes
+`["custom.regex"]` in the manager selector and `["node"]` becomes
+`["node-version"]` in the datasource selector. If a rule supplies both
+spellings, stop and resolve the conflict before converting it.
+
+The conversion is limited to arrays in root `packageRules`. Pinned Renovate
+can rename scalar selectors without normalizing their legacy identifiers
+and can migrate rules nested under a manager. Renovo leaves nested rules
+outside this conversion and refuses scalar selectors. Pinned Renovate can
+also pick the last spelling when both are present. Renovo holds that case
+regardless of key order.
+
+The public Pi replay compares an explicitly legacy-spelled copy of its
+reviewed rules. It requires the result to match the original policy
+without enabling the full bundle.
+
+### Legacy role and update-kind selectors
+
+Root package rules can convert `depTypeList` to `matchDepTypes` and
+`updateTypes` to `matchUpdateTypes`. Both array and scalar values keep
+their shape. For example, `depTypeList: ["devDependencies"]` together
+with `updateTypes: ["patch"]` selects development patches while leaving
+runtime patches and development minor updates outside that rule.
+Resolve old and new spelling conflicts manually. Nested rules and
+unsupported selector shapes still require review.
+
 ### Legacy wildcard selectors
 
 A positive `packagePattern: "*"` or `packagePatterns: ["*"]` becomes

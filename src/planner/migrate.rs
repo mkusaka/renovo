@@ -21,6 +21,10 @@ pub fn migrate(config: &str) -> Result<String, String> {
     rename(object, "packages", "packageRules")?;
     for item in array(object, "packageRules")? {
         let rule = item.as_object_mut().ok_or("expected package rule object")?;
+        rename(rule, "managers", "matchManagers")?;
+        rename(rule, "datasources", "matchDatasources")?;
+        rename(rule, "depTypeList", "matchDepTypes")?;
+        rename(rule, "updateTypes", "matchUpdateTypes")?;
         migrate_options(rule)?;
         migrate_rule(rule)?;
     }

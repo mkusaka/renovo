@@ -235,3 +235,18 @@ input before activation and again after rollback. Success includes
 archive, executable and SBOM digests. The rehearsal never launches a
 file extracted from an untrusted archive. Use the separate
 [signed dispatch review](distribution.md) to authenticate provenance.
+
+### Repeat the package and process checks
+
+Combine `--cycles 20` with `--overlap` and `--packages` to repeat the
+rehearsal in one Linux driver process. Each cycle creates a new private
+installation. It checks both package receipts again, compares the
+rehearsal report with the first cycle, and requires the descriptor count
+to return to the original count. A nonblocking `waitid` check requires
+that the driver have no remaining direct children. This check does not
+measure system-wide descendants or a production supervisor.
+
+The supported count is 1 through 20. One cycle retains the original
+output format. Repeated runs return a single `per_cycle` report, cycle
+count, descriptor count and median and maximum cycle durations in
+milliseconds. Any failure suppresses the aggregate report.

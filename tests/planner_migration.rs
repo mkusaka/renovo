@@ -894,3 +894,157 @@ fn only_direct_root_disabled_automerge_is_accepted_for_read_only_plan() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn legacy_role_and_update_selectors_apply_to_dev_patch_only() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    for config in [
+        "{packageRules:[{depTypeList:['devDependencies'],updateTypes:['patch'],groupName:'tools'}]}",
+        "{packageRules:[{depTypeList:'devDependencies',updateTypes:'patch',groupName:'tools'}]}",
+    ] {
+        let output = cli(dir, &["migrate"], config.as_bytes())?;
+        assert!(output.status.success() && output.stderr.is_empty());
+        let policy = String::from_utf8(output.stdout)?;
+        let decoded: Value = serde_json::from_str(&policy)?;
+        assert!(decoded["packageRules"][0].get("depTypeList").is_none());
+        assert!(decoded["packageRules"][0].get("updateTypes").is_none());
+        let again = cli(dir, &["migrate"], policy.as_bytes())?;
+        assert_eq!(again.stdout, policy.as_bytes());
+        let snapshot = json!({
+            "config":policy,
+            "files":{"package.json":r#"{"dependencies":{"runtime":"1.0.0"},"devDependencies":{"builder":"1.0.0","lint":"1.0.0"}}"#},
+            "releases":{"npm:runtime":["1.0.1"],"npm:builder":["1.0.1"],"npm:lint":["1.1.0"]}
+        });
+        let plan = cli(dir, &["plan"], &serde_json::to_vec(&snapshot)?)?;
+        assert!(plan.status.success() && plan.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&plan.stdout)?;
+        assert_eq!(report["warnings"], json!([]));
+        let groups = report["groups"].as_array().ok_or("missing groups")?;
+        assert_eq!(groups.len(), 3);
+        for (label, name) in [
+            ("npm:runtime", "runtime"),
+            ("tools", "builder"),
+            ("npm:lint", "lint"),
+        ] {
+            let group = groups
+                .iter()
+                .find(|group| group["name"] == label)
+                .ok_or("missing group")?;
+            assert_eq!(group["jobs"][0]["updates"][0]["dep"]["name"], name);
+        }
+    }
+    for conflict in [
+        "{packageRules:[{depTypeList:['devDependencies'],matchDepTypes:['dependencies']}]}",
+        "{packageRules:[{matchDepTypes:['dependencies'],depTypeList:['devDependencies']}]}",
+        "{packageRules:[{updateTypes:['patch'],matchUpdateTypes:['minor']}]}",
+        "{packageRules:[{matchUpdateTypes:['minor'],updateTypes:['patch']}]}",
+    ] {
+        let result = cli(dir, &["migrate"], conflict.as_bytes())?;
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+    }
+    for invalid in [
+        "{packageRules:[{depTypeList:[],groupName:'tools'}]}",
+        "{packageRules:[{updateTypes:[true],groupName:'tools'}]}",
+        "{packageRules:[{updateTypes:['/*/'],groupName:'tools'}]}",
+        "{npm:{packageRules:[{depTypeList:['devDependencies'],updateTypes:['patch'],groupName:'tools'}]}}",
+    ] {
+        let migrated = cli(dir, &["migrate"], invalid.as_bytes())?;
+        assert!(migrated.status.success());
+        let input = json!({"config":String::from_utf8(migrated.stdout)?,"files":{},"releases":{}});
+        let result = cli(dir, &["plan"], &serde_json::to_vec(&input)?)?;
+        assert_eq!(result.status.code(), Some(1), "{invalid}");
+        assert_eq!(result.stderr, b"renovo: invalid or unsupported config\n");
+    }
+    Ok(())
+}
+
+#[test]
+fn legacy_selector_repository_migration_preserves_evidence_boundary() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    let config = "renovate.json5";
+    let commented = "renovate.jsonc";
+    let legacy = "{packageRules:[{depTypeList:['devDependencies'],updateTypes:['patch'],groupName:'tools'}]}";
+    let package = r#"{"dependencies":{"runtime":"1.0.0"},"devDependencies":{"builder":"1.0.0"}}"#;
+    git(dir, &["init", "-q", "-b", "main"])?;
+    fs::write(dir.join(config), legacy)?;
+    fs::write(
+        dir.join(commented),
+        format!("// preserve this policy note\n{legacy}\n"),
+    )?;
+    fs::write(dir.join("package.json"), package)?;
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "legacy selector fixture"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    let index = fs::read(dir.join(".git/index"))?;
+    let refs = git(dir, &["show-ref"])?;
+    let objects = git(dir, &["count-objects", "-v"])?;
+    for (path, status) in [(config, "ready"), (commented, "review_comments")] {
+        let checked = cli(dir, &["migrate-check", path, &base], &[])?;
+        assert!(checked.status.success() && checked.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&checked.stdout)?,
+            json!({"status":status,"revision":base})
+        );
+    }
+    let annotated = cli(dir, &["migrate-branch", commented, &base], &[])?;
+    assert_eq!(annotated.status.code(), Some(1));
+    assert!(annotated.stdout.is_empty());
+    assert_eq!(git(dir, &["show-ref"])?, refs);
+    assert_eq!(git(dir, &["count-objects", "-v"])?, objects);
+
+    let mut snapshot = json!({
+        "config":legacy,"files":{"package.json":package},
+        "releases":{"npm:runtime":["1.0.1"],"npm:builder":["1.0.1"]},
+    });
+    let denied = cli(dir, &["plan-evidence"], &serde_json::to_vec(&snapshot)?)?;
+    assert_eq!(denied.status.code(), Some(1));
+    assert!(denied.stdout.is_empty());
+    assert_eq!(denied.stderr, b"renovo: invalid or unsupported config\n");
+
+    let created = cli(dir, &["migrate-branch", config, &base], &[])?;
+    assert!(created.status.success() && created.stderr.is_empty());
+    let branch: Value = serde_json::from_slice(&created.stdout)?;
+    assert_eq!(branch["created"], true);
+    let commit = branch["commit"]
+        .as_str()
+        .ok_or("missing migration commit")?;
+    assert_eq!(git(dir, &["rev-parse", &format!("{commit}^")])?, base);
+    assert_eq!(
+        git(
+            dir,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", commit]
+        )?,
+        config
+    );
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    assert_eq!(git(dir, &["status", "--porcelain"])?, "");
+    assert_eq!(fs::read(dir.join(".git/index"))?, index);
+
+    let migrated = git(dir, &["show", &format!("{commit}:{config}")])?;
+    assert_eq!(
+        serde_json::from_str::<Value>(&migrated)?,
+        json!({"packageRules":[
+            {"matchDepTypes":["devDependencies"],"matchUpdateTypes":["patch"],"groupName":"tools"}
+        ]})
+    );
+    snapshot["config"] = json!(migrated);
+    let evidence = cli(dir, &["plan-evidence"], &serde_json::to_vec(&snapshot)?)?;
+    assert!(evidence.status.success() && evidence.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&evidence.stdout)?;
+    assert_eq!(report["complete"], true);
+    assert_eq!(report["warnings"], json!([]));
+    let groups = report["groups"].as_array().ok_or("missing plan groups")?;
+    assert_eq!(groups.len(), 2);
+    for (group, name) in groups.iter().zip(["npm:runtime", "tools"]) {
+        assert_eq!(group["name"], name);
+    }
+    let repeated = cli(dir, &["migrate-branch", config, &base], &[])?;
+    assert!(repeated.status.success() && repeated.stderr.is_empty());
+    let replay: Value = serde_json::from_slice(&repeated.stdout)?;
+    assert_eq!(replay["created"], false);
+    assert_eq!(replay["commit"], commit);
+    Ok(())
+}

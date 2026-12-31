@@ -2494,3 +2494,25 @@ Python tests and all 27 public replay stages passed. Both the replay
 CLI and the Actions helper were built from the updated sources.
 See the [four-process Linux samples](benchmark.md#local-linux-measurements-for-5028d6a9)
 for measurements on the earlier release build.
+
+### Legacy rule conversion and repeated recovery
+
+The [migration walkthrough](migration-walkthrough.md) includes four
+legacy selector keys. The comparison reconstructed five Pi package
+rules and checked the effective group for runtime patches, development
+patches and development minor updates against pinned Renovate.
+The repository test validates a config-only branch, reuse of the same
+commit on replay, and the change from rejected legacy evidence to a
+complete report after migration. An annotated multi-key rewrite stays
+held for review.
+
+The [20-cycle recovery run](recovery.md#repeat-the-package-and-process-checks)
+used local x86-64 packages 78019750 and 5028d6a9. The driver verified
+960 fresh launches and 40 processes spanning a switch. At each cycle
+boundary it observed four descriptors and no remaining direct children.
+The median cycle took 2,136.15 ms and the slowest took 2,357.817 ms.
+
+Ohm formatting and Clippy passed. Nextest passed 1,526 tests across
+19 batches with 34 skipped. The documentation target had no tests.
+Python passed 736 tests, and the public replay passed all 27 stages.
+The local tests do not provide production authorization.
