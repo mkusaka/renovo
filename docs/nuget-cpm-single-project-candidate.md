@@ -33,3 +33,18 @@ The fixed existing SDK `10.0.405`, invoked via the new `scripts/nuget_cpm_source
 | packages.lock.json | a6606055cb30891157d1d443715ec2e3826d6c3a1b044ddad6d611178ce44c29 | 5eff71fd2bb7d33436bc5e07fec02f0ea384a81bf00d9476a46acdff1a2e44dd |
 
 `Demo.Leaf` direct range/resolution/hash changes and the entire `aa` direct row stays identical. This actual source evidence is a prerequisite for the separate sealed native CPM verifier and local stage/restore lifecycle, not evidence that either is implemented or that a full original shared CPM repository is supported.
+
+## Actual sealed native and local lifecycle (2027-01-01)
+
+Implementation `src/lockfile/nuget/cpm.rs` introduces a distinct bounded schema-2 single-root mode with the complete exact three regular-file tracked roster and all old/retained/new archive SHA512 receipts. Commands `verify-nuget-cpm`, `branch-nuget-cpm`, `stage-check-nuget-cpm`, `restore-nuget-cpm` use the existing immutable candidate machinery under this separate sealed proposal; generic remote stage/restore stay held. Ordinary `withdraw-local` remains available. No source schema-1 or old leaf/graph guard change.
+
+Actual official stable Nextest targeted library 7/7 (615 deliberately filtered), old NuGet direct guard/leaf/graph/locks/snapshot consistency CLI 33/33 (zero skipped), strict lib/bin Clippy and debug build pass. Exact immutable binary SHA256 `c486e315e5696a088d0ab81aae3d1737ebfdfd2604940cb94380bf9985bc08df` was used for the independent `scripts/nuget_cpm_native_candidate.py`; an initial test harness error (object-only JSON parser on the extract list) was fixed in the oracle only before successful reruns; production bytes unchanged.
+
+Both SHA1 and SHA256 local Git formats passed exact SDK-derived candidate props+lock bytes, unchanged App.csproj, two read-only live reviewed-stage checks, branch create and idempotent retry, withdrawal and exact restore, 10 input holds, 2 generic stage/restore holds and a withdrawn reviewed-stage hold per format. Worktree status, index tree and HEAD remain unchanged. Each actual committed candidate also passed its own pinned SDK frozen restore. Raw evidence:
+
+| Git format | Candidate tree | Raw SHA256 (`fixtures/nuget-cpm-source/native-*.reference.json`) |
+|---|---|---|
+| SHA1 | a49cc7be7762f8631b3bf1a061c6bc087897eddd | eb7c2f76d8d7cfb0e53746353b299112a43e374735762e8233b6895aab24ffce |
+| SHA256 | 4094c10e8a3770365537c8d092adb8de1d3c1d7fda7f7938e716f49c8390a5ab | d772d5a42e97842be2a7baa63b2a6e014b052f9c695a58090c5bf1854bd50379 |
+
+This closes the narrow synthetic ordinary single-project CPM lifecycle under exact receipt and default lock format, not AC09 as a whole. No external writes/publication, original shared legacy Serilog artifact, hosted integration or general multi-project support is claimed. The separate shared two-project source capture candidate remains unexecuted at this point.
