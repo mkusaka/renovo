@@ -2956,3 +2956,17 @@ possible project/freeze ownership is conservatively protected. The
 old exact literal legacy path is not full pinned source compatibility;
 no actual Haskell solver, registry access or authority is claimed.
 See [PVP scope](pvp-cabal-reference.md).
+
+Independent original metadata review: fresh exact Ohm Nextest 601/601
+selected (13 environment skips), focused all-feature Clippy and fixed
+source/native 240 raw metadata decisions, 34 general timestamp/ordering
+controls and 19 negative/identity controls, all matched. Immutable CLI
+SHA-256 `f63ff1bcc67b6d28a9b99ef36560995260788be426b6d8bc719930e130deda3a`.
+The restart after a shared executor interruption rebuilt the same fixed
+source and completed all checks; the interrupted earlier compile alone
+is not counted. Raw ordered release observations stay distinct from
+later candidate filtering, preserve duplicate order and invalid-label
+timestamps, and hold missing, ambiguous and unsupported evidence. All
+prior composite/read-only scopes replayed unchanged. Synthetic release
+histories do not establish actual registry completeness, abandonment
+or artifact/publication authority. See [metadata stage](original-metadata-stage-source.md).

@@ -69,6 +69,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `inspect-best-practices-groups` reports group membership and merge flags for these same probes without executing them.
 - [`inspect-best-practices-composite`](docs/best-practices-composite.md) binds a finite, reviewed ordinary npm patch, shared non-major, major or independent separate-bucket scope to the original policy, lock, exact candidate identity and same-member operation previews; it never supplies an executable plan.
 - [`inspect-best-practices-raw-pin-stage`](docs/best-practices-raw-pin-stage.md) compares the original raw canonical caret dev pin/replace stages without conflating selected releases, pin proposals, verified locks and literal manifest values. It is read-only.
+- [`inspect-best-practices-metadata-stage`](docs/original-metadata-stage-source.md) reviews exact current identity, raw release timestamp derivation and abandonment before candidate filtering without claiming real registry history or publication authority.
 - `inspect-npm-lock` checks whether an approved, in-range release catalog offers a lock-only npm update for a verified direct declaration. It cannot write a lock.
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.

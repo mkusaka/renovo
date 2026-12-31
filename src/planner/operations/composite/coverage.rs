@@ -419,6 +419,13 @@ pub(super) struct Coverage {
 }
 
 impl Coverage {
+    pub(super) fn metadata_stage_supported(&self) -> bool {
+        // Source version/identity transitions and unknown threshold rules
+        // cannot be resolved by the timestamp fold. Unrelated known separate
+        // operations are not executed or represented as metadata policy.
+        self.candidate_complete && !self.unknown_operations.contains("abandonmentThreshold")
+    }
+
     pub(super) fn operation_uncertain(&self) -> bool {
         // Rule-level operations other than verified merge flags may flow
         // from the pinned bundle rather than the independently reviewed raw

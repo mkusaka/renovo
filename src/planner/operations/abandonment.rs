@@ -138,8 +138,17 @@ struct Decision {
     future_timestamp: bool,
 }
 
+/// Same proven strict threshold arithmetic for the composite raw stage.
+pub(super) fn measure(
+    threshold: Option<u64>,
+    latest: Option<u64>,
+    now: u64,
+) -> (Option<bool>, bool) {
+    condition::measure(threshold, latest, now)
+}
+
 fn decide(threshold: Option<u64>, latest: Option<u64>, now: u64) -> Decision {
-    let (is_abandoned, future_timestamp) = condition::measure(threshold, latest, now);
+    let (is_abandoned, future_timestamp) = measure(threshold, latest, now);
     let status = match (threshold, is_abandoned) {
         (None, _) => Status::Disabled,
         (Some(_), None) => Status::MissingTimestamp,

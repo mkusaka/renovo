@@ -8,6 +8,7 @@ mod condition;
 mod coverage;
 mod intent;
 pub mod maintenance_branch;
+pub mod metadata_stage;
 pub mod raw_pin;
 pub mod replacement_stage;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
