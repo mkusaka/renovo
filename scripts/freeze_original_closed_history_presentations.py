@@ -78,12 +78,18 @@ def presentation(row, branch, observation, metadata_sha, local_base):
 def build(common, common_sha):
     frozen=checked_json(ROOT/"tests/support/original_complete_tree_cases.json",RAW_SHA)
     branch_source=checked_json(ROOT/"fixtures/original-complete-tree-source/branch-witness.reference.json.gz",BRANCH_SHA,compressed=True)
-    common_doc=checked_json(common,common_sha)
-    equal(common_doc["revision"],REVISION)
-    equal(sorted(common_doc["projects"]),sorted([ESLINT,PI]))
     entries=[]
     all_rows=[]
-    for project in (ESLINT,PI):
+    common_projects=()
+    if common is not None:
+        require(common_sha is not None)
+        common_doc=checked_json(common,common_sha)
+        equal(common_doc["revision"],REVISION)
+        equal(sorted(common_doc["projects"]),sorted([ESLINT,PI]))
+        common_projects=(ESLINT,PI)
+    else:
+        equal(common_sha,None)
+    for project in common_projects:
         s=branch_source["results"][project]; history=common_doc["projects"][project]
         equal([history["commit"],history["tree"]],[s["commit"],s["tree"]])
         source,=[x for x in s["branch_witness"] if x["scenario"]=="common_currents"]
@@ -108,7 +114,7 @@ def build(common, common_sha):
     entries.append(item)
     all_rows.append(dict(project=ESLINT,source_observation_sha256=historical_meta["source_observation_sha256"],
                          metadata_sha256=HISTORICAL_PRESENTATION_SHA,branch_history=historical_meta["source_branch_history"],represented=True))
-    equal(len(all_rows),8)
+    equal(len(all_rows),8 if common is not None else 1)
     # The actual historical typed local component is the non-recreate
     # independently observed singleton; common metadata stays source-scoped.
     equal(item["recreate_closed"],False)
@@ -120,8 +126,8 @@ def build(common, common_sha):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--common-history",type=Path,required=True)
-    p.add_argument("--common-history-sha",required=True)
+    p.add_argument("--common-history",type=Path)
+    p.add_argument("--common-history-sha")
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
     value=build(a.common_history,a.common_history_sha)
