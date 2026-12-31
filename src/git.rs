@@ -12,7 +12,9 @@ mod solver_companions;
 mod terraform;
 mod terraform_mirror;
 mod yarn_dedupe;
-use crate::planner::operations::composite::original_tree_pins::ReviewedOriginalPins;
+use crate::planner::operations::composite::original_tree_pins::{
+    ReviewedOriginalPins, original_pin_lock_path,
+};
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
 use std::{
@@ -132,11 +134,12 @@ pub(crate) fn check_original_pin_tree(
     originals: &BTreeMap<String, String>,
 ) -> Result<(), String> {
     let error = "original pin fixture tree mismatch";
-    if base.len() != 64
-        || source_tree.len() != 64
-        || originals.len() != 2
+    // Both known source/local fixture pairs are finite policy constants,
+    // never a generic caller-provided lock owner or object width.
+    let lock = original_pin_lock_path(base, source_tree).ok_or(error)?;
+    if originals.len() != 2
         || !originals.contains_key("package.json")
-        || !originals.contains_key("pnpm-lock.yaml")
+        || !originals.contains_key(lock)
     {
         return Err(error.into());
     }
@@ -169,7 +172,7 @@ pub(crate) fn create_original_pin_branch(
         proposal.base(),
         proposal.changes(),
         proposal.originals(),
-        b"Pin original Pi development dependencies to locked versions\n",
+        proposal.commit_message(),
     )
 }
 

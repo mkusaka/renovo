@@ -138,7 +138,9 @@ Preview and verification
   verify-pnpm-dev-pins [--head BASE_SHA] [--selected]
   verify-pnpm-workspace GROUP BASE_SHA
   verify-original-tree-pins
+  verify-original-eslint-tree-pins
   stage-check-original-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
+  stage-check-original-eslint-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
   verify-terraform-provider-lock GROUP BASE_SHA
   verify-swift-lock GROUP BASE_SHA
   verify-workspace GROUP BASE_SHA
@@ -193,6 +195,7 @@ Local Git writes
   branch-pnpm-workspace GROUP BASE_SHA
   branch-pnpm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
   branch-original-tree-pins EXPECTED_REVIEW_SHA
+  branch-original-eslint-tree-pins EXPECTED_REVIEW_SHA
   branch-terraform-provider-lock GROUP BASE_SHA
   branch-verified GROUP BASE_SHA
   branch-workspace GROUP BASE_SHA
@@ -208,6 +211,8 @@ Local Git writes
   withdraw-local BASE TREE COMMIT
   withdraw-original-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
   restore-original-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
+  withdraw-original-eslint-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
+  restore-original-eslint-tree-pins EXPECTED_REVIEW_SHA TREE COMMIT
 
 GitHub writes
   github-draft
