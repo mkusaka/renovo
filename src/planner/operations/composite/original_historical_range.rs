@@ -5,10 +5,13 @@ use super::{INVALID, complete_tree_artifact, complete_tree_candidate, digest, gr
 use crate::lockfile::yarn::{self, original_range::ReviewedHistoricalRangeLeaf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
 const PROJECT: &str = "eslint-plugin-with-tsc-error";
 const SOURCE_BASE: &str = "8b38fd0dee9bfccf23cf63b02d4911f1bf218955";
 const SOURCE_TREE: &str = "b471052086b802c7adeaeaf07ca51b741f07427f";
+const LOCAL_BASE: &str = "70283b74d66f9d9255af58ba76c19005acaed634";
+const TARGET_TREE: &str = "28beb0f423e870c7cb6390195ae0d390c640da4f";
 const HISTORICAL_HEAD: &str = "872ff2814c8c1d70db14a2f7c504ff85752485ae";
 const BRANCH: &str = "renovate/compare-versions-6.x";
 const NAME: &str = "compare-versions";
@@ -116,7 +119,9 @@ impl Receipt {
 /// complete original Yarn graph, actual source target literal and frozen
 /// two-archive receipt. A serialized candidate or arbitrary path/change
 /// list is never input to the graph. No local Git operation is performed.
-fn checked(request: Request) -> Result<(Receipt, ReviewedHistoricalRangeLeaf), String> {
+type Files = BTreeMap<String, String>;
+
+fn checked(request: Request) -> Result<(Receipt, ReviewedHistoricalRangeLeaf, Files), String> {
     if request.schema != 1 {
         return Err(INVALID.into());
     }
@@ -253,10 +258,200 @@ fn checked(request: Request) -> Result<(Receipt, ReviewedHistoricalRangeLeaf), S
         remote_stage: false,
     };
     receipt.component_sha256 = receipt.component_digest();
-    Ok((receipt, graph))
+    Ok((receipt, graph, files))
 }
 /// Read-only typed source/graph component. The actual source's unversioned
 /// post-update worker and installs are still not executed; no approval.
 pub fn verify(request: Request) -> Result<Receipt, String> {
     Ok(checked(request)?.0)
+}
+
+/// Separate exact local inert fixture request. The readonly component's raw
+/// request remains unchanged; local tree and parent are fixed distinct identities.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequest {
+    schema: u8,
+    component_request: Request,
+    local_base: String,
+    source_tree: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LocalReceipt {
+    schema: u8,
+    source_branch: &'static str,
+    local_base: &'static str,
+    source_tree: &'static str,
+    target_tree: &'static str,
+    component: Receipt,
+    review_sha256: String,
+    local_tree_component_complete: bool,
+    source_post_update_complete: bool,
+    runtime_verified: bool,
+    whole_artifact_complete: bool,
+    remote_stage: bool,
+}
+
+impl LocalReceipt {
+    fn review_digest(&self) -> String {
+        let mut hash = Sha256::new();
+        for s in [
+            "renovo-original-eslint-historical-local-tree-v1",
+            self.local_base,
+            self.source_tree,
+            self.target_tree,
+            &self.component.component_sha256,
+            "two-root-paths",
+            "source-post-update-not-executed",
+            "artifact-runtime-remote-incomplete",
+        ] {
+            hash.update((s.len() as u64).to_be_bytes());
+            hash.update(s.as_bytes());
+        }
+        format!("{:x}", hash.finalize())
+    }
+}
+
+struct LocalPrepared {
+    receipt: LocalReceipt,
+    originals: Files,
+    changes: Files,
+}
+
+/// Only this module can construct the historical sealed local proof after a
+/// fresh exact source/archive graph and local tree review matches the expected
+/// digest. It exposes no arbitrary path, base or candidate construction.
+pub(super) struct ApprovedHistoricalLocal(LocalPrepared);
+impl ApprovedHistoricalLocal {
+    pub(super) fn base(&self) -> &str {
+        self.0.receipt.local_base
+    }
+    pub(super) fn source_tree(&self) -> &str {
+        self.0.receipt.source_tree
+    }
+    pub(super) fn originals(&self) -> &Files {
+        &self.0.originals
+    }
+    pub(super) fn changes(&self) -> &Files {
+        &self.0.changes
+    }
+}
+
+fn local_checked(request: LocalRequest) -> Result<LocalPrepared, String> {
+    if request.schema != 1 || request.local_base != LOCAL_BASE || request.source_tree != SOURCE_TREE
+    {
+        return Err(INVALID.into());
+    }
+    let (component, graph, mut files) = checked(request.component_request)?;
+    let originals = BTreeMap::from([
+        (
+            "package.json".to_owned(),
+            files.remove("package.json").ok_or(INVALID)?,
+        ),
+        (
+            "yarn.lock".to_owned(),
+            files.remove("yarn.lock").ok_or(INVALID)?,
+        ),
+    ]);
+    let changes = BTreeMap::from([
+        ("package.json".to_owned(), graph.manifest().to_owned()),
+        ("yarn.lock".to_owned(), graph.lock().to_owned()),
+    ]);
+    if originals.keys().ne(changes.keys())
+        || changes
+            .iter()
+            .any(|(path, value)| originals.get(path) == Some(value))
+    {
+        return Err(INVALID.into());
+    }
+    crate::git::check_original_pin_tree(LOCAL_BASE, SOURCE_TREE, &originals)?;
+    let mut receipt = LocalReceipt {
+        schema: 1,
+        source_branch: BRANCH,
+        local_base: LOCAL_BASE,
+        source_tree: SOURCE_TREE,
+        target_tree: TARGET_TREE,
+        component,
+        review_sha256: String::new(),
+        local_tree_component_complete: true,
+        source_post_update_complete: false,
+        runtime_verified: false,
+        whole_artifact_complete: false,
+        remote_stage: false,
+    };
+    receipt.review_sha256 = receipt.review_digest();
+    Ok(LocalPrepared {
+        receipt,
+        originals,
+        changes,
+    })
+}
+
+pub fn verify_local(request: LocalRequest) -> Result<LocalReceipt, String> {
+    Ok(local_checked(request)?.receipt)
+}
+
+fn local_approved(
+    request: LocalRequest,
+    expected: &str,
+) -> Result<super::original_tree_pins::ReviewedOriginalPins, String> {
+    let prepared = local_checked(request)?;
+    if expected != prepared.receipt.review_sha256 {
+        return Err(INVALID.into());
+    }
+    Ok(
+        super::original_tree_pins::ReviewedOriginalPins::from_historical(ApprovedHistoricalLocal(
+            prepared,
+        )),
+    )
+}
+
+pub fn branch_local(request: LocalRequest, expected: &str) -> Result<serde_json::Value, String> {
+    let proposal = local_approved(request, expected)?;
+    let actual = crate::git::create_original_pin_branch(&proposal)?;
+    Ok(serde_json::json!({
+        "source_branch": BRANCH, "local": actual, "review_sha256": expected,
+        "source_post_update_complete": false, "runtime_verified": false,
+        "whole_artifact_complete": false, "remote_stage": false
+    }))
+}
+
+pub fn stage_check_local(
+    request: LocalRequest,
+    expected: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, String> {
+    if tree != TARGET_TREE {
+        return Err(INVALID.into());
+    }
+    let proposal = local_approved(request, expected)?;
+    crate::git::check_original_pin_stage(tree, commit, &proposal)?;
+    Ok(serde_json::json!({
+        "source_branch": BRANCH, "files": 2, "local_base": LOCAL_BASE,
+        "tree": tree, "commit": commit, "review_sha256": expected, "reviewed_only": true,
+        "source_post_update_complete": false, "runtime_verified": false,
+        "whole_artifact_complete": false, "remote_stage": false
+    }))
+}
+
+pub fn move_local(
+    request: LocalRequest,
+    expected: &str,
+    tree: &str,
+    commit: &str,
+    restore: bool,
+) -> Result<serde_json::Value, String> {
+    if tree != TARGET_TREE {
+        return Err(INVALID.into());
+    }
+    let proposal = local_approved(request, expected)?;
+    crate::git::move_original_pin(tree, commit, &proposal, restore)?;
+    Ok(serde_json::json!({
+        "source_branch": BRANCH, "restored": restore, "withdrawn": !restore,
+        "commit": commit, "review_sha256": expected,
+        "source_post_update_complete": false, "runtime_verified": false,
+        "whole_artifact_complete": false, "remote_stage": false
+    }))
 }
