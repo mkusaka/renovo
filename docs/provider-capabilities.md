@@ -82,7 +82,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | html | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | jenkins | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | jenkins-plugins | None recorded | Unclassified |
 | jsonnet-bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| julia | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | julia, julia-general-metadata | None recorded | Unclassified |
+| julia | [verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity | julia, julia-general-metadata | None recorded | [reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver](julia-identity-reference.md) |
 | kotlin-script | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | kubernetes | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | kustomize | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
@@ -202,8 +202,8 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | java-version | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | jenkins-plugins | [single-page fixture](../tests/registry_matrix.rs) | jenkins | None recorded |
 | jsr | [single-page fixture](../tests/registry_matrix.rs) | deno | None recorded |
-| julia | [single-page fixture](../tests/registry_matrix.rs) | julia | None recorded |
-| julia-general-metadata | [single-page fixture](../tests/registry_matrix.rs) | julia | None recorded |
+| julia | [paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate | julia | None recorded |
+| julia-general-metadata | [paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate | julia | None recorded |
 | kubernetes-api | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | maven | [single-page fixture](../tests/registry_matrix.rs) | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
 | nextcloud | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -262,7 +262,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | hermit | Not classified as a separate mode | Unclassified separate comparator |
 | hex | Present | [unlocked canonical exact Mix and Rebar declarations; observed equality replacement; ranges and aliases held](../scripts/hex_literal_oracle.py) |
 | ivy | Not classified as a separate mode | Unclassified separate comparator |
-| julia | Not classified as a separate mode | Unclassified separate comparator |
+| julia | Not classified as a separate mode | [Reviewed exact General package preview](julia-identity-reference.md); ranges and automatic comparator not classified |
 | kubernetes-api | Not classified as a separate mode | Unclassified separate comparator |
 | lambda-node | Not classified as a separate mode | Unclassified separate comparator |
 | loose | Present | [restricted numeric pins; matching precision](../src/planner/versioning.rs) |

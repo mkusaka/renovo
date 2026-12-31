@@ -2856,3 +2856,19 @@ authority is inferred. The fixed reference gate now replays the same
 source comparisons and additionally the native checks, without
 duplicating the source capture. See
 [replacement scope](best-practices-replacement-scope.md).
+
+The next independent exact Julia General review passed fresh official
+664/664 selected tests (16 environment skips), focused Clippy and
+fixed actual source/native 15 profiles/34 release rows, 11 exact
+manifest previews, five intentional incomplete profiles and 24
+negative controls. Immutable final debug CLI SHA-256
+`398e1dcca0403f1e5be301cf721066a65733653913ca5c3f025d694bb5cd0326`.
+The source-only original identity 7/6/13/16, previous exact Hex
+comparisons and all 21 fixed preview observations passed unchanged.
+The separate read-only operation requires the same exact package UUID
+in the project and independently supplied General info plus versions
+responses, and models current-dependent deprecated releases, freshness,
+explicit minimum release age and exact literal replacement. Ordinary
+default lock/workspace/alternate-owner holds are independently tested.
+No Pkg execution or full Julia/legacy route parity is claimed. See
+[reviewed Julia boundary](julia-identity-reference.md).

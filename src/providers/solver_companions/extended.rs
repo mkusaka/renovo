@@ -1,5 +1,5 @@
 //! Additional unmodeled lock artifacts from the pinned Bazel/Conan/Swift/
-//! Devbox/Mix/Rebar managers. Only known path forms are held; no solver is executed.
+//! Devbox/Mix/Rebar/Julia managers. Only known path forms are held; no solver is executed.
 use std::collections::BTreeSet;
 
 fn basename(path: &str) -> &str {
@@ -26,6 +26,39 @@ enum Marker {
     Devbox,
     Mix,
     Rebar,
+    Julia,
+}
+
+fn julia_project(name: &str) -> bool {
+    ["Project.toml", "JuliaProject.toml"]
+        .iter()
+        .any(|p| name.eq_ignore_ascii_case(p))
+}
+
+fn julia_manifest(name: &str) -> bool {
+    if ["Manifest.toml", "JuliaManifest.toml"]
+        .iter()
+        .any(|p| name.eq_ignore_ascii_case(p))
+    {
+        return true;
+    }
+    let prefix = ["Manifest-v", "JuliaManifest-v"].into_iter().find(|p| {
+        name.get(..p.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(p))
+    });
+    let Some(version) = prefix
+        .and_then(|p| name.get(p.len()..))
+        .filter(|v| suffix(v, ".toml"))
+        .and_then(|v| v.get(..v.len() - 5))
+    else {
+        return false;
+    };
+    let Some((major, minor)) = version.split_once('.') else {
+        return false;
+    };
+    [major, minor]
+        .iter()
+        .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn marker(path: &str) -> Option<Marker> {
@@ -44,6 +77,8 @@ fn marker(path: &str) -> Option<Marker> {
         Some(Marker::Mix)
     } else if name.eq_ignore_ascii_case("rebar.lock") {
         Some(Marker::Rebar)
+    } else if julia_manifest(name) {
+        Some(Marker::Julia)
     } else {
         None
     }
@@ -61,6 +96,8 @@ pub(crate) struct Targets<'a> {
     swift: bool,
     mix: BTreeSet<&'a str>,
     rebar: BTreeSet<&'a str>,
+    julia: BTreeSet<&'a str>,
+    julia_projects: BTreeSet<&'a str>,
 }
 
 impl<'a> Targets<'a> {
@@ -82,6 +119,9 @@ impl<'a> Targets<'a> {
                 targets.mix.insert(dir);
             } else if name.eq_ignore_ascii_case("rebar.config") {
                 targets.rebar.insert(dir);
+            } else if julia_project(name) {
+                targets.julia.insert(dir);
+                targets.julia_projects.insert(path);
             } else if name.eq_ignore_ascii_case("Package.swift") {
                 // Only the actual supported manifest basename is claimed.
                 // A name such as Package.swift.backup is not this input.
@@ -98,10 +138,29 @@ impl<'a> Targets<'a> {
             && !self.swift
             && self.mix.is_empty()
             && self.rebar.is_empty()
+            && self.julia.is_empty()
     }
 
     pub(crate) fn conflicts(&self, path: &str) -> bool {
         let dir = directory(path);
+        // An ancestor or alternate same-directory Julia project can select
+        // a workspace/custom manifest not identifiable from default lock
+        // basenames alone. Generic edits must not assume that owner absent.
+        let julia_owner = || {
+            self.julia.contains(dir)
+                || if dir.is_empty() {
+                    !self.julia.is_empty()
+                } else {
+                    let prefix = &path[..=dir.len()];
+                    self.julia
+                        .range(prefix..)
+                        .next()
+                        .is_some_and(|root| root.starts_with(prefix))
+                }
+        };
+        if julia_project(basename(path)) && !self.julia_projects.contains(path) && julia_owner() {
+            return true;
+        }
         match marker(path) {
             Some(Marker::Bazel) => self.bazel.contains(dir),
             Some(Marker::Devbox) => self.devbox.contains(dir),
@@ -136,6 +195,7 @@ impl<'a> Targets<'a> {
                             .is_some_and(|root| root.starts_with(prefix))
                     }
             }
+            Some(Marker::Julia) => julia_owner(),
             Some(Marker::Swift) => self.swift,
             None => false,
         }

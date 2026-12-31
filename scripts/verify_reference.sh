@@ -136,6 +136,7 @@ compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$bina
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"
 compare_stage scripts/hex_literal_oracle.py "$work" --binary "$binary"
 compare_stage scripts/julia_identity_reference.py "$work"
+compare_stage scripts/julia_review_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_graph_oracle.py "$work" --binary "$binary"
 compare_stage scripts/swift_exact_pin_oracle.py "$work" --binary "$binary"
 compare_stage scripts/swift_versioning_reference.py "$work" --legacy-binary "$binary"
