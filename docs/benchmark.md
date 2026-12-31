@@ -1754,3 +1754,26 @@ synthetic inputs test size accounting only. They do not exercise
 executable verification, signing, or activation. Compressed counts can
 change with executable contents, package metadata, and compressor
 version.
+
+### Local Linux measurements for 5028d6a9
+
+The x86-64 preview built with Ohm passed both three-run memory gates
+against 78019750. The 192-manifest workload used 12,601,541 input bytes
+and produced identical reports. The previous and candidate peaks were
+20,756 and 20,492 KiB. Their median times were 128.54 and 126.98 ms.
+The candidate's largest peak across the candidate, public and locked
+envelopes was 15,864 KiB. The launcher control measured 7,296 KiB.
+
+Three independent invocations of `scripts/parallel_memory.py` sampled
+four concurrent planner processes each on the same candidate.
+
+| Mode | Complete sweeps | Peak sampled sum PSS (KiB) | Peak sampled sum RSS (KiB) |
+| --- | ---: | ---: | ---: |
+| Default | 6 | 24,242 | 45,712 |
+| Mixed | 8 | 21,794 | 43,040 |
+| Workspace | 3 | 19,083 | 36,376 |
+
+These short local samples can miss peaks between observations. They
+exclude any external scheduler and service processes. Resource approval
+for a deployment still requires representative work and limits measured
+on the target host.

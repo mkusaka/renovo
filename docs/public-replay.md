@@ -851,3 +851,5 @@ workflow references, projects their digest age and grouping policy,
 and checks replacement proposals against pinned Renovate. Each full
 policy must still be rejected by native digest review. No workflow
 is changed or executed.
+
+The [public migration inventory](public-migration-inventory.md) checks which staged snapshots include a reviewed policy and records the remaining holds.

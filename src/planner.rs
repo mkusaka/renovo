@@ -664,7 +664,7 @@ fn prepared_policy(
     (prepared, custom)
 }
 
-/// Prepare the ordinary read-only plan with the bounded optional npm age policy.
+/// Prepare ordinary read-only planning with bounded policy exceptions.
 #[doc(hidden)]
 pub fn prepare_read_only_plan(
     config: &str,
@@ -673,6 +673,20 @@ pub fn prepare_read_only_plan(
     const BEHAVIOUR: &str = "minimumReleaseAgeBehaviour";
     let mut optional = false;
     let cfg = config::read_with(&[config], presets, |layer| {
+        if let Some(root) = layer.as_object_mut()
+            && root.get("automerge").and_then(serde_json::Value::as_bool) == Some(false)
+        {
+            // The direct root already opts out. Leave active, inherited and
+            // scoped options to the regular unsupported-config checks.
+            root.remove("automerge");
+            if root
+                .get("platformAutomerge")
+                .and_then(serde_json::Value::as_bool)
+                == Some(false)
+            {
+                root.remove("platformAutomerge");
+            }
+        }
         if let Some(value) = layer.get_mut(BEHAVIOUR)
             && value.as_str() == Some("timestamp-optional")
         {

@@ -202,3 +202,36 @@ Keep the same approved input pairs, binary and budgets. Rerun the whole
 corpus. Discard partial results from the failed attempt. Never remove
 unrelated files to make room. A different temporary filesystem can
 affect timings, so record that change with the measurements.
+
+### Keep a planner open across the switch
+
+Add `--overlap` to the public restart command above. The driver starts a
+planner through the current selector and checks its executable inode
+before changing the selection. While the planner waits on standard input,
+the driver completes the next shadow audit and switch. It verifies that
+the selector changed and the waiting process still uses its original
+image. Only then does it send the first reviewed snapshot. The report
+must exactly match the one from that image before the switch.
+
+This check runs once on upgrade and once on rollback. A successful report
+adds `overlap_exact_reports` with value 2 alongside the 48 fresh launches.
+The 15-second probe deadline includes the time spent switching. A blocked
+switch can delay timeout handling until the callback returns. The test
+uses a disposable selector and never restarts a live service.
+
+For repeated measurements on a single executable see the
+[public shadow soak](soak.md).
+
+### Check the local packages for both selections
+
+For two trusted local builds on the same Linux architecture, append
+`--packages "$PREVIOUS_DIST" "$CANDIDATE_DIST"` to the restart command.
+It can be combined with `--overlap`. Both packages must match the current
+checkout's README, license and lock inventory. Keep the original compiler
+on PATH for the build path check. The driver streams each archive,
+checks its manifest and compares the executable with the actual switch
+input before activation and again after rollback. Success includes
+`local_previews.previous` and `local_previews.candidate` with the checked
+archive, executable and SBOM digests. The rehearsal never launches a
+file extracted from an untrusted archive. Use the separate
+[signed dispatch review](distribution.md) to authenticate provenance.

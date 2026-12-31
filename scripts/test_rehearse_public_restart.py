@@ -84,6 +84,79 @@ class PublicRestart(unittest.TestCase):
             self.trial()
         self.assertFalse(list(self.scratch.iterdir()))
 
+    def test_open_process_uses_its_original_report_across_both_switches(self):
+        changes = []
+
+        def answer(root, key, data, *, transition=None, successor=None):
+            output = self.answer(root, key, data)
+            if transition is not None:
+                changes.append((key, successor))
+                transition()
+                self.assertEqual(restart.activate.current(root), successor)
+            return output
+
+        with patch.object(restart, "run_selected", side_effect=answer):
+            result = restart.rehearse(*self.builds, self.corpus, self.scratch, overlap=True)
+        self.assertEqual(result["overlap_exact_reports"], 2)
+        self.assertEqual(len(self.calls), 50)
+        before, after = (hashlib.sha256(build.read_bytes()).hexdigest() for build in self.builds)
+        self.assertEqual(changes, [(before, after), (after, before)])
+
+    def test_changed_report_from_open_process_stops_the_restart(self):
+        def changed(root, key, data, *, transition=None, successor=None):
+            output = self.answer(root, key, data)
+            if transition is not None:
+                transition()
+                return output + b" "
+            return output
+
+        with patch.object(restart, "run_selected", side_effect=changed), self.assertRaises(ValueError):
+            restart.rehearse(*self.builds, self.corpus, self.scratch, overlap=True)
+        self.assertEqual(len(self.calls), 17)
+        self.assertFalse(list(self.scratch.iterdir()))
+
+    def test_image_rechecked_after_switch_before_input(self):
+        install = self.scratch / "install"
+        install.mkdir(mode=0o700)
+        first = restart.activate.switch(install, "empty", b"first")["current"]
+        second = hashlib.sha256(b"second").hexdigest()
+        child = MagicMock(pid=123, returncode=None)
+        with patch.object(restart.subprocess, "Popen", return_value=child), \
+                patch.object(Path, "samefile", side_effect=[True, False]) as image, \
+                patch.object(os, "killpg") as kill, \
+                patch("activate.selectors.DefaultSelector") as events, self.assertRaises(ValueError):
+            restart.run_selected(install, first, b"{}", successor=second,
+                                 transition=lambda: restart.activate.switch(install, first, b"second"))
+        self.assertEqual(image.call_count, 2)
+        events.assert_not_called()
+        kill.assert_called_once_with(child.pid, signal.SIGKILL)
+        child.wait.assert_called_once_with(timeout=5)
+
+    def test_package_mismatch_prevents_activation(self):
+        dist = self.root / "dist"
+        dist.mkdir()
+        (dist / "renovo.tar.gz").write_bytes(b"archive")
+        (dist / "SHA256SUMS").write_bytes(b"manifest")
+        with patch.object(restart, "build_prefixes", return_value=set()), \
+                patch.object(restart, "verify_stream", return_value={"binary_sha256": "0" * 64}) as verify, \
+                patch.object(restart.activate, "switch_stream") as switch, self.assertRaises(ValueError):
+            restart.rehearse(*self.builds, self.corpus, self.scratch, packages=(dist, dist))
+        verify.assert_called_once()
+        switch.assert_not_called()
+
+    def test_receipts_rechecked_after_rollback(self):
+        old, new = dict(archive_sha256="previous"), dict(archive_sha256="candidate")
+        with patch.object(restart, "run_selected", side_effect=self.answer), \
+                patch.object(restart, "package_receipt", side_effect=[old, new, old, new]) as check:
+            report = restart.rehearse(*self.builds, self.corpus, self.scratch, packages=("old", "new"))
+        self.assertEqual(report["local_previews"], dict(previous=old, candidate=new))
+        self.assertEqual([call.args[0] for call in check.call_args_list], ["old", "new"] * 2)
+        with patch.object(restart, "run_selected", side_effect=self.answer), \
+                patch.object(restart, "package_receipt", side_effect=[old, new, old, old]), \
+                self.assertRaises(ValueError):
+            restart.rehearse(*self.builds, self.corpus, self.scratch, packages=("old", "new"))
+        self.assertFalse(list(self.scratch.iterdir()))
+
     def test_deadline_kills_and_reaps_child_that_does_not_read_stdin(self):
         executable = shutil.which("sleep")
         if not executable:

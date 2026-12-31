@@ -776,3 +776,121 @@ fn optional_npm_timestamp_plan_rejects_unsupported_raw_declarations() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn only_direct_root_disabled_automerge_is_accepted_for_read_only_plan() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    let request = json!({
+        "config": "{}",
+        "files": {"package.json":r#"{"dependencies":{"demo":"1.0.0"}}"#},
+        "releases": {"npm:demo":["1.0.1"]},
+    });
+    let control = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+    assert!(control.status.success() && control.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&control.stdout)?["groups"][0]["name"],
+        "npm:demo"
+    );
+
+    for config in [
+        "{automerge:false}",
+        "{automerge:false,platformAutomerge:false}",
+    ] {
+        let mut variant = request.clone();
+        variant["config"] = json!(config);
+        let payload = serde_json::to_vec(&variant)?;
+        let plan = cli(dir, &["plan"], &payload)?;
+        assert!(plan.status.success() && plan.stderr.is_empty(), "{config}");
+        assert_eq!(plan.stdout, control.stdout);
+        for command in [&["patch", "npm:demo"][..], &["plan-evidence"][..]] {
+            let result = cli(dir, command, &payload)?;
+            assert_eq!(result.status.code(), Some(1), "{command:?}");
+            assert!(result.stdout.is_empty());
+            assert_eq!(result.stderr, b"renovo: invalid or unsupported config\n");
+        }
+    }
+
+    for config in [
+        "{automerge:true,platformAutomerge:false}",
+        "{enabled:false,automerge:true}",
+        "{automerge:false,packageRules:[{matchManagers:['cargo'],enabled:false,automerge:true}]}",
+        "{platformAutomerge:false}",
+        "{automerge:false,platformAutomerge:true}",
+        "{automerge:'false'}",
+        "{automerge:false,automergeType:'pr'}",
+        "{automerge:false,automerge:true}",
+        r#"{"automerge":false,"automerge":false}"#,
+        r#"{automerge:false,'auto\u006derge':true}"#,
+        r#"{"automerge":false,"platformAutomerge":false,"platformAutomerge":true}"#,
+        "{automerge:false,npm:{automerge:false}}",
+        "{automerge:false,patch:{automerge:false}}",
+        "{automerge:false,packageRules:[{matchManagers:['npm'],groupName:'unsafe',automerge:false}]}",
+        "{automerge:false,packageRules:[{matchManagers:['npm'],groupName:'unsafe',automerge:true}]}",
+        "{automerge:false,dependencyDashboardApproval:true}",
+        "{extends:['local:disabled']}",
+        "{automerge:false,extends:['local:disabled']}",
+        "{automerge:false,extends:['local:enabled']}",
+        "{automerge:false,extends:['local:indirect']}",
+        "{automerge:false,packageRules:[{extends:['local:enabled'],matchManagers:['npm']}]}",
+        "{automerge:false,extends:['config:best-practices']}",
+    ] {
+        let mut variant = request.clone();
+        variant["config"] = json!(config);
+        variant["presets"] = json!({
+            "local:disabled":"{automerge:false}",
+            "local:enabled":"{automerge:true}",
+            "local:indirect":"{extends:['local:enabled']}",
+        });
+        let result = cli(dir, &["plan"], &serde_json::to_vec(&variant)?)?;
+        assert_eq!(result.status.code(), Some(1), "{config}");
+        assert!(result.stdout.is_empty(), "{config}");
+        assert_eq!(
+            result.stderr, b"renovo: invalid or unsupported config\n",
+            "{config}"
+        );
+    }
+
+    let mut allowed = request.clone();
+    allowed["config"] = json!("{extends:['local:group'],automerge:false}");
+    allowed["presets"] = json!({"local:group":"{groupName:'approved grouping'}"});
+    let plan = cli(dir, &["plan"], &serde_json::to_vec(&allowed)?)?;
+    assert!(plan.status.success() && plan.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&plan.stdout)?["groups"][0]["name"],
+        "approved grouping"
+    );
+
+    let disabled = b"{automerge:false,platformAutomerge:false}";
+    let inspected = cli(dir, &["inspect-config"], disabled)?;
+    assert!(inspected.status.success() && inspected.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&inspected.stdout)?,
+        json!({"unsupported_root_keys":2,"unsupported_rule_keys":0,
+               "unresolved_extends":0,"malformed_config":0})
+    );
+    let migrated = cli(dir, &["migrate"], disabled)?;
+    assert!(migrated.status.success() && migrated.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&migrated.stdout)?,
+        json!({"automerge":false,"platformAutomerge":false})
+    );
+    git(dir, &["init", "-q", "-b", "main"])?;
+    fs::write(dir.join("renovate.json5"), disabled)?;
+    git(dir, &["add", "renovate.json5"])?;
+    git(dir, &["commit", "-qm", "disabled automerge fixture"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    let checked = cli(dir, &["migrate-check", "renovate.json5", &base], &[])?;
+    assert_eq!(checked.status.code(), Some(1));
+    assert!(checked.stdout.is_empty());
+    assert_eq!(checked.stderr, b"renovo: migration check failed\n");
+
+    for command in [&["patch", "npm:demo"][..], &["plan-evidence"][..]] {
+        let result = cli(dir, command, &serde_json::to_vec(&request)?)?;
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{command:?}"
+        );
+    }
+    Ok(())
+}

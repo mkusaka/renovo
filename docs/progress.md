@@ -2462,3 +2462,35 @@ Local Ohm formatting and Clippy passed. Nextest passed 1,522 tests in
 19 batches with 34 skipped. The documentation target contained no tests.
 All 720 Python tests passed. These checks leave the hosted release gates
 open.
+
+### Public policy migration and package-bound rollback
+
+Two clean local x86-64 builds of
+[5028d6a9](https://github.com/mkusaka/renovo/commit/5028d6a981d4223e8e19bc1fac00f4f7eadc15f47e378fc41494109317d1787f)
+using the same Ohm compiler produced identical executables, packages
+and manifests. The archive SHA-256 was
+`ccea1944041f8946c622ee754e83659df6728756c8ab627dd2b175bfe6a242bc`.
+All 21 behavior cases passed and the ABI check found glibc 2.39 without
+DT_RELR. The [restart rehearsal](recovery.md) checked both packages before
+and after a switch from 78019750 to 5028d6a9 and back. All 16 upgrade
+reports and 16 rollback reports matched the previous build byte for byte.
+Two processes kept open across the switches also returned their original
+reports. Reversing the package directories was rejected.
+
+The [migration inventory](public-migration-inventory.md) checked 63 files
+across 43 staged snapshots. Both included policies were unchanged after
+migration and still held for full planning. A separate
+[Pi projection](migration-walkthrough.md#explicitly-disabled-automerge)
+matched two plans with explicit root automerge disabled. Ten other
+cases remained held, including the unmodified Pi policy.
+The [public soak](soak.md) used the earlier 78019750 executable.
+These local observations leave hosted signing and production acceptance
+open.
+
+After the read-only and rehearsal changes, local Ohm formatting and
+Clippy passed. Nextest passed 1,523 tests across 19 batches with
+34 skipped. The documentation target contained no tests. All 733
+Python tests and all 27 public replay stages passed. Both the replay
+CLI and the Actions helper were built from the updated sources.
+See the [four-process Linux samples](benchmark.md#local-linux-measurements-for-5028d6a9)
+for measurements on the earlier release build.

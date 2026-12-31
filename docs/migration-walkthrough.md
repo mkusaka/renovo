@@ -131,6 +131,28 @@ future timestamps, and the exact cutoff and preceding second.
 python3 -B scripts/npm_timestamp_matrix.py "$RENOVATE" --binary "$RENOVO"
 ```
 
+### Explicitly disabled automerge
+
+Explicit read-only `plan` accepts a direct root `automerge: false`, with or
+without `platformAutomerge: false`. The resulting plan is identical to one
+with neither option. `platformAutomerge: false` alone does not disable
+Renovate-managed merges. Active values, scoped values, preset-provided
+values and merge type settings still fail ordinary planning. Patch and
+evidence commands retain strict configuration validation.
+
+The opt-in Pi comparison checks the original public policy and a
+two synthetic variants against pinned Renovate. The TypeScript patch
+and minor rules still enable automerge when only the original root flag
+is disabled. Disabling the matching rule flags as well changes the
+effective result. The driver then compares
+the exact native plan for the isolated disabled projection and requires
+the full original policy to remain held.
+
+```sh
+python3 -B scripts/pi_disabled_automerge.py "$SNAPSHOTS" \
+  --root "$RENOVATE" --binary "$RENOVO"
+```
+
 ## Check the committed configuration
 
 `migrate-check PATH BASE_SHA` reads the selected committed config at the

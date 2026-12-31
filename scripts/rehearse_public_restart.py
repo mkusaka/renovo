@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
+import tarfile
 import sys
 
 import activate
@@ -14,27 +16,48 @@ from rehearse_public_switch import private_installation
 from rollout_shadow import PUBLIC_SHADOW_LIMITS, PUBLIC_SHADOW_PIN, bind, corpus, inventory
 from shadow import OUTPUT_LIMIT
 from upstream import REVISION
+from verify_candidates import input_directory, member
+from verify_preview import MACHINES, build_prefixes, verify_stream
 
 
 PROCESS_SECONDS = 15
 
 
-def run_selected(root, selected, data):
+def run_selected(root, selected, data, *, transition=None, successor=None):
     """Confirm the executable inode before sending stdin to a fresh process."""
     require(activate.current(root) == selected)
+
+    require((transition is None) == (successor is None))
 
     def check_image(child):
         image = Path("/proc") / str(child.pid) / "exe"
         require(image.samefile(root / selected))
+        if transition is not None:
+            transition()
+            require(activate.current(root) == successor and successor != selected)
+            require(image.samefile(root / selected))
 
     output = activate.run_probe([root / "current", "plan"], input=data, env={},
                                 timeout=PROCESS_SECONDS, output_limit=OUTPUT_LIMIT, before_io=check_image)
     require(output)
-    require(activate.current(root) == selected)
+    require(activate.current(root) == (successor if transition is not None else selected))
     return output
 
 
-def rehearse(previous, candidate, directory, scratch):
+def package_receipt(dist, binary, expected):
+    """Bind a local, same-inventory package to the actual switch input."""
+    arch = platform.machine()
+    require(arch in MACHINES)
+    with input_directory(dist) as fd, member(fd, "renovo.tar.gz", 64 << 20) as (archive, _), \
+            member(fd, "SHA256SUMS", 128) as (manifest, size), binary.open("rb") as stream:
+        checksum = manifest.read(size + 1)
+        require(len(checksum) == size)
+        result = verify_stream(archive, checksum, stream, build_prefixes(), arch)
+        require(result["binary_sha256"] == expected)
+        return result
+
+
+def rehearse(previous, candidate, directory, scratch, *, overlap=False, packages=None):
     require(sys.platform == "linux")
     activate.service_uid()
     scratch = scratch.resolve(strict=True)
@@ -42,17 +65,32 @@ def rehearse(previous, candidate, directory, scratch):
     previous, before, previous_version = executable(previous)
     candidate, after, candidate_version = executable(candidate)
     require(before != after)
+    if packages is not None:
+        old_dist, new_dist = packages
+        old_receipt = package_receipt(old_dist, previous, before)
+        new_receipt = package_receipt(new_dist, candidate, after)
     max_rss, max_wall = PUBLIC_SHADOW_LIMITS
     reviewed, pins = inventory(directory, max_rss, max_wall)
     require(reviewed == {"cases": 16, "sha256": PUBLIC_SHADOW_PIN} and len(pins) == 16)
     shadow = (directory, max_rss, max_wall, PUBLIC_SHADOW_PIN)
 
     with private_installation(scratch) as root:
-        def activate_and_restart(expected, binary, selected):
+        def switch(expected, binary, selected):
             with binary.open("rb") as stream:
                 size = os.fstat(stream.fileno()).st_size
                 receipt = activate.switch_stream(root, expected, stream, size, selected, shadow=shadow)
             require(receipt == {"previous": expected, "current": selected})
+
+        def activate_and_restart(expected, binary, selected, prior=None):
+            if overlap and prior is not None:
+                # The old process waits on stdin while the selector changes.
+                data, raw = next(iter(corpus(directory)))
+                require(bind(data, raw) == pins[0])
+                output = run_selected(root, expected, data, successor=selected,
+                                      transition=lambda: switch(expected, binary, selected))
+                require(hashlib.sha256(output).digest() == prior[0])
+            else:
+                switch(expected, binary, selected)
             reports = []
             for (data, raw), pin in zip(corpus(directory), pins, strict=True):
                 require(bind(data, raw) == pin)
@@ -69,16 +107,24 @@ def rehearse(previous, candidate, directory, scratch):
             return reports
 
         baseline = activate_and_restart("empty", previous, before)
-        upgraded = activate_and_restart(before, candidate, after)
-        restored = activate_and_restart(after, previous, before)
+        upgraded = activate_and_restart(before, candidate, after, baseline)
+        restored = activate_and_restart(after, previous, before, upgraded)
         require(restored == baseline)
         for key in (before, after):
             activate.installed(root / key)
+    if packages is not None:
+        require(package_receipt(old_dist, previous, before) == old_receipt)
+        require(package_receipt(new_dist, candidate, after) == new_receipt)
     verify_executable(previous, previous_version)
     verify_executable(candidate, candidate_version)
-    return dict(schema=1, cases=len(pins), fresh_processes=len(baseline) + len(upgraded) + len(restored),
+    report = dict(schema=1, cases=len(pins), fresh_processes=len(baseline) + len(upgraded) + len(restored),
                 verified_selections=3, rollback_exact_reports=len(restored),
                 upgrade_exact_reports=sum(a == b for a, b in zip(baseline, upgraded, strict=True)))
+    if overlap:
+        report["overlap_exact_reports"] = 2
+    if packages is not None:
+        report["local_previews"] = dict(previous=old_receipt, candidate=new_receipt)
+    return report
 
 
 def main():
@@ -87,11 +133,15 @@ def main():
     parser.add_argument("candidate", type=Path, help="trusted candidate local build")
     parser.add_argument("corpus", type=Path, help="approved public npm snapshot/reference pairs")
     parser.add_argument("--scratch", type=Path, default=Path.cwd(), help="private rehearsal parent")
+    parser.add_argument("--overlap", action="store_true", help="keep a planner open across each switch")
+    parser.add_argument("--packages", type=Path, nargs=2, metavar=("OLD_DIST", "NEW_DIST"),
+                        help="check both local preview directories before and after rehearsal")
     args = parser.parse_args()
     try:
-        print(json.dumps(rehearse(args.previous, args.candidate, args.corpus, args.scratch), sort_keys=True))
+        print(json.dumps(rehearse(args.previous, args.candidate, args.corpus, args.scratch,
+                                  overlap=args.overlap, packages=args.packages), sort_keys=True))
         return 0
-    except (KeyError, OSError, TypeError, ValueError, RecursionError, subprocess.SubprocessError):
+    except (KeyError, OSError, EOFError, tarfile.TarError, TypeError, ValueError, RecursionError, subprocess.SubprocessError):
         print("Public restart rehearsal failed", file=sys.stderr)
         return 1
 
