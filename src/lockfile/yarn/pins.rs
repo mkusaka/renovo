@@ -170,10 +170,6 @@ pub fn review_branch(
 
 /// Exact source-selected current-only branch component. No Git writes,
 /// artifact solver or general original policy/publication authority.
-// The finite original Yarn source branch caller follows the independent
-// Pi gate. Keep this wrapper and its graph tests test-only until it is used
-// by that separately reviewed production scope.
-#[cfg(test)]
 pub(crate) fn reviewed_original_pins(
     manifest: &str,
     lock: &str,
