@@ -1,7 +1,10 @@
 //! Finite ordinary controller for the exact original common-current branch
 //! rosters and already verified local components. No remote, artifact worker,
 //! new registry observation, fabricated PR or generic publication authority.
-use super::{INVALID, complete_tree_artifact, complete_tree_candidate, original_tree_pins};
+use super::{
+    INVALID, complete_tree_artifact, complete_tree_candidate,
+    original_branch_presentation as presentation, original_tree_pins,
+};
 use crate::{Dependency, Group, Update, reconcile::lifecycle};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -30,6 +33,8 @@ pub struct Request {
     schema: u8,
     candidate_request: complete_tree_candidate::Request,
     components: Vec<Stage>,
+    #[serde(default)]
+    include_presentation: bool,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +134,8 @@ struct LocalEvidence {
 struct BranchRow {
     source_branch: String,
     source_members: Vec<complete_tree_candidate::Proposal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presentation: Option<presentation::Observation>,
     source_literal_sequence_complete: bool,
     local_component: Option<LocalEvidence>,
     controller_action: &'static str,
@@ -331,6 +338,9 @@ pub fn inspect(request: Request) -> Result<Report, String> {
         return Err(INVALID.into());
     }
     let (mut stages, refs) = staged(&project, &fixed, request.components)?;
+    let presentation = request
+        .include_presentation
+        .then(|| presentation::Profile::capture(&config));
     let mut branches = Vec::new();
     let mut desired = Vec::new();
     let mut flags = Vec::new();
@@ -392,6 +402,9 @@ pub fn inspect(request: Request) -> Result<Report, String> {
         }
         branches.push(BranchRow {
             source_branch: branch.name.clone(),
+            presentation: presentation.as_ref().map(|profile| {
+                profile.observe(&branch.name, &members, &candidates.extraction.inventory)
+            }),
             source_members: members,
             source_literal_sequence_complete: witness.source_literal_sequence_complete,
             local_component: component,

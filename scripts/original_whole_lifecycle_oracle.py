@@ -29,6 +29,29 @@ from original_eslint_mixed_tree_pin_lifecycle_oracle import (
 from original_pi_lifecycle_operations import SOURCE_SHA as BRANCH_SHA
 
 
+PRESENTATION_SHA = "ad43171a9c377d25d9e88bf414a7aeb8f0755201d6eebb1902c48ad2f30206c6"
+
+
+def compare_presentation(binary, repo, request, original):
+    reference = fixture("branch-presentation.reference.json", PRESENTATION_SHA)
+    equal(reference["branch_witness_sha256"], BRANCH_SHA)
+    equal(reference["scenario"], "common_currents")
+    expected = reference["projects"][original["project"]]
+    equal([expected["commit"], expected["tree"]], [original["source_base"], original["source_tree"]])
+    enriched = invoke(binary, repo, "inspect-original-whole-lifecycle", request | {"include_presentation": True})
+    members = 0
+    for row, branch in zip(enriched["source_roster"], expected["branches"], strict=True):
+        equal(row["source_branch"], branch["source_branch"])
+        equal(row.pop("presentation"), dict(status="observed_source_metadata", metadata=branch,
+                                             full_pr_body_checked=False, remote_stage=False))
+        equal(len(row["source_members"]), len(branch["members"]))
+        members += len(branch["members"])
+    equal(members, original["source_flattened_count"])
+    # Include every prior lifecycle field and the default wire shape.
+    equal(enriched, original)
+    return len(expected["branches"])
+
+
 def expectations(root, tree, public, supplied, dedupe, observation, project):
     source, rows, files = checked(tree, public)[project]
     prior = read_prior(supplied)
@@ -194,10 +217,12 @@ def actual(root, tree, public, supplied, dedupe, observation, project, binary):
             for name in sorted(by_branch)
         ])
         compare_maintenance(project, report["maintenance"], wanted, baseline)
+        presentation_count = compare_presentation(binary, repo, request, report)
         equal(refs(repo), before)
         equal(root_state(repo), initial)
         return dict(project=project, exact_source_branches=len(report["source_roster"]),
                     source_members=sum(len(r["source_members"]) for r in report["source_roster"]),
+                    presentation_branches_checked=presentation_count, full_pr_body_checked=False,
                     actual_local_components=len(stages), explicit_unverified_holds=len(report["source_roster"])-len(stages),
                     maintenance_source_proposals=len(report["maintenance_source_package_files"]),
                     maintenance_lock_owner_count=1, actual_refs=len(before),

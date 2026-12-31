@@ -813,6 +813,57 @@ fn whole_frozen() -> &'static Value {
     })
 }
 
+fn assert_original_source_presentation(
+    project: &str,
+    repo: &Path,
+    mut request: Value,
+    original: &Value,
+) {
+    const RAW: &str = include_str!(
+        "../fixtures/original-complete-tree-source/branch-presentation.reference.json"
+    );
+    assert_eq!(
+        sha(RAW.as_bytes()),
+        "ad43171a9c377d25d9e88bf414a7aeb8f0755201d6eebb1902c48ad2f30206c6"
+    );
+    let fixture: Value = serde_json::from_str(RAW).unwrap();
+    assert_eq!(fixture["scenario"], "common_currents");
+    assert_eq!(fixture["synthetic_release_catalog"], true);
+    let expected = &fixture["projects"][project];
+    assert_eq!(original["source_base"], expected["commit"]);
+    assert_eq!(original["source_tree"], expected["tree"]);
+    let expected_branches = array(&expected["branches"]);
+    assert_eq!(
+        array(&original["source_roster"]).len(),
+        expected_branches.len()
+    );
+    request["include_presentation"] = json!(true);
+    let mut enriched = invoke(repo, "inspect-original-whole-lifecycle", &[], &request);
+    let mut member_total = 0;
+    for (row, source) in enriched["source_roster"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .zip(expected_branches)
+    {
+        let observation = row.as_object_mut().unwrap().remove("presentation").unwrap();
+        assert_eq!(row["source_branch"], source["source_branch"]);
+        assert_eq!(observation["status"], "observed_source_metadata");
+        assert_eq!(observation["metadata"], *source, "{}", row["source_branch"]);
+        assert_eq!(observation["full_pr_body_checked"], false);
+        assert_eq!(observation["remote_stage"], false);
+        assert_eq!(
+            array(&row["source_members"]).len(),
+            array(&source["members"]).len()
+        );
+        member_total += array(&source["members"]).len();
+    }
+    assert_eq!(member_total, if project == PI { 7 } else { 13 });
+    // Removing only the opt-in observations preserves the default wire
+    // shape, including every original decision and hold.
+    assert_eq!(&enriched, original);
+}
+
 fn check_whole_original_lifecycle(project: &str) {
     let expected = &whole_frozen()["projects"][project];
     let source = &frozen()["projects"][project];
@@ -914,12 +965,9 @@ fn check_whole_original_lifecycle(project: &str) {
         .map(|line| line.split_once(' ').unwrap())
         .collect();
     assert_eq!(actual_refs.len(), stages.len() + 1);
-    let report = invoke(
-        repo,
-        "inspect-original-whole-lifecycle",
-        &[],
-        &json!({"schema":1,"candidate_request":baseline,"components":stages}),
-    );
+    let request = json!({"schema":1,"candidate_request":baseline,"components":stages});
+    let report = invoke(repo, "inspect-original-whole-lifecycle", &[], &request);
+    assert_original_source_presentation(project, repo, request, &report);
     for (key, value) in expected["report"].as_object().unwrap() {
         assert_eq!(&report[key], value, "{key}");
     }

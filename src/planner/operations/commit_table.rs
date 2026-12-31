@@ -42,7 +42,7 @@ fn capture(root: &Map<String, Value>) -> Option<Local> {
     })
 }
 
-fn print_table(rows: &[[&str; 4]]) -> Result<String, String> {
+pub(super) fn print_table(rows: &[[&str; 4]]) -> Result<String, String> {
     let header = ["datasource", "package", "from", "to"];
     let mut widths = header.map(str::len);
     for row in rows {
