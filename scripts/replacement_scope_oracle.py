@@ -44,7 +44,11 @@ GlobalConfig.set({localDir:dir});Settings.defaultZone='utc';Settings.now=()=>now
 const {config:resolved}=await resolveConfigPresets(json5.parse(raw));
 const full=mergeChildConfig({...getConfig(),semanticCommits:'disabled',errors:[],warnings:[]},resolved);
 const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
-const catalogDigest=createHash('sha256').update(JSON.stringify(canonical(resolved.packageRules))).digest('hex');
+const rawRulesText=JSON.stringify(canonical(resolved.packageRules));
+const catalogDigest=createHash('sha256').update(rawRulesText).digest('hex');
+if(full.branchPrefix!=='renovate/'||full.additionalBranchPrefix!==''||full.branchNameStrict!==false||full.hashedBranchLength||
+   full.branchName!=='{{{branchPrefix}}}{{{additionalBranchPrefix}}}{{{branchTopic}}}'||
+   full.replacement?.branchTopic!=='{{{depNameSanitized}}}-replacement'||full.replacementApproach!=='replace')throw Error('replacement branch defaults drift');
 const isReplacementRule=r=>Object.keys(r).some(k=>k.startsWith('replacement'));
 const replacementRules=resolved.packageRules.map((r,i)=>[i,r]).filter(([,r])=>isReplacementRule(r));
 const literal=replacementRules.filter(([,r])=>r.matchDatasources?.includes('npm'));
@@ -88,7 +92,7 @@ async function lookup(dep,current,sourceUrl){
     pre:fields(pre),source:fields(after),possible_literal_rule_indices:possible,direct_replacements:direct.map(projectUpdate),
     current_resolved:out.currentVersion??out.fixedVersion??null,lookup_updates:out.updates.map(projectUpdate),raw_updates:out.updates,skip_reason:out.skipReason??null};
 }
-const result={catalog_count:resolved.packageRules.length,catalog_digest:catalogDigest,replacement_rule_count:replacementRules.length,npm_literal_count:literal.length,actual:[],outside:[],controls:[]};
+const result={catalog_count:resolved.packageRules.length,catalog_digest:catalogDigest,raw_rules_text:rawRulesText,replacement_rule_count:replacementRules.length,npm_literal_count:literal.length,actual:[],outside:[],controls:[]};
 try{
   const [actualFile]=await extractAllPackageFiles(getManagerConfig(full,'npm'),['package.json']);
   for(const dep of actualFile.deps){
@@ -127,7 +131,7 @@ try{
     const flat=await flattenUpdates(full,instrumented);
     const grouped=await branchifyUpgrades(full,instrumented);
     if(grouped.errors.length||grouped.warnings.length)throw Error('unexpected branch diagnostic '+sample.id);
-    result.controls.push({id:sample.id,candidates:candidateRows,
+    result.controls.push({id:sample.id,section:sample.section,names:sample.names,locked:sample.locked??{},candidates:candidateRows,
       flattened:flat.filter(u=>u.updateType!=='lockFileMaintenance').map(projectUpdate),
       branches:grouped.branches.filter(b=>b.upgrades.some(u=>u.updateType!=='lockFileMaintenance')).map(b=>({branch:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,
         members:b.upgrades.map(projectUpdate)}))});
@@ -150,7 +154,7 @@ def capture(root,public,sources):
             input_path=directory/"probe.json";input_path.write_text(json.dumps(dict(dir=dirname,raw=files["renovate.json5"],sourceRows=source_rows,project=project,now=NOW)))
             p=subprocess.run(["node","--permission","--allow-fs-read=.",f"--allow-fs-read={directory}","--input-type=module","-e",PROBE],cwd=root,
               env={"PATH":os.environ["PATH"],"TZ":"UTC","LOG_LEVEL":"fatal","RENOVATE_X_IGNORE_RE2":"true","REPLACEMENT_SCOPE_INPUT":str(input_path)},capture_output=True,check=True,timeout=180)
-        result=load(p.stdout);equal(result["catalog_digest"],profile["catalog_sha256"])
+        result=load(p.stdout);equal(result["catalog_digest"],profile["catalog_sha256"]);equal(digest(result["raw_rules_text"]),profile["catalog_sha256"])
         result["basis"]=dict(config_sha256=digest(files["renovate.json5"]),manifest_sha256=digest(files["package.json"]),lock_sha256=digest(files[profile["lock"]]),source_metadata_sha256=SOURCES_SHA)
         results[project]=result
     validate(results,source_rows)

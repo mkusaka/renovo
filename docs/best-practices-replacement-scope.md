@@ -1,7 +1,7 @@
 # Original full-profile replacement applicability and candidate conflict
 
-Status: source-only, no native replacement-stage integration or artifact
-execution. Reference Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`.
+Status: source evidence and native same-basis literal replacement review
+(below), no artifact execution. Reference Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`.
 The original public configs, manifests, and lock bodies are hash checked.
 The existing fixed exact-public-current metadata fixture is hash checked
 (`de1a578ebf268a2d1941b1701dd20c40969b04ae986e0ef56f7edc4c806a0231`);
@@ -88,3 +88,81 @@ collision and multiple independent proposals sharing a destination; never
 claim a safe multi-branch apply or auto-merge on these source observations.
 Do not turn fixture/source metadata absence into verified registry
 availability, artifact completion or provider authority.
+
+## Native same-basis literal replacement review
+
+`renovo inspect-best-practices-replacement-stage` takes the same `profile`
+raw config, canonical full rules, root manifest, old lock body and
+recommended-catalog scope binding as the composite/npm raw-stage inspectors.
+Its `observed` contains the same basis, origin and explicit Unix time,
+with exact `dep_type`, `dep_name`, `current_version` and source context
+for each observed current declaration. It does not accept a target release
+or caller-provided replacement rule, nor mark actual repository provenance
+or datasource metadata as verified.
+
+For these two exact original config/lock families the existing literal
+136-rule catalog is projected from the full raw 171 replacement-rule
+inventory, canonical-digest checked and fed into the existing compiled
+literal lookup (not a second rule resolver). The full fixed npm identity,
+versioning and range-strategy constraints are checked before lookup.
+The one `@types/node` versioning exception is separately known and not a
+literal replacement name. The actual direct lock graph verifies each
+ordinary current; the packageManager declaration is a distinct exact
+manifest observation; wildcard peer and engine domains remain outside.
+The fixed exact 20 current/source observations have no pinned literal
+replacement (the actual registry may later supply replacement metadata
+not present in the observed source fields).
+
+When a literal rename matches, the preview uses the existing source-range
+projection to keep the declared value distinct from the target version.
+A versionless source rename is a proposal, not a target-release assertion.
+`source_lookup_proposal` describes the literal helper result, conditioned on
+a lookup reaching that source stage; full source lookup reachability,
+actual target metadata, ordinary release selection, manifest/lock artifact
+and provider execution remain false. Existing declared destination, same
+destination from multiple old identities, unsupported value, versionless
+proposal, or unreviewed/colliding replacement branch identity stays an
+explicit native hold. Source ordinary eligibility is not derived or
+suppressed by this view. A narrow standalone default replacement branch
+name is exposed only when the full source branch template and candidate
+group-name/slug restrictions establish its reviewed absence. This is not
+a full group/branch plan.
+
+A declared npm alias is an explicit structural old-graph hold, not proof
+of an alias lock or the corresponding current. If any alias exists the
+profile/raw digests can still be validated, but no current lock or
+replacement candidate is fabricated. The source alias sibling suppression
+remains recorded above; the bounded native graph does not implement that
+alias's installed-root proof. Existing destination sibling checks in valid
+non-alias graphs remain separate from the source literal proposal.
+
+```sh
+python3 -B scripts/replacement_stage_native_oracle.py RENOVATE_ROOT PUBLIC_CORPUS --binary target/debug/renovo
+```
+
+After exact build this must compare all 20 current observations, the
+supported synthetic literal candidates/branches with synthetic old valid
+Yarn/pnpm graphs, existing destination and co-destination holds, the
+explicit alias-graph hold, and tampered source/basis/catalog/lock/current
+negative controls. The extracted pure `replacement_stage/condition.rs`
+source SHA-256 is
+`8166289459d9ae1af6f4f51df7715a2cdf1efcca67def3c8e61bf7f4360d743f`.
+Standalone concrete tests of the exact source passed before native build;
+no new Kani/Verus result is claimed until independently executed.
+
+Final verification of the exact native replacement production candidate:
+fresh private Ohm package-only clean/build; Nextest 598 passed, 13 existing
+environment skips, and targeted library/bin/tests all-feature Clippy
+`-D warnings` passed. Debug executable SHA-256
+`7c335b34baf21785df08c8e0d469bc0e5264dcd16ef6d88ae4c31a8ef958ae0a`;
+per-package dep-info references this exact source and the new production
+replacement stage. On this same binary the exact actual 20 current/source
+observations, nine source shapes, ten supported synthetic literal proposal
+comparisons, one explicit unsupported alias graph hold and 22 negative
+controls passed with zero source-native differences in the supported
+scope. The distinct old graph and same-basis/unknown source boundaries
+remain preserved. Existing patch/nonmajor/major/combined and raw pin/replace
+oracles all passed unchanged, as did original maintenance 22 source
+schedule/2 trusted/22 negative controls. No proof, actual target
+availability, provider action or manifest artifact completion is claimed
+from these checks.

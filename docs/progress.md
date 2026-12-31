@@ -2839,3 +2839,20 @@ SDK reference flags now replay these verified local cases. No remote
 stage, arbitrary Terraform provider execution, or broad resolver
 claim. See [NuGet graph](nuget-graph-local-branch.md) and
 [Terraform local mirror](terraform-mirror-local-branch.md).
+
+The next independent native replacement projection uses the same
+exact original ReviewBasis and complete verified literal rule catalog.
+Fresh C Ohm selected 598/598 (13 environment skips), focused Clippy,
+20 actual current/source observations, nine actual fixed source
+shapes, ten supported native literal replacement proposals, one
+explicit alias-graph hold and 22 negatives all matched. Existing
+patch/non-major/major/separate/raw and maintenance comparisons
+remained exact. Tested immutable binary SHA-256
+`7c335b34baf21785df08c8e0d469bc0e5264dcd16ef6d88ae4c31a8ef958ae0a`.
+Existing destination, co-target, ordinary coexistence, source/lock
+unknown and unsupported alias boundaries remain visible; no ordinary
+replacement execution, registry target observation or publication
+authority is inferred. The fixed reference gate now replays the same
+source comparisons and additionally the native checks, without
+duplicating the source capture. See
+[replacement scope](best-practices-replacement-scope.md).

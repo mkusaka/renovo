@@ -244,7 +244,7 @@ if [[ -n ${3:-} ]]; then
   compare_stage scripts/best_practices_composite_oracle.py "$work" "$work/public/corpus" --binary "$binary" --all-scopes
   compare_stage scripts/raw_pin_stage_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/maintenance_branch_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
-  compare_stage scripts/replacement_scope_oracle.py "$work" "$work/public/corpus"
+  compare_stage scripts/replacement_stage_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replacements_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_abandonment_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \

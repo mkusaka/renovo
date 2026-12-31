@@ -62,7 +62,7 @@ fn capture(root: &Map<String, Value>) -> Option<(Approach, Vec<bool>)> {
     Some((approach, ranges::capture(root)?))
 }
 
-fn value(current: &str, target: &str, strategy: Strategy) -> Option<String> {
+pub(super) fn value(current: &str, target: &str, strategy: Strategy) -> Option<String> {
     let version = stable(target)?;
     let prefix = match current.as_bytes().first() {
         Some(b'^') => "^",

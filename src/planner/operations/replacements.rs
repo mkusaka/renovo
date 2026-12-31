@@ -1,5 +1,6 @@
 //! Pinned literal npm replacement intent, separate from any executable plan.
 //! No package rename, release lookup, lock edit or publication is authorized.
+pub(super) mod full_profile;
 mod preview;
 use super::{INVALID, checked_with, groups, ranges};
 use crate::{

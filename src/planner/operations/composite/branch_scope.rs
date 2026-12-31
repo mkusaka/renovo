@@ -55,6 +55,13 @@ fn sanitize(name: &str) -> Option<String> {
     }
 }
 
+/// A replacement has its own branch-topic template, not an ordinary
+/// major/non-major bucket. Use the same narrow verified name sanitizer.
+pub(super) fn replacement_branch(dep_name: &str) -> Option<String> {
+    let name = format!("renovate/{}-replacement", sanitize(dep_name)?);
+    (name.len() <= 256).then_some(name)
+}
+
 /// Source default branch rules are fixed by the raw policy and independently
 /// checked catalog. A singleton grouped candidate still uses the group slug
 /// to name its branch; source display-group removal happens later.
