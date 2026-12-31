@@ -1,0 +1,64 @@
+{
+  "cases": {
+    "synthetic-direct-512:auto_locked": {
+      "actual": {
+        "changes": 0,
+        "declarations": 512,
+        "manifest_sha256": "0b0e63cccbf60f8771785f95e6494d265b3a4913aab4c74e579dd7bd95e688ca",
+        "normalized_report_sha256": "589d90d1dad7b5e8a755fdbf6947bad241ce6ae8031e3b47e3578b5c0124fe6e",
+        "sides": {
+          "renovate": {
+            "child_count": 1,
+            "normalized_report_sha256": "589d90d1dad7b5e8a755fdbf6947bad241ce6ae8031e3b47e3578b5c0124fe6e",
+            "stderr_classes": [
+              "pinned_uninitialized_logger_notice"
+            ]
+          },
+          "renovo": {
+            "child_count": 2,
+            "normalized_report_sha256": "589d90d1dad7b5e8a755fdbf6947bad241ce6ae8031e3b47e3578b5c0124fe6e",
+            "stderr_classes": [
+              "empty",
+              "empty"
+            ]
+          }
+        }
+      },
+      "declarations": 512,
+      "locked_only": true,
+      "mode": "auto",
+      "native_input_bytes": 101260,
+      "native_input_sha256": "c679ee58f7d364ffb072531ffc48d6d7ce2be837b487a8e375117c7604afb422",
+      "snapshot_sha256": "9197971f8765f91c0a68ba661591b4ddb14ec4df9743578529c618c5642cc231",
+      "source_probe_sha256": "05e1f96ae1b2e437bd7e8a30ad7011d2ba84b709818cd49954be0577801a2a66",
+      "upstream_input_bytes": 84033,
+      "upstream_input_sha256": "13e2f5dbd7376857f8df9f6fe19ee8748d487b498dad68b859c8947883ac9368"
+    }
+  },
+  "correctness_only": true,
+  "native_sha256": "2395b26495c9535cc2a150ede5713e75be4fc89b9e4589cdc1b26104df282fcc",
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "performance_claim": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "scope": "synthetic_direct_npm_cold_operator_scale",
+  "source_probe_sha256": "0636e69e98f6d48daff2fbb6c7cd6635e9b7ada8fe52d832cbd1295ea7612ed8",
+  "synthetic_roster": {
+    "available_unique_roster": 613,
+    "complete_roster_sha256": "d81721cc300a48236c38fa090df37aaeb35a2a561d35c80d58d062b3834676f7",
+    "selected_count": 512,
+    "selected_roster_sha256": "2b0669c7710899721fc337c87616941dd931003dddf9b6d494b99078b1a4dbf9",
+    "selected_source_counts": {
+      "currdir-mcp-server": 76,
+      "linear-mcp": 219,
+      "mcp-notify-server": 66,
+      "node-fetch-retry-ts": 151
+    },
+    "source_projects": [
+      "currdir-mcp-server",
+      "linear-mcp",
+      "mcp-notify-server",
+      "node-fetch-retry-ts"
+    ]
+  }
+}

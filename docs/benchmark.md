@@ -3072,3 +3072,25 @@ not a smaller native RSS result. Actual sampled before/after peak data
 and gaps retained. Full reference/current main/other manager and
 distribution gates remain distinct; this fix demonstrates a verified
 large direct-range edit improvement at exact isolated source only.
+
+The same fixed optimized candidate additionally executed the other three
+512-direct modes against the pinned actual original source, one process
+pair at a time in a non-quiet **correctness-only** lane while other work
+was active. Each independently matched all 512 declared dependency
+identities, zero changes, and the same exact unchanged manifest SHA-256
+`0b0e63cccbf60f8771785f95e6494d265b3a4913aab4c74e579dd7bd95e688ca`
+with normalized report SHA-256
+`589d90d1dad7b5e8a755fdbf6947bad241ce6ae8031e3b47e3578b5c0124fe6e`.
+[auto installed only](benchmark-evidence/npm-range-batch-512-auto_locked-correctness.json),
+[auto floor+installed](benchmark-evidence/npm-range-batch-512-auto_both-correctness.json),
+and [bump installed only](benchmark-evidence/npm-range-batch-512-bump_locked-correctness.json)
+retain both side identities and exact fixed source/executable inputs.
+Each original side had one process and only the exact pinned logger
+notice; native had two actual CLI children (extract and plan; no patch
+for empty plan), empty stderr, both exact normalized reports, and
+before/after source/executable identity verification. The previously
+measured bump+floor actual 512 changes and subsequent native optimized
+byte-identical paired result are separate. Thus all four reviewed
+512-case modes now have actual equivalent correctness evidence, not
+just preflights; the three no-op modes were **not** measured for
+performance and no latency/resource claim follows from them.

@@ -1,0 +1,116 @@
+# Full fixed original public corpus source candidate/lifecycle scope
+
+Pinned Renovate source `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`.
+The two exact public-corpus snapshots contain 3 ESLint and 4 Pi files. The
+actual original root npm and Pi workflow extraction is unified here. This
+is **all extraction in those supplied fixture files**, not an inventory
+of an unobserved repository tree: the original workflow references
+`.node-version`, but that file is not part of the supplied corpus and no
+runtime version is inferred. No live registry, archive, runtime, worker,
+SCM, PR, artifact or write is involved.
+
+The actual source `fetchUpdates` (including source `lookupUpdates`),
+`flattenUpdates` and **one combined `branchifyUpgrades` call** per
+scenario run under all 793/796 fixed ordered rules. Each synthetic
+scenario has a single fixed UTC clock. The same datasource/package
+catalog response (including ordered raw releases, latest tags, observed
+stability/deprecation and source URL) is bound by a canonical SHA-256 and
+reused by each declaration of that package, notably direct + wildcard
+peer siblings. Separate contexts are not fabricated for the same package.
+All eligible source datasource methods are mocked locally by exact key;
+all original source metadata URLs were independently observed for the
+actual package current versions as in the existing fixture. Action digest
+claims are explicitly synthetic and bound to finite rows.
+
+## Actual extraction and explicit skip boundary
+
+| Original profile | Direct npm | PM | peer/engine | pinned Actions | extraction skips | total |
+|---|---:|---:|---:|---:|---:|---:|
+| ESLint | 14 | 0 | 3 | 0 | 0 | 17 |
+| Pi | 5 | 1 | 2 | 3 | 2 | 13 |
+| **Total** | **19** | **1** | **5** | **3** | **2** | **30** |
+
+The actual Pi `github-runner ubuntu latest` row is skipped during source
+extraction for `invalid-version`. The actual `uses-with node`, package
+`actions/node-versions`, `github-releases` row has no current value,
+`skipReason=unspecified-version`, `skipStage=extract`. Both remain in the
+source fetch output with zero updates and **zero datasource queries**.
+The exact original custom.regex config matches **zero** entries in the
+supplied original workflow. Do not silently omit the skip rows, invent a
+Node runtime value, or make the numeric runner scanner start updating
+`latest`. No additional source files were asserted to exist or not exist.
+
+Across 5 scenarios/profile, 140 eligible declaration lookups share 120
+actual mocked datasource queries (70 ESLint and 50 Pi), with exact key and
+response digest binding. The four actual duplicate direct/peer package
+identities account for the 20 avoided calls. No unbound Action digest,
+runner or unspecified tool input lookup was invoked. The full old
+package/lock/workflow/rule byte identities are checked before lookup.
+
+## Actual joint source branch evidence (2026-12-31 UTC)
+
+| Profile | Scenario | Flattened | Final branches | Final members | Manifest-changing branches |
+|---|---|---:|---:|---:|---:|
+| ESLint | current only | 12 | 3 | 12 | 2 |
+| ESLint | all ready | 32 | 15 | 30 | 14 |
+| ESLint | mixed ready/pending | 32 | 15 | 25 | 14 |
+| ESLint | all pending | 32 | 15 | 30 | 14 |
+| ESLint | latest/deprecation | 16 | 4 | 15 | 3 |
+| Pi | current only | 4 | 2 | 4 | 1 |
+| Pi | all ready | 24 | 13 | 21 | 8 |
+| Pi | mixed ready/pending | 25 | 14 | 20 | 9 |
+| Pi | all pending | 25 | 14 | 22 | 9 |
+| Pi | latest/deprecation | 19 | 8 | 16 | 3 |
+| **Total** | 10 | **221** | **103** | **195** | **77** |
+
+Each scenario still independently generates one maintenance proposal.
+`current_only` generates the 14 actual caret dev pins even without a
+future release: ESLint 11 (including the definitelyTyped branch) and Pi 3.
+Exact dev values are not source pin proposals. Source lookup/branch grouping
+may remove candidate branch members (pending group members or overlapping
+Action digest/ordinary candidates); flattened candidates are **not** final
+branch membership. All observed source `isLockfileUpdate` flags are false
+in these exact finite scenarios. The actual `updateDependency` helper
+applies all selected npm members sequentially to the original manifest
+in memory, preserving a branch-specific preview SHA and changed/no-edit
+status. This is not lock/artifact generation.
+
+Running each source candidate lane (`ordinary`, `package_manager`,
+`peer_engine`, `actions`) in isolation against the **same fetched lookup
+results and clock**, then comparing complete branch membership/flags to
+the genuine joint source plan, yielded **zero branch differences** after
+removing the independently repeated maintenance identity and **zero
+cross-lane branch-name collisions** for these ten finite scenarios. That
+is measured evidence, not a reason to assume arbitrary future branch names
+or groups remain disjoint. Source order and exact final branch/member
+identity are retained in the machine-readable `--show-rows` output.
+
+```sh
+python3 -B scripts/original_full_lifecycle_scope_oracle.py RENOVATE_ROOT PUBLIC_CORPUS --sources fixtures/best-practices-audit/public-npm-current-sources.reference.json --show-rows
+```
+
+Exact source-only result file SHA-256
+`f7051c4da2334771c26ae551f85c54bae2e125242aefc43aab9dc5123a1d8e15`
+(1,065,763 bytes in the recorded serialization). The source metrics are
+now fixed in the comparator; changing a source candidate count, actual
+branch identity relation, skipped identity or response binding fails.
+
+## Native composition boundary remains open
+
+A future native full finite review must construct all stage results from
+a single `ReviewBasis`, one clock, consistent canonical source-response
+key/fingerprint and independently supplied trusted old-runtime policy.
+The actual source candidate identity includes manager, file, declaration
+section, name, update kind, selected release, proposed literal value and
+digest; stage precedence and branch membership must be checked by actual
+source semantics. An input cannot assert a trusted/preapproved serialized
+stage report. Explicit original source extraction skips are part of the
+inventory, while observed-but-invalid current and unknown/unreviewed
+metadata have different hold reasons. A combined profile is incomplete
+if any applicable source effect/selector, member, raw pin, conflicting
+identity or artifact boundary remains unresolved. Cross-lane branch-name
+collision is a separate hold; maintenance generation and schedule are
+separate. Existing native isolated reviews, raw pin scope and exact source
+candidate stage checks are useful evidence but are not yet full joint
+native execution or authority. Actual archive/provider/runtime/lock
+graph regeneration and worker/SCM operations remain separately unverified.

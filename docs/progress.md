@@ -3128,3 +3128,34 @@ The separate review binds exact supplied manifests.txt and channel bytes,
 not live official transport, runtime install, rustup execution, Cargo
 resolution or publication. Narrow capability ledger and mandatory pinned
 reference replay now reflect that boundary.
+
+
+Source-only complete supplied corpus joint branch comparison now establishes
+the exact seven fixed public input files, not the entire live repositories:
+30 actual extracted declarations (17 ESLint +13 Pi), 28 lookup-eligible
+and two explicitly skipped workflow rows (ubuntu latest invalid-version,
+setup-node node-version-file unspecified-version). Five scenarios/profile,
+120 unique mocked datasource calls (same package response reused by direct
+and peer siblings), 221 flattened updates, 103 combined branches, 195
+members, 77 in-memory manifest-changing branches and 10 maintenance
+proposals. No isolated-vs-joint differences or cross-lane branch-name
+collisions in this finite matrix after maintenance dedup. Current-only
+case still produces 14 raw dev-caret pins across three branches; actual
+merge/recovery, complete registry history, tool/runtime and lock graph
+generation, entire repository extraction and native combined eligibility
+remain open. See [whole fixed source lifecycle](original-full-lifecycle-source.md).
+
+The EKS addon source-only boundary has 30 fixed filter/response profiles,
+24 mocked SDK calls (no client/credentials/network), 20 actual lookup
+cases/26 source candidates, 16 versioning controls and three independent
+fixture/mutation tests. The exact source can include foreign/multi-addon,
+unconfirmed requested cluster, any-cluster defaults and ignored pagination;
+the future native scoped reviewer must not infer completeness from these
+labels. This is not yet native behavioral coverage; [source boundary](eks-addon-scope.md) remains read-only evidence. Both source comparators
+are now wired into the pinned reference lane.
+
+Optimized canonical npm batch at synthetic512: the three non-editing
+auto_locked/auto_both/bump_locked modes independently replayed exact
+pinned source/native output and unchanged manifest with all512 declarations;
+the bump_both 512-change mode retains previous exact pre/post evidence.
+No timing was inferred from these additional correctness-only runs.
