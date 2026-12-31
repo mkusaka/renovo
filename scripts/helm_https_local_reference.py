@@ -76,7 +76,7 @@ def actual(binary):
             git(repo,"add",".")
             git(repo,"commit","-qm","fixture")
             before=root_state(repo)
-            require(before[1]==tree(files["original"],algorithm) and before[-1]==[])
+            require(before[1]==tree(files["original"],algorithm) and before[-1]==sorted(files["original"]))
             base=before[0];request=dict(revision=base,review=review)
             wanted=tree(files["candidate"],algorithm)
             verified=invoke(binary,repo,"verify-"+SUFFIX,request,base)
