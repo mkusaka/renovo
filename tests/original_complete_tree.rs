@@ -1244,3 +1244,145 @@ fn frozen_original_eslint_source_auto_rebase_intent() {
 fn frozen_original_pi_source_auto_rebase_intent() {
     check_original_source_auto_rebase(PI);
 }
+
+// The same exact independently measured source presentation identities drive
+// these ordinary closed-history positives, with a scoped synthetic ledger.
+// No real PR creation, reopening, source project runtime, or remote operation.
+const CLOSED_RAW: &str = include_str!(
+    "../fixtures/original-complete-tree-source/closed-history-presentations.reference.json"
+);
+const CLOSED_SHA: &str = "222080099b5c9f9f68808f6cceefe0eed5507a9ccfe6843c74846a8f2833a4c3";
+
+fn check_original_source_closed_history(project: &str) {
+    use renovo::reconcile::lifecycle;
+    assert_eq!(sha(CLOSED_RAW.as_bytes()), CLOSED_SHA);
+    let table: Value = serde_json::from_str(CLOSED_RAW).unwrap();
+    assert_eq!(table["original_fixture_sha256"], RAW_SHA);
+    assert_eq!(array(&table["source_rows"]).len(), 8);
+    let source = &frozen()["projects"][project];
+    let receipt = &source["expected_pin_receipt"];
+    let base = &receipt["local_base"];
+    let config = &source["profile"]["config"];
+    assert_eq!(
+        sha(text(config).as_bytes()),
+        text(&receipt["config_sha256"])
+    );
+    let mut count = 0;
+    for row in array(&table["entries"])
+        .iter()
+        .filter(|row| &row["local_base"] == base)
+    {
+        let recreate = row["recreate_closed"].as_bool().unwrap();
+        let mut cases = vec![(
+            Vec::new(),
+            if recreate {
+                "source_recreation_allowed"
+            } else {
+                "no_matching_closed_pr"
+            },
+            "create",
+            Value::Null,
+        )];
+        let mut closed = json!({"number":12,"branch":row["branch"],"pr_title":row["pr_title"],
+            "target_branch":row["target_branch"],"state":"closed","readback":"closed","readback_number":12});
+        if recreate {
+            cases.push((
+                vec![closed.clone()],
+                "source_recreation_allowed",
+                "create",
+                Value::Null,
+            ));
+            if let Some(other) = array(&table["entries"]).iter().find(|other| {
+                other["source_observation_sha256"] == row["source_observation_sha256"]
+                    && other["source_presentation_sha256"] == row["source_presentation_sha256"]
+                    && other["branch"] != row["branch"]
+                    && other["pr_title"] == row["pr_title"]
+                    && other["target_branch"] == row["target_branch"]
+            }) {
+                closed["branch"] = other["branch"].clone();
+                cases.push((
+                    vec![closed],
+                    "source_recreation_allowed",
+                    "create",
+                    Value::Null,
+                ));
+            }
+        } else {
+            assert_eq!(row["branch"], "renovate/compare-versions-6.x");
+            cases.push((
+                vec![closed.clone()],
+                "matching_closed_pr",
+                "hold_closed",
+                json!(12),
+            ));
+            closed["readback"] = json!("missing");
+            closed["readback_number"] = Value::Null;
+            cases.push((vec![closed], "matching_pr_missing", "create", json!(12)));
+        }
+        for (history, status, intent, number) in cases {
+            count += 1;
+            let mut snapshot = json!({
+                "base":base,"complete":true,"desired":[row["group"]],"open":[],
+                "policy":{"dependencyDashboard":true,"automerge":false,"prConcurrentLimit":0,"prHourlyLimit":0},
+                "repository_lifecycle_policy":{"base":base,"config":config,"config_sha256":receipt["config_sha256"]},
+                "created_last_hour":0,
+                "source_closed_history":{"base":base,"target_branch":row["target_branch"],
+                    "source_observation_sha256":row["source_observation_sha256"],
+                    "source_presentation_sha256":row["source_presentation_sha256"],"complete":true,"closed":history}
+            });
+            let mut report = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
+            )
+            .unwrap();
+            let item = &report["decisions"][0];
+            assert_eq!(array(&report["decisions"]).len(), 1);
+            assert_eq!(item["group"], row["group"]["name"]);
+            assert_eq!(item["number"], Value::Null);
+            assert_eq!(item["expected_head"], Value::Null);
+            assert_eq!(item["action"], intent);
+            assert_eq!(
+                item["source_closed_history"],
+                json!({
+                    "status":status,"source_observation_sha256":row["source_observation_sha256"],
+                    "source_presentation_sha256":row["source_presentation_sha256"],
+                    "source_branch":row["branch"],"target_branch":row["target_branch"],"pr_title":row["pr_title"],
+                    "recreate_closed":recreate,"matched_closed_number":number
+                })
+            );
+            snapshot
+                .as_object_mut()
+                .unwrap()
+                .remove("source_closed_history");
+            let legacy = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(legacy["decisions"][0]["action"], "create");
+            assert!(
+                legacy["decisions"][0]
+                    .get("source_closed_history")
+                    .is_none()
+            );
+            if intent == "create" {
+                report["decisions"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("source_closed_history");
+                assert_eq!(report, legacy);
+            } else {
+                assert_eq!(report["dashboard_update"], Value::Null);
+            }
+        }
+    }
+    assert_eq!(count, if project == ESLINT { 9 } else { 2 });
+}
+
+#[test]
+fn frozen_original_eslint_source_closed_history() {
+    check_original_source_closed_history(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_source_closed_history() {
+    check_original_source_closed_history(PI);
+}

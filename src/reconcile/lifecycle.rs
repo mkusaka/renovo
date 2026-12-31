@@ -506,7 +506,8 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             Action::HoldForeign => Intent::HoldForeign,
             Action::Close => Intent::Close,
             Action::Create
-                if history_disposition == Some(source_closed_history::Disposition::HoldIncomplete) =>
+                if history_disposition
+                    == Some(source_closed_history::Disposition::HoldIncomplete) =>
             {
                 source_history_dashboard_held = true;
                 Intent::HoldIncomplete
