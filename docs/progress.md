@@ -2394,3 +2394,28 @@ decisions agreed on a reduced graph with synthetic publication times.
 The Python suite passed 685 tests. The [parallel observations](benchmark.md)
 include samples taken as shorter cases finish. A sparse overlap sample
 cannot establish a production memory ceiling.
+
+### Manager policy, lock ownership and restart evidence
+
+The reviewed Renovate comparison covered 11 fixture policies and five
+regressions, with 320 age observations and 320 grouping observations.
+The scoped manager case also compared ten npm checks without a release
+timestamp. The Rust tests now assert the preset's npm age, independent
+manager buffers and explicit GitHub Actions ages. Unsupported manager
+age contexts still block inspection. The original public JSON5 policies
+remain outside full planning support.
+
+The [standalone lock comparison](public-replay.md) matched all 16
+decisions across original and relocated paths. The [scale control](workspaces.md#nested-standalone-pnpm-age-control)
+kept 512 independent pnpm entries unchanged beside 256 members of 32
+npm workspaces. Only the deliberately updated workspace acquired a
+shared-resolution hold.
+
+The [scheduler replay](../verification/queue_history.rs) passed 4,608
+two-worker cancellation histories. The [restart rehearsal](recovery.md)
+ran 48 fresh local processes through the selected executable. All 16
+reports matched the initial reports after the upgrade and again after
+rollback. The Python suite passed 697 tests. The dependency review
+passed against both locked inventories. The preview still requires
+native signed artifacts, independent verification, operational approval
+and production recovery evidence. See the [distribution limits](distribution.md).

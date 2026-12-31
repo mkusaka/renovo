@@ -1536,3 +1536,71 @@ sequential and can miss brief peaks even while membership is stable.
 Sampled maxima can occur at different instants. Each sum includes only
 the active planner children, excluding launcher and system memory.
 This optional observation adds no release or activation gate.
+
+### Compare builds under mixed workspace contention
+
+This local comparison runs four synthetic workspace controls together.
+They cover mixed internal edges, a wide workspace, a dense declaration
+cycle and pnpm age grouping. Run from the repository root with two
+trusted builds. Each serial audit checks the expected plan structure,
+and the comparison requires identical inputs and report digests before
+launching any concurrent batch.
+
+```sh
+PYTHONPATH=scripts python3 -B - "$BASELINE" "$CANDIDATE" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+from compare import require
+from parallel_memory import NoOverlappingSample, audited, observe_tail
+from public_performance import executable, verify_executable
+from scale_gate import concurrent_batch
+from workspace_scale import OUTPUT_LIMIT, check_ownership, ownership
+
+profiles = ("mixed-internal", "wide", "dense", "pnpm-age")
+inputs = [ownership(profile) for profile in profiles]
+builds = [executable(Path(arg)) for arg in sys.argv[1:]]
+audits = [
+    [audited(binary, data, check_ownership, profile, count, declarations)
+     for profile, (data, count, declarations) in zip(profiles, inputs, strict=True)]
+    for binary, _, _ in builds
+]
+require(audits[0] == audits[1])
+cases = audits[0]
+for pair in range(7):
+    for index in ((0, 1) if pair % 2 == 0 else (1, 0)):
+        binary, _, version = builds[index]
+        usage = concurrent_batch(binary, [(data, digest.hex()) for data, digest in cases], 65536,
+                                 max_total_kib=196608, max_concurrent_ms=2000, output_limit=OUTPUT_LIMIT)
+        try:
+            overlap = observe_tail(binary, cases, output_limit=OUTPUT_LIMIT)
+        except NoOverlappingSample:
+            overlap = {"by_active_count": {}}
+        verify_executable(binary, version)
+        print(json.dumps(dict(pair=pair + 1, build=("baseline", "candidate")[index],
+                              sum_child_peaks_kib=usage["sum_child_peaks_kib"],
+                              slowest_ms=usage["slowest_ms"], **overlap)))
+PY
+```
+
+Seven local Linux x86-64 pairs with `candidate12` as baseline and
+`candidate15` as candidate passed the example limits. Each accounting
+method checked 56 planner reports across the two builds. Every active
+width was sampled at least once in each round. The sampled columns
+summarize the maximum observed within each round.
+
+| Metric | Baseline median (range) | Candidate median (range) |
+| --- | ---: | ---: |
+| Sum of individual child RSS peaks (KiB) | 50,572 (50,224–50,772) | 49,664 (49,164–49,664) |
+| Slowest concurrent child (ms) | 152.906 (141.064–174.772) | 150.589 (135.088–173.433) |
+| Four active children, sampled RSS sum (KiB) | 40,892 (32,620–42,356) | 37,048 (33,704–37,864) |
+| Four active children, sampled PSS sum (KiB) | 19,088 (15,464–19,502) | 18,545 (16,577–19,013) |
+| One active child, sampled RSS (KiB) | 13,220 (12,872–13,340) | 12,444 (12,308–12,616) |
+| One active child, sampled PSS (KiB) | 12,501 (12,154–12,623) | 11,725 (11,591–11,899) |
+
+Both builds recorded 26 complete four-child sweeps. The baseline and
+candidate recorded 362 and 369 one-child sweeps respectively. The wall
+time ranges overlap, and sampled memory depends on sweep timing. These
+synthetic controls complement the shorter public workloads. They do not
+set deployment resource limits.

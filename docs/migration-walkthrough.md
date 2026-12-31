@@ -1,0 +1,143 @@
+# Review a Renovate configuration migration
+
+Use this walkthrough to inspect a configuration, review supported
+conversions and test an offline plan before reviewing the committed
+configuration. The example uses a synthetic package, candidate release
+and clock. Run it from the Renovo source root with a trusted executable,
+Python 3 and Git.
+
+## Inspect and convert a local copy
+
+```sh
+RENOVO="$(realpath target/debug/renovo)"
+DEMO="$(mktemp -d)"
+trap 'rm -rf -- "$DEMO"' EXIT
+
+cat > "$DEMO/legacy.json5" <<'JSON5'
+{stabilityDays:1,packages:[{packageName:'demo',rangeStrategy:'bump',groupName:'demo'}]}
+JSON5
+
+"$RENOVO" inspect-config < "$DEMO/legacy.json5"
+"$RENOVO" migrate < "$DEMO/legacy.json5" > "$DEMO/converted.json"
+"$RENOVO" inspect-config < "$DEMO/converted.json"
+"$RENOVO" migrate < "$DEMO/converted.json" > "$DEMO/second.json"
+cmp "$DEMO/converted.json" "$DEMO/second.json"
+```
+
+The first inspection reports two unsupported root keys and zeros for the
+other counters. `migrate` converts `stabilityDays` to
+`minimumReleaseAge: "1 day"`, `packages` to `packageRules`, and the package
+selector to `matchPackageNames: ["demo"]`. The converted configuration
+has four zero counters and the second conversion produces identical bytes.
+
+Review the converted options and rule order locally. Inspection returns
+a report even when counters are nonzero. Stop on a malformed document,
+unresolved preset or retained unsupported setting. The in-memory
+conversion can preserve unrelated settings and drops JSON5 comments.
+Keep configuration output private.
+
+For a real read-only negative control, point `SNAPSHOTS` at the
+[staged public corpus](public-replay.md#stage-the-public-inputs). Inspect
+Pi's original policy with the command below. The report counts two
+unsupported root keys, eight unsupported rule keys and one unresolved
+preset. The configuration names that preset as `config:best-practices`.
+The full bundle requires manual review.
+
+```sh
+"$RENOVO" inspect-config < "$SNAPSHOTS/pi-speed-mode/renovate.json5"
+```
+
+## Check the effective plan
+
+The planner takes a JSON snapshot with the configuration encoded as a
+string. This example compares the second before the release-age cutoff
+with the exact cutoff.
+
+```sh
+python3 - "$RENOVO" "$DEMO/converted.json" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+binary, config = sys.argv[1:]
+published = 1703980800
+snapshot = {
+    "config": Path(config).read_text(encoding="utf-8"),
+    "files": {"package.json": '{"dependencies":{"demo":"1.0.0"}}'},
+    "releases": {"npm:demo": ["1.0.1"]},
+}
+for age in (86399, 86400):
+    snapshot["time"] = {"now": published + age, "published": {"npm:demo": {"1.0.1": published}}}
+    output = subprocess.check_output([binary, "plan"], input=json.dumps(snapshot).encode())
+    plan = json.loads(output)
+    groups = {group["name"]: [update["next"] for job in group["jobs"]
+                              for update in job["updates"]]
+              for group in plan["groups"]}
+    expected = {} if age == 86399 else {"demo": ["1.0.1"]}
+    if plan["warnings"] or groups != expected:
+        raise SystemExit("Unexpected migration plan")
+    print(age, groups)
+PY
+```
+
+Expect no group at 86,399 seconds and one `demo` group proposing `1.0.1`
+at 86,400 seconds. For repository review, hold the snapshot, release
+catalog and timestamps fixed when comparing policies. Inspect group
+membership, proposed versions, warnings and workspace holds. A group
+count alone cannot establish equivalent behavior.
+
+Use `migrate --renovate-age-buffer` only when intentionally adopting
+Renovate's omitted age-buffer behavior. In this example it adds 30
+minutes and moves the cutoff to 88,200 seconds. `migrate --npm-auto` is a
+separate opt-in that can suppress manifest edits when a range already
+allows the candidate. Review those plans explicitly. [Migration options](planner.md#explicit-migration)
+
+## Check the committed configuration
+
+`migrate-check PATH BASE_SHA` reads the selected committed config at the
+expected HEAD. The setup below writes only to the disposable example
+repository. The migration check itself returns a status and the revision.
+
+```sh
+REPO="$DEMO/repo"
+mkdir "$REPO"
+cp "$DEMO/legacy.json5" "$REPO/renovate.json5"
+cp "$DEMO/converted.json" "$REPO/.renovaterc"
+cat > "$REPO/renovate.jsonc" <<'JSON5'
+{
+  // Keep this explanation when converting the file.
+  stabilityDays:1,
+  packages:[{packageName:'demo',rangeStrategy:'bump',groupName:'demo'}]
+}
+JSON5
+printf '%s\n' "{extends:['config:best-practices'],stabilityDays:1}" > "$REPO/renovate.json"
+
+(
+  cd "$REPO"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  git init -q --template=
+  git add .
+  git -c user.name=Fixture -c user.email=fixture@example.invalid \
+    -c commit.gpgSign=false commit -qm 'Migration review fixtures'
+  base="$(git rev-parse HEAD)"
+  "$RENOVO" migrate-check renovate.json5 "$base"
+  "$RENOVO" migrate-check .renovaterc "$base"
+  "$RENOVO" migrate-check renovate.jsonc "$base"
+  if "$RENOVO" migrate-check renovate.json "$base"; then
+    exit 1
+  fi
+)
+```
+
+| Result | Review decision |
+| --- | --- |
+| `ready` on `renovate.json5` | A supported conversion is available for local review. Check the effective plan before adopting it. |
+| `current` on `.renovaterc` | Supported transformations leave the committed configuration unchanged. |
+| `review_comments` on `renovate.jsonc` | Stop and preserve the comments during manual conversion. |
+| `migration check failed` on `renovate.json` | Stop. A successful text conversion cannot make an unsupported preset executable. |
+
+A stale base also fails. Capture the expected revision again only after
+reviewing what changed. The walkthrough ends at inspection and local plan
+comparison. A `ready` result establishes neither equivalence on actual
+repository inputs nor authority to create a branch or publish changes.

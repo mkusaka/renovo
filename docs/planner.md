@@ -2700,8 +2700,10 @@ have no manager-local ages. The comparison exercises manifest planning
 and does not resolve package locks.
 
 The age-buffer migration accounts for manager values and preserves explicit
-manager clears. Fixed best-practices age probes reject manager-local ages
-that their report cannot represent. Clockless dev-pin policies continue to
+manager clears. Fixed best-practices age probes accept npm and GitHub
+Actions age and buffer settings before applying the preset and local
+rules. They reject other manager age settings outside the probe set.
+See the [source attribution example](compatibility.md). Clockless dev-pin policies continue to
 reject manager release-age settings.
 
 ### Go pseudo-version digest policy

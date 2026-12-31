@@ -26,6 +26,9 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 
 ## Engineering notes
 
+- [Contributor walkthrough and provider checks](CONTRIBUTING.md)
+- [Distribution status and installation checks](docs/distribution.md)
+- [Read-only migration walkthrough](docs/migration-walkthrough.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Compatibility and release boundaries](docs/compatibility.md)
 - [Supported formats and omissions](docs/providers.md)

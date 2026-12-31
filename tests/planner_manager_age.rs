@@ -122,16 +122,42 @@ fn manager_ages_participate_in_migration_and_its_overflow_check() -> Result<(), 
 }
 
 #[test]
-fn fixed_inspection_cannot_ignore_an_explicit_manager_age() {
+fn fixed_inspection_attributes_scoped_ages_and_rejects_unrepresented_managers() -> Result<(), String>
+{
+    use age::Source;
+    for (manager, npm_buffer, action_age) in [
+        ("npm:{minimumReleaseAge:'1 day'}", 1800, 0),
+        ("npm:{minimumReleaseAgeBuffer:null}", 0, 0),
+        ("'github-actions':{minimumReleaseAge:'1 day'}", 1800, 86400),
+    ] {
+        let config = format!("{{extends:['config:best-practices'],{manager}}}");
+        let report = age::inspect(&config)?;
+        assert!(!report.full_config_supported);
+        assert_eq!(report.decisions.len(), 20);
+        for row in report.decisions {
+            match row.manager {
+                "npm" => {
+                    assert_eq!(row.age_source, Source::NpmPreset);
+                    assert_eq!(row.effective_seconds, 259200 + npm_buffer);
+                }
+                "github-actions" => assert_eq!(row.age_seconds, action_age),
+                "custom.regex" => assert_eq!(row.effective_seconds, 261000),
+                _ => panic!("unexpected manager"),
+            }
+        }
+        let checks = age::inspect_npm_checks(&config)?;
+        assert!(!checks.full_config_supported);
+        assert_eq!(checks.decisions[0].effective_seconds, 259200 + npm_buffer);
+    }
     for manager in [
-        "npm:{minimumReleaseAge:'1 day'}",
-        "npm:{minimumReleaseAgeBuffer:null}",
-        "'github-actions':{minimumReleaseAge:'1 day'}",
+        "cargo:{minimumReleaseAge:'1 day'}",
+        "bundler:{minimumReleaseAgeBuffer:null}",
     ] {
         let config = format!("{{extends:['config:best-practices'],{manager}}}");
         assert!(age::inspect(&config).is_err());
         assert!(age::inspect_npm_checks(&config).is_err());
     }
+    Ok(())
 }
 
 #[test]
