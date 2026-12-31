@@ -1,0 +1,48 @@
+{
+  "binary_sha256": "0ee421809d17295d7e50872cd7c84e37b3601fc5493034f6c53a36c05bb018b0",
+  "clippy": {
+    "command": "cargo +stable clippy --locked --offline --workspace --all-targets --all-features -- -D warnings",
+    "elapsed_seconds": 58.91,
+    "result": "success"
+  },
+  "compiler": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "eks_source_native": {
+    "native_exact_candidates": 13,
+    "native_strict_lookups": 8,
+    "negative_controls": 28,
+    "result": "success",
+    "scoped_holds": 6,
+    "source_lookup_cases": 20,
+    "source_profiles": 30,
+    "source_updates": 26
+  },
+  "fixed_upstream_revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "nextest": {
+    "binaries": 197,
+    "command": "cargo +stable nextest run --locked --offline --workspace --all-features --no-fail-fast",
+    "compile_seconds": 194,
+    "passed": 1824,
+    "result": "success",
+    "run_id": "e8c1a943-d842-4564-b9e9-bc1afea23c29",
+    "skipped": 34,
+    "test_seconds": 23.575,
+    "version": "0.9.155"
+  },
+  "not_claimed": [
+    "whole hosted Reference",
+    "latest hosted exact main",
+    "multiarchitecture native package or signature",
+    "actual AWS/production",
+    "all acceptance criteria"
+  ],
+  "observed_utc": "2026-12-31T18:33:09Z",
+  "python": {
+    "command": "python3 -B -m unittest discover -s scripts -p test_*.py",
+    "elapsed_seconds": 124.85,
+    "result": "success",
+    "tests": 896
+  },
+  "schema": 1,
+  "source_commit": "565b2e4be9e4a68209e96ee882b3ad2dab69d62ec79a1b2bf9c9b1bad35dae14",
+  "source_tree": "44ae12f7fc8e39bacf1096f3ce242f670369d7eb2ca28d8e00fcf0ef2dcc7cd0"
+}

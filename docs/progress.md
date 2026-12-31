@@ -3196,3 +3196,19 @@ tests pass. Existing fixed wheel reference wrapper now also checks exact
 UV leaf capture and native inspector with the verified executable hash.
 Both narrow lock evidence rows remain separate from general solver
 coverage and local/remote write authority.
+
+
+Latest exact combined source (through Yarn typed recovery, original PM,
+npm same-prefix batch, Rust channel, peer/engine and Action inventory,
+Helm/UV and EKS review) independently compiled in a brand-new official
+isolated target: Nextest1824/1824 across197 binaries (34 documented skips),
+Clippy all workspace/all targets/all features warnings denied, Python896/896.
+Exact tested tree44ae12f7fc8e39bacf1096f3ce242f670369d7eb2ca28d8e00fcf0ef2dcc7cd0;
+immutable executable SHA256
+`0ee421809d17295d7e50872cd7c84e37b3601fc5493034f6c53a36c05bb018b0`.
+EKS actual pinned source30/20/26, native strict8/13/28+6 hold, zero
+differences. The separate source-derived scoped labels grant no AWS
+client, identity/cluster runtime, custom file, install or artifact authority.
+This is full local code/test gate of the exact combined candidate,
+not a promotion of the 18 broader acceptance criteria, hosted latest
+Reference/full architecture package and actual production readiness.
