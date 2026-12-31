@@ -2,6 +2,9 @@
 one exact pinned source capture; retain the independent older raw controls."""
 import argparse
 import json
+import gzip
+import hashlib
+import tempfile
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +14,8 @@ from original_full_lifecycle_scope_oracle import capture
 from original_npm_source_branch_native_oracle import native as branch_native
 from original_npm_literal_preview_native_oracle import native as preview_native
 from original_joint_source_native_oracle import native as source_joint_native
+from original_complete_tree_source_oracle import capture as tree_capture, SUPPLIED_SOURCE_SHA
+from original_complete_tree_native_oracle import native as tree_native, SOURCE_SHA
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -28,6 +33,19 @@ def main():
         print(json.dumps({"literal_preview":preview},sort_keys=True),flush=True)
         joint=source_joint_native(a.root,a.public,a.binary,shared)
         print(json.dumps({"supplied_source_joint":joint},sort_keys=True),flush=True)
+        tree=ROOT/"fixtures/original-complete-tree.reference.json"
+        shared_bytes=json.dumps(shared).encode()
+        if hashlib.sha256(shared_bytes).hexdigest()!=SUPPLIED_SOURCE_SHA:
+            raise ValueError("supplied source digest differs")
+        observed=(json.dumps(tree_capture(a.root,tree,a.public,shared),indent=2)+"\n").encode()
+        fixed=gzip.decompress((ROOT/"fixtures/original-complete-tree-source/branch-witness.reference.json.gz").read_bytes())
+        if observed!=fixed or hashlib.sha256(fixed).hexdigest()!=SOURCE_SHA:
+            raise ValueError("full-tree source witness differs")
+        with tempfile.TemporaryDirectory(prefix="renovo-original-prior-") as tmp:
+            prior=Path(tmp)/"supplied.json"
+            prior.write_bytes(shared_bytes)
+            result=tree_native(a.root,tree,a.public,prior,a.binary)
+        print(json.dumps({"complete_tree":result},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()

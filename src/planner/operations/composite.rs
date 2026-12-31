@@ -4,6 +4,7 @@
 pub mod action_stage;
 mod branch_scope;
 mod bucket;
+pub mod complete_tree_source;
 mod condition;
 mod coverage;
 mod intent;
