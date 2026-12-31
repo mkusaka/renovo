@@ -15,6 +15,10 @@ pub use release_metadata::package_manager::{
     Report as PackageManagerStageReport, Request as PackageManagerStageRequest,
     inspect as inspect_package_manager_stage,
 };
+pub use release_metadata::peer_engine::{
+    Report as PeerEngineStageReport, Request as PeerEngineStageRequest,
+    inspect as inspect_peer_engine_stage,
+};
 pub mod replacement_stage;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{

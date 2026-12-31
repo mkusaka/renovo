@@ -31,6 +31,8 @@ const SCOPE: &str = "original_pi_pinned_action_stage";
 #[serde(deny_unknown_fields)]
 pub struct Request {
     schema: u8,
+    #[serde(default)]
+    include_extraction_skips: bool,
     profile: Profile,
     workflow: Workflow,
     observed: Observed,
@@ -199,6 +201,80 @@ fn pins(workflow: &Workflow) -> Result<Vec<Pin>, String> {
         return Err(INVALID.into());
     }
     Ok(pins)
+}
+
+/// These are exact original workflow extraction skips, not dependency
+/// versions or runnable lookup/artifact proposals. The numeric candidate
+/// scanner intentionally omits them; only the opt-in pinned inventory
+/// retains their source identities for whole-scope reconciliation.
+#[derive(Debug, Serialize)]
+struct ExtractionSkip {
+    dep_type: &'static str,
+    name: &'static str,
+    package_name: &'static str,
+    datasource: &'static str,
+    current_value: Option<&'static str>,
+    source_versioning: Option<&'static str>,
+    extract_version: Option<&'static str>,
+    skip_reason: &'static str,
+    skip_stage: Option<&'static str>,
+    lookup_eligible: bool,
+    executable: bool,
+}
+
+fn extraction_skips(workflow: &Workflow) -> Result<[ExtractionSkip; 2], String> {
+    // pins() also checks the exact original workflow hash. Do not generalize
+    // this finite source observation to other YAML, runners or tool inputs.
+    if workflow.path != PATH
+        || workflow.sha256 != WORKFLOW_SHA256
+        || super::digest(&workflow.contents) != workflow.sha256
+        || workflow
+            .contents
+            .lines()
+            .filter(|l| l.trim() == "runs-on: ubuntu-latest")
+            .count()
+            != 1
+        || workflow
+            .contents
+            .lines()
+            .filter(|l| l.trim() == "node-version-file: .node-version")
+            .count()
+            != 1
+        || workflow
+            .contents
+            .lines()
+            .any(|l| l.trim_start().starts_with("node-version:"))
+    {
+        return Err(INVALID.into());
+    }
+    Ok([
+        ExtractionSkip {
+            dep_type: "github-runner",
+            name: "ubuntu",
+            package_name: "ubuntu",
+            datasource: "github-runners",
+            current_value: Some("latest"),
+            source_versioning: None,
+            extract_version: None,
+            skip_reason: "invalid-version",
+            skip_stage: None,
+            lookup_eligible: false,
+            executable: false,
+        },
+        ExtractionSkip {
+            dep_type: "uses-with",
+            name: "node",
+            package_name: "actions/node-versions",
+            datasource: "github-releases",
+            current_value: None,
+            source_versioning: Some("node"),
+            extract_version: Some(r"^(?<version>\d+\.\d+\.\d+)(-\d+)?$"),
+            skip_reason: "unspecified-version",
+            skip_stage: Some("extract"),
+            lookup_eligible: false,
+            executable: false,
+        },
+    ])
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -601,6 +677,10 @@ pub struct Report {
     scope: &'static str,
     finite_lookup_and_membership_complete: bool,
     old_workflow_pins_checked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finite_workflow_extraction_inventory_checked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_extraction_skips: Option<[ExtractionSkip; 2]>,
     root_policy: intent::Quota,
     actions: Vec<ActionRow>,
     source_branch_reviews: Vec<Branch>,
@@ -632,6 +712,10 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     request.observed.normalize()?;
     request.trusted.policy.normalize(profile)?;
     let pins = pins(&request.workflow)?;
+    let source_extraction_skips = request
+        .include_extraction_skips
+        .then(|| extraction_skips(&request.workflow))
+        .transpose()?;
     let catalog = Catalog::parse(&profile.config, &profile.rules)?;
     let (review, local) = checked_with(&profile.config, groups::capture).ok_or(INVALID)?;
     let root_cfg = &review.settings;
@@ -699,7 +783,10 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     }
     let observation_sha256 = fingerprint(&request.observed)?;
     let trusted_sha256 = fingerprint(&request.trusted)?;
-    let identity_basis = json!({"basis":profile.basis,"workflow_sha256":request.workflow.sha256,"observation_sha256":observation_sha256,"trusted_sha256":trusted_sha256});
+    let mut identity_basis = json!({"basis":profile.basis,"workflow_sha256":request.workflow.sha256,"observation_sha256":observation_sha256,"trusted_sha256":trusted_sha256});
+    if let Some(skips) = &source_extraction_skips {
+        identity_basis["source_extraction_skips"] = json!(skips);
+    }
     let source_branch_reviews = branches(
         &actions,
         &request.trusted.policy,
@@ -721,6 +808,10 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         scope: SCOPE,
         finite_lookup_and_membership_complete: scope_complete,
         old_workflow_pins_checked: true,
+        finite_workflow_extraction_inventory_checked: source_extraction_skips
+            .as_ref()
+            .map(|_| true),
+        source_extraction_skips,
         root_policy,
         actions,
         source_branch_reviews,
@@ -731,7 +822,11 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         artifact_complete: false,
         executable: false,
         outside_review: [
-            "custom_regex_and_other_workflow_inventory",
+            if request.include_extraction_skips {
+                "custom_regex_and_other_repository_file_inventory"
+            } else {
+                "custom_regex_and_other_workflow_inventory"
+            },
             "actual_tag_commit_and_timestamp_provenance",
             "artifact_preview_and_digest_grant",
             "provider_branch_pr_and_execution",

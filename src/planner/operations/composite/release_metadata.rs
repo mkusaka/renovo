@@ -3,6 +3,7 @@
 //! candidate/age/group selection. No registry fetch or artifact authority.
 mod condition;
 pub mod package_manager;
+pub mod peer_engine;
 use super::{
     Coverage, DependencyKey, INVALID, MAX_DECLARATIONS, MAX_RELEASES, MAX_SECONDS, Observation,
     Policy, ReviewBasis, Source, SourceContext, fingerprint, nullable, prefix, ranges, stable,

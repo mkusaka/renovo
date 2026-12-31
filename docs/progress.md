@@ -3159,3 +3159,19 @@ auto_locked/auto_both/bump_locked modes independently replayed exact
 pinned source/native output and unchanged manifest with all512 declarations;
 the bump_both 512-change mode retains previous exact pre/post evidence.
 No timing was inferred from these additional correctness-only runs.
+
+
+Original peer/engine and opt-in full pinned workflow extraction inventory
+independently verified in one exact native tree: Ohm606/606 +13 documented
+skips, Clippy pass, immutable SHA-256
+`92d47e06d6543bf9b1b3ba7591749c9a5a6df09315a3ca6f9428d0b3cbc38a6f`.
+Peer/engine 43 source lookup rows, 50 filtered candidates, five Node
+engine previews, five invalid skips, 33 negative/identity controls and
+26 distinct observations, zero differences. Workflow actual five
+extraction rows (three Action pins plus two explicit skips), 22 opt-in
+skip comparisons, 22 legacy byte-identical controls (explicit false
+and default, and independent old binary), three negatives, no differences.
+Current scope is exact fixed corpus, not all repo workflows or target
+runtime/archive/lock, artifact or execution authority. Dedicated native
+comparators retain the prior default Action response and same source
+membership, and the opt-in inventory is a distinct identity.

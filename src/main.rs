@@ -164,6 +164,15 @@ fn run() -> Result<(), String> {
             &planner::operations::composite::metadata_stage::inspect(request).map_err(|_| error)?,
         );
     }
+    if command == Some("inspect-best-practices-peer-engine-stage") && args.len() == 1 {
+        let error =
+            "invalid or unsupported original wildcard peer and Node engine stage inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &planner::operations::composite::inspect_peer_engine_stage(request)
+                .map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-best-practices-package-manager-stage") && args.len() == 1 {
         let error = "invalid or unsupported original Pi packageManager stage inspection";
         let request = snapshot(io::stdin().lock(), error)?;
