@@ -34,19 +34,20 @@ pub fn reconstruct_with(
     custom: &crate::custom::CustomManagers,
 ) -> Result<Files, String> {
     providers::go_companion::check(group, files)?;
-    // Only a complete single-manifest group can skip sequential replay.
-    // Keep protocol observers on the ordinary path, including vetoes.
-    if let [first, _, ..] = group.updates.as_slice() {
+    // Keep the direct single-manifest path; complete multi-file groups
+    // still need all cross-manifest checks before batching any one file.
+    if let [first, .., last] = group.updates.as_slice() {
         let file = &first.dep.file;
         check_path(file)?;
-        if !providers::bun_scope(file, files)
+        if last.dep.file == *file
+            && !providers::bun_scope(file, files)
             && let Some(original) = files.get(file)
             && let Some(output) = providers::npm_batch::reconstruct(file, original, &group.updates)?
         {
             return Ok(Files::from([(file.clone(), output)]));
         }
     }
-    reconstruct_observed(group, files, custom, |_, _, _| Ok(()))
+    replay::<true>(group, files, custom, |_, _, _| Ok(()))
 }
 
 // The ordinary path edits declarations, not solver/checksum artifacts.
@@ -195,6 +196,15 @@ pub(crate) fn reconstruct_observed(
     group: &Group,
     files: &Files,
     custom: &crate::custom::CustomManagers,
+    observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
+) -> Result<Files, String> {
+    replay::<false>(group, files, custom, observe)
+}
+
+fn replay<const BATCH: bool>(
+    group: &Group,
+    files: &Files,
+    custom: &crate::custom::CustomManagers,
     mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
 ) -> Result<Files, String> {
     if group.updates.is_empty() {
@@ -210,17 +220,33 @@ pub(crate) fn reconstruct_observed(
     providers::elm::check(group, files)?;
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
-    for update in &group.updates {
-        let dep = &update.dep;
-        let file = &dep.file;
+    // A sorted group visits each path exactly once; npm_batch checks
+    // duplicates within that whole path. Never sort caller input: a later
+    // visit may depend on bytes produced by the earlier edits.
+    let batch = BATCH && group.updates.is_sorted_by(|a, b| a.dep.file <= b.dep.file);
+    for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
+        let file = &chunk[0].dep.file;
         check_path(file)?;
-        if !seen.insert((file, &dep.manager, &dep.name)) {
-            return Err("duplicate planned dependency".into());
-        }
         let original = files.get(file).ok_or("missing manifest")?;
-        let current = staged.get(file).unwrap_or(original);
-        let changed = transform(files, custom, current, update, &mut observe)?;
-        staged.insert(file.clone(), changed);
+        // Only accept a complete canonical rewrite. For anything else
+        // replay sequentially, retaining the first diagnostic in edit order.
+        if batch
+            && chunk.len() > 1
+            && !providers::bun_scope(file, files)
+            && let Ok(Some(output)) = providers::npm_batch::reconstruct(file, original, chunk)
+        {
+            staged.insert(file.clone(), output);
+            continue;
+        }
+        for update in chunk {
+            let dep = &update.dep;
+            if !seen.insert((file, &dep.manager, &dep.name)) {
+                return Err("duplicate planned dependency".into());
+            }
+            let current = staged.get(file).unwrap_or(original);
+            let changed = transform(files, custom, current, update, &mut observe)?;
+            staged.insert(file.clone(), changed);
+        }
     }
     providers::elm::check_candidate(&staged)?;
     Ok(staged)
@@ -921,6 +947,104 @@ mod tests {
         );
         assert_eq!(count, 2);
         assert_eq!(result, Err("veto".into()));
+        Ok(())
+    }
+
+    fn workspace_fixture() -> Result<(Group, Files), String> {
+        let body = "{\r\n  \"name\": \"café\", \"dependencies\": {\"z\":\"~1.2.3\", \"local\":\"npm:@org/lib@^1.2.3\"},\r\n  \"devDependencies\":{\"a\":\"1.2.3\"}\r\n}\r\n";
+        let mut files = Files::new();
+        let mut updates = Vec::new();
+        for path in ["a/package.json", "b/package.json", "c/package.json"] {
+            let mut deps = providers::extract(path, body)?;
+            deps.reverse(); // update order is independent of byte offsets
+            updates.extend(deps.into_iter().map(|dep| Update {
+                next: dep.current.replace("1.2.3", "1.20.333"),
+                dep,
+            }));
+            files.insert(path.into(), body.to_owned());
+        }
+        Ok((
+            Group {
+                name: "weekly".into(),
+                updates,
+            },
+            files,
+        ))
+    }
+
+    #[test]
+    fn sorted_npm_replay_batches_each_manifest_without_skipping_observers() -> Result<(), String> {
+        let (mut group, files) = workspace_fixture()?;
+        let custom = crate::custom::CustomManagers::default();
+        assert_eq!(group.updates.len(), 9);
+        // Leave one singleton alongside two complete manifest batches.
+        group.updates.truncate(7);
+        let mut sequential = Vec::new();
+        let result = replay::<true>(&group, &files, &custom, |_, update, _| {
+            sequential.push(update.dep.file.clone());
+            Ok(())
+        })?;
+        assert_eq!(sequential, ["c/package.json"]);
+        assert_eq!(
+            result["a/package.json"],
+            files["a/package.json"].replace("1.2.3", "1.20.333")
+        );
+        assert_eq!(result["a/package.json"], result["b/package.json"]);
+        assert_eq!(result["c/package.json"].matches("1.20.333").count(), 1);
+        assert_eq!(reconstruct(&group, &files)?, result);
+
+        let mut count = 0;
+        let replayed = reconstruct_observed(&group, &files, &custom, |_, update, _| {
+            assert_eq!(update, &group.updates[count]);
+            count += 1;
+            Ok(())
+        })?;
+        assert_eq!(count, 7);
+        assert_eq!(replayed, result);
+        let veto = reconstruct_observed(&group, &files, &custom, |_, update, _| {
+            if update.dep.file == "b/package.json" {
+                return Err("veto".into());
+            }
+            Ok(())
+        });
+        assert_eq!(veto, Err("veto".into()));
+        Ok(())
+    }
+
+    #[test]
+    fn interleaved_npm_files_keep_order_and_repeated_visits() -> Result<(), String> {
+        let (mut group, files) = workspace_fixture()?;
+        let expected = reconstruct(&group, &files)?;
+        group.updates.swap(1, 4);
+        let custom = crate::custom::CustomManagers::default();
+        let mut count = 0;
+        let actual = replay::<true>(&group, &files, &custom, |_, update, _| {
+            assert_eq!(update, &group.updates[count]);
+            count += 1;
+            Ok(())
+        })?;
+        assert_eq!(count, 9);
+        assert_eq!(actual, expected);
+        group.updates.push(group.updates[0].clone());
+        assert_eq!(
+            reconstruct(&group, &files),
+            Err("duplicate planned dependency".into())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn multi_manifest_errors_retain_sequential_diagnosis() -> Result<(), String> {
+        let (mut group, files) = workspace_fixture()?;
+        let custom = crate::custom::CustomManagers::default();
+        // A stale second file must not yield even a successful first file.
+        group.updates[3].dep.current = "1.2.2".into();
+        // The batch index sees the duplicate first, but the regular editor
+        // encounters the stale request before visiting the duplicate.
+        group.updates[4] = group.updates[3].clone();
+        let expected = reconstruct_observed(&group, &files, &custom, |_, _, _| Ok(()));
+        assert_eq!(expected, Err("stale or unsupported dependency".into()));
+        assert_eq!(reconstruct(&group, &files), expected);
         Ok(())
     }
 
