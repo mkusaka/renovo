@@ -146,7 +146,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | --- | --- | --- | --- |
 | apk | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | artifactory | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| aws-eks-addon | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
+| aws-eks-addon | [reviewed exact scoped addon response projection](eks-addon-scope.md); AWS transport, profile/credentials, cluster and custom manager authority held | None recorded | None recorded |
 | aws-machine-image | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | aws-rds | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | azure-bicep-resource | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -236,7 +236,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | Pinned versioning module | Explicit native mode | Narrow evidence |
 | --- | --- | --- |
 | apk | Not classified as a separate mode | Unclassified separate comparator |
-| aws-eks-addon | Not classified as a separate mode | Unclassified separate comparator |
+| aws-eks-addon | Not classified as a separate mode | [Reviewed canonical four-coordinate exact addon pin](eks-addon-scope.md); general automatic/custom manager comparator not classified |
 | aws-machine-image | Not classified as a separate mode | Unclassified separate comparator |
 | azure-rest-api | Not classified as a separate mode | Unclassified separate comparator |
 | bazel-module | Present | [canonical stable BCR module label; custom registry held](../scripts/literal_manager_profiles_oracle.py) |

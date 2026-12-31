@@ -80,3 +80,14 @@ Only finite exact-pin candidate labels may be previewed when all relevant
 conditions are observed, with non-executable report and no manifest/SCM
 authority. Actual SDK request/response provenance, architecture/platform
 support, real cloud API and custom manager behavior remain distinct gates.
+
+The independent native draft adds `inspect-eks-addon-scope`, with a strict
+canonical subset of filter/response keys, explicit requested cluster and
+region, exact four-coordinate bounded numeric ranking, source/default
+projection and whole scoped hold. It reports no manifest/actual cluster/
+artifact verification or execution. The draft and its CLI tests remain
+**unbuilt/unverified** until a separate official native test and fixed
+source/native comparator run succeeds; the source-only observations
+above are already independently replayed. It does not claim a real
+AWS SDK response shape with arbitrary optional fields or a cloud API
+authorization path.

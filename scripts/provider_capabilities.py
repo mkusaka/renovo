@@ -236,6 +236,8 @@ def render(root=ROOT):
             page = "[paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate"
         if source == "rust-version":
             page = "[reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held"
+        if source == "aws-eks-addon":
+            page = "[reviewed exact scoped addon response projection](eks-addon-scope.md); AWS transport, profile/credentials, cluster and custom manager authority held"
         public = {manager for manager, sources in PUBLIC.items() if source in sources}
         lines.append(f"| {source} | {page} | {names(by_source[source])} | {names(public)} |")
 
@@ -257,6 +259,8 @@ def render(root=ROOT):
             evidence = "[Reviewed exact General package preview](julia-identity-reference.md); ranges and automatic comparator not classified"
         elif mode == "rust-release-channel":
             evidence = "[Reviewed finite canonical stable/beta/nightly channel preview](rust-toolchain-release-reference.md); general automatic comparator/runtime not classified"
+        elif mode == "aws-eks-addon":
+            evidence = "[Reviewed canonical four-coordinate exact addon pin](eks-addon-scope.md); general automatic/custom manager comparator not classified"
         elif mode == "unity3d":
             evidence = "[Reviewed stable editor pair preview](unity-editor.md); automatic full comparator not classified"
         elif mode == "node" and "node-locked-pin" in modes:

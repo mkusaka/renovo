@@ -63,6 +63,7 @@ Configuration and inspection
   inspect-hackage-pvp
   inspect-conan-registry
   inspect-rust-toolchain-channel
+  inspect-eks-addon-scope
   inspect-julia-general-metadata
   inspect-helm-chart-lock
   inspect-uv-leaf-lock
