@@ -285,6 +285,8 @@ if [[ -n ${3:-} ]]; then
   # capture. Retain the older raw source controls, and do not rerun the
   # expensive whole joint source capture separately for each stage.
   compare_stage scripts/original_joint_npm_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
+  compare_stage scripts/original_complete_tree_full_fixture.py --tree-json fixtures/original-complete-tree.reference.json --public-root "$work/public/corpus"
+  compare_stage scripts/original_current_pin_artifact_reference.py --source-fixture fixtures/original-complete-tree-source/literal-artifacts.reference.json.gz --tree-fixture fixtures/original-complete-tree.reference.json --source-root "$work/public/corpus" --binary "$binary" --check-capture tests/support/original_current_pin_artifact.reference.json
   compare_stage scripts/public_replacements_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_abandonment_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
