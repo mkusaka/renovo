@@ -573,8 +573,12 @@ impl Window {
 
 pub(super) struct Schedule(Vec<Window>);
 impl Schedule {
+    pub fn unrestricted(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn permits(&self, clock: Option<Clock>) -> Result<bool, String> {
-        if self.0.is_empty() {
+        if self.unrestricted() {
             return Ok(true);
         }
         let clock = clock.ok_or("schedule requires a trusted time context")?;
