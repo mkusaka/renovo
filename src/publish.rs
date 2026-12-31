@@ -202,15 +202,30 @@ pub(crate) fn reconstruct_observed(
 
 const MIN_MANIFEST_BATCH: usize = 3;
 
-fn replay<'g, const BATCH: bool>(
+fn replay<const BATCH: bool>(
+    group: &Group,
+    files: &Files,
+    custom: &crate::custom::CustomManagers,
+    observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
+) -> Result<Files, String> {
+    // Use the non-empty check itself to route short groups directly to
+    // the same sequential implementation as observers. No separate
+    // cutoff, ordering or per-run test is needed inside that path.
+    if (1..2 * MIN_MANIFEST_BATCH).contains(&group.updates.len()) {
+        return replay_nonempty::<false>(group, files, custom, observe);
+    }
+    if group.updates.is_empty() {
+        return Err("empty update group".into());
+    }
+    replay_nonempty::<BATCH>(group, files, custom, observe)
+}
+
+fn replay_nonempty<'g, const BATCH: bool>(
     group: &'g Group,
     files: &Files,
     custom: &crate::custom::CustomManagers,
     mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
 ) -> Result<Files, String> {
-    if group.updates.is_empty() {
-        return Err("empty update group".into());
-    }
     providers::mise::check(group, files)?;
     providers::terraform::check(group, files)?;
     providers::nuget::check(group, files)?;
@@ -236,14 +251,10 @@ fn replay<'g, const BATCH: bool>(
         }
         Ok(())
     };
-    // A pair saves just one scan at the cost of a per-file index. Keep
-    // small groups on the original loop, without inspecting path order
-    // or partitioning. This is a conservative cutoff, not a measured
-    // crossover. Never reorder caller input or batch intermediate edits.
-    if !BATCH
-        || group.updates.len() < 2 * MIN_MANIFEST_BATCH
-        || !group.updates.is_sorted_by(|a, b| a.dep.file <= b.dep.file)
-    {
+    // A pair saves just one scan at the cost of a per-file index.
+    // This is a conservative cutoff, not a measured crossover.
+    // Never reorder caller input or batch intermediate edits.
+    if !BATCH || !group.updates.is_sorted_by(|a, b| a.dep.file <= b.dep.file) {
         sequential(&mut staged, &group.updates)?;
     } else {
         // Every path occurs in a single complete run. Only use a batch
@@ -1038,9 +1049,22 @@ mod tests {
                 .map(|&i| group.updates[i].clone())
                 .collect::<Vec<_>>()
         };
+        let empty = Group {
+            name: group.name.clone(),
+            updates: Vec::new(),
+        };
+        let error = Err("empty update group".to_owned());
+        assert_eq!(reconstruct(&empty, &files), error);
+        assert_eq!(
+            reconstruct_observed(&empty, &files, &custom, |_, _, _| Ok(())),
+            error
+        );
         // Each original path has three declarations. Specify positions
         // in that source group, then the positions needing ordered replay.
         let cases: &[(&[usize], &[usize])] = &[
+            (&[0], &[0]),
+            (&[0, 3], &[0, 3]),
+            (&[0, 3, 6], &[0, 3, 6]),
             (&[0, 3, 4, 6], &[0, 3, 4, 6]),             // 1 + 2 + 1
             (&[0, 1, 2, 3, 4], &[0, 1, 2, 3, 4]),       // 3 + 2
             (&[0, 1, 3, 4, 6, 7], &[0, 1, 3, 4, 6, 7]), // 2 + 2 + 2
