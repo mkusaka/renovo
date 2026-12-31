@@ -73,20 +73,25 @@ fn documents(files: &Files) -> Result<Documents<'_>, String> {
 
 // Both endpoints are canonical directories in the verified roster. Compute
 // the POSIX path from their components, never from a supplied link string.
-pub(super) fn link_version(from: &str, target: &str) -> String {
-    fn parts(dir: &str) -> impl Iterator<Item = &str> {
-        dir.split('/').filter(|&part| part != ".")
+pub(super) fn link_parts<'a>(from: &'a str, target: &'a str) -> impl Iterator<Item = &'a str> {
+    let mut from = from.split('/').filter(|&part| part != ".").peekable();
+    let mut to = target.split('/').filter(|&part| part != ".").peekable();
+    while from.peek().is_some() && from.peek() == to.peek() {
+        from.next();
+        to.next();
     }
-    let common = parts(from)
-        .zip(parts(target))
-        .take_while(|(a, b)| a == b)
-        .count();
-    let parents = std::iter::repeat_n("..", parts(from).count() - common);
-    let relative = parents
-        .chain(parts(target).skip(common))
-        .collect::<Vec<_>>()
-        .join("/");
-    format!("link:{relative}")
+    from.map(|_| "..").chain(to)
+}
+
+pub(super) fn link_version(from: &str, target: &str) -> String {
+    let mut link = String::from("link:");
+    for (index, part) in link_parts(from, target).enumerate() {
+        if index > 0 {
+            link.push('/');
+        }
+        link.push_str(part);
+    }
+    link
 }
 
 // Shorthands select the local package. A qualified reference must match

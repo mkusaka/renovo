@@ -2340,3 +2340,24 @@ second short. The profile verifies both complete groups, their checked
 files and the shared lock hold. One local Ohm release build peaked at
 24,960 KiB RSS with a five-run median of 166.605 ms. This is a synthetic
 planner workload with no resolver, registry or SCM operations.
+
+### Local links in verified age inputs
+
+The pnpm age replay covers the same two direct ranges without a link and
+with each of three workspace shorthands. The reference reads the local
+lock, checks that the link has no registry version, and projects age
+rules for the external dependency. The native plan must keep the same
+two registry declarations even when an unrelated registry version of
+the local package is present. These 32 observations use synthetic
+timestamps. A separate regression rejects an unquoted scoped link key.
+
+Two x86_64 offline builds of the preceding importer change produced
+identical binaries, archives and checksum manifests. The archive digest
+was `d9fb4c199f5b5c75d67677e5d662669653c6171874c587514bd6197339e0a233`.
+Both previews used the same host and Ohm toolchain. The ABI check
+reported glibc 2.39 and all 21 behavior controls passed. The local
+mutation campaigns detected all 92 targeted changes. The public replay
+passed all 27 stages. The separate pinned comparison suite completed
+with the reviewed Cargo toolchain and pnpm 11.29.1 after correcting the
+local tool paths. Passing these checks does not establish production
+capacity, a signed pair or deployment approval.

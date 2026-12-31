@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from pnpm_age_oracle import NOW, RULES, compare_plans, fixture
+from pnpm_age_oracle import NOW, RULES, compare_plans, fixture, run
 
 
 class PnpmAgeOracle(unittest.TestCase):
@@ -45,6 +45,26 @@ class PnpmAgeOracle(unittest.TestCase):
         self.assertEqual(json.loads(snapshot["config"]), {
             "rangeStrategy": "bump", "groupName": "recent", "packageRules": RULES,
         })
+
+    def test_local_workspace_links_do_not_request_registry_updates(self):
+        with patch("pnpm_age_oracle.capture", return_value=self.observations) as capture, \
+                patch("pnpm_age_oracle.call", return_value=self.report) as invoke:
+            self.assertEqual(run("root", self.binary), 8)
+        self.assertEqual(capture.call_count, 4)
+        baseline, *variants = [args.args[2] for args in invoke.call_args_list]
+        self.assertNotIn("npm:web", baseline["releases"])
+        self.assertNotIn("workspace:*", baseline["files"]["pnpm-lock.yaml"])
+        for linked, args, shorthand in zip(variants, capture.call_args_list[1:],
+                                            ("workspace:*", "workspace:^", "workspace:~"), strict=True):
+            self.assertEqual(args.kwargs, {"linked": shorthand})
+            self.assertEqual(linked["releases"]["npm:web"], ["9.0.0"])
+            self.assertIn("version: link:../web", linked["files"]["pnpm-lock.yaml"])
+            self.assertIn("specifier: " + shorthand, linked["files"]["pnpm-lock.yaml"])
+            self.assertEqual(json.loads(linked["files"]["apps/api/package.json"])["devDependencies"]["web"],
+                             shorthand)
+        with patch("pnpm_age_oracle.call", return_value=dict(self.report, dependencies=3)), \
+                self.assertRaises(ValueError):
+            compare_plans(self.binary, linked["files"], self.observations, linked=True)
 
     def test_rejects_swapped_members_even_if_the_lock_groups_are_also_swapped(self):
         changed = deepcopy(self.report)

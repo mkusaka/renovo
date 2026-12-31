@@ -20,14 +20,16 @@ import {mock} from 'node:test';
 import {GlobalConfig} from './lib/config/global.ts';
 import {getLockedVersions} from './lib/modules/manager/npm/extract/post/locked-versions.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
-const {directory,paths,clock,history,rules}=JSON.parse(readFileSync(0,'utf8'));
+const {directory,paths,clock,history,rules,linked}=JSON.parse(readFileSync(0,'utf8'));
 GlobalConfig.set({localDir:directory});
 mock.timers.enable({apis:['Date'],now:clock*1000});
 const files=paths.map(packageFile=>({
   packageFile,managerData:{pnpmLockFile:'pnpm-lock.yaml'},
   deps:[{depName:'demo',depType:'devDependencies',currentValue:'^1.0.0',datasource:'npm'}]
 }));
+if (linked) files[0].deps.push({depName:'web',depType:'devDependencies',currentValue:linked,datasource:'npm'});
 await getLockedVersions(files);
+if (linked && files[0].deps[1].lockedVersion !== undefined) throw Error('unexpected registry version');
 const observations=[];
 for (const published of history) {
   const groups={};
@@ -44,13 +46,13 @@ console.log(JSON.stringify({observations,pins:Object.fromEntries(
 """
 
 
-def capture(root, files):
+def capture(root, files, *, linked=None):
     verify(root)
     history = [{"1.0.1": NOW - a, "1.1.0": NOW - b}
                for a, b in ((86400, 86399), (86399, 86400), (86401, 86400), (86399, 86398))]
     with TemporaryDirectory() as directory:
         (Path(directory) / "pnpm-lock.yaml").write_text(files["pnpm-lock.yaml"], encoding="utf-8")
-        payload = dict(directory=directory, paths=list(PINS), clock=NOW, history=history, rules=RULES)
+        payload = dict(directory=directory, paths=list(PINS), clock=NOW, history=history, rules=RULES, linked=linked)
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", "--allow-fs-read=" + directory,
              "--input-type=module", "-e", PROBE], cwd=root, input=json.dumps(payload).encode(),
@@ -64,14 +66,18 @@ def capture(root, files):
     return report["observations"]
 
 
-def compare_plans(binary, files, observations):
+def compare_plans(binary, files, observations, *, linked=False):
+    releases = {"npm:demo": ["1.2.0"]}
+    if linked:
+        releases["npm:web"] = ["9.0.0"]
     count = 0
     for row in observations:
         config = dict(rangeStrategy="bump", groupName="recent", packageRules=RULES)
         plan = call(binary, ["plan"], dict(files=files, config=json.dumps(config),
-                    releases={"npm:demo": ["1.2.0"]},
+                    releases=releases,
                     time=dict(now=NOW, published={"npm:demo": row["published"]})))
         groups, warnings = normalize(plan, reference=False, require_checked_files=True)
+        # A local workspace link must never enter the registry inventory.
         require(not warnings and plan["dependencies"] == 2)
         affected = {}
         for path, label in sorted(row["groups"].items()):
@@ -112,7 +118,24 @@ def fixture(pins=PINS, names=("demo",)):
 
 def run(root, binary):
     files = fixture()
-    return compare_plans(binary, files, capture(root, files))
+    count = compare_plans(binary, files, capture(root, files))
+    for shorthand in ("workspace:*", "workspace:^", "workspace:~"):
+        linked = with_link(files, shorthand)
+        reports = capture(root, linked, linked=shorthand)
+        count += compare_plans(binary, linked, reports, linked=True)
+    return count
+
+
+def with_link(files, shorthand):
+    files = files.copy()
+    api = "apps/api/package.json"
+    manifest = json.loads(files[api])
+    manifest["devDependencies"]["web"] = shorthand
+    files[api] = json.dumps(manifest)
+    anchor = "        version: 1.1.0"
+    files["pnpm-lock.yaml"] = files["pnpm-lock.yaml"].replace(
+        anchor, anchor + f"\n      web:\n        specifier: {shorthand}\n        version: link:../web", 1)
+    return files
 
 
 if __name__ == "__main__":

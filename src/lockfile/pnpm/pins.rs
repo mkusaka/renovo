@@ -363,6 +363,7 @@ fn importer_rows<'a>(
         optional,
     }: Manifest<'a>,
     bindings: &mut Bindings<'a>,
+    mut workspace_link: impl FnMut(&str, &str, &str) -> bool,
     mut visit: impl FnMut(&str, &'a str, &'a str, &'a str, bool),
 ) -> Option<()> {
     for (header, mut declarations, edit, kind) in [
@@ -386,12 +387,20 @@ fn importer_rows<'a>(
         importer = boundary.map_or("", |offset| &rows[offset + 1..]);
         let mut entries = section.lines();
         while let Some(row) = entries.next() {
-            let name = unquote(row.strip_prefix("      ")?.strip_suffix(':')?)?;
+            let scalar = row.strip_prefix("      ")?.strip_suffix(':')?;
+            let name = unquote(scalar)?;
             let old = declarations.remove(name)?;
             let spec = entries.next()?.strip_prefix("        specifier: ")?;
             let resolved = entries.next()?.strip_prefix("        version: ")?;
             if !key(name) || old != spec {
                 return None;
+            }
+            if workspace_link(name, spec, resolved) {
+                // YAML reserves an initial @ in plain scalars.
+                if scalar.starts_with('@') {
+                    return None;
+                }
+                continue;
             }
             let base = bindings.bind(name, resolved, kind)?;
             if let Some(floor) = spec.strip_prefix(['^', '~']) {
@@ -428,6 +437,7 @@ fn walk<'a>(
         importer.strip_prefix("  .:\n")?,
         manifest,
         &mut bindings,
+        |_, _, _| false,
         visit,
     )?;
     snapshot_edges(snapshots, &mut bindings)?;
@@ -454,9 +464,40 @@ fn importer_path(scalar: &str) -> Option<&str> {
     (scalar != key || plain).then_some(key)
 }
 
+fn exact_workspace_link(from: &str, to: &str, resolved: &str) -> bool {
+    if from == to {
+        return false;
+    }
+    resolved
+        .strip_prefix("link:")
+        .is_some_and(|path| path.split('/').eq(super::workspace::link_parts(from, to)))
+}
+
+#[derive(Deserialize)]
+struct ManifestName {
+    name: Option<String>,
+}
+
+fn workspace_names<'a>(
+    manifests: &BTreeMap<&'a str, (&str, &str)>,
+) -> BTreeMap<String, Option<&'a str>> {
+    let mut members = BTreeMap::new();
+    for (&directory, &(_, manifest)) in manifests {
+        if let Ok(ManifestName { name: Some(name) }) = serde_json::from_str(manifest)
+            && key(&name)
+        {
+            members
+                .entry(name)
+                .and_modify(|target| *target = None)
+                .or_insert(Some(directory));
+        }
+    }
+    members
+}
+
 pub(in crate::lockfile) fn workspace_direct_ranges<'a>(
     lock: &'a str,
-    mut manifests: BTreeMap<&'a str, (&'a str, &'a str)>,
+    manifests: BTreeMap<&'a str, (&'a str, &'a str)>,
 ) -> Option<BTreeMap<String, DirectRangeLabels>> {
     if manifests.len() > 64
         || lock.len() > 8 * 1024 * 1024
@@ -474,25 +515,45 @@ pub(in crate::lockfile) fn workspace_direct_ranges<'a>(
     let (importers, packages, snapshots) = project_sections(lock, tool.as_deref())?;
     let mut bindings = Bindings::default();
     let mut labels = BTreeMap::new();
+    let mut members: Option<BTreeMap<String, Option<&str>>> = None;
     for importer in importers.split("\n\n") {
         let (header, body) = importer.split_once('\n').unwrap_or((importer, ""));
         let header = header.strip_prefix("  ")?;
         let scalar = header
             .strip_suffix(": {}")
             .or_else(|| header.strip_suffix(':'))?;
-        let key = importer_path(scalar)?;
+        let importer_key = importer_path(scalar)?;
         if header.ends_with(": {}") != body.is_empty() {
             return None;
         }
-        let (path, manifest) = manifests.remove(key)?;
+        let &(path, manifest) = manifests.get(importer_key)?;
         let (manifest, _) = declarations(manifest)?;
         let mut ranges = BTreeMap::new();
-        importer_rows(body, manifest, &mut bindings, |name, spec, _, base, _| {
-            ranges.insert(name.to_owned(), (spec.to_owned(), base.to_owned()));
-        })?;
-        labels.insert(path.to_owned(), ranges);
+        importer_rows(
+            body,
+            manifest,
+            &mut bindings,
+            |name, spec, resolved| {
+                if !matches!(spec, "workspace:*" | "workspace:^" | "workspace:~")
+                    || !resolved.starts_with("link:")
+                {
+                    return false;
+                }
+                let members = members.get_or_insert_with(|| workspace_names(&manifests));
+                members.get(name).is_some_and(|target| {
+                    target
+                        .is_some_and(|target| exact_workspace_link(importer_key, target, resolved))
+                })
+            },
+            |name, spec, _, base, _| {
+                ranges.insert(name.to_owned(), (spec.to_owned(), base.to_owned()));
+            },
+        )?;
+        if labels.insert(path.to_owned(), ranges).is_some() {
+            return None;
+        }
     }
-    if !manifests.is_empty() {
+    if manifests.len() != labels.len() {
         return None;
     }
     snapshot_edges(snapshots, &mut bindings)?;

@@ -1424,7 +1424,8 @@ the following on Linux with two trusted Renovo builds.
 python3 -B scripts/public_mixed_performance.py "$SNAPSHOTS/corpus" \
   --frozen-catalog fixtures/public-mixed-catalog.json \
   --baseline "$BASELINE" --binary "$CANDIDATE" \
-  --max-rss-kib 65536 --max-serial-ms 2000 --max-total-kib 196608
+  --max-rss-kib 65536 --max-serial-ms 2000 --max-total-kib 196608 \
+  --max-concurrent-ms 2000 --repeats 5
 ```
 
 The [catalog](../fixtures/public-mixed-catalog.json) was captured with
@@ -1447,3 +1448,28 @@ nanoseconds before display rounding. A duration exactly equal to the
 limit passes. The time limit for serial plans remains separate. Omitting
 the option keeps concurrent durations observational. Use limits reviewed
 for the intended environment before drawing a capacity conclusion.
+
+Use `--repeats 5` for five paired rounds. The baseline runs first in
+the first round, and the driver alternates the order in both the serial
+and concurrent phases. It stages the frozen inputs once, compares every
+report against the first round, and checks both executables after each
+pair. Repeated output shows the minimum, median and maximum for each
+metric by build and phase. Omitting `--repeats` gives one pair and the
+single-run report. The concurrent time statistic summarizes the slowest
+child in each batch. The serial statistic summarizes the slowest of four
+serial calls per round.
+
+A five-round Linux x86-64 run with the local `candidate-ohm` baseline
+and `candidate12` build passed all example limits with matching reports.
+
+| Metric | Baseline median (range) | Candidate median (range) |
+| --- | ---: | ---: |
+| Largest concurrent child RSS (KiB) | 12,544 (12,416–12,544) | 12,416 (12,288–12,544) |
+| Sum of four concurrent child RSS peaks (KiB) | 49,664 (49,408–49,920) | 49,664 (48,896–49,920) |
+| Slowest concurrent child (ms) | 7.404 (4.113–12.609) | 9.377 (8.008–24.417) |
+| Largest serial child RSS (KiB) | 19,292 (19,292–19,292) | 19,292 (19,292–19,292) |
+| Slowest serial child (ms) | 8.626 (5.329–14.339) | 6.617 (3.623–8.508) |
+
+The timing ranges overlap. These observations describe the four frozen
+public cases on one host. They do not establish a performance change or
+size a deployment.

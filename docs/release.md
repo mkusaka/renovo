@@ -938,3 +938,29 @@ actions. Review their labels when updating the workflow.
 This read-only check does not fetch archives or authenticate a copied
 summary. Independently verify the signatures, compare the native receipts,
 check current main and obtain promotion approval as described above.
+
+### Review a downloaded dispatch end to end
+
+On a trusted review host, use a clean checkout of the candidate commit.
+Obtain both native artifacts from the reviewed manual dispatch. Keep
+the archives, native log receipts and reviewed pair JSON outside the
+checkout. Set the revision, run ID and approved pair digest from the
+independent review. The command needs read access to Actions and
+attestations through GitHub CLI.
+
+```sh
+python3 -B scripts/review_dispatch.py "$CANDIDATES" "$REVISION" "$DISPATCH_RUN" \
+  --approved-pair "$PAIR_DIGEST" \
+  --build-receipts "$X86_RECEIPT" "$ARM_RECEIPT" < "$REVIEWED_SUMMARY"
+```
+
+This checks both archive signatures, their shared signing attempt, the
+executable hashes in the two native receipts and the inventory generated
+from the reviewed lockfile. It repeats the hosted job review and local
+checkout and receipt checks before reporting success. Neither candidate
+is executed. The output contains only the revision, run and attempt
+identities and aggregate counts. The check cannot identify which build
+log supplied an excerpt. Independently check that provenance and the
+artifact history, especially after a rerun. No artifact is downloaded,
+signed, installed or published by this command. A current main review,
+shadow validation and deployment approval remain separate.

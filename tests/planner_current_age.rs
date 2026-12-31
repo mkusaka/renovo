@@ -387,6 +387,97 @@ fn pnpm_workspace_age_uses_each_verified_importer_and_preserves_the_shared_hold(
         json!({"old":[api],"recent":[web]})
     );
 
+    let mut linked = files.clone();
+    linked.insert(
+        api.into(),
+        r#"{"name":"api","devDependencies":{"demo":"^1.0.0","web":"workspace:*"}}"#.into(),
+    );
+    linked.insert(
+        web.into(),
+        r#"{"name":"web","devDependencies":{"demo":"^1.0.0"}}"#.into(),
+    );
+    let linked_lock = lock.replacen(
+        "        version: 1.1.0",
+        "        version: 1.1.0\n      web:\n        specifier: workspace:*\n        version: link:../web",
+        1,
+    );
+    linked.insert(lock_path.into(), linked_lock.clone());
+    let mut linked_releases = releases.clone();
+    linked_releases.insert("npm:web".into(), vec!["9.0.0".into()]);
+    let check_link = |files: &BTreeMap<String, String>| {
+        let mut extracted = providers::extract(api, &files[api])?;
+        extracted.extend(providers::extract(web, &files[web])?);
+        plan_with_files(
+            &[&config],
+            &BTreeMap::new(),
+            &extracted,
+            &linked_releases,
+            Some(&time),
+            None,
+            Some(files),
+        )
+    };
+    assert_eq!(check_link(&linked)?, (groups.clone(), vec![]));
+    let mut scoped = linked.clone();
+    for path in [api, web] {
+        scoped.insert(
+            path.into(),
+            linked[path].replace(r#""web""#, r#""@scope/web""#),
+        );
+    }
+    let quoted = linked_lock.replace("      web:", "      '@scope/web':");
+    scoped.insert(lock_path.into(), quoted.clone());
+    assert_eq!(check_link(&scoped)?, (groups.clone(), vec![]));
+    scoped.insert(
+        lock_path.into(),
+        quoted.replace("'@scope/web'", "@scope/web"),
+    );
+    assert!(check_link(&scoped).is_err());
+
+    for shorthand in ["workspace:^", "workspace:~"] {
+        let mut variant = linked.clone();
+        variant.insert(api.into(), linked[api].replace("workspace:*", shorthand));
+        variant.insert(
+            lock_path.into(),
+            linked_lock.replace("workspace:*", shorthand),
+        );
+        assert_eq!(check_link(&variant)?, (groups.clone(), vec![]));
+    }
+    for unsupported in ["workspace:^1.2.3", "workspace:~1.2.3", "catalog:"] {
+        let mut variant = linked.clone();
+        variant.insert(api.into(), linked[api].replace("workspace:*", unsupported));
+        variant.insert(
+            lock_path.into(),
+            linked_lock.replace("workspace:*", unsupported),
+        );
+        assert!(check_link(&variant).is_err(), "specifier {unsupported}");
+    }
+    let linked_graph = renovo::workspace::discover_for_plan(&linked, &groups)?;
+    assert_eq!(
+        linked_graph.workspaces[0].shared_lock,
+        graph.workspaces[0].shared_lock
+    );
+    for target in ["./../web", "../api", "../../web", "../elsewhere"] {
+        let mut invalid = linked.clone();
+        invalid.insert(lock_path.into(), linked_lock.replace("../web", target));
+        assert!(check_link(&invalid).is_err(), "link target {target}");
+    }
+    for target_name in ["api", "another-name"] {
+        let mut invalid = linked.clone();
+        invalid.insert(
+            web.into(),
+            linked[web].replace(r#""name":"web""#, &format!(r#""name":"{target_name}""#)),
+        );
+        assert!(check_link(&invalid).is_err(), "package name {target_name}");
+    }
+    let mut duplicate_target = linked.clone();
+    duplicate_target.insert("apps/extra/package.json".into(), r#"{"name":"web"}"#.into());
+    duplicate_target.insert(
+        lock_path.into(),
+        linked_lock.replace("\n\npackages:", "\n\n  apps/extra: {}\n\npackages:"),
+    );
+    assert!(check_link(&duplicate_target).is_err());
+
     let (header, importers) = lock
         .split_once("  apps/api:\n")
         .ok_or("missing fixture API importer")?;

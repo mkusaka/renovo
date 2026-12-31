@@ -5,6 +5,18 @@ reviewed bytes in memory. `branch-pnpm` applies the same checks and creates a
 local Git branch. Neither command runs pnpm, evaluates repository code,
 contacts a registry, accepts a worker patch or takes credentials.
 
+For read-only planning, `matchCurrentAge` can use the installed version of
+a stable caret or tilde range from its own importer in a verified pnpm v9
+workspace lock. The planner checks the importer roster, manifest specifiers
+and reachable registry records before looking up each installed release in
+the supplied timestamp catalog. A `workspace:*`, `workspace:^` or
+`workspace:~` row may coexist with those ranges when its canonical `link:`
+path resolves to a uniquely named package in the same workspace. That row
+supplies no registry release age.
+Direct catalog references, direct registry aliases, other link forms and
+conflicting or incomplete inputs cause this age check to fail. Planned
+groups still carry the `shared_resolution_disabled` hold.
+
 ## Trusted input
 
 A supervisor must authenticate the update plan, release evidence, revision

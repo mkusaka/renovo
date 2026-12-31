@@ -580,3 +580,81 @@ hold. It also checks a missing release timestamp, a minimum group size of
 three, a stricter age rule on one member and convergence on the reviewed
 after-snapshot. These are new-group planning checks. They do not run
 Renovate's live branch workflow or authorize a shared lockfile write.
+
+### pnpm importer age under contention
+
+The synthetic `pnpm-age` profile generates 64 pnpm importers with 64
+direct dependency declarations each. Half the importers meet the
+grouping age threshold. The planner must place each declaration in the
+correct group, report no warnings and preserve the shared lock hold.
+
+From the Renovo checkout, select a trusted local Linux build in
+`RENOVO`. The following procedure checks three serial reports, then
+runs three batches of four identical planners. A separate batch samples
+proportional set size when Linux exposes process memory accounting.
+
+```sh
+PYTHONPATH=scripts python3 -B - "${RENOVO:?}" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+import time
+
+from compare import require
+from parallel_memory import NoOverlappingSample, observe
+from scale_gate import concurrent_batch
+from workspace_scale import OUTPUT_LIMIT, check_ownership, ownership
+
+profile = "pnpm-age"
+binary = str(Path(sys.argv[1]).resolve(strict=True))
+snapshot, members, declarations = ownership(profile)
+serial = []
+reference = None
+for _ in range(3):
+    start = time.monotonic_ns()
+    run = subprocess.run([binary, "plan"], input=snapshot, env={},
+                         capture_output=True, timeout=30, check=True)
+    serial.append((time.monotonic_ns() - start) / 1_000_000)
+    require(not run.stderr and len(run.stdout) <= OUTPUT_LIMIT)
+    check_ownership(run.stdout, profile, members, declarations)
+    if reference is None:
+        reference = run.stdout
+    else:
+        require(run.stdout == reference)
+
+digest = hashlib.sha256(reference)
+batches = [concurrent_batch(binary, [(snapshot, digest.hexdigest())] * 4,
+                            65536, max_total_kib=196608,
+                            output_limit=OUTPUT_LIMIT) for _ in range(3)]
+try:
+    overlap = observe(binary, [(snapshot, digest.digest())] * 4,
+                      output_limit=OUTPUT_LIMIT)
+except (NoOverlappingSample, PermissionError):
+    overlap = None
+
+print(json.dumps(dict(declarations=declarations,
+                      serial_median_ms=statistics.median(serial),
+                      report_sha256=digest.hexdigest(),
+                      batches=batches, overlap=overlap), sort_keys=True))
+PY
+```
+
+In one local run, each of the 12 concurrent planner reports matched the
+serial report digest across 4,096 declarations per child. The serial
+median was 223.096 ms. The three slowest children within their batches
+took 436.933, 362.280 and 467.536 ms. Sums of the four individual peak
+RSS readings were 52,156, 51,944 and 51,968 KiB, under the 192 MiB batch
+limit. The largest individual child peak was 13,160 KiB, under 64 MiB.
+
+The overlap batch also matched the serial report. Across 71 complete
+Linux `smaps_rollup` sweeps, the largest sampled sum was 52,288 KiB RSS
+and 26,244 KiB PSS. The sum of individual peaks is a conservative budget
+check and those peaks can occur at different times. An overlap sweep
+reads each process in sequence. Its maxima are sampled estimates, and
+RSS counts shared pages for each process while PSS apportions them.
+Timing and memory depend on the host and scheduler. The measurements
+cover offline planner processes on the synthetic workload. Worker
+memory, installation and production throughput remain outside this check.
