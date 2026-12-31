@@ -114,3 +114,42 @@ A version/format/runtime blocker is not a successful or skipped gate.
 No general Gradle worker, actual source registry, unrestricted
 project execution or publication is implied. All steps beyond source
 design require a separate actual execution decision.
+
+## Existing runtime provenance preflight: held before download
+
+The observed release metadata matches the official Debian
+`21.0.13.1+2-1~deb13u1` packaging version. Official exact amd64
+verification-only package metadata:
+
+| Package | Exact bytes | Published SHA256 |
+|---|---:|---|
+| [openjdk-21-jre-headless](https://packages.debian.org/trixie/amd64/openjdk-21-jre-headless/download) | 41995564 | `f4d7e580da7140d3d82c6a43602aed6111839c35b76ffe2dab4a09cfcbf8aa1c` |
+| [openjdk-21-jdk-headless](https://packages.debian.org/trixie/amd64/openjdk-21-jdk-headless/download) | 83190360 | `25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0` |
+
+Both are from Debian's official security package repository. The
+source-only [archive verifier](../scripts/gradle_fixed_tool_reference.py)
+fixes these exact identities/byte bounds and the already fixed
+official Gradle ZIP; it can compare separately supplied files and
+inventory the checksum-verified ZIP without extraction. It does not
+download, install, start, or attest installed runtime identity and
+has only printed its source metadata so far.
+
+The current local package ownership database is unavailable
+(`/var/lib/dpkg/status` absent; dpkg-query does not identify the
+observed Java launcher or release file). In addition, the observed
+JDK tree contains a trust-store symlink
+`lib/security/cacerts` pointing to `/etc/ssl/certs/java/cacerts`.
+The official [JRE file list](https://packages.debian.org/trixie/amd64/openjdk-21-jre-headless/filelist)
+contains the JDK-side link but neither it nor the official
+[JDK file list](https://packages.debian.org/trixie/amd64/openjdk-21-jdk-headless/filelist)
+contains the external target bytes. Thus the two exact archives by
+themselves cannot fully establish the existing runtime provenance
+including external linked files, even if every other existing JDK
+file matches. This was detected from filesystem and official
+metadata, before downloading approximately 125MB of verification
+packages or the Gradle distribution. The current strict no-external-
+unverified-target requirement holds the actual solver fixture.
+No package/database/system trust changes, new environment, alternate
+runtime or partial-evidence claim were made. The pinned source design
+remains available for a later explicitly permitted and fully
+verifiable runtime.
