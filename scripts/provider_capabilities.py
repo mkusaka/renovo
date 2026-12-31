@@ -36,7 +36,7 @@ LOCK = {
     "haskell-cabal": ("pvp-cabal-reference.md", "reviewed single Cabal range widening; project/freeze companion holds; no solver"),
     "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
-    "helmv3": ("helm-lock-audit.md", "read-only exact ordered HTTPS Chart.lock digest; native local chart authority and complete HTTPS solver held"),
+    "helmv3": ("helm-lock-audit.md", "read-only exact ordered HTTPS digest and explicit authority-bound lock pair with independent archive bytes; artifact and publication authority held"),
     "pep621": ("uv-leaf-lock-reference.md", "strict read-only uv relative external-mirror leaf shape and independent receipts; lock hash binding, portability, artifact and solver authority absent"),
     "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held"),

@@ -2,6 +2,7 @@
 //! app chart (= apiVersion v2) with exact dependency pins and Chart.lock.
 //! No Helm invocation, archive verification, registry request, write or
 //! publication. The digest alone is not an artifact hash.
+pub mod pair;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -67,7 +68,7 @@ fn domain(value: &str) -> bool {
         })
 }
 
-fn repository(value: &str) -> bool {
+fn repository(value: &str, explicit_authority: bool) -> bool {
     value.len() <= 512
         && value
             .bytes()
@@ -77,7 +78,8 @@ fn repository(value: &str) -> bool {
                 && matches!(url.host(), Some(url::Host::Domain(host)) if domain(host))
                 && url.username().is_empty()
                 && url.password().is_none()
-                && url.port().is_none()
+                && (url.port().is_none()
+                    || (explicit_authority && url.port().is_some_and(|port| port != 0)))
                 && url.query().is_none()
                 && url.fragment().is_none()
                 && url.as_str() == value
@@ -125,14 +127,14 @@ fn lines(source: &str) -> Option<Vec<&str>> {
     Some(lines)
 }
 
-fn row<'a>(fields: &BTreeMap<&str, &'a str>) -> Option<Dependency<'a>> {
+fn row<'a>(fields: &BTreeMap<&str, &'a str>, explicit_authority: bool) -> Option<Dependency<'a>> {
     if fields.len() != 3 {
         return None;
     }
     let name_value = *fields.get("name")?;
     let version = *fields.get("version")?;
     let repository_value = *fields.get("repository")?;
-    if !name(name_value) || !stable(version) || !repository(repository_value) {
+    if !name(name_value) || !stable(version) || !repository(repository_value, explicit_authority) {
         return None;
     }
     Some(Dependency {
@@ -145,7 +147,11 @@ fn row<'a>(fields: &BTreeMap<&str, &'a str>) -> Option<Dependency<'a>> {
 // Helm's own lock serializer uses an indentationless sequence; commonly
 // authored Chart.yaml uses exactly two added spaces. Accept either style,
 // consistently, without interpreting the rest of YAML.
-fn dependencies<'a>(lines: &[&'a str], mut at: usize) -> Option<(Vec<Dependency<'a>>, usize)> {
+fn dependencies<'a>(
+    lines: &[&'a str],
+    mut at: usize,
+    explicit_authority: bool,
+) -> Option<(Vec<Dependency<'a>>, usize)> {
     let (marker, continuation) = if lines.get(at)?.starts_with("- ") {
         ("- ", "  ")
     } else if lines.get(at)?.starts_with("  - ") {
@@ -175,7 +181,7 @@ fn dependencies<'a>(lines: &[&'a str], mut at: usize) -> Option<(Vec<Dependency<
             }
             at += 1;
         }
-        let dep = row(&fields)?;
+        let dep = row(&fields, explicit_authority)?;
         if !names.insert(dep.name) {
             return None;
         }
@@ -189,7 +195,7 @@ struct Document<'a> {
     dependencies: Vec<Dependency<'a>>,
 }
 
-fn document(source: &str) -> Option<Document<'_>> {
+fn document(source: &str, explicit_authority: bool) -> Option<Document<'_>> {
     let lines = lines(source)?;
     let mut at = 0;
     let mut fields = BTreeMap::new();
@@ -203,7 +209,7 @@ fn document(source: &str) -> Option<Document<'_>> {
             if deps.is_some() {
                 return None;
             }
-            let (rows, end) = dependencies(&lines, at)?;
+            let (rows, end) = dependencies(&lines, at, explicit_authority)?;
             deps = Some(rows);
             at = end;
         } else {
@@ -219,8 +225,8 @@ fn document(source: &str) -> Option<Document<'_>> {
     })
 }
 
-fn chart(source: &str) -> Option<Vec<Dependency<'_>>> {
-    let doc = document(source)?;
+fn chart(source: &str, explicit_authority: bool) -> Option<Vec<Dependency<'_>>> {
+    let doc = document(source, explicit_authority)?;
     if doc.fields.len() != 3
         || doc.fields.get("apiVersion") != Some(&"v2")
         || !name(doc.fields.get("name")?)
@@ -288,8 +294,14 @@ fn time(value: &str) -> Option<()> {
     (decimal(hour, 2)? <= 23 && decimal(minute, 2)? <= 59).then_some(())
 }
 
-fn lock(source: &str) -> Option<(Vec<Dependency<'_>>, &str)> {
-    let doc = document(source)?;
+struct Lock<'a> {
+    rows: Vec<Dependency<'a>>,
+    digest: &'a str,
+    generated: &'a str,
+}
+
+fn lock(source: &str, explicit_authority: bool) -> Option<Lock<'_>> {
+    let doc = document(source, explicit_authority)?;
     let digest = *doc.fields.get("digest")?;
     let hex = digest.strip_prefix("sha256:")?;
     if doc.fields.len() != 2
@@ -300,8 +312,13 @@ fn lock(source: &str) -> Option<(Vec<Dependency<'_>>, &str)> {
     {
         return None;
     }
-    time(doc.fields.get("generated")?)?;
-    Some((doc.dependencies, digest))
+    let generated = *doc.fields.get("generated")?;
+    time(generated)?;
+    Some(Lock {
+        rows: doc.dependencies,
+        digest,
+        generated,
+    })
 }
 
 #[derive(Deserialize)]
@@ -331,10 +348,10 @@ pub fn inspect(input: impl Read) -> Result<Report, &'static str> {
     if request.schema != 1 {
         return Err(BAD);
     }
-    let requested = chart(&request.chart).ok_or(BAD)?;
-    let (locked, claimed) = lock(&request.lock).ok_or(BAD)?;
-    let calculated = digest(&requested, &locked).ok_or(BAD)?;
-    if requested != locked || calculated != claimed {
+    let requested = chart(&request.chart, false).ok_or(BAD)?;
+    let locked = lock(&request.lock, false).ok_or(BAD)?;
+    let calculated = digest(&requested, &locked.rows).ok_or(BAD)?;
+    if requested != locked.rows || calculated != locked.digest {
         return Err(BAD);
     }
     Ok(Report {
@@ -426,7 +443,7 @@ mod tests {
             "https://charts.example.invalid/stable",
             "https://charts.example.invalid/stable/",
         ] {
-            assert!(repository(repository_value), "{repository_value}");
+            assert!(repository(repository_value, false), "{repository_value}");
         }
         for repository_value in [
             "https://charts.example.invalid",
@@ -441,7 +458,7 @@ mod tests {
             "https://user@charts.example.invalid/stable",
             "https://charts.example.invalid/stable?query=x",
         ] {
-            assert!(!repository(repository_value), "{repository_value}");
+            assert!(!repository(repository_value, false), "{repository_value}");
         }
         let mut source =
             String::from("apiVersion: v2\nname: fixture\nversion: 1.0.0\ndependencies:\n");
@@ -450,9 +467,9 @@ mod tests {
                 "  - name: chart-{i}\n    version: 1.0.0\n    repository: https://charts.example.invalid/stable\n"
             ));
         }
-        assert_eq!(chart(&source).unwrap().len(), MAX_ROWS);
+        assert_eq!(chart(&source, false).unwrap().len(), MAX_ROWS);
         source.push_str("  - name: overflow\n    version: 1.0.0\n    repository: https://charts.example.invalid/stable\n");
-        assert!(chart(&source).is_none());
+        assert!(chart(&source, false).is_none());
     }
 
     #[test]

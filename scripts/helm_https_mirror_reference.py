@@ -7,6 +7,7 @@ serves only three inert charts and the synthetic index. Exact archive byte
 comparison is separate from Helm's own lock/solver status.
 """
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -18,7 +19,7 @@ import tarfile
 import tempfile
 
 from compare import load,require
-from helm_tool_pin import extract
+from helm_tool_pin import extract, SHA256 as TOOL_ARCHIVE_SHA, FILES as TOOL_FILES
 from yarn_classic_frozen_reference import RUNTIME_LIBS
 from helm_runtime_reference import digest,row
 
@@ -166,11 +167,93 @@ def native_check(binary,fixture):
     return {"explicit_port_hold":2,"native_artifact_authority":False}
 
 
+
+def paired_capture(fixture,mirror):
+    """Exact actual lock pair with independently known synthetic index/bytes.
+
+    The solver runtime was genuinely exercised by this comparator; the
+    native wire tool/metadata fields only identify supervisor evidence.
+    """
+    def snapshot(label):
+        chart=(fixture/f"{label}-chart.yaml").read_text()
+        lock=(fixture/f"{label}-lock.yaml").read_text()
+        return {"chart":chart,"lock":lock,"chart_sha256":sha(chart.encode()),
+                "lock_sha256":sha(lock.encode())}
+
+    def receipt(name,version):
+        filename=f"{name}-{version}.tgz"
+        blob=(mirror/filename).read_bytes()
+        return {"chart_name":name,"version":version,"repository":REPO,
+                "archive_url":f"{REPO}/{filename}","filename":filename,
+                "sha256":sha(blob),"size":len(blob),"metadata_leaf_attested":True,
+                "tgz_base64":base64.b64encode(blob).decode()}
+
+    index=(mirror/"index.yaml").read_text()
+    return {"schema":1,"authority":REPO,
+            "tool":{"version":"3.19.0","archive_sha256":TOOL_ARCHIVE_SHA,
+                    "binary_sha256":TOOL_FILES["linux-amd64/helm"][1]},
+            "index":{"repository":REPO,"text":index,"sha256":sha(index.encode())},
+            "original":snapshot("old"),"candidate":snapshot("new"),
+            "updates":[{"package":"fixture-a","current":"1.0.0","next":"1.1.0"}],
+            "trusted":[{"package":"fixture-a","old":receipt("fixture-a","1.0.0"),
+                        "new":receipt("fixture-a","1.1.0")},
+                       {"package":"fixture-b","old":receipt("fixture-b","2.0.1"),
+                        "new":receipt("fixture-b","2.0.1")}]}
+
+
+def native_pair(binary,fixture,request,mirror):
+    from copy import deepcopy
+
+    def run(value,held=False):
+        command=subprocess.run([binary,"review-helm-chart-lock-pair"],cwd=fixture,env={},
+                               input=json.dumps(value).encode(),capture_output=True,timeout=10)
+        if held:
+            require(command.returncode==1 and not command.stdout)
+            return None
+        require(command.returncode==0 and not command.stderr)
+        return load(command.stdout)
+
+    old=[row("fixture-a","1.0.0",REPO),row("fixture-b","2.0.1",REPO)]
+    new=[row("fixture-a","1.1.0",REPO),old[1]]
+    expected={"schema":1,"authority":REPO,"index_sha256":request["index"]["sha256"],
+              "original_chart_sha256":request["original"]["chart_sha256"],
+              "original_lock_sha256":request["original"]["lock_sha256"],
+              "candidate_chart_sha256":request["candidate"]["chart_sha256"],
+              "candidate_lock_sha256":request["candidate"]["lock_sha256"],
+              "original_dependency_digest":digest(old,old),"candidate_dependency_digest":digest(new,new),
+              "dependencies":2,"updates":1,"index_releases":3,
+              "supplied_archive_receipts_sha256_verified":4,"consistent":True,
+              "tool_receipt_bound":True,"runtime_verified":False,"source_verified":False,
+              "archive_metadata_verified":False,"artifact_verified":False,
+              "publication_authorized":False}
+    require(run(request)==expected)
+    for filename in ("wrong-hash.tgz","fixture-a-1.0.0.tgz"):
+        modified=deepcopy(request)
+        blob=(mirror/filename).read_bytes()
+        modified["trusted"][0]["new"]["tgz_base64"]=base64.b64encode(blob).decode()
+        modified["trusted"][0]["new"]["size"]=len(blob)
+        # Keep the independently approved target index/receipt digest;
+        # altering actual archive bytes cannot borrow its authority.
+        run(modified,held=True)
+    stale=deepcopy(request)
+    stale["candidate"]["lock"]=stale["original"]["lock"]
+    stale["candidate"]["lock_sha256"]=stale["original"]["lock_sha256"]
+    run(stale,held=True)
+    missing=deepcopy(request)
+    missing["trusted"].pop()
+    run(missing,held=True)
+    return {"paired_read_only_consistent":1,"wrong_archive_hash_or_version_hold":2,
+            "stale_lock_hold":1,"missing_receipt_hold":1,"publication_authorized":False}
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive",type=Path,required=True)
     parser.add_argument("--node",type=Path,required=True)
-    parser.add_argument("--binary",type=Path)
+    parser.add_argument("--binary",type=Path,
+                        help="also confirm existing standalone inspector holds explicit port")
+    parser.add_argument("--capture",type=Path,help="save one actual synthetic pair request to a new file")
+    parser.add_argument("--review-binary",type=Path,
+                        help="also verify separate explicit-HTTPS-authority read-only pair review")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="renovo-helm-https-mirror-") as tmp:
         root=Path(tmp)
@@ -180,6 +263,14 @@ def main():
         report["tool"]=pin["binary_sha256"]
         if args.binary:
             report["native"]=native_check(args.binary.resolve(strict=True),fixture)
+        if args.capture or args.review_binary:
+            request=paired_capture(fixture,root/"mirror")
+            if args.capture:
+                with args.capture.open("x",encoding="utf-8") as handle:
+                    json.dump(request,handle,indent=2,sort_keys=True)
+                    handle.write("\n")
+            if args.review_binary:
+                report["review"]=native_pair(args.review_binary.resolve(strict=True),fixture,request,root/"mirror")
         print(json.dumps(report,sort_keys=True))
 
 

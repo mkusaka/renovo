@@ -66,6 +66,7 @@ Configuration and inspection
   inspect-eks-addon-scope
   inspect-julia-general-metadata
   inspect-helm-chart-lock
+  review-helm-chart-lock-pair
   inspect-uv-leaf-lock
   inspect-gradle-version-metadata
   inspect-maven-coordinate-metadata

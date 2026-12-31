@@ -1,0 +1,85 @@
+{
+  "authority": "https://charts.example.invalid:18443/stable",
+  "candidate": {
+    "chart": "apiVersion: v2\nname: fixture-root\nversion: 0.1.0\ndependencies:\n  - name: fixture-a\n    version: 1.1.0\n    repository: https://charts.example.invalid:18443/stable\n  - name: fixture-b\n    version: 2.0.1\n    repository: https://charts.example.invalid:18443/stable\n",
+    "chart_sha256": "2a870aa9f250709887949a6091af9d44e994a0dbad8adc9bb2c89e532ab24945",
+    "lock": "dependencies:\n- name: fixture-a\n  repository: https://charts.example.invalid:18443/stable\n  version: 1.1.0\n- name: fixture-b\n  repository: https://charts.example.invalid:18443/stable\n  version: 2.0.1\ndigest: sha256:1e35e33c87506ae05b376bbfacf3fd3104c4b6263f2fbf40daac2667b52e84fe\ngenerated: \"2026-12-31T18:33:53.898262694Z\"\n",
+    "lock_sha256": "5bf8552f436b16b130650ce7a7398d61466888c3546fdf5584822a249c050ece"
+  },
+  "index": {
+    "repository": "https://charts.example.invalid:18443/stable",
+    "sha256": "b48606bfa5472f389d025c5042cb25f8b6a6547f0d9d7fbc1fdcae807768dbd8",
+    "text": "apiVersion: v1\nentries:\n  fixture-a:\n  - apiVersion: v2\n    name: fixture-a\n    version: 1.1.0\n    urls:\n    - https://charts.example.invalid:18443/stable/fixture-a-1.1.0.tgz\n    digest: a5aaae412f725bcded718ed0ffe012bb476b0ec7194d2745dc6464505e74e218\n    created: \"2022-01-20T17:48:47Z\"\n  - apiVersion: v2\n    name: fixture-a\n    version: 1.0.0\n    urls:\n    - https://charts.example.invalid:18443/stable/fixture-a-1.0.0.tgz\n    digest: a957bac339243eac4ce5e9d1ea2c65fec0bdbbad1c6ffa33b0331043dd0ddc4a\n    created: \"2022-01-20T17:48:47Z\"\n  fixture-b:\n  - apiVersion: v2\n    name: fixture-b\n    version: 2.0.1\n    urls:\n    - https://charts.example.invalid:18443/stable/fixture-b-2.0.1.tgz\n    digest: 51eddd134fefe35a5ce4db801662a7cbe4ec8511365af0f9ed7b49574391e70d\n    created: \"2022-01-20T17:48:47Z\"\ngenerated: \"2022-01-20T17:48:47Z\"\n"
+  },
+  "original": {
+    "chart": "apiVersion: v2\nname: fixture-root\nversion: 0.1.0\ndependencies:\n  - name: fixture-a\n    version: 1.0.0\n    repository: https://charts.example.invalid:18443/stable\n  - name: fixture-b\n    version: 2.0.1\n    repository: https://charts.example.invalid:18443/stable\n",
+    "chart_sha256": "48d8c6d464f147dfceb2881f73c2c5608741ca6a5ed399aa702cff6bf600a040",
+    "lock": "dependencies:\n- name: fixture-a\n  repository: https://charts.example.invalid:18443/stable\n  version: 1.0.0\n- name: fixture-b\n  repository: https://charts.example.invalid:18443/stable\n  version: 2.0.1\ndigest: sha256:e21329d98722a8bf42a92e9c5c5505ef397ada97484d1fe759d4a7e6f6bdd8e6\ngenerated: \"2026-12-31T18:33:53.63817021Z\"\n",
+    "lock_sha256": "0c578d518cf6a0b3990c2c4c5a0cc5974e29f87884a47ea36838f36c6fd0de72"
+  },
+  "schema": 1,
+  "tool": {
+    "archive_sha256": "a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496",
+    "binary_sha256": "e4722a77de9df824214aaf19d43687c49f7cbcf3b107905acea002173777d486",
+    "version": "3.19.0"
+  },
+  "trusted": [
+    {
+      "new": {
+        "archive_url": "https://charts.example.invalid:18443/stable/fixture-a-1.1.0.tgz",
+        "chart_name": "fixture-a",
+        "filename": "fixture-a-1.1.0.tgz",
+        "metadata_leaf_attested": true,
+        "repository": "https://charts.example.invalid:18443/stable",
+        "sha256": "a5aaae412f725bcded718ed0ffe012bb476b0ec7194d2745dc6464505e74e218",
+        "size": 149,
+        "tgz_base64": "H4sIAAAAAAACA+3STQrCMBCG4axzilzAmEh/oFvv4H4WKQZslTQtenujUATXIoLvs/mGbxazmT5e85zCRrb7o6RsbzKc1Ie5oqmqZxbv6VzdvOZH733dtso49QXzlCWV8+o/ySUeQprieezMstOjDKEz/foUell33nrrtAIAAAAAAAAAAAAAAAAA/Ig7JYZ4FQAoAAA=",
+        "version": "1.1.0"
+      },
+      "old": {
+        "archive_url": "https://charts.example.invalid:18443/stable/fixture-a-1.0.0.tgz",
+        "chart_name": "fixture-a",
+        "filename": "fixture-a-1.0.0.tgz",
+        "metadata_leaf_attested": true,
+        "repository": "https://charts.example.invalid:18443/stable",
+        "sha256": "a957bac339243eac4ce5e9d1ea2c65fec0bdbbad1c6ffa33b0331043dd0ddc4a",
+        "size": 149,
+        "tgz_base64": "H4sIAAAAAAACA+3STQrCMBCG4axzilzAOJH+QLfewX0WKQZslTQtenujUATXIoLvs/mGbxazmT5e85zCxm/3R5+yvfnhpD5Miqaqnlm8p0jdvOZH71zdtsqI+oJ5yj6V8+o/+Us8hDTF89iZZadHP4TO9OtT6GXdOStWtAIAAAAAAAAAAAAAAAAA/Ig7OPQZPgAoAAA=",
+        "version": "1.0.0"
+      },
+      "package": "fixture-a"
+    },
+    {
+      "new": {
+        "archive_url": "https://charts.example.invalid:18443/stable/fixture-b-2.0.1.tgz",
+        "chart_name": "fixture-b",
+        "filename": "fixture-b-2.0.1.tgz",
+        "metadata_leaf_attested": true,
+        "repository": "https://charts.example.invalid:18443/stable",
+        "sha256": "51eddd134fefe35a5ce4db801662a7cbe4ec8511365af0f9ed7b49574391e70d",
+        "size": 149,
+        "tgz_base64": "H4sIAAAAAAACA+3SQQrCMBCF4axzilzAmJSaRbfewX2EFAO2SpqWentjoRRciwj+3+YNbxazmTbOeUxhd94fLz5l/fDdVXyYKVxdL1m8pzEHt82v3lpXQhnxBeOQfSrnxX/y93gKaYi3vlFTJXvfhUa161PIad1V2mgrBQAAAAAAAAAAAAAAAADgRzwBU46ruAAoAAA=",
+        "version": "2.0.1"
+      },
+      "old": {
+        "archive_url": "https://charts.example.invalid:18443/stable/fixture-b-2.0.1.tgz",
+        "chart_name": "fixture-b",
+        "filename": "fixture-b-2.0.1.tgz",
+        "metadata_leaf_attested": true,
+        "repository": "https://charts.example.invalid:18443/stable",
+        "sha256": "51eddd134fefe35a5ce4db801662a7cbe4ec8511365af0f9ed7b49574391e70d",
+        "size": 149,
+        "tgz_base64": "H4sIAAAAAAACA+3SQQrCMBCF4axzilzAmJSaRbfewX2EFAO2SpqWentjoRRciwj+3+YNbxazmTbOeUxhd94fLz5l/fDdVXyYKVxdL1m8pzEHt82v3lpXQhnxBeOQfSrnxX/y93gKaYi3vlFTJXvfhUa161PIad1V2mgrBQAAAAAAAAAAAAAAAADgRzwBU46ruAAoAAA=",
+        "version": "2.0.1"
+      },
+      "package": "fixture-b"
+    }
+  ],
+  "updates": [
+    {
+      "current": "1.0.0",
+      "next": "1.1.0",
+      "package": "fixture-a"
+    }
+  ]
+}

@@ -311,3 +311,82 @@ scope; no native write or registry authority changed. A future explicit
 literal-port read-only scope and receipt-bound artifact verification
 would be independent, bounded extensions. No general remote registry
 solver, full Helm manager parity or release authorization is claimed.
+
+### Explicit-HTTPS-authority before/after pair review
+
+A separate read-only command, `review-helm-chart-lock-pair`, accepts a
+strict JSON schema 1. Its authority is one canonical explicit HTTPS
+repository including the actual nondefault port when present. Its
+fields are demonstrated by the actual inert
+[`tests/support/helm_https_pair.json`](../tests/support/helm_https_pair.json)
+capture (SHA-256
+`7c8d9370d9b3fb1fddcd673665db5b62e6f19be025eed9d59c34d7860d102526`).
+
+- `tool` must identify the exact fixed official Helm 3.19.0 executable
+  and archive above. Those are caller-attested identities, not evidence
+  that the native command invoked or independently loaded Helm.
+- `index` supplies the complete raw index bytes, SHA-256 and exact
+  repository. Only the bounded observed plain YAML subset with one
+  canonical absolute archive URL per stable literal release is admitted.
+  Unused, omitted, duplicated, ambiguous or foreign rows hold.
+- `original` and `candidate` supply exact raw Chart.yaml and Chart.lock
+  plus their independent SHA-256 values. Both ordered dependency lists
+  and Helm dependency digests must match independently. Exact explicit
+  stable pins in the same order and authority only.
+- `updates` identifies each strictly forward selected literal change.
+  `trusted` includes one complete old/new package receipt per dependency,
+  including unchanged dependencies. Each receipt binds canonical name,
+  stable version, repository, archive URL, filename, SHA-256, compressed
+  size, base64 encoded bytes and a caller-attested leaf metadata flag.
+  Archive SHA-256/size/gzip magic is checked against supplied bytes and
+  the independent index. The compressed bytes are not expanded or
+  interpreted as chart metadata by the native review. All distinct
+  release digests must be unique; unchanged receipts must be identical.
+- Independent byte reconstruction requires the candidate manifest and
+  lock to differ only at the selected version literal spans, lock digest
+  and valid caller-supplied generated timestamp. No unrelated metadata
+  changes, reformatting, or hidden dependency changes are authorized.
+
+Each text input is bounded to 256 KiB, each archive to 1 MiB compressed,
+aggregate archive base64 to 12 MiB, and stdin to 16 MiB. Arrays and rows
+are bounded; unsupported YAML/semver/file/OCI/alias/multi-repository
+shapes hold. The existing no-explicit-port inspector's semantics are
+unchanged. The reviewed byte digest result does **not** authenticate
+registry/source provenance, actual solver invocation, compressed content
+metadata or publication. `runtime_verified`, `source_verified`,
+`archive_metadata_verified`, `artifact_verified`, and
+`publication_authorized` are always false. Ordinary companion guards,
+Git local and remote write paths, worker and registry authority remain
+unchanged.
+
+Reproduce the *independent actual tool* and native wire comparison using
+the exact fixed Helm archive and Node runtime, a fresh private
+loopback-only fixture and the candidate native binary:
+
+```sh
+python3 -B scripts/helm_https_mirror_reference.py \
+  --archive VERIFIED_OFFICIAL_TGZ --node PINNED_NODE_24_22_3 \
+  --binary RENOVO --review-binary RENOVO
+```
+
+Final exact native evidence, after the Clippy-only question-mark style
+change: official Rust 1.101.0 targeted Nextest **579/579 pass**, 13
+skipped across eight binaries, and targeted Clippy `-D warnings`,
+fmt/diff passed. Actual linked pair source SHA-256
+`ffefaaf3ad3793e226064f55e1457b0efd5fa077665ca826581a3c053f646537`
+and immutable native executable SHA-256
+`68b9371fc053e31bfe96346820d5a447038af9249941a4b0cd2732d8febf722e`.
+Python 3.12 and 3.13 each passed all 12 Helm fixture/extraction/runtime
+static tests, including the fixed captured archive metadata check.
+
+Replayed on the exact executable, the fresh private actual Solver
+witness again completed two updates, two locked builds and four exact
+archive sets, with 14 local fixture-only requests and no external
+registry/cluster access. The pair review independently matched the
+complete actual source/lock/index receipt once and held four independent
+negative variants (wrong-hash, wrong-version, stale lock and missing
+archive receipt). Old no-explicit-port native holds remained 2. The
+separate file-only and missing-HTTPS-repository witness repeated unchanged:
+two actual updates/two locked builds, native consistency 1, stale and
+local authority holds 2. This is a tested bounded read-only projection,
+not a general solver, authenticated metadata or publication permission.

@@ -3277,3 +3277,22 @@ is not redundantly repeated in the reference lane. Old raw standalone
 negative and stage checks remain separate. Actual combined native
 branch membership, in-memory raw literal edits, target graph and
 provider/worker/SCM authority remain separate.
+
+
+Independent receipt-bound exact Helm HTTPS lock pair (including explicit
+nondefault-port authority in the separate pair mode) verified official
+579/579 +13 documented skips, Clippy and exact linked source, fixed
+archive/tool actual private TLS mirror repeat. Immutable binary SHA-256
+`68b9371fc053e31bfe96346820d5a447038af9249941a4b0cd2732d8febf722e`.
+Actual update/build2+2, four exact archive sets, 14 fixture-local TLS
+requests, stale zero network, three independently held missing/wrong
+hash/wrong version cases. New pair inspector matched exact receipt1,
+held wrong-hash/version substitution2, stale/missing2; previous strict
+no-port inspector holds explicit-port2 and maintains local/digest
+boundaries. Old/new chart/lock row digests, exact declared repository,
+index/receipt archive URL/name/version/size/hash bytes and non-target
+spans bound; supplied metadata/tool invocation authenticity, source
+authority, artifact verification and publication remain explicitly
+false or separate attestation. The same optional fixed isolated Helm
+runtime reference now exercises both inspectors, without a duplicate
+solver invocation or live fallback.

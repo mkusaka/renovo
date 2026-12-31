@@ -325,6 +325,9 @@ fn run() -> Result<(), String> {
     if command == Some("inspect-uv-leaf-lock") && args.len() == 1 {
         return output(&renovo::lockfile::uv::inspect(io::stdin().lock())?);
     }
+    if command == Some("review-helm-chart-lock-pair") && args.len() == 1 {
+        return output(&renovo::lockfile::helm::pair::review(io::stdin().lock())?);
+    }
     if command == Some("inspect-helm-chart-lock") && args.len() == 1 {
         return output(&renovo::lockfile::helm::inspect(io::stdin().lock())?);
     }

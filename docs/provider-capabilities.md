@@ -75,7 +75,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | helm-values | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | helmfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | helmsman | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | [read-only exact ordered HTTPS Chart.lock digest; native local chart authority and complete HTTPS solver held](helm-lock-audit.md) |
+| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | [read-only exact ordered HTTPS digest and explicit authority-bound lock pair with independent archive bytes; artifact and publication authority held](helm-lock-audit.md) |
 | hermit | [Link inventory and proposed marker transition](../tests/hermit.rs) | None recorded | None recorded | Unclassified |
 | homeassistant-manifest | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | homebrew | [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs) | None recorded | None recorded | Unclassified |
