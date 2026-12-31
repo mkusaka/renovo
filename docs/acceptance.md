@@ -1144,3 +1144,32 @@ unchanged. Actual raw outputs preserved in `docs/ordinary-reference-evidence/`
 with `independent-3bdf559b-` prefix. These revalidate local portions of the
 three independently scoped criteria; exact final main Reference remains
 pending and statuses are not upgraded.
+
+### Actual complete original common-current ordinary controller checkpoint
+
+Exact original full source rosters were independently reconstructed and a new
+bounded **read-only** native controller exercised in the original inert
+fixtures: ESLint13 flattened members/3 source branches,2 actual checked typed
+local receipts/1 explicit unverified maintenance hold; Pi7 members/4 branches,
+1 actual checked typed local receipt/3 explicit unverified holds,2 maintenance
+source proposals deduplicate to one exact pnpm lock owner. All source fields,
+literal outcome, branch/member order, separate mixed observed checkout target,
+quota/schedule/maintenance inspection and actual private ref roster matched;
+HEAD/index/refs unchanged. Whole original incomplete artifact and every
+unverified worker/Docker/regex row remain explicit holds, no real external PR
+or dashboard write. Independent native actual2/2, nine ordinary frozen
+positive tests9/9, strict Clippy/fmt passed (binary SHA `2d1eb26f…`). See
+[exact original whole ordinary roster](original-whole-lifecycle-roster.md).
+AC05/07/08/11 advance in this exact local component, but remain open for
+actual original workers, registry/authenticity and whole artifact/controller
+remote use. Separate trusted source UTC-hour admission behavior is still
+source-only pending actual validation.
+
+For original mixed checkout, official tree metadata and five bounded direct
+public blob content reads reconstructed exact Git tree `307d33d1…` from
+5,682 source bytes, each official Git blob hash and regular file mode matching.
+The separate commit-keyed tar read stopped on a shape mismatch and remains
+unverified; no archive retry or runtime executed. Raw direct source and
+metadata receipts distinct from the prior observed tag/branch evidence;
+no existing native review digest or false archive/runtime/worker/publication
+flag changed. See [direct source evidence and tar hold](original-eslint-checkout-source-archive-design.md).
