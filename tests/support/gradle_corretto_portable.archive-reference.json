@@ -1,0 +1,45 @@
+{
+  "gradle": {
+    "byte_cap": 167772160,
+    "sha256": "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531",
+    "url": "https://services.gradle.org/distributions/gradle-8.14.3-bin.zip",
+    "version": "8.14.3"
+  },
+  "installed": false,
+  "jdk": {
+    "sha256": "25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0",
+    "size": 83190360,
+    "url": "https://security.debian.org/debian-security/pool/updates/main/o/openjdk-21/openjdk-21-jdk-headless_21.0.13.1+2-1~deb13u1_amd64.deb",
+    "version": "21.0.13.1+2-1~deb13u1"
+  },
+  "jdk_runtime_provenance_verified": false,
+  "jre": {
+    "sha256": "f4d7e580da7140d3d82c6a43602aed6111839c35b76ffe2dab4a09cfcbf8aa1c",
+    "size": 41995564,
+    "url": "https://security.debian.org/debian-security/pool/updates/main/o/openjdk-21/openjdk-21-jre-headless_21.0.13.1+2-1~deb13u1_amd64.deb",
+    "version": "21.0.13.1+2-1~deb13u1"
+  },
+  "portable": {
+    "sha256": "2aaa2a9a43143b20ff0b28c8d0da27407b97dc40b160d9a2f60a26965815e948",
+    "size": 209273107,
+    "url": "https://corretto.aws/downloads/resources/21.0.13.1.2/amazon-corretto-21.0.13.1.2-linux-x64.tar.gz",
+    "version": "21.0.13.1.2"
+  },
+  "portable_archive_verified": {
+    "archive_self_contained_trust": true,
+    "entries": 548,
+    "expanded_bytes": 364734414,
+    "external_links": 0,
+    "fixed_file_sha256": {
+      "bin/java": "9cc02e6549ee5d567dfa660079b31cec5e77a057f0bb68d8b9e0f4de375d2da8",
+      "lib/modules": "ff453b49a7c950cd742a94851c52b2df970fcd2e5f527e6d234fb67ea0bd8c5c",
+      "lib/security/cacerts": "ce2b36ad796fbb766e2bb9d8fea2cabb4d3d4b383f31c474a2be5f92244fc572",
+      "lib/server/libjvm.so": "284d80b0923bb8146052be53ce5afde1189dcef3f3dfffdbe332ccf39a19da95",
+      "release": "892cacf57c86c85a5284944b37b138aa666a7148a6e4d75e6bd6023e747964fc"
+    },
+    "inventory_sha256": "f0a417bdb4211c6df8f348d241c27509002664cfb1e2a4901c4c5543bfac24eb",
+    "sha256": "2aaa2a9a43143b20ff0b28c8d0da27407b97dc40b160d9a2f60a26965815e948",
+    "size": 209273107
+  },
+  "runtime_executed": false
+}
