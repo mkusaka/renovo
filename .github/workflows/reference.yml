@@ -20,7 +20,8 @@ permissions:
   contents: read
 concurrency:
   group: reference-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Preserve an already-running long validation; the default single pending slot keeps the latest.
+  cancel-in-progress: false
 jobs:
   compare:
     permissions:
