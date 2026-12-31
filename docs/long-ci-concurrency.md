@@ -491,3 +491,12 @@ changes and differing source/runtime inputs, runner assignments and
 queue conditions prevent treating these rows as a controlled timing
 or monetary cost comparison. Pending replacement observations remain
 separate and cancelled runs never counted as successes.
+
+
+The repaired main f1915417 Ref111 reached actual terminal green; latest
+compare cleanup 20:21:10.806 UTC, earliest reference job start 20:07:39.668,
+first–last span 811.138s. Native103 earliest20:07:56.751, latest20:16:31.783
+both native builds green. All jobs' timestamp proxies and selected actual
+source-bound gates are retained. No invoices, wall-billing or controlled
+throughput comparison inferred. The preceding true failures remain in
+evidence with their own conclusions.

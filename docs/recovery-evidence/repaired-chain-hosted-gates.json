@@ -1224,6 +1224,504 @@
         "2026-12-31T19:29:33.6946533Z Done 962552 runs in 91 second(s)",
         "2026-12-31T19:31:07.3258461Z Done 347811 runs in 91 second(s)"
       ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 279,
+      "run_id": 53026118878,
+      "job_id": 164190926476,
+      "kind": "main-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:33:36.3873348Z",
+      "last_log_utc": "2026-12-31T19:42:37.4604426Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:37:27.0838750Z      Summary [  26.543s] 1798 tests run: 1798 passed, 34 skipped",
+        "2026-12-31T19:38:50.7835901Z {\"archive_sha256\": \"4c76e3cda9f77dacffdbc3aacf51c5ccc0f55c5a92ff4971fff9f14653277ca6\", \"binary_sha256\": \"6104ad5157120b334926285d78482b69531343380a4bf768963b0df1950d397a\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T19:39:30.7790701Z Ran 881 tests in 39.442s"
+      ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 100,
+      "run_id": 53026118950,
+      "job_id": 164190927654,
+      "kind": "native-arm",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:33:39.0555813Z",
+      "last_log_utc": "2026-12-31T19:41:01.5747697Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:37:18.4116902Z      Summary [  29.212s] 1798 tests run: 1798 passed, 34 skipped",
+        "2026-12-31T19:37:46.0411714Z Ran 881 tests in 26.727s",
+        "2026-12-31T19:41:00.7218676Z {\"archive_sha256\": \"9fa6c20f24dfeca4e9cc820358e432697dbcab503d626411d95edda25cf1ec2a\", \"binary_sha256\": \"34f2087d0769f2781757a1c1cae74e7b4a7a2a6c90329c2f8d3aa8ebbc538f73\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 100,
+      "run_id": 53026118950,
+      "job_id": 164190928066,
+      "kind": "native-x64",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:33:36.6450143Z",
+      "last_log_utc": "2026-12-31T19:41:16.5090188Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:37:50.7778924Z      Summary [  27.340s] 1798 tests run: 1798 passed, 34 skipped",
+        "2026-12-31T19:38:15.1538661Z Ran 881 tests in 23.470s",
+        "2026-12-31T19:41:15.8743309Z {\"archive_sha256\": \"72787c732586897c48e4dc9a0ebe0adb31d12302d151be12173a5c6ac81dee8c\", \"binary_sha256\": \"f24d0344668e3beebb422cc4b1dc627e2431b80282575fc6ec163b3f1284cd58\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "c6de3bdefebae568a4d3980a37823287e524b7ebc7ad53fa678abb7fec3ad340",
+      "workflow_run_number": 280,
+      "run_id": 53026120474,
+      "job_id": 164190933411,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:33:38.1718785Z",
+      "last_log_utc": "2026-12-31T19:43:59.6512354Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:37:30.3979745Z      Summary [  41.201s] 1805 tests run: 1805 passed, 34 skipped",
+        "2026-12-31T19:39:33.9423801Z {\"archive_sha256\": \"90ba04bc24ddecb75336973489323928994269520e657ee3967940b5ed58bc0c\", \"binary_sha256\": \"0f7298462c996d37a0c5e15416650c2ef6db73d79167ea7e86a489fa7be419fa\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T19:40:25.0473105Z Ran 881 tests in 50.281s"
+      ]
+    },
+    {
+      "exact_sha": "00512ec61c32964ece30ceb89cad582761a8899678761eac57bdafd678227379",
+      "workflow_run_number": 281,
+      "run_id": 53026127514,
+      "job_id": 164190955100,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:33:58.6034451Z",
+      "last_log_utc": "2026-12-31T19:43:04.9512533Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:38:02.3796892Z      Summary [  24.672s] 1806 tests run: 1806 passed, 34 skipped",
+        "2026-12-31T19:39:40.8482734Z {\"archive_sha256\": \"fa7b5cc0c351899af90fe22244dd92975e57b46a4b7c206d191ee1f247131fc7\", \"binary_sha256\": \"7cb0435f96811a2d0b746f22f7abb284e1bea8697db4cce32b500de3cfc808d1\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T19:40:24.0708165Z Ran 881 tests in 42.627s"
+      ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 108,
+      "run_id": 53026118926,
+      "job_id": 164191129935,
+      "kind": "reference-compare",
+      "conclusion": "failure",
+      "first_log_utc": "2026-12-31T19:34:03.9658100Z",
+      "last_log_utc": "2026-12-31T19:51:56.6047796Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:51:55.3030465Z public_replay.py: stage 25 branches_sha1 exit 1",
+        "2026-12-31T19:51:55.3031795Z public_replay.py: stage 26 branches_sha256 exit 1",
+        "2026-12-31T19:51:55.3032727Z Reference comparison failed: public_replay.py (exit 1)",
+        "2026-12-31T19:51:55.3033527Z Failed reference comparisons: public_replay.py"
+      ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 108,
+      "run_id": 53026118926,
+      "job_id": 164191130224,
+      "kind": "reference-verify",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:34:04.6827938Z",
+      "last_log_utc": "2026-12-31T19:37:54.0700151Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:34:39.3187541Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:34:47.5986974Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:34:52.0570149Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:34:56.4307854Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:34:57.0788456Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:34:58.0475613Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:02.1954491Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:03.9372617Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:07.3796910Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:08.2974136Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:08.5126803Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:09.3129021Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:09.6191650Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:10.4875481Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:10.7106048Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:11.0210759Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:11.3272761Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:11.6487916Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:12.8264027Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:13.0412274Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:14.1479434Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:18.5432835Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:30.7936218Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:36.3243994Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:37.3013556Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:42.8101527Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:50.8422683Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:35:56.5578297Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:01.4291877Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:07.9554799Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:09.7850478Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:11.3397417Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:17.3385730Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:25.4363931Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:36:31.7389075Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:37:03.3889504Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T19:37:14.4323425Z verification results:: 14 verified, 0 errors",
+        "2026-12-31T19:37:50.6974354Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.90s",
+        "2026-12-31T19:37:52.1539877Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.91s",
+        "2026-12-31T19:37:53.6026630Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.86s"
+      ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 108,
+      "run_id": 53026118926,
+      "job_id": 164191130265,
+      "kind": "reference-fuzz",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:34:03.8749392Z",
+      "last_log_utc": "2026-12-31T19:44:52.8992425Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:41:44.0938716Z Done 199313 runs in 91 second(s)",
+        "2026-12-31T19:43:18.1515015Z Done 769334 runs in 91 second(s)",
+        "2026-12-31T19:44:52.4844764Z Done 245800 runs in 91 second(s)"
+      ]
+    },
+    {
+      "exact_sha": "9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16",
+      "workflow_run_number": 108,
+      "run_id": 53026118926,
+      "job_id": 164191130581,
+      "kind": "reference-coverage",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:34:03.7162171Z",
+      "last_log_utc": "2026-12-31T19:38:15.4181906Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:38:15.0191131Z | lines | 58746 | 67084 | 87.57% | 85% |",
+        "2026-12-31T19:38:15.0191335Z | functions | 5502 | 6181 | 89.01% | 85% |",
+        "2026-12-31T19:38:15.0191536Z | regions | 73227 | 85540 | 85.61% | 80% |"
+      ]
+    },
+    {
+      "exact_sha": "c6de3bdefebae568a4d3980a37823287e524b7ebc7ad53fa678abb7fec3ad340",
+      "workflow_run_number": 101,
+      "run_id": 53027699548,
+      "job_id": 164196190272,
+      "kind": "native-arm",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:45:29.6693166Z",
+      "last_log_utc": "2026-12-31T19:50:55.5374607Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:48:33.2110379Z      Summary [  20.737s] 1805 tests run: 1805 passed, 34 skipped",
+        "2026-12-31T19:48:53.0842381Z Ran 881 tests in 19.136s",
+        "2026-12-31T19:50:49.6762377Z {\"arch\": \"aarch64\", \"archive_sha256\": \"0fa5c305eb02cac413a9252eafd748a3e17e3e6376b0ee8ab14aa1857e10b132\", \"binary_sha256\": \"858af4090687cebb1d848da78a2175bfe398506213adf6f2b0cb8c5cff7abf40\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T19:50:49.8078225Z {\"arch\": \"aarch64\", \"glibc_max\": \"2.39\", \"requires_dt_relr\": false}",
+        "2026-12-31T19:50:55.2176132Z {\"archive_sha256\": \"0fa5c305eb02cac413a9252eafd748a3e17e3e6376b0ee8ab14aa1857e10b132\", \"binary_sha256\": \"858af4090687cebb1d848da78a2175bfe398506213adf6f2b0cb8c5cff7abf40\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "c6de3bdefebae568a4d3980a37823287e524b7ebc7ad53fa678abb7fec3ad340",
+      "workflow_run_number": 101,
+      "run_id": 53027699548,
+      "job_id": 164196190397,
+      "kind": "native-x64",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:45:26.8402417Z",
+      "last_log_utc": "2026-12-31T19:53:07.9448711Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:49:40.8260614Z      Summary [  27.994s] 1805 tests run: 1805 passed, 34 skipped",
+        "2026-12-31T19:50:04.6530085Z Ran 881 tests in 22.923s",
+        "2026-12-31T19:53:01.9494921Z {\"arch\": \"x86_64\", \"archive_sha256\": \"f4647906e9fa234b14864acd5f2f5e7b2dfce5cd16d893e4896e438ddb22c153\", \"binary_sha256\": \"e66ceb61a11d608c64034fe20fbbd770ed2d966e02d0a1307badc3f5558db907\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T19:53:02.1095572Z {\"arch\": \"x86_64\", \"glibc_max\": \"2.39\", \"requires_dt_relr\": false}",
+        "2026-12-31T19:53:07.1633208Z {\"archive_sha256\": \"f4647906e9fa234b14864acd5f2f5e7b2dfce5cd16d893e4896e438ddb22c153\", \"binary_sha256\": \"e66ceb61a11d608c64034fe20fbbd770ed2d966e02d0a1307badc3f5558db907\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "990d8c9314463d8877ef919d069d5cec3bd814578062f465f4fc3ac712cac9cb",
+      "workflow_run_number": 282,
+      "run_id": 53027702701,
+      "job_id": 164196200328,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:45:38.2855618Z",
+      "last_log_utc": "2026-12-31T19:54:27.1203674Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:49:39.9404724Z      Summary [  24.313s] 1811 tests run: 1811 passed, 34 skipped",
+        "2026-12-31T19:51:10.5954814Z {\"arch\": \"x86_64\", \"archive_sha256\": \"c89aff799a68c49889640fa9a03763f94091a87311ebaa28fd0b940ece4f2b54\", \"binary_sha256\": \"25f3147935831267da94e041bd80fc1d72f355b5b82717207b146f918508b352\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T19:51:13.9004966Z {\"archive_sha256\": \"c89aff799a68c49889640fa9a03763f94091a87311ebaa28fd0b940ece4f2b54\", \"binary_sha256\": \"25f3147935831267da94e041bd80fc1d72f355b5b82717207b146f918508b352\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T19:51:53.6136542Z Ran 883 tests in 39.093s"
+      ]
+    },
+    {
+      "exact_sha": "53a1e1fba6183c5bfe72465faa19f7738d3d8a6b163619ea4ecaa08a36bd792b",
+      "workflow_run_number": 285,
+      "run_id": 53027714383,
+      "job_id": 164196239095,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:45:34.3595802Z",
+      "last_log_utc": "2026-12-31T19:55:38.9840110Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:49:58.1426240Z      Summary [  32.843s] 1815 tests run: 1815 passed, 34 skipped",
+        "2026-12-31T19:51:34.4662303Z {\"arch\": \"x86_64\", \"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T19:51:39.5292030Z {\"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T19:52:28.2894531Z Ran 885 tests in 47.263s"
+      ]
+    },
+    {
+      "exact_sha": "00512ec61c32964ece30ceb89cad582761a8899678761eac57bdafd678227379",
+      "workflow_run_number": 284,
+      "run_id": 53027711546,
+      "job_id": 164196243314,
+      "kind": "main-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:45:34.8834490Z",
+      "last_log_utc": "2026-12-31T19:55:17.3411061Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:49:06.6867060Z      Summary [  34.402s] 1806 tests run: 1806 passed, 34 skipped",
+        "2026-12-31T19:51:02.0622697Z {\"arch\": \"x86_64\", \"archive_sha256\": \"fa7b5cc0c351899af90fe22244dd92975e57b46a4b7c206d191ee1f247131fc7\", \"binary_sha256\": \"7cb0435f96811a2d0b746f22f7abb284e1bea8697db4cce32b500de3cfc808d1\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T19:51:06.8265862Z {\"archive_sha256\": \"fa7b5cc0c351899af90fe22244dd92975e57b46a4b7c206d191ee1f247131fc7\", \"binary_sha256\": \"7cb0435f96811a2d0b746f22f7abb284e1bea8697db4cce32b500de3cfc808d1\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T19:51:53.1023520Z Ran 881 tests in 45.534s"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 286,
+      "run_id": 53029016910,
+      "job_id": 164200542240,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:55:27.8598624Z",
+      "last_log_utc": "2026-12-31T20:05:31.4892766Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:59:55.3361971Z      Summary [  34.608s] 1815 tests run: 1815 passed, 34 skipped",
+        "2026-12-31T20:01:33.8467826Z {\"arch\": \"x86_64\", \"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:01:39.5166820Z {\"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T20:02:25.1512032Z Ran 888 tests in 44.959s"
+      ]
+    },
+    {
+      "exact_sha": "00512ec61c32964ece30ceb89cad582761a8899678761eac57bdafd678227379",
+      "workflow_run_number": 110,
+      "run_id": 53027711573,
+      "job_id": 164199055183,
+      "kind": "reference-compare",
+      "conclusion": "failure",
+      "first_log_utc": "2026-12-31T19:52:00.9705581Z",
+      "last_log_utc": "2026-12-31T20:06:00.7871227Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:05:58.6541627Z public_replay.py: stage 25 branches_sha1 exit 1",
+        "2026-12-31T20:05:58.6542314Z public_replay.py: stage 26 branches_sha256 exit 1",
+        "2026-12-31T20:05:58.6542970Z Reference comparison failed: public_replay.py (exit 1)",
+        "2026-12-31T20:05:58.6543918Z Failed reference comparisons: public_replay.py"
+      ]
+    },
+    {
+      "exact_sha": "00512ec61c32964ece30ceb89cad582761a8899678761eac57bdafd678227379",
+      "workflow_run_number": 102,
+      "run_id": 53027711555,
+      "job_id": 164199571975,
+      "kind": "native-x64",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:53:12.9765690Z",
+      "last_log_utc": "2026-12-31T20:01:03.8498321Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:57:31.8417576Z      Summary [  35.569s] 1806 tests run: 1806 passed, 34 skipped",
+        "2026-12-31T19:57:56.6839628Z Ran 881 tests in 24.021s",
+        "2026-12-31T20:00:57.2031762Z {\"arch\": \"x86_64\", \"archive_sha256\": \"4e111b80e94736ae8ed67e5b240451d96dbc9b0b6d888cc8cc3132e74eb521c4\", \"binary_sha256\": \"d6b240581d7817913d4d0510f699ae4e8afc075c25f554e745df0cddc057b216\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:00:57.3609675Z {\"arch\": \"x86_64\", \"glibc_max\": \"2.39\", \"requires_dt_relr\": false}",
+        "2026-12-31T20:01:03.5489738Z {\"archive_sha256\": \"4e111b80e94736ae8ed67e5b240451d96dbc9b0b6d888cc8cc3132e74eb521c4\", \"binary_sha256\": \"d6b240581d7817913d4d0510f699ae4e8afc075c25f554e745df0cddc057b216\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "00512ec61c32964ece30ceb89cad582761a8899678761eac57bdafd678227379",
+      "workflow_run_number": 102,
+      "run_id": 53027711555,
+      "job_id": 164199572333,
+      "kind": "native-arm",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T19:53:14.4527339Z",
+      "last_log_utc": "2026-12-31T20:00:25.4104069Z",
+      "selected_actual_lines": [
+        "2026-12-31T19:56:51.3782775Z      Summary [  28.211s] 1806 tests run: 1806 passed, 34 skipped",
+        "2026-12-31T19:57:19.1671057Z Ran 881 tests in 26.810s",
+        "2026-12-31T20:00:18.4785835Z {\"arch\": \"aarch64\", \"archive_sha256\": \"c72b2f4922180b317e24b50eb848b58c411def4fa27df823ee45ac8ef877854b\", \"binary_sha256\": \"a2ca6f3065dfd2ab24bbd8468a01e6a6ed8a310ba4568f50660e268c5ebd7c79\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:00:18.6269682Z {\"arch\": \"aarch64\", \"glibc_max\": \"2.39\", \"requires_dt_relr\": false}",
+        "2026-12-31T20:00:25.0596482Z {\"archive_sha256\": \"c72b2f4922180b317e24b50eb848b58c411def4fa27df823ee45ac8ef877854b\", \"binary_sha256\": \"a2ca6f3065dfd2ab24bbd8468a01e6a6ed8a310ba4568f50660e268c5ebd7c79\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 111,
+      "run_id": 53030638885,
+      "job_id": 164205906343,
+      "kind": "reference-compare",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:07:40.2264136Z",
+      "last_log_utc": "2026-12-31T20:21:10.8058208Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:21:10.2308444Z {\"binary_sha256\": \"6de405b82850c027f9fbf6363a630c76f01de4b3938252e0c5c4eb08e9cbf44f\", \"failures\": {}, \"helper_sha256\": \"e859683db0d7b2a55109db8560b3b657b51fb49ea26cd3344729b6a3144ee069\", \"passed\": 27, \"schema\": 1, \"stages\": {\"actions\": \"passed\", \"best_practices\": \"passed\", \"branches_sha1\": \"passed\", \"branches_sha256\": \"passed\", \"cargo_graph\": \"passed\", \"custom_manager\": \"passed\", \"go_sums\": \"passed\", \"homebrew_replay\": \"passed\", \"lifecycle\": \"passed\", \"npm_both\": \"passed\", \"npm_graph\": \"passed\", \"npm_installed\": \"passed\", \"performance\": \"passed\", \"pnpm_pins\": \"passed\", \"public_bun_graph\": \"passed\", \"public_cargo_locks\": \"passed\", \"public_corpus\": \"passed\", \"public_custom\": \"passed\", \"public_docker_history\": \"passed\", \"public_grouping\": \"passed\", \"public_history\": \"passed\", \"public_history_npm\": \"passed\", \"public_npm_locks\": \"passed\", \"public_ruby_lock\": \"passed\", \"public_yarn_graph\": \"passed\", \"shadow\": \"passed\", \"yarn_pins\": \"passed\"}}"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 111,
+      "run_id": 53030638885,
+      "job_id": 164205906124,
+      "kind": "reference-coverage",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:07:39.6680467Z",
+      "last_log_utc": "2026-12-31T20:11:57.0494871Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:11:56.4258019Z | lines | 59684 | 68838 | 86.70% | 85% |",
+        "2026-12-31T20:11:56.4258223Z | functions | 5593 | 6337 | 88.26% | 85% |",
+        "2026-12-31T20:11:56.4258453Z | regions | 74393 | 87695 | 84.83% | 80% |"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 111,
+      "run_id": 53030638885,
+      "job_id": 164205906515,
+      "kind": "reference-fuzz",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:08:09.8654022Z",
+      "last_log_utc": "2026-12-31T20:17:53.1461311Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:14:45.9726098Z Done 294368 runs in 91 second(s)",
+        "2026-12-31T20:16:19.2479178Z Done 867442 runs in 91 second(s)",
+        "2026-12-31T20:17:52.8191021Z Done 343832 runs in 91 second(s)"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 111,
+      "run_id": 53030638885,
+      "job_id": 164205906624,
+      "kind": "reference-verify",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:07:39.7215795Z",
+      "last_log_utc": "2026-12-31T20:11:28.5117503Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:08:11.5471581Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:21.4006950Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:25.8852564Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:29.8963049Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:30.5718985Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:31.4428969Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:35.5477423Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:37.0427166Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:40.4281583Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:41.2744432Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:41.5059543Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:42.2581735Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:42.5683092Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:43.3343861Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:43.5674959Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:43.8707211Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:44.1917126Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:44.5219752Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:45.4755463Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:45.6993101Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:46.7019935Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:08:52.4178858Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:04.3063891Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:09.4074673Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:10.2838308Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:18.6605525Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:28.2808038Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:34.3333921Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:39.3795476Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:45.9965679Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:47.6702699Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:49.0633408Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:09:54.8577891Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:10:03.3434433Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:10:09.5561759Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:10:39.0392410Z Complete - 1 successfully verified harnesses, 0 failures, 1 total.",
+        "2026-12-31T20:10:48.7424018Z verification results:: 14 verified, 0 errors",
+        "2026-12-31T20:11:24.8002532Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.90s",
+        "2026-12-31T20:11:26.1939821Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.91s",
+        "2026-12-31T20:11:27.6064780Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.86s"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 103,
+      "run_id": 53030638969,
+      "job_id": 164205906933,
+      "kind": "native-arm",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:07:56.7512508Z",
+      "last_log_utc": "2026-12-31T20:15:03.4835802Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:11:29.8095450Z      Summary [  28.550s] 1815 tests run: 1815 passed, 34 skipped",
+        "2026-12-31T20:12:00.1820601Z Ran 888 tests in 29.412s",
+        "2026-12-31T20:14:56.4319573Z {\"arch\": \"aarch64\", \"archive_sha256\": \"5af93d815d9172cfd27c039cd2e3213dfcd6ca45e211eb40c62c784de1d2c262\", \"binary_sha256\": \"a83f7782225792fd39d0eb1db183fccb219b83fba96fd8670a974751f2698906\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:14:56.5815864Z {\"arch\": \"aarch64\", \"glibc_max\": \"2.39\", \"requires_dt_relr\": false}",
+        "2026-12-31T20:15:03.1411811Z {\"archive_sha256\": \"5af93d815d9172cfd27c039cd2e3213dfcd6ca45e211eb40c62c784de1d2c262\", \"binary_sha256\": \"a83f7782225792fd39d0eb1db183fccb219b83fba96fd8670a974751f2698906\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 103,
+      "run_id": 53030638969,
+      "job_id": 164205907401,
+      "kind": "native-x64",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:08:28.4717056Z",
+      "last_log_utc": "2026-12-31T20:16:31.7826661Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:12:36.6240100Z      Summary [  31.127s] 1815 tests run: 1815 passed, 34 skipped",
+        "2026-12-31T20:13:00.8725249Z Ran 888 tests in 23.409s",
+        "2026-12-31T20:16:25.0549160Z {\"arch\": \"x86_64\", \"archive_sha256\": \"10da9e4f3f8858bb1793baa4529afb149b18bfc335ad5b5e22a4534873190397\", \"binary_sha256\": \"a17fe5e390b9672da46b7a576aaae1c477a647246fb52152d91aee8877ee6e68\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:16:25.2241897Z {\"arch\": \"x86_64\", \"glibc_max\": \"2.39\", \"requires_dt_relr\": false}",
+        "2026-12-31T20:16:31.3812912Z {\"archive_sha256\": \"10da9e4f3f8858bb1793baa4529afb149b18bfc335ad5b5e22a4534873190397\", \"binary_sha256\": \"a17fe5e390b9672da46b7a576aaae1c477a647246fb52152d91aee8877ee6e68\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "exact_sha": "f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9",
+      "workflow_run_number": 287,
+      "run_id": 53030638931,
+      "job_id": 164205906242,
+      "kind": "main-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:07:39.7077192Z",
+      "last_log_utc": "2026-12-31T20:18:28.5089752Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:11:49.3889562Z      Summary [  41.827s] 1815 tests run: 1815 passed, 34 skipped",
+        "2026-12-31T20:13:49.0178740Z {\"arch\": \"x86_64\", \"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:13:54.6108472Z {\"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T20:14:47.0283190Z Ran 888 tests in 51.635s"
+      ]
+    },
+    {
+      "exact_sha": "52d84a86e554f96c98d59cfb35badbc5cd9382edc4736524c9108f642e1c35c3",
+      "workflow_run_number": 288,
+      "run_id": 53030640962,
+      "job_id": 164205913415,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:08:10.1196089Z",
+      "last_log_utc": "2026-12-31T20:18:35.3267786Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:12:37.0878590Z      Summary [  31.145s] 1815 tests run: 1815 passed, 34 skipped",
+        "2026-12-31T20:14:34.2595379Z {\"arch\": \"x86_64\", \"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:14:39.5536656Z {\"archive_sha256\": \"d98172cd6fce68329554a576dca035b8d72424ab3314d8a2980683fcc92d450c\", \"binary_sha256\": \"d30e47124b47a5768552391275de34c766205e00f1c6186cd2ed84fcfa892e5d\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T20:15:25.9585375Z Ran 891 tests in 45.629s"
+      ]
+    },
+    {
+      "exact_sha": "9b0f5e0b042cbfe205b501403acf0e91e3b616a898f3883d7d74f76bb7a73867",
+      "workflow_run_number": 289,
+      "run_id": 53030644249,
+      "job_id": 164205924672,
+      "kind": "branch-CI",
+      "conclusion": "success",
+      "first_log_utc": "2026-12-31T20:07:55.2992719Z",
+      "last_log_utc": "2026-12-31T20:18:17.6192645Z",
+      "selected_actual_lines": [
+        "2026-12-31T20:11:56.5774870Z      Summary [  42.920s] 1816 tests run: 1816 passed, 34 skipped",
+        "2026-12-31T20:13:58.1753993Z {\"arch\": \"x86_64\", \"archive_sha256\": \"ddbea45fca0b790eca02e55955d511037f15bebacfa3355fa266328fa0ed4dfa\", \"binary_sha256\": \"4048d036525d996f7f67a5a132eae6e45d41ab228037c10a85b80b5cc802195a\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T20:14:03.6785513Z {\"archive_sha256\": \"ddbea45fca0b790eca02e55955d511037f15bebacfa3355fa266328fa0ed4dfa\", \"binary_sha256\": \"4048d036525d996f7f67a5a132eae6e45d41ab228037c10a85b80b5cc802195a\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}",
+        "2026-12-31T20:14:55.5282238Z Ran 891 tests in 51.042s"
+      ]
     }
   ]
 }

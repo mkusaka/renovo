@@ -443,3 +443,23 @@ Coverage lines58636/66973 (87.55%), functions5497/6176
 Bounded fuzz290280/962552/347811, each91s. No newer proof
 registration or latest urgent long gate inferred from this old
 exact result. [Actual terminal selected rows](recovery-evidence/repaired-chain-hosted-gates.json).
+
+
+### Exact repaired Reference main confirmation
+
+Exact f1915417 main Reference111 reached actual green on all four required
+jobs. The final public replay reported 27/27, failures {}, both branches_sha1
+and branches_sha256 passed (the original actual Ref108 and Ref110 failures
+now resolved on this exact repaired source); binary SHA256
+6de405b82850c027f9fbf6363a630c76f01de4b3938252e0c5c4eb08e9cbf44f, helper
+e859683db0d7b2a55109db8560b3b657b51fb49ea26cd3344729b6a3144ee069. Actual
+verification 36 Kani harnesses successfully verified, Verus14/0,
+three Miri runs 3/3 each. Coverage lines86.70%, functions88.26%, regions84.83%
+above 85/85/80 floors. Actual bounded fuzz counts 294368, 867442 and 343832,
+91s per manifest/registry/lock target. Earlier independent expanded proofs
+and targeted cases are not automatically part of this exact hosted scope.
+Native103 both architecture jobs actual success (1815/1815+34, 888 Python,
+same exact recovery conditions); main fast287 actual plus SCM success.
+Candidate288 and 289 separately actual green. No manual dispatch,
+review/signing/attestation or promotion; artifact upload on workflow_dispatch
+only, push-main native execution has empty retained ZIP inventory.
