@@ -124,7 +124,7 @@ pub(crate) fn create_pnpm_workspace_branch(
     create_checked_branch(proposal.patch(), proposal.originals())
 }
 
-/// Read-only exact original source-tree boundary. The dedicated original Pi
+/// Read-only exact two-file original source-tree boundary. The sealed finite
 /// receipt has a distinct inert local parent and independently reconstructed
 /// complete tree; the top tree identifies every untouched blob and mode.
 /// This is not the generic direct-pin project guard.
@@ -143,6 +143,35 @@ pub(crate) fn check_original_pin_tree(
     {
         return Err(error.into());
     }
+    check_original_tree_bytes(base, source_tree, originals)
+}
+
+/// Separate original mixed root+observed workflow input. Only the fixed
+/// ESLint SHA1 source/local fixture and exact three original paths qualify.
+/// Neither generic staging nor existing two-file proof selection is widened.
+pub(crate) fn check_original_mixed_pin_tree(
+    base: &str,
+    source_tree: &str,
+    originals: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    if original_pin_lock_path(base, source_tree) != Some("yarn.lock")
+        || base.len() != 40
+        || originals.len() != 3
+        || !originals.contains_key("package.json")
+        || !originals.contains_key("yarn.lock")
+        || !originals.contains_key(".github/workflows/build.yml")
+    {
+        return Err("original mixed pin fixture tree mismatch".into());
+    }
+    check_original_tree_bytes(base, source_tree, originals)
+}
+
+fn check_original_tree_bytes(
+    base: &str,
+    source_tree: &str,
+    originals: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let error = "original pin fixture tree mismatch";
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if oid(index, &["rev-parse", "--verify", "HEAD"], b"")? != base
         || oid(index, &["rev-parse", "--verify", "HEAD^{tree}"], b"")? != source_tree
@@ -158,16 +187,38 @@ pub(crate) fn check_original_pin_tree(
     Ok(())
 }
 
+fn check_original_pin_scope(proposal: &ReviewedOriginalPins) -> Result<(), String> {
+    if proposal.is_mixed() {
+        check_original_mixed_pin_tree(
+            proposal.base(),
+            proposal.source_tree(),
+            proposal.originals(),
+        )?;
+        if proposal.changes().len() != 3
+            || proposal.originals().keys().ne(proposal.changes().keys())
+            || proposal
+                .changes()
+                .iter()
+                .any(|(path, contents)| proposal.originals().get(path) == Some(contents))
+        {
+            return Err("original mixed changed path mismatch".into());
+        }
+        Ok(())
+    } else {
+        check_original_pin_tree(
+            proposal.base(),
+            proposal.source_tree(),
+            proposal.originals(),
+        )
+    }
+}
+
 /// Only a sealed received and approved original graph/literal receipt can
 /// enter the private-index creator; no ordinary/shared guard is broadened.
 pub(crate) fn create_original_pin_branch(
     proposal: &ReviewedOriginalPins,
 ) -> Result<Published, String> {
-    check_original_pin_tree(
-        proposal.base(),
-        proposal.source_tree(),
-        proposal.originals(),
-    )?;
+    check_original_pin_scope(proposal)?;
     create_tree_branch(
         proposal.base(),
         proposal.changes(),
@@ -181,6 +232,9 @@ pub(crate) fn check_original_pin_stage(
     commit: &str,
     proposal: &ReviewedOriginalPins,
 ) -> Result<(), String> {
+    if proposal.is_mixed() {
+        return reviewed_stage::check_original_mixed_stage(proposal.base(), tree, commit, proposal);
+    }
     let count = reviewed_stage::check(
         proposal.base(),
         tree,
@@ -1832,15 +1886,15 @@ fn move_candidate_checked(
         }
         CandidateMove::ReviewedOriginalPinsRestore(proposal)
         | CandidateMove::ReviewedOriginalPinsWithdraw(proposal) => {
-            check_original_pin_tree(
-                proposal.base(),
-                proposal.source_tree(),
-                proposal.originals(),
-            )?;
+            check_original_pin_scope(proposal)?;
             if proposal.base() != base {
                 return Err("original pin base mismatch".into());
             }
-            reviewed_stage::check_original_pin_candidate(&index, base, commit, proposal)?;
+            if proposal.is_mixed() {
+                reviewed_stage::check_original_mixed_candidate(&index, base, commit, proposal)?;
+            } else {
+                reviewed_stage::check_original_pin_candidate(&index, base, commit, proposal)?;
+            }
         }
         CandidateMove::ReviewedYarnDedupeRestore(proposal) => {
             yarn_dedupe::check(base, proposal)?;

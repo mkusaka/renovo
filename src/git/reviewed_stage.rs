@@ -80,7 +80,7 @@ impl Pair<'_> {
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::OriginalPins(proposal) => {
-                if proposal.base() != base {
+                if proposal.base() != base || proposal.is_mixed() {
                     return Err(BAD.into());
                 }
                 super::check_original_pin_tree(base, proposal.source_tree(), proposal.originals())?;
@@ -357,6 +357,9 @@ pub(super) fn check_original_pin_candidate(
     commit: &str,
     proposal: &ReviewedOriginalPins,
 ) -> Result<(), String> {
+    if proposal.is_mixed() {
+        return Err(BAD.into());
+    }
     let count = checked_pair_bytes(
         index,
         base,
@@ -365,6 +368,71 @@ pub(super) fn check_original_pin_candidate(
         proposal.changes(),
     )?;
     (count == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+/// Separately sealed original mixed component: exact root manifest/lock and
+/// observed workflow literal changes. The standard pair helper is unchanged.
+pub(super) fn check_original_mixed_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &ReviewedOriginalPins,
+) -> Result<(), String> {
+    if !proposal.is_mixed() || proposal.base() != base {
+        return Err(BAD.into());
+    }
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    let paths = BTreeSet::from([".github/workflows/build.yml", "package.json", "yarn.lock"]);
+    if originals
+        .keys()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>()
+        != paths
+        || changes.keys().map(String::as_str).collect::<BTreeSet<_>>() != paths
+        || changes
+            .iter()
+            .any(|(path, new)| originals.get(path) == Some(new))
+        || !exact_paths(&super::staged_diff(index, base, commit)?, &paths)
+    {
+        return Err(BAD.into());
+    }
+    let selected = changes.keys().cloned().collect::<Vec<_>>();
+    if &super::read_blobs(index, commit, &selected, 8 * 1024 * 1024)? != changes {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+/// Read-only actual live three-file candidate. The exact source-local base
+/// and entire source tree are rebound independently before any state check.
+pub(super) fn check_original_mixed_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &ReviewedOriginalPins,
+) -> Result<(), String> {
+    if !valid_identity(base, tree, commit) || !proposal.is_mixed() || proposal.base() != base {
+        return Err(BAD.into());
+    }
+    super::check_original_mixed_pin_tree(base, proposal.source_tree(), proposal.originals())?;
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let branch = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    exact_live(&index, base, commit, &branch, &recovery)?;
+    if super::git(
+        &index,
+        &["show", "--no-patch", "--format=%T %P", commit],
+        b"",
+    )?
+    .trim_ascii()
+        != format!("{tree} {base}").as_bytes()
+    {
+        return Err(BAD.into());
+    }
+    check_original_mixed_candidate(&index, base, commit, proposal)?;
+    exact_live(&index, base, commit, &branch, &recovery)
 }
 
 /// Independently rebind the complete original literal pnpm workspace

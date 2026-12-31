@@ -310,6 +310,48 @@ fn run() -> Result<(), String> {
             )?)
         };
     }
+    if let Some(
+        mode @ ("verify-original-eslint-mixed-tree-pins"
+        | "branch-original-eslint-mixed-tree-pins"
+        | "stage-check-original-eslint-mixed-tree-pins"
+        | "withdraw-original-eslint-mixed-tree-pins"
+        | "restore-original-eslint-mixed-tree-pins"),
+    ) = command
+    {
+        use planner::operations::composite::original_tree_pins as pins;
+        let error = "invalid original exact ESLint mixed source-tree pin component request";
+        let wanted = match mode {
+            "verify-original-eslint-mixed-tree-pins" => 1,
+            "branch-original-eslint-mixed-tree-pins" => 2,
+            _ => 4,
+        };
+        if args.len() != wanted {
+            return Err(error.into());
+        }
+        let request = snapshot(io::stdin().lock(), error)?;
+        if mode == "verify-original-eslint-mixed-tree-pins" {
+            return output(&pins::verify_eslint_mixed(request)?);
+        }
+        let expected = args[1].to_str().ok_or(error)?;
+        if mode == "branch-original-eslint-mixed-tree-pins" {
+            return output(&pins::branch_eslint_mixed(request, expected)?);
+        }
+        let tree = args[2].to_str().ok_or(error)?;
+        let commit = args[3].to_str().ok_or(error)?;
+        return if mode == "stage-check-original-eslint-mixed-tree-pins" {
+            output(&pins::stage_check_eslint_mixed(
+                request, expected, tree, commit,
+            )?)
+        } else {
+            output(&pins::move_reviewed_eslint_mixed(
+                request,
+                expected,
+                tree,
+                commit,
+                mode == "restore-original-eslint-mixed-tree-pins",
+            )?)
+        };
+    }
     if command == Some("inspect-best-practices-original-complete-tree-literals") && args.len() == 1
     {
         let error = "invalid or unsupported original complete-tree literal artifact review";
