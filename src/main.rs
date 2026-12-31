@@ -140,6 +140,13 @@ fn run() -> Result<(), String> {
             io::stdin().lock(),
         )?);
     }
+    if command == Some("inspect-best-practices-action-stage") && args.len() == 1 {
+        let error = "invalid or unsupported original action stage inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &planner::operations::composite::action_stage::inspect(request).map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-best-practices-replacement-stage") && args.len() == 1 {
         let error = "invalid or unsupported replacement stage inspection";
         let request = snapshot(io::stdin().lock(), error)?;
