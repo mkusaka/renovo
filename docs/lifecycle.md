@@ -70,6 +70,21 @@ An empty example uses a synthetic base revision.
   cannot request a merge. Duplicate check rows are rejected. Missing or stale
   checks block merging, as do drafts, unsatisfied reviews and failed checks.
   Set `auto_merge_pending` or `rebase_pending` to suppress duplicate requests.
+  The separate opt-in `policy.sourceAutoRebase: true` is supported only
+  under the two original reviewed raw profiles, an exact reviewed group
+  merge-intent observation, and a checked existing PR/base/head. Do not
+  combine it with legacy `rebaseWhenBehind`. A check may supply
+  `source_auto_rebase` with `source_mode: "auto"`, booleans
+  `keep_updated`, `merge_queue`, `force_up_to_date`, `conflicted`,
+  and `branch_modified`. These are already scoped trusted source and
+  adapter facts, not instructions to retrieve live provider state.
+  The pinned source chooses behind-base mode for keep-updated, otherwise
+  conflicted for a merge queue, otherwise behind-base for source-requested
+  automerge or forced up-to-date, otherwise conflicted. A mere behind state
+  only needs rebasing in behind-base mode; conflicts in either mode may
+  need rebasing. Modified or already-pending branches remain unchanged.
+  The optional source-auto review records mode, reason and need without
+  broadening the independent merge checks or granting any operation.
 - The result contains `expected_base`, `decisions` and `dashboard_update`. A null
   dashboard result means no operation. Otherwise pass that structured array
   back as the next snapshot's `dashboard`. Its version rows are ordered by file,

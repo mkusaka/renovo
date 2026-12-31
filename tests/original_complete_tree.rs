@@ -1094,3 +1094,105 @@ fn frozen_original_eslint_source_utc_hour_quota() {
 fn frozen_original_pi_source_utc_hour_quota() {
     check_original_source_utc_hour(PI);
 }
+
+// Fixed positive source-auto mode/branch reuse cases. The observed source
+// group and past original local candidate commit are exact; PR number and
+// platform/branch facts belong only to this deliberately scoped ledger.
+const REBASE_RAW: &str = include_str!("support/original_source_auto_rebase_cases.json");
+const REBASE_SHA: &str = "ae5649eca9c9cb663a7fecb1ad29698466e5943b7274c42912f7c8e61fc7fd15";
+fn check_original_source_auto_rebase(project: &str) {
+    use renovo::reconcile::lifecycle;
+    assert_eq!(sha(REBASE_RAW.as_bytes()), REBASE_SHA);
+    let expected: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    assert_eq!(expected["original_fixture_sha256"], RAW_SHA);
+    let source = &frozen()["projects"][project];
+    let receipt = &source["expected_pin_receipt"];
+    let source_auto = project == PI;
+    let mut updates = Vec::new();
+    let mut members = Vec::new();
+    for row in array(&receipt["selected"]) {
+        let fields = array(row);
+        updates.push(
+            json!({"dep":{"file":"package.json","manager":"npm","datasource":"npm",
+                                   "name":fields[0],"current":fields[1]},"next":fields[2]}),
+        );
+        members.push(json!({"file":"package.json","manager":"npm","datasource":"npm",
+                            "name":fields[0],"current":fields[1],"next":fields[2],
+                            "automerge":source_auto,"platform_automerge":!source_auto,"automerge_type":"pr"}));
+    }
+    let group_name = &receipt["source_branch"];
+    let group = json!({"name":group_name,"updates":updates});
+    let base = &receipt["local_base"];
+    let head = &expected["heads"][project];
+    let config = &source["profile"]["config"];
+    assert_eq!(
+        sha(text(config).as_bytes()),
+        text(&receipt["config_sha256"])
+    );
+    let mut count = 0;
+    for case in array(&expected["cases"])
+        .iter()
+        .filter(|c| c["project"] == project)
+    {
+        count += 1;
+        let mut snapshot = json!({
+            "base":base,"complete":true,"desired":[group],
+            "open":[{"number":7,"group":group,"head":head,"bot_owned":true,"manually_edited":false}],
+            "policy":{"dependencyDashboard":true,"automerge":false,"sourceAutoRebase":true,
+                      "prConcurrentLimit":0,"prHourlyLimit":0},
+            "repository_lifecycle_policy":{"base":base,"config":config,"config_sha256":receipt["config_sha256"]},
+            "group_merge_intents":[{"base":base,"group":group_name,"members":members}],
+            "created_last_hour":0,
+            "checks":[{"number":7,"head":head,"base":base,"behind":case["behind"],
+                       "required_checks_passed":true,
+                       "mergeable":!case["observation"]["conflicted"].as_bool().unwrap(),
+                       "reviews_satisfied":true,"draft":false,"rebase_pending":case["expected"]["pending"],
+                       "source_auto_rebase":case["observation"]}]
+        });
+        let report = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let [item] = array(&report["decisions"]) else {
+            panic!("single scoped ordinary decision")
+        };
+        assert_eq!(&item["group"], group_name);
+        assert_eq!(&item["expected_head"], head);
+        assert_eq!(item["action"], case["action"], "{}", case["name"]);
+        assert_eq!(item["source_auto_rebase"], case["expected"]);
+        let merge = if source_auto {
+            json!({"status":"disabled_by_trusted_policy","mode":"renovo_managed_pr"})
+        } else {
+            json!({"status":"member_opt_out","mode":null})
+        };
+        assert_eq!(item["merge_intent"], merge);
+
+        // Same ordinary state under unchanged old opt-in/default makes no
+        // source-derived rebase request, and has no new review field.
+        snapshot["policy"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sourceAutoRebase");
+        snapshot["checks"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_auto_rebase");
+        let legacy = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(legacy["decisions"][0]["action"], "unchanged");
+        assert!(legacy["decisions"][0].get("source_auto_rebase").is_none());
+    }
+    assert_eq!(count, 6);
+}
+
+#[test]
+fn frozen_original_eslint_source_auto_rebase_intent() {
+    check_original_source_auto_rebase(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_source_auto_rebase_intent() {
+    check_original_source_auto_rebase(PI);
+}
