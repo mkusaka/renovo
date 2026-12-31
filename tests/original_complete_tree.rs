@@ -705,3 +705,95 @@ fn frozen_original_eslint_historical_range_readonly_component() {
     );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+// The separately approved historical local component has a different exact
+// branch/tree and approval from every existing locked-current pin receipt.
+// Its target and digest came from the independent source/object oracle.
+#[test]
+fn frozen_original_eslint_historical_range_local_component() {
+    const BASE: &str = "70283b74d66f9d9255af58ba76c19005acaed634";
+    const TARGET: &str = "28beb0f423e870c7cb6390195ae0d390c640da4f";
+    const REVIEW: &str = "457d2c68106e8bd9671461ec8dd8ebb2be359087fad3ff990e690e940d6ac5ef";
+    let component = &extra_frozen()["historical"]["receipt"];
+    let candidate = extra_eslint_candidate("historical_compare_versions_6_1_0", component);
+    let archive = include_str!(
+        "../fixtures/original-complete-tree-source/historical-eslint-compare-versions-archives.reference.json"
+    );
+    assert_eq!(
+        sha(archive.as_bytes()),
+        text(&component["archive_reference_sha256"])
+    );
+    let request = json!({
+        "schema":1, "component_request":{"schema":1,"candidate_request":candidate,"archive_reference":archive},
+        "local_base": BASE, "source_tree":component["source_tree"]
+    });
+    let wanted = json!({
+        "schema":1, "source_branch":component["source_branch"], "local_base":BASE,
+        "source_tree":component["source_tree"], "target_tree":TARGET, "component":component,
+        "review_sha256":REVIEW, "local_tree_component_complete":true,
+        "source_post_update_complete":false, "runtime_verified":false,
+        "whole_artifact_complete":false, "remote_stage":false
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    fixture_git(
+        repo,
+        ESLINT,
+        &json!({"local_base":BASE,"source_tree":component["source_tree"],"source_base":component["source_base"]}),
+    );
+    let initial = root_state(repo);
+    let baseline = roster(repo, BASE);
+    assert_eq!(baseline.len(), 20);
+    let run = |prefix: &str, args: &[&str]| {
+        invoke(
+            repo,
+            &format!("{prefix}-original-eslint-historical-tree-range"),
+            args,
+            &request,
+        )
+    };
+    assert_eq!(run("verify", &[]), wanted);
+    let branch = run("branch", &[REVIEW]);
+    let local = &branch["local"];
+    assert_eq!(local["created"], true);
+    assert_eq!(branch["source_branch"], component["source_branch"]);
+    assert_eq!(branch["whole_artifact_complete"], false);
+    assert_eq!(branch["remote_stage"], false);
+    let commit = text(&local["commit"]);
+    assert_eq!(
+        id(repo, &["show", "--no-patch", "--format=%T %P", commit], b""),
+        format!("{TARGET} {BASE}")
+    );
+    let candidate = roster(repo, commit);
+    assert_eq!(candidate.len(), 20);
+    let changed = candidate
+        .iter()
+        .filter_map(|(k, v)| (baseline.get(k) != Some(v)).then_some(k.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(changed, vec!["package.json", "yarn.lock"]);
+    for (path, key) in [
+        ("package.json", "candidate_manifest_sha256"),
+        ("yarn.lock", "candidate_lock_sha256"),
+    ] {
+        assert_eq!(
+            sha(&git(repo, &["show", &format!("{commit}:{path}")], b"")),
+            text(&component[key])
+        );
+    }
+    let stage = run("stage-check", &[REVIEW, TARGET, commit]);
+    assert_eq!(stage["files"], 2);
+    assert_eq!(stage["reviewed_only"], true);
+    assert_eq!(stage["source_post_update_complete"], false);
+    assert_eq!(stage["runtime_verified"], false);
+    assert_eq!(stage["remote_stage"], false);
+    let retry = run("branch", &[REVIEW]);
+    assert_eq!(retry["local"]["created"], false);
+    assert_eq!(retry["local"]["commit"], commit);
+    assert_eq!(
+        run("withdraw", &[REVIEW, TARGET, commit])["withdrawn"],
+        true
+    );
+    assert_eq!(run("restore", &[REVIEW, TARGET, commit])["restored"], true);
+    assert_eq!(run("stage-check", &[REVIEW, TARGET, commit]), stage);
+    assert_eq!(root_state(repo), initial);
+}
