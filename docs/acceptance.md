@@ -1118,3 +1118,29 @@ No status above is upgraded by this checkpoint.
 The earlier independent stopped work remains incomplete and is not restarted.
 External human operations remain excluded as separately documented; the
 hosted UV environment decision is pending and no new environment was made.
+
+### AC-02/06/12 separate local revalidation, 2026-12-31 22:26 UTC
+
+Using the previously exact locally optimized `3bdf559b…` binary SHA
+`5aac22a1…`, and unchanged documented ordinary provider/inventory scripts,
+actual `contract_acceptance.py` exit0: 18 wire exchanges,16 ordinary boundary
+exchanges,6 identity/version rejections,2 independent peers,3 exact plan byte
+repeats,2 exact patch files and empty replan, fixed plan digest
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+Offline `provider_inventory.py` and `provider_capabilities.py` exited0 without
+changes. The ordinary dependency metadata command initially returned2 outside
+the required toolchain environment; re-executed using the pinned stable
+Rust and offline Cargo configuration it exited0 (95 normal/98 fuzz package
+identity/license declarations, without executing fuzz). Source inventory and
+contract remain independent of the Renovate runtime.
+Actual `upstream_refresh_replay.py` exit0: exact baseline4865/candidate4869
+paths, ten changed module/shared roots, eight reviewed modules, three inputs,
+12 affected routes, disposable exact update/revert succeeded, no real pin
+change or upstream source execution. Separate public migration actual
+43 snapshots/63 files, two original policy inputs semantically unchanged and
+properly held. Fixed source/native age migration69 decisions,0 differences,
+4 documented skips,2 explicit optional-policy differences. Original pin remains
+unchanged. Actual raw outputs preserved in `docs/ordinary-reference-evidence/`
+with `independent-3bdf559b-` prefix. These revalidate local portions of the
+three independently scoped criteria; exact final main Reference remains
+pending and statuses are not upgraded.
