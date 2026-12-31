@@ -42,3 +42,6 @@ verify_model scoped_grant 24 10
 verify_model paired_owners 25 13
 verify_model nuget_leaf_roster 24 9
 verify_model unlocked_memo 18 7
+verify_model go_leaf_roster 26 12
+verify_model swift_raw_spans 27 13
+verify_model reviewed_stage 20 11

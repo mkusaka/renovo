@@ -149,7 +149,9 @@ jobs:
           bash verification/kani.sh single_permit_restoration full_width_single_restoration
           merge_intent_members lifecycle_policy_restriction abandonment_measurement
           gradle_projection_conditions gradle_calendar_safety github_action_tag_conditions
-          node_lts_schedule_conditions composite_review_conditions held_pair_restoration
+          node_lts_schedule_conditions composite_review_conditions composite_bucket_conditions
+          composite_raw_pin_floor_conditions composite_branch_membership_conditions composite_maintenance_conditions
+          held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit
           refund_during_cancellation

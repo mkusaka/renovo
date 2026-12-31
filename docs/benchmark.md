@@ -2280,3 +2280,455 @@ remaining host-order confound. A homogeneous mixed-colocated or sparse
 repeat may help locate a real ordinary planner hot path. No memory
 area was sampled during this focused timing experiment, and neither
 fixture family is a whole production workload.
+
+### Distinguish a true pinned-upstream performance lane from native public budgets
+
+The last `public_replay.py` stage, `public_performance.py`, prepares
+synthetic release probes from the native extraction, then measures the
+native planner against its absolute limits. Its matched option can
+compare two native builds using identical frozen snapshot/report bytes.
+It does **not** time an original Renovate runtime. Similarly, the public
+shadow inputs bind independently captured reference answers, not
+reference processor timings. Neither is a true upstream performance
+ratio.
+
+The existing [`group_benchmark.py`](../scripts/group_benchmark.py) is a
+narrower true upstream measurement: both workers consume the same fixed
+small or dense synthetic npm fixture, and each request must produce the
+same independently captured normalized grouping and warning multisets.
+The actual pinned Renovate worker imports its extraction, configuration,
+normalization, and `branchifyUpgrades` modules; the native worker also
+runs its ordinary planner with the one fixed available minor version.
+The fixture intentionally supplies the upstream synthetic upgrade rather
+than exercising network release lookup. This is the reviewed offline
+grouping response scope, not entire dependency update operation.
+
+For example the actual wave-five [Reference #81 compare
+job](https://github.com/mkusaka/renovo/actions/runs/52991665845/job/164075517769)
+reported the following fixed grouping observations despite its distinct
+Maven fixture failure (the repaired Reference #82 later passed):
+
+| Fixture and worker | Live peak RSS KiB | Startup ms | First request ms | Warm median ms |
+| --- | ---: | ---: | ---: | ---: |
+| Small Renovo (21 requests) | 6,404 | 1.301 | 0.664 | 0.127 |
+| Small Renovate (21 requests) | 464,076 | 2,018.783 | 67.002 | 22.003 |
+| Dense Renovo (5 requests) | 7,076 | 1.349 | 1.552 | 0.738 |
+| Dense Renovate (5 requests) | 752,628 | 2,024.028 | 870.329 | 781.955 |
+
+The observed peak ratios were 1.38% and 0.94%, under the existing
+65,536 KiB and 25%-of-upstream gates. These are actual original-runtime
+measurements for one synthetic scope, not the native public plan stage.
+
+The independent [`group_cost_benchmark.py`](../scripts/group_cost_benchmark.py)
+extends that same input/response scope without changing the existing
+mandatory gate. It pins both executable files and the verified reference
+archive, rotates whole-worker startup/request runs AB/BA, audits every
+response and keeps the exact fixture and normalized output digests. It
+records cold startup, first request and combined readiness-plus-first,
+warm request p50/p95 and throughput, process `wait4` user/system time,
+live `VmHWM`, separate warm/first process tick deltas, and block I/O. The
+Linux tick deltas are coarse for tiny individual requests; aggregate
+phase deltas and full process CPU are distinct. Separate sampled rounds
+bind `/proc` memory measurements to the worker's PID and process start
+identity, and report RSS/PSS GiB-seconds over observed intervals only
+with a maximum 50 ms integration gap. A short phase with no valid
+intervals is unobserved, not zero cost. The task count and all
+other cooperating work must be controlled separately from the sampled
+rounds. The unchanged live worker RSS ceilings/ratio remain enforced on
+each paired run. In addition the no-op launch footprint is recorded;
+wait4 peaks are not blindly substituted for live worker HWM.
+
+The fixed native wave-six grouping helper SHA-256 is
+`28dbdaa6ed8beabc72458d529909efb79823230d0d8a65bab883e9c0f7b3d881`,
+and the fixed Node 24.22.3 executable SHA-256 is
+`a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01`.
+At the initial design checkpoint the optional driver (SHA-256
+`e0e8cd0b84c318df46bc01dc47d70333f9dce2d34e8d02930b55ff89b6e7faeb`)
+had passed five static/synthetic worker tests without an actual
+upstream timing result. The updated driver below
+(`d9793135c7ac296fdd2fa3dfb7b42dabc9017764882d7843034c5001f5cd0c51`)
+adds incremental exact checkpoints and separate preflight; actual small
+and dense runs are recorded later in this document. Synthetic test
+values are never treated as measured Renovo/Renovate costs.
+Use a separate quiet slot for each fixture if needed, retaining balanced
+whole-worker order and identifiable request/sample counts. The existing
+upstream archive/source verification and process-local offline fixture
+restrictions must be retained.
+
+A second lane should compare the explicit **same public artifact task**,
+not native plan-only against all upstream work. The 16 fixed public npm
+snapshots already bind identical package manifest/lock bytes, synthetic
+catalog, `auto`/`bump` range policy and single combined group. For each
+case, use the actual pinned modules in `public_npm_oracle.PROBE` for
+extraction, lock parsing, normalized dependency identity, range/current
+resolution, release filtering, bucket selection, generated candidate and
+`updateDependency` manifest edit. Separate the selected one-case mode
+from the existing batched four-mode capture. On the native side execute
+the corresponding explicit extract/plan and (when a group exists) patch
+until both implementations produce the exact same dependency roster,
+normalized selected changes and final manifest byte SHA-256; unchanged
+cases retain the original manifest. Explicitly account for native CLI's
+separate process and possible repeated planning versus one original
+runtime command. Use frozen inputs, locally mocked data, no network/SCM
+or real registry, audited outputs and separate timing/memory phases.
+Cold operator-task latency and resource cost are comparable; a warm
+in-process comparison needs a matching native persistent task helper
+and independently controlled per-request state rather than assuming
+fresh CLI launches equivalent to a warm Node process. This public task
+lane remains a planned comparison; no result is attributed to it until
+those direct matched measurements are made.
+
+#### Separate preflight and interrupted-pair checkpoints
+
+An initial isolated small-lane attempt at this scope on 2026-12-31
+used four alternating unsampled pairs and two independently sampled
+pairs (20/80 warm requests); the outside 29-second deadline returned
+**exit 124**, before a final report was produced. There was no usable
+raw output from that attempt, no completed-pair claim, and the dense
+lane was not started. Do not turn this into a performance result or
+an oracle mismatch. Instead, preserve completed exact pairs separately
+from the terminal result and allocate a generous outside deadline per
+lane, retaining the same balanced rounds and warm/request semantics.
+
+`group_cost_benchmark.py --preflight-only --fixture both` separately
+verified the pinned source, native helper SHA-256 and Node executable
+SHA-256, fixed 581/12,907 byte snapshots, normalized expected reports
+and source worker inputs: [raw non-timed preflight](benchmark-evidence/wave6-group-cost-preflight.json),
+SHA-256 `3875721e4b4e7c49d3ed747c337fd24748aab74f79ca7b7370a89617e207674e`.
+The preparation integrity check took 1.271 s in ordinary shared work
+and ran no worker; it is not startup, warm latency or a measured speed
+comparison. The actual command always repeats the same fixed checks
+before running workers and after all pairs, regardless of preflight.
+
+Use a fresh `--checkpoint /private/path/case.jsonl` in each actual
+measurement. The exclusive JSONL contains input identity, before/after
+verification durations, case identities, pair order and warm count,
+only individually complete and fully checked paired raw samples,
+and finally an explicit whole-run completion marker. A started pair
+without a completed record does not contribute data, and a partial
+checkpoint never becomes a full comparison. Appending each completed
+pair occurs outside worker lifetimes. Unit/fake-worker checkpoint,
+phase coverage, IPC, latency, process identity, gated memory and
+negative output checks: **6/6 passed**. Actual balanced upstream
+performance is still pending the next quiet slot.
+
+#### Real pinned public npm cold equivalent operator task (prepared)
+
+A separate `scripts/public_npm_operator_cost.py` compares one exact
+public manifest/lock input and one reviewed mode/catalog at a time.
+It specializes only the two fixture loops in the existing pinned
+`public_npm_oracle.PROBE` (mode `auto` or `bump`, installed-only or
+floor-and-installed), so the actual Renovate manager extraction,
+lock parsing, name normalization, range strategy, current/filter,
+bucket, generate and edit implementations remain in place. Node's
+single cold invocation must return the exact declaration identities
+(including original section/current/locked values) and update edits;
+Renovo uses its actual cold `extract`, `plan`, and conditional
+manifest-only `patch combined` commands. Both must produce identical
+canonical declarations, changes and final manifest-byte SHA-256,
+and every repetition must repeat that same normalized digest. Any
+unexpected diagnostic/extra patch file is a failure, not a timing result.
+The source input digest and native snapshot/catalog digest are fixed per
+case. Input construction and archive/executable validation are outside
+worker timing and repeated before/after the actual run. The operator
+wall includes all process invocations, output transport and result
+normalization for the requested task; there is no comparison of native
+plan-only against a full Node task. Renovo's intermediate CLI launches
+are deliberately included; architecture is part of this cold task.
+
+Each case uses an equal number of independently cold AB/BA pairs;
+separate sampled pairs collect actual child resource usage and
+resident/PSS GiB-seconds only for wholly observed per-child intervals.
+CPU totals sum reaped children's user/system times; peak RSS is the
+largest sequential child's high-water mark, **not** a sum. Unobserved
+very short native lifetimes remain unknown, not zero. Throughput is
+serial cold tasks per second, not concurrent or steady-state/warm
+throughput. This scope executes neither project code nor package
+installation, actual remote registry/SCM, lock regeneration, repository
+writes, nor arbitrary Renovate config.
+
+Non-timed preflight against fixed f9ee Renovate, exact Node24.22.3 and
+wave6 release executable `ab5962d2c5df9e493a2f6a28273d93733b9c79644cd95bf9fc914f4a110eeca9`
+verified all **16** (four public manifests/locks with 6,17,6,13
+reviewed declarations, four mode/catalog cases each), exact source probe,
+input and catalog digests. [Raw preflight](benchmark-evidence/wave6-npm-operator-preflight.json)
+SHA-256 `6ebc88283e1549085d9b4c19d73474c3b47531890dffd10950941d32f391f7fb`;
+setup 0.744 s, no real worker was run. The five direct/fake-worker
+unit controls passed. This is prepared comparable scope, not an actual
+upstream/native speed/cost result. Run with `--project` to split honest
+quiet slots while retaining balanced pairs and unique checkpoints.
+
+#### Actual paired pinned upstream small grouping worker, sixth continuation
+
+The isolated retry completed **exit 0, 61 s** on 2026-12-31, with
+before/after source and executable verification, all four unsampled
+AB/BA worker pairs (20 warm requests each) and both independently
+sampled AB/BA pairs (80 warm requests each). Every ready/first/warm
+response on each side matched the same exact independently normalized
+581-byte snapshot. The original per-pair live-HWM requirements (native
+<=65,536 KiB and <=25% of upstream) were preserved and passed. The
+original 29-second attempt remains a separate timeout without results.
+The real dense worker comparison is still pending, as are actual
+cold public operator comparisons; the figures below are not arbitrary
+end-to-end Renovate or production throughput.
+
+Pinned upstream revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`,
+Node exact SHA-256 `a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01`,
+wave6 optimized grouping helper
+`28dbdaa6ed8beabc72458d529909efb79823230d0d8a65bab883e9c0f7b3d881`,
+raw snapshot `423288f635640b4ff99387c7b8bd9f78d743fea4a3ff040aff0a7b1c5bf05e5b`,
+normalized expected report `dbdfe41319e72682d50a9ab706cb6990eb9b8a7531b77f99ee0c05c8570870df`,
+source worker `65c08b337dfa596c0d0f8f2dc1b5410c1f93b8858810c9374e0fe2abd9f2254f`.
+The paired fixture consumed the real prepared pinned manager/grouping
+source; no registry, package installation, SCM or remote write path.
+Other local Rust/Node jobs confirmed stopped for the dedicated slot;
+this is still one shared-host observation, not a portable hardware
+claim. Before/after integrity checks took 0.523/0.700 s outside worker
+phases.
+
+| Unsampled exact same scope | Pinned Renovate | Renovo |
+|---|---:|---:|
+| Startup p50 / p95 (ms, 4 each) | 5,974.991 / 7,645.093 | 3.156 / 5.046 |
+| First request p50 / p95 (ms, 4 each) | 116.389 / 169.199 | 1.487 / 2.286 |
+| Cold startup + first p50 / p95 (ms, 4 each) | 6,117.549 / 7,731.460 | 4.643 / 7.332 |
+| Warm p50 / p95 (ms, 80 each) | 47.063 / 116.734 | 0.185 / 0.497 |
+| Warm serial throughput (requests/s) | 15.343 | 4,181.355 |
+| All four reaped workers user / system CPU (s) | 33.682434 / 6.861045 | 0.021566 / 0.010726 |
+| Maximum live worker HWM (KiB) | 466,304 | 5,484 |
+| Maximum wait4 HWM (KiB) | 466,304 | 25,128 |
+
+Warm throughput is measured over the actual request-response times,
+not startup, concurrency or wall-clock service capacity. The 1.176%
+live-HWM ratio is the observed original memory gate, whereas the native
+wait4 value equals the independently observed 25,128 KiB no-op child
+launch floor; no subtraction of RSS maxima or false child-only peak is
+used. The 100 Hz `/proc` clock reported zero warm-phase CPU tick delta
+for the short unsampled native workers; do not interpret this as no
+CPU work. Reaped whole worker usage above is the more informative
+high-resolution CPU measure and includes process initialization.
+
+| Independently sampled 2×80 scope | Pinned Renovate | Renovo |
+|---|---:|---:|
+| Warm p50 / p95 (ms, 160 each) | 51.787 / 130.606 | 0.180 / 0.503 |
+| Whole worker user+system CPU (s) | 33.857513 | 0.040817 |
+| Whole-worker sampled peak RSS/PSS (KiB) | 530,436 / 529,313 | 5,348 / 4,745 |
+| Whole-worker valid observed intervals | 1,866 | 28 |
+| Whole-worker observed duration (s) | 25.679058 | 0.069489 |
+| Whole-worker observed RSS GiB-s | 7.878246 | 0.00032747 |
+| Whole-worker observed PSS GiB-s | 7.851607 | 0.00028852 |
+| Warm observed RSS / PSS GiB-s | 4.407414 / 4.397010 | 0.00027621 / 0.00024473 |
+| Maximum observed gap (ms) | 245.019 | 3.210 |
+
+The two sampled workers on each side yielded valid whole-life
+observations. Gaps >50 ms are excluded, never filled. Native startup
+and first phases only had a valid interval in one of two sampled
+workers each; report those phase costs as partially observed and avoid
+an unqualified full-residency or memory-area ratio. Unsampled timing
+and sampled process-memory integrations are intentionally not combined.
+The exact sample arrays, per-worker CPU, RSS/PSS observations and
+AB/BA completed pair checkpoints are retained:
+
+- [Full raw final report](benchmark-evidence/wave6-group-cost-small-real.json.gz),
+  SHA-256 `d877b722c9b89ed1a40b8f7f7cf2ea84459c7510656abeb6ba940977d0e2e943`.
+- [Incremental actual paired checkpoint](benchmark-evidence/wave6-group-cost-small-real.jsonl.gz),
+  SHA-256 `115b293cb3c73bd030a3107c41143c366048339f41b28989b0cf6eccc8f8384a`.
+
+All six checkpoint pair objects exactly equal the final report raw
+rows, both phases have balanced order and the declared sample counts,
+post-verification and completion markers present. The dense lane uses
+its own generous deadline and independent fixed source and pair
+checks; its evidence cannot be inferred from this small trial.
+
+#### Actual paired pinned upstream dense grouping worker, sixth continuation
+
+A separate isolated run completed **exit 0, 153 s** on 2026-12-31,
+with four unsampled AB/BA pairs (4 warm requests each) and two
+independently sampled AB/BA pairs (16 warm requests each), all ready,
+first and warm reports exactly matching the independently expanded
+12,907-byte fixture (two groups of 128 selected updates and the held
+control). The same pinned upstream/Node/native executable identities
+as the small comparison were reverified before and after; the original
+native per-pair memory gates passed without modification. Other local
+Rust/Node workloads confirmed stopped during the quiet slot, but these
+remain shared-host scoped observations rather than portable absolute
+performance promises. Setup/post verification took 0.869/1.487s outside
+worker phases. Fixed dense snapshot SHA-256
+`d69627c26d2580ba3d2a09a085db47fd25c4eadbada0e808aa66140a2c61125d`,
+expected normalized result
+`e6d2894bc8c436b11f484a4cee613d7f0d32f6aab08faefd98c45f2b23b3e28c`,
+actual source worker
+`f7f82205c9e9a36c30d693712c377db209f4e361c15bfe201349e7ac40b7c57c`.
+
+| Unsampled exact same dense scope | Pinned Renovate | Renovo |
+|---|---:|---:|
+| Startup p50 / p95 (ms, 4 each) | 6,118.083 / 8,076.084 | 2.610 / 3.920 |
+| First request p50 / p95 (ms, 4 each) | 1,914.269 / 2,459.505 | 3.512 / 4.405 |
+| Cold startup + first p50 / p95 (ms, 4 each) | 8,315.521 / 9,936.568 | 5.702 / 8.325 |
+| Warm p50 / p95 (ms, 16 each) | 1,913.869 / 2,454.017 | 1.261 / 2.077 |
+| Warm serial throughput (requests/s) | 0.526 | 762.911 |
+| All four reaped workers user / system CPU (s) | 74.121018 / 11.388602 | 0.016668 / 0.032581 |
+| Maximum live worker HWM (KiB) | 729,628 | 6,088 |
+| Maximum wait4 HWM (KiB) | 729,108 | 25,132 |
+
+The native live-HWM ratio is 0.834%, within the same original native
+<=65,536 KiB and <=25% upstream cap in every pair. The wait4 native
+25,132 KiB equals the independently observed no-op launch floor;
+neither this high-water mark nor the live peak is subtracted or added.
+The dense native short phases have coarse `/proc` CPU tick resolution;
+retain the exact reaped whole-worker CPU times above and avoid
+interpreting a zero tick as zero work. Warm throughput is serial
+round-trip request throughput, not startup or concurrent capacity.
+
+| Independently sampled 2×16 scope | Pinned Renovate | Renovo |
+|---|---:|---:|
+| Warm p50 / p95 (ms, 32 each) | 1,814.373 / 2,441.338 | 1.071 / 1.917 |
+| Whole worker user+system CPU (s) | 97.838918 | 0.060434 |
+| Whole-worker sampled peak RSS / PSS (KiB) | 1,354,820 / 1,353,697 | 5,892 / 5,289 |
+| Whole-worker valid observed intervals | 3,642 | 35 |
+| Whole-worker observed duration (s) | 77.844051 | 0.094669 |
+| Whole-worker observed RSS GiB-s | 58.430788 | 0.00046984 |
+| Whole-worker observed PSS GiB-s | 58.348281 | 0.00041756 |
+| Warm observed RSS / PSS GiB-s | 50.601694 / 50.542910 | 0.00039609 / 0.00035516 |
+| Maximum observed gap (ms) | 130.737 | 3.982 |
+
+Both sampled workers per side have valid whole-life observations. The
+sampling interval target remains 2 ms; gaps >50 ms are excluded, not
+filled or assumed zero. The upstream warm sampled p50 and HWM differ
+from the independent unsampled run, which uses fewer warm requests and
+separate timings; no timing or area data is mixed across these phases.
+The observed GiB-second values are for observed intervals only, not a
+full lifetime integral or universal ratio.
+
+- [Full raw final report](benchmark-evidence/wave6-group-cost-dense-real.json.gz),
+  SHA-256 `aa290d9ff1f5549ee91d5113318394637eb827457a98f04bac6c97710733022c`.
+- [Incremental actual paired checkpoint](benchmark-evidence/wave6-group-cost-dense-real.jsonl.gz),
+  SHA-256 `a1944888bd22806c8ce0722dbbfcc695fc812c3017986cf7278451411a1dc357`.
+
+All six checkpoint pair objects exactly matched the final report raw
+rows with balanced AB/BA orders, declared samples and explicit final
+verification/completion markers. Thus both independently measured small
+and dense **same-observable grouping-projection pinned workers** now have actual
+native/upstream measurements, not plan-only wall times or simulated
+source outputs. The separate wider equivalent public npm cold operator
+benchmark is still only prepared (16 verified inputs); its actual
+performance and other manager/workload/registry/SCM scopes cannot be
+inferred from these grouping measurements.
+
+#### Comparability audit: equal observed projection is not equal implementation work
+
+The unusually large measured ratios above warrant a strict boundary
+check. The raw scripts and fixed source show **same fixture and exactly
+equivalent normalized grouping/warning projection**, but **not the same
+amount of internal work or full source execution semantics**. These are
+valid implementation-level wall/CPU/RSS observations for this
+restricted output task. The figures must not be presented as a pure
+branch/group algorithm speedup, an equal-work instruction benchmark,
+all-feature Renovate replacement, actual production CLI/deployed image
+speedup, network/SCM throughput, or package-update end-to-end ratio.
+
+The exact pinned upstream source (`groups_oracle.PROBE`, used by
+`group_benchmark.node_worker`) parses the embedded snapshot and config
+every request. It constructs repository defaults with `getConfig` and
+`mergeChildConfig`, parses/extracts the npm manifest, normalizes the
+dependency names, and directly populates each extracted dependency's
+`updates` list from the **known one synthetic minor candidate**. It does
+**not** run the original full datasource lookup, range resolution,
+version filter/bucket/generate-update path. It then executes real
+`branchifyUpgrades`: `flattenUpdates` merges manager/file/dependency/update
+configuration, applies matching rules and datasource defaults and does
+branch-name/template processing. `generateBranchConfig` also derives
+branch-level metadata, constraints, commit messages and PR-title data
+that are not returned in this comparator. The worker subsequently
+projects only `{name, updates[{dep{manager,datasource,name,current,file},
+next}], warnings}` from the real branch result. No registry or SCM
+operation is exercised by the fixture. That additional original
+branchification/metadata work can contribute substantially to the
+measured ratio, and was not separately instrumented or subtracted.
+
+The exact Renovo `examples/group_benchmark.rs` is a **release-mode
+library example, not the full Renovo CLI**. Each request reparses the same
+raw snapshot (`serde_json::from_slice(black_box(bytes))`), extracts
+`package.json` via `providers::extract`, and runs
+`planner::plan_with_diagnostics(config,deps,releases)`. Its native planner
+does its own finite release/candidate and policy/group computation on
+the captured release map. `Group` is intentionally only `name` plus
+`updates`; unlike original `branchifyUpgrades`, this example does not
+produce the full branch configuration/commit/PR/shared-constraint
+metadata. Thus upstream is given candidate updates in advance, while
+native computes them; upstream executes extra branch/metadata work,
+while native returns a narrower group projection. Neither is an
+isolation of identical internal grouping functions. The equivalence
+assertion is at the chosen externally visible grouping output, not all
+internal states or outputs. A stricter inner-kernel claim would require
+matching functions and equally prepared update/config inputs on both
+sides without unused metadata work (or compare a richer native branch
+result against that full original result); doing that has not been
+measured here.
+
+| Dimension | Pinned original worker | Native worker | Comparison boundary |
+|---|---|---|---|
+| Runtime/launch | Exact Node24.22.3, actual pinned `.ts` modules via `node --input-type=module -e`, source imports before `ready`; `RENOVATE_X_IGNORE_RE2=true`, fatal logs, FS-read permission for prepared source | Exact optimized AOT Rust release example, executable loader and private process setup, standard Rust/Serde/regex libraries | Not a bundled/distributed Renovate CLI comparison; module import, source processing and V8 runtime/JIT vs native AOT/lazy init intrinsically differ |
+| Fresh versus warm | New process for each balanced pair; module imports and runtime state initialized, then one first request and repeated warm requests within that same process | New process for each pair; readiness after choosing embedded small bytes or dense env bytes, one first request and repeated warm requests in same process | Fresh-process readiness is not cold disk/cache; OS page caches not flushed, pinned source/executables hashed/read beforehand. JIT compilation, allocator, module and library/lazy caches/GC may differ naturally, not equalized; no forced GC or cache reset |
+| Exact input reuse | Identical snapshot bytes embedded into the JS source argument; `JSON.parse(text)` and manifest/config processing every request | Small snapshot compiled into the helper, dense passed through env before `ready`; same SHA bytes parsed anew every request, no helper-level result reuse | Same fixture bytes/catalog and complete repeated input task; code argument vs embedded/env delivery and startup parse differ. Preparation and byte-hash checks are outside per-request timing. Not streaming input file reads each operation |
+| Requests and result | Same parent writes one `+` byte/flushed request; Node emits JSON/newline; branch result projected to group/update/warnings | Same one byte/flushed request to persistent example, Rust emits JSON/newline of its native `Group`/warnings | Request latency starts before parent write+flush, ends at complete newline received; includes worker parse, restricted processing and JSON serialization/IPC. Parent JSON decode/normalization/fixture reconciliation occurs **after** the recorded latency; full child lifetime CPU still includes worker startup/exit. No actual repo clone, Git action, registry, install, artifacts, worker pool or lockfile writes in this benchmark |
+| Computation/output | Actual branchify/default/rules/template/branch metadata + known candidate from fixture; only projected output emitted | Native candidate selection/policy/grouping/reduced output; no full original branch metadata | Exact canonical group/update/warning **multisets**, duplicate counts and exact selected current/next strings, not identical raw byte order or full branch state. The narrower externally matched result permits implementation/work asymmetry; full behavior is not certified by it |
+| Timed unit/statistics | One worker startup/first plus then warm round-trip; actual user/sys `wait4` per reaped child | Same measured boundaries and units | Four unsampled cold-pair samples per side (p95 is near/max small sample), warm small80/dense16 per side; two sampled pairs small160/dense32. Throughput `requests / sum(warm request wall seconds)`, strictly serial, excludes parent validation and startup. It is not requests/s under concurrent load. Worker CPU is CPU-seconds over whole lifetime, not elapsed wall time, not just the grouping inner algorithm |
+| Resident memory/I/O | Child `/proc/PID/status` live VmHWM, `wait4` HWM/CPU/block I/O; separate sampled `smaps_rollup` RSS/PSS | Same instrument, native wait4 peak can equal inherited launch floor | Resident metrics cover observed worker process, not system/global memory, parent/checker, or a process-tree/cgroup total; neither a peak subtraction nor unobserved-area interpolation. Source import and binary loader I/O are not made equal. No syscall/device/network trace was collected. The sampled phase may perturb scheduling; separate report protects unsampled timing |
+
+These statements are based on exact readable source, not inferred from
+the timing magnitude. Reproduction/audit identities:
+
+| Source | SHA-256 |
+|---|---|
+| [`scripts/group_cost_benchmark.py`](../scripts/group_cost_benchmark.py) | `d9793135c7ac296fdd2fa3dfb7b42dabc9017764882d7843034c5001f5cd0c51` |
+| [`scripts/group_benchmark.py`](../scripts/group_benchmark.py) | `d3683e263c0d7a36d37683ad6de667cbede98ada854a55b92b03a40eef399f45` |
+| [`scripts/groups_oracle.py`](../scripts/groups_oracle.py) | `1abbb676c9f086a307ead1e4b91af83566e788d0caac7e18ff690ee31f33bcd7` |
+| [`scripts/compare.py`](../scripts/compare.py) | `da4e8db062fee61b053086e18e186c0f9e1002a34dd8f9d98f5a5f3a50109e5f` |
+| [`examples/group_benchmark.rs`](../examples/group_benchmark.rs) at f81676ba | `b7d6dbf382cd753be94281905fa8139a3ea02c061b41620a413513ee4865e6a8` |
+| Native `src/lib.rs` Group shape at f81676ba | `2c30631f31df9e6278c531741d9a1808ce9fb3cb15eacb56a2b43a616c40ffaa` |
+| Upstream f9ee `lib/workers/repository/updates/branchify.ts` | `2eabd4b2ddbc68b69457422abe280fe39e5da37e22d1c09d0eca87320435f78e` |
+| Upstream f9ee `lib/workers/repository/updates/flatten.ts` | `a10c8c554a807696dc303786a40a14a25dbdb4080f8a9a9fde23942d19cb9c3b` |
+| Upstream f9ee `lib/workers/repository/updates/generate.ts` | `580b32586ef90c16dbe94a7f2d0d89b066ea745534c0d28efe2d947e5d4d356c` |
+| Upstream f9ee npm `extract/common/package-file.ts` | `5325a41742bb05c74c4684dc5ca0f1ee6d9860a5d5cdfc445decf13fead98c32` |
+| Upstream f9ee `lib/config/defaults.ts` | `92a88a6ebeed7a555503a3967ab0fa19083e05c0537cb9e8fd067d7277a3a1b0` |
+
+The actual **warm median request** ratios in the isolated unsampled
+runs are therefore approximately 255× in the small and 1,518× in the
+dense restricted harness, with original/native p50 respectively
+47.063247/0.1845065 ms and 1,913.869148/1.260765 ms. The actual serial
+warm throughput ratios are approximately 273× and 1,451×, respectively
+15.342519/4,181.354983 requests/s and 0.525668/762.910641 requests/s.
+These units and sample counts matter. Because the original performs
+branch metadata work the native helper does not, do **not** summarize
+as "Renovo is 1,500× faster than Renovate" or infer an algorithm-only
+factor. The values report different implementations of the exact
+observed grouping result, with real original calls and actual paired
+resource evidence. Native full-feature task comparability, candidate
+selection, artifact edit, policy, Git/SCM and operational resource gates
+remain independent. The prepared colder public npm task adds real
+original lookup/current/filter/generate/update-dependency and an exact
+manifest edit comparison, but has not been timed yet; even it must label
+child invocation and internal work differences rather than equating
+unobserved functionality. A broad production performance claim would
+require stronger equivalent complete-task output and representative
+workloads, API/config coverage, and separately collected end-to-end
+measurements.
+
+
+#### Compact exact raw evidence storage
+
+The two full final raw reports and paired checkpoint streams above are
+recorded as deterministic gzip members (mtime 0, normalized OS byte255;
+identical decompressed original bytes). Each previously stated SHA-256
+of those four raw reports is the **uncompressed exact data digest**,
+not the compressed file digest. The original raw JSON/JSONL files remain
+in the independent working evidence copy. The remote package never needs
+to store uncompressed duplicates. Each exact gzip was decompressed and
+byte-compared to the original before this compact evidence was committed.
+
+| Evidence gzip | Raw B | Gzip B | Raw SHA-256 | Gzip SHA-256 |
+|---|---:|---:|---|---|
+| wave6-group-cost-small-real.json.gz | 377992 | 37297 | `d877b722c9b89ed1a40b8f7f7cf2ea84459c7510656abeb6ba940977d0e2e943` | `018eaea9a34770ee353c8def66974fcc5c43aa535ae6f466ae3a285fa320b284` |
+| wave6-group-cost-small-real.jsonl.gz | 119582 | 32653 | `115b293cb3c73bd030a3107c41143c366048339f41b28989b0cf6eccc8f8384a` | `34498590fc023d484339232247c4c53b4321f50e2f0f59e93ddea4a06e93e9e1` |
+| wave6-group-cost-dense-real.json.gz | 552563 | 57719 | `aa290d9ff1f5549ee91d5113318394637eb827457a98f04bac6c97710733022c` | `53f5e4e253cf7de69cafd02587f8f99439d4a5f52aa1ac90a85a6a9f514dbc90` |
+| wave6-group-cost-dense-real.jsonl.gz | 152702 | 50981 | `a1944888bd22806c8ce0722dbbfcc695fc812c3017986cf7278451411a1dc357` | `d661c826d809a6e60dd3ceecff152a86527cd78820e7677488e315019f7155ff` |

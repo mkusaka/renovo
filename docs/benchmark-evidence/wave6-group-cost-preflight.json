@@ -1,0 +1,22 @@
+{
+  "cases": {
+    "dense": {
+      "normalized_expected_sha256": "e6d2894bc8c436b11f484a4cee613d7f0d32f6aab08faefd98c45f2b23b3e28c",
+      "reference_worker_sha256": "f7f82205c9e9a36c30d693712c377db209f4e361c15bfe201349e7ac40b7c57c",
+      "snapshot_bytes": 12907,
+      "snapshot_sha256": "d69627c26d2580ba3d2a09a085db47fd25c4eadbada0e808aa66140a2c61125d"
+    },
+    "small": {
+      "normalized_expected_sha256": "dbdfe41319e72682d50a9ab706cb6990eb9b8a7531b77f99ee0c05c8570870df",
+      "reference_worker_sha256": "65c08b337dfa596c0d0f8f2dc1b5410c1f93b8858810c9374e0fe2abd9f2254f",
+      "snapshot_bytes": 581,
+      "snapshot_sha256": "423288f635640b4ff99387c7b8bd9f78d743fea4a3ff040aff0a7b1c5bf05e5b"
+    }
+  },
+  "native_sha256": "28dbdaa6ed8beabc72458d529909efb79823230d0d8a65bab883e9c0f7b3d881",
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "preflight_only": true,
+  "prepare_verification_ns": 1271124192,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1
+}

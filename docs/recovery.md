@@ -1190,3 +1190,47 @@ at this exact source on 2026-12-31 16:28 UTC. Newly triggered
 [Reference #84](https://github.com/mkusaka/renovo/actions/runs/52999684737)
 were still running at this observation; branch results do not stand in
 for their pending architecture, main SCM or full upstream comparisons.
+
+### Subsequent composite candidate and the prior main overlap
+
+The prior Elm/Unity source `4b6523b8b4be875defd71ab42607c0202075e2fcc87283ec9c96edd9c644984e`
+then actually completed main **CI #226** and both native candidate
+**#80** architecture jobs: each 1,720/1,720 Nextest (34 documented
+skips) and Python848; main SCM observation passed. Main CI reproduced
+its earlier branch package/evidence hashes. Native aarch64 archive
+`fee6353b6a7f14f1d4845425d965f172c8b96f92993ea02269d5d13feb85f5e9`,
+executable `d016c148c980b8ad78d562d76968b868a6506799d304cf5d6e93a71700d691c8`,
+native x86-64 archive
+`c6d9d1338698c2d5ff6f10774041a3bf55c4074909d6dfb58893c5273b022c65`,
+executable `7c3fa73969a3d951479b1b4af7755d4785b26539e8efd029a0c1176afafae599`,
+all actually completed exit72, exact restoration, wrong-pin refusal,
+unchanged source, no retry rename and shared canonical SBOM. Subsequent
+external production review/attest/verify/verify-pair were skipped.
+
+Prior Elm main Reference #84 verified (22 models,25 Kani, Verus14/0)
+and coverage passed (lines91.68%, functions93.05%, regions88.99%).
+The actual pinned Maven upstream54/POM controls3/native104 comparison
+also appeared before 16:37:48 UTC, but the final public replay result
+was not issued. The next-main workflow concurrency canceled compare and
+fuzz at that time. Fuzz had completed two 91-second lanes (279,500 and
+849,515 iterations); a third wasn't complete. Treat both canceled jobs
+as **incomplete**, not green and not an actual test assertion failure.
+No final all-Reference success is inferred for this intermediate main.
+
+Independent composite candidate
+`0257e661ff3d93192ee70dbf87245ecfe607d4eec0f1a48c27ee1e42edf80429`
+completed [branch CI #225](https://github.com/mkusaka/renovo/actions/runs/52998961011)
+actual 1,731/1,731 Nextest +34 documented skips, Python850 and actual
+package recovery with archive
+`7fa98cfb19e848bd9e5432c69125a26a1b2b96abbd066a3e8cc6fff55d18531a`,
+executable `7b557b4f8be7d83687cd039951f6e1cb0ac597adee881d1605bf7280b820488e`,
+exit72/restored/wrong-pin refusal/source unchanged/retry rename false
+and the same mixed report/common canonical SBOM. This source was
+subsequently normal-FF/read back exactly on main at 16:37 UTC.
+New [main CI #229](https://github.com/mkusaka/renovo/actions/runs/53001037713),
+[native #81](https://github.com/mkusaka/renovo/actions/runs/53001037704),
+[Reference #85](https://github.com/mkusaka/renovo/actions/runs/53001037737)
+were started/queued; their own results remain separately pending.
+
+[Extracted actual composite/previous-main run and recovery JSON](recovery-evidence/0257e661-hosted-ci-225-and-previous-main.json)
+SHA-256 `9b70d57e98e0054c0c389dcf92bcb587cb69a04cfb25ce6478459c0d7b845480`.
