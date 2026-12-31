@@ -1,6 +1,7 @@
 //! Offline verification of a reviewed, single-project NuGet leaf proposal.
 //! The read-only proposal neither evaluates MSBuild nor grants publication rights.
 //! A distinct local branch command also verifies its complete tracked layout.
+pub mod cpm;
 pub mod graph;
 use super::review::{files, group, objects};
 use crate::{Group, providers, unique_json};

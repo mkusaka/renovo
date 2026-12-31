@@ -7,7 +7,7 @@ use crate::lockfile::{
     gradle::GradleProposal,
     helm::pair::LocalProposal as HelmHttpsProposal,
     npm::LockOnlyProposal,
-    nuget::{LeafProposal, graph::GraphProposal},
+    nuget::{LeafProposal, cpm::Proposal as NugetCpmProposal, graph::GraphProposal},
     pip::{LegacyProposal, hash_set::HashSetProposal},
     terraform::MirrorProposal,
     uv::https_pair::Proposal as UvHttpsProposal,
@@ -30,6 +30,7 @@ const BAD: &str = "reviewed local candidate mismatch";
 pub(super) enum Pair<'a> {
     Nuget(&'a LeafProposal),
     NugetGraph(&'a GraphProposal),
+    NugetCpm(&'a NugetCpmProposal),
     Go(&'a GoLeafProposal),
     TerraformMirror(&'a MirrorProposal),
     Gradle(&'a GradleProposal),
@@ -47,6 +48,10 @@ impl Pair<'_> {
         match self {
             Pair::Nuget(proposal) => {
                 super::nuget_leaf::check(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::NugetCpm(proposal) => {
+                super::nuget_leaf::check_cpm(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::NugetGraph(proposal) => {
@@ -153,6 +158,23 @@ fn checked_pair_bytes(
         return Err(BAD.into());
     }
     Ok(expected.len())
+}
+
+pub(super) fn check_cpm_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &NugetCpmProposal,
+) -> Result<(), String> {
+    (checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )? == 2)
+        .then_some(())
+        .ok_or_else(|| BAD.into())
 }
 
 /// The explicit local Go recovery also consumes the same sealed receipt

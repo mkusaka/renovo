@@ -129,6 +129,33 @@ pub(super) fn check_graph(base: &str, proposal: &GraphProposal) -> Result<(), St
     )
 }
 
+/// Separate closed CPM root: the unchanged versionless project is included
+/// in its sealed input, while only central props and its lock can change.
+pub(super) fn check_cpm(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::Proposal,
+) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if originals.len() != 3
+        || changes.len() != 2
+        || !originals.contains_key("App.csproj")
+        || !changes.contains_key(crate::lockfile::nuget::cpm::PROPS)
+        || !changes.contains_key(crate::lockfile::nuget::cpm::LOCK)
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, actual) = super::capture(&paths)?;
+    if observed != base || &actual != originals {
+        return Err(BAD.into());
+    }
+    // Deliberately no unrelated tracked paths in this initial exact-root mode.
+    super::check_tree(base, |path, _, mode| {
+        mode == "100644" && originals.contains_key(path)
+    })
+}
+
 // The common immutable boundary is private; callers must enter through
 // one of the separate sealed leaf/graph proposal wrappers above.
 fn check_layout(

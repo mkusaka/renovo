@@ -867,6 +867,8 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
+                    | "verify-nuget-cpm"
+                    | "branch-nuget-cpm"
                     | "verify-nuget-lock"
                     | "branch-nuget-lock"
                     | "verify-terraform-provider-lock"
@@ -986,6 +988,12 @@ fn run() -> Result<(), String> {
             Some("branch-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::branch(&bytes, name, base)?)
             }
+            Some("verify-nuget-cpm") => {
+                output(&renovo::lockfile::nuget::cpm::verify(&bytes, name, base)?)
+            }
+            Some("branch-nuget-cpm") => {
+                output(&renovo::lockfile::nuget::cpm::branch(&bytes, name, base)?)
+            }
             Some("verify-nuget-lock") => {
                 output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
             }
@@ -1076,7 +1084,9 @@ fn run() -> Result<(), String> {
     if matches!(
         command,
         Some(
-            "restore-nuget-lock"
+            "restore-nuget-cpm"
+                | "stage-check-nuget-cpm"
+                | "restore-nuget-lock"
                 | "restore-nuget-graph"
                 | "restore-go-leaf-sums"
                 | "stage-check-nuget-lock"
@@ -1114,6 +1124,12 @@ fn run() -> Result<(), String> {
         }
         let (base, tree, commit) = (arg(2)?, arg(3)?, arg(4)?);
         return output(&match command {
+            Some("restore-nuget-cpm") => {
+                renovo::lockfile::nuget::cpm::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-nuget-cpm") => {
+                renovo::lockfile::nuget::cpm::stage_check(&bytes, name, base, tree, commit)
+            }
             Some("restore-nuget-lock") => {
                 renovo::lockfile::nuget::restore(&bytes, name, base, tree, commit)
             }
