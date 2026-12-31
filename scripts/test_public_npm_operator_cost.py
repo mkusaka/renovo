@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import unittest
 
-from public_npm_operator_cost import (child, native_extract, native_plan, normalized,
+from public_npm_operator_cost import (LOGGER_NOT_INITIALIZED, child, native_extract, native_plan, normalized, stderr_class,
     prepare_case, probe_source, reference_report, summarize)
 from public_npm_oracle import PROBE, MANIFEST, LOCK
 from compare import load
@@ -18,6 +18,13 @@ class PublicNpmOperatorCost(unittest.TestCase):
         self.case=prepare_case(self.files,"bump",False)
         _,self.rows,self.declarations,_,_,_,self.key=self.case
         self.sha=hashlib.sha256(self.files[MANIFEST].encode()).hexdigest()
+
+    def test_only_exact_pinned_upstream_logger_notice_is_allowed(self):
+        self.assertEqual(stderr_class(b"", False), "empty")
+        self.assertEqual(stderr_class(b"", True), "empty")
+        self.assertEqual(stderr_class(LOGGER_NOT_INITIALIZED, True), "pinned_uninitialized_logger_notice")
+        for invalid, upstream in [(LOGGER_NOT_INITIALIZED, False), (LOGGER_NOT_INITIALIZED+b"review failure",True), (b"some warning",True)]:
+            with self.assertRaises(ValueError): stderr_class(invalid,upstream)
 
     def test_probe_changes_only_two_existing_mode_loops(self):
         for mode in ("auto","bump"):
@@ -75,6 +82,13 @@ class PublicNpmOperatorCost(unittest.TestCase):
         self.assertEqual(summary["largest_child_peak_rss_kib"],metrics["peak_rss_kib"])
         self.assertEqual(summary["memory"]["sampled_children"],2)
         with self.assertRaises(ValueError): child([sys.executable,"-I","-S","-c","import sys; print('bad',file=sys.stderr)"],None,{},b"",False)
+        note_command=[sys.executable,"-I","-S","-c",f"import sys;sys.stderr.buffer.write({LOGGER_NOT_INITIALIZED!r});sys.stdout.buffer.write(b'ok')"]
+        exact,notice=child(note_command,None,{},b"",False,upstream=True)
+        self.assertEqual(exact,b"ok")
+        self.assertEqual(notice["stderr_class"],"pinned_uninitialized_logger_notice")
+        self.assertEqual(notice["stderr_sha256"],hashlib.sha256(LOGGER_NOT_INITIALIZED).hexdigest())
+        with self.assertRaises(ValueError): child(note_command,None,{},b"",False)
+
 
 
 if __name__=="__main__": unittest.main()

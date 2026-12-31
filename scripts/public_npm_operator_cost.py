@@ -27,6 +27,19 @@ from public_npm_oracle import INVENTORY, LOCK, MANIFEST, PROBE, inputs
 from public_performance import executable, launch_control, verify_executable
 from workspace_scale import OUTPUT_LIMIT
 
+# Pinned original source logger defers messages before initialization and
+# emits this one fixed note (renovate-logger.ts). Existing source-probe
+# scope does not initialize its application logger. Only this exact notice
+# is tolerated for the original worker, never for native or arbitrary stderr.
+LOGGER_NOT_INITIALIZED = ("⚠️ NOTE ⚠️: Renovate's logger has not yet been initialized. If you see no other output, this is a bug\n").encode()
+
+
+def stderr_class(raw, upstream):
+    if not raw:
+        return "empty"
+    require(upstream and raw == LOGGER_NOT_INITIALIZED)
+    return "pinned_uninitialized_logger_notice"
+
 
 def encode(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
@@ -104,7 +117,7 @@ def native_plan(data):
     return [[row["dep"]["name"], row["next"]] for row in job["updates"]]
 
 
-def child(command, cwd, env, data, sampled):
+def child(command, cwd, env, data, sampled, *, upstream=False):
     # Input is already frozen. Output is size-bounded, and wait4 collects
     # the actual child usage without the caller's memory or summed peaks.
     with tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stderr:
@@ -128,7 +141,9 @@ def child(command, cwd, env, data, sampled):
             process.returncode = os.waitstatus_to_exitcode(status)
             ended = time.perf_counter_ns()
             stderr.seek(0)
-            require(pid == process.pid and process.returncode == 0 and not stderr.read(1))
+            require(pid == process.pid and process.returncode == 0)
+            diagnostic = stderr.read(len(LOGGER_NOT_INITIALIZED) + 1)
+            diagnostic_class = stderr_class(diagnostic, upstream)
         finally:
             try:
                 if process.returncode is None:
@@ -141,7 +156,8 @@ def child(command, cwd, env, data, sampled):
         metrics = dict(wall_ns=ended-start, user_seconds=usage.ru_utime,
                        system_seconds=usage.ru_stime, peak_rss_kib=usage.ru_maxrss,
                        input_blocks=usage.ru_inblock, output_blocks=usage.ru_oublock,
-                       output_bytes=len(output))
+                       output_bytes=len(output), stderr_bytes=len(diagnostic),
+                       stderr_class=diagnostic_class, stderr_sha256=digest(diagnostic))
         if sampled:
             metrics["memory"] = dict(samples=samples, observed=observed_area(samples, (start, ended)))
         return bytes(output), metrics
@@ -154,7 +170,7 @@ def operator_task(side, case, files, native, node, root, sampled):
     with tempfile.TemporaryDirectory() as cwd:
         start = time.perf_counter_ns()
         def run(command, directory, env, data):
-            out, metrics = child(command, directory, env, data, sampled)
+            out, metrics = child(command, directory, env, data, sampled, upstream=(side == "renovate"))
             children.append(metrics)
             return out
         if side == "renovate":

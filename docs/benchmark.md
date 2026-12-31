@@ -2732,3 +2732,45 @@ byte-compared to the original before this compact evidence was committed.
 | wave6-group-cost-small-real.jsonl.gz | 119582 | 32653 | `115b293cb3c73bd030a3107c41143c366048339f41b28989b0cf6eccc8f8384a` | `34498590fc023d484339232247c4c53b4321f50e2f0f59e93ddea4a06e93e9e1` |
 | wave6-group-cost-dense-real.json.gz | 552563 | 57719 | `aa290d9ff1f5549ee91d5113318394637eb827457a98f04bac6c97710733022c` | `53f5e4e253cf7de69cafd02587f8f99439d4a5f52aa1ac90a85a6a9f514dbc90` |
 | wave6-group-cost-dense-real.jsonl.gz | 152702 | 50981 | `a1944888bd22806c8ce0722dbbfcc695fc812c3017986cf7278451411a1dc357` | `d661c826d809a6e60dd3ceecff152a86527cd78820e7677488e315019f7155ff` |
+
+#### Public cold operator actual non-quiet correctness smoke (no timing result)
+
+The prepared public npm task driver originally treated all child stderr
+as a failed comparison. A real pinned original `currdir-mcp-server`
+`bump_both` smoke had successful exit0 and exact parsed source output,
+but emitted the single original logger-before-initialization message.
+The exact pinned `lib/logger/renovate-logger.ts` SHA-256
+`cf8be7f72f15773718ad1b33e290d10bdc71e4d520afa633320a1ae60ac00ec7`
+queues log calls before its application logger initializes and intentionally
+prints this one console warning. The existing original-source probe does
+not initialize the complete application logger. Observed exact stderr110
+bytes SHA-256 `666c6b228f50176cd4e93d2343cfa06b68da397007f74aaad39fa96db28b8945`.
+The corrected driver admits only that exact fixed pinned-original note
+(and empty stderr), records its class, bytes and SHA, and still rejects
+any additional/unexpected stderr, native stderr, nonzero exit,
+malformed or different result, and unbounded output. This does not
+initialize additional original application work or suppress arbitrary
+runtime errors. Child stderr is bounded before classification. Driver
+SHA-256 `b9f7fc27584e372af27912541c1a222cde57ccab71b7cf2e906ed3cd3f2b05df`;
+actual unit/fake-worker checks **6/6 passed**, including rejection of
+extra diagnostics or the same original note on the native side.
+
+An actual one-pair **non-quiet correctness-only smoke**, against the
+fixed prepared f9ee source/Node24.22.3 and the exact wave6 optimized
+Renovo binary, then matched the six public declarations, four selected
+changes and final manifest-byte SHA-256
+`8b16b8d4c31f8079f1d67adb7b7e56faad84bfd54e45747b09516295b6001f3a`
+and normalized report SHA-256
+`db1ed74b11908ea7188241ccd61f900509332b209341781e9088b6b2c39c61f0`.
+The original ran one cold Node source invocation; the native side ran
+three cold CLI invocations (extract, plan, conditional patch). Both
+executables/source were reverified after the exact same operator
+result. The original's single expected note was explicitly classified;
+no actual task result mismatch or extra native path edit occurred.
+This was a correctness smoke in shared work; all timing/CPU/residency
+metrics deliberately discarded, not a published performance comparison.
+The actual full 16 cases and isolated balanced AB/BA timing/independent
+sampled memory runs remain to be completed. The complete original and
+native execution scopes are still different internally, as in the
+comparison audit; only the specified return/manifest projection is
+claimed equal for this actual case.
