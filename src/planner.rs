@@ -1855,7 +1855,10 @@ mod tests {
             ),
         ]);
         let mut deps = crate::providers::extract("package.json", &files["package.json"])?;
-        deps.extend(crate::providers::extract("Cargo.toml", &files["Cargo.toml"])?);
+        deps.extend(crate::providers::extract(
+            "Cargo.toml",
+            &files["Cargo.toml"],
+        )?);
         assert_eq!(deps.len(), 2);
         let releases = BTreeMap::from([
             ("npm:tool".into(), vec!["1.0.1".into()]),

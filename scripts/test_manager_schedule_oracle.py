@@ -42,6 +42,14 @@ class ManagerScheduleOracleTests(unittest.TestCase):
         self.reference[8][11] = [cargo]
         self.reference[12][15] = [npm]
         self.reference[12][16] = [npm]
+        dst_start = len(oracle.MONDAY_INSTANTS)
+        # New York skips 02:00 in spring and sees 01:00 twice in fall.
+        self.reference[13][dst_start + 1] = [npm]
+        for instant in (6, 7, 8, 9):
+            self.reference[13][dst_start + instant] = [npm]
+        self.reference[15][dst_start] = [cargo]
+        for instant in (2, 3):
+            self.reference[15][dst_start + instant] = [npm]
         self.responses = [
             native_response(groups) for windows in self.reference for groups in windows
         ]
@@ -51,13 +59,13 @@ class ManagerScheduleOracleTests(unittest.TestCase):
         run.side_effect = self.responses
         files = {"package.json": "original npm bytes", "Cargo.toml": "original Cargo bytes"}
         report = oracle.replay("renovo", files, self.configs, self.reference)
-        self.assertEqual(report, dict(revision=oracle.REVISION, profiles=13, decisions=468, different=0))
+        self.assertEqual(report, dict(revision=oracle.REVISION, profiles=16, decisions=928, different=0))
         snapshots = [json.loads(call.kwargs["input"]) for call in run.call_args_list]
         self.assertTrue(all(snapshot["files"] == files for snapshot in snapshots))
         stride = len(oracle.INSTANTS)
         self.assertEqual([instant - oracle.MONDAY for instant in oracle.INSTANTS[10:14]],
                          [32399, 32400, 35999, 36000])
-        self.assertEqual([instant - oracle.MONDAY for instant in oracle.INSTANTS[14:]],
+        self.assertEqual([instant - oracle.MONDAY for instant in oracle.MONDAY_INSTANTS[14:]],
                          [-32401, -32400, -28801, -28800])
         zones = [json.loads(snapshots[i * stride]["config"]) for i in range(8, 13)]
         for policy in zones:
@@ -72,6 +80,14 @@ class ManagerScheduleOracleTests(unittest.TestCase):
             [json.loads(snapshots[i * stride]["config"])["npm"]["schedule"] for i in (2, 3, 4)],
             [[], None, "at any time"],
         )
+        for i, hour in enumerate((1, 2, 3), 13):
+            block = snapshots[i * stride:(i + 1) * stride]
+            policy = json.loads(block[0]["config"])
+            self.assertEqual(policy["timezone"], "UTC")
+            self.assertEqual(policy["npm"], {"timezone": "America/New_York"})
+            self.assertEqual(policy["schedule"], f"* {hour} * * SUN")
+            self.assertEqual([snap["time"]["now"] for snap in block[-len(oracle.DST_INSTANTS):]],
+                             oracle.DST_INSTANTS)
 
     @patch.object(oracle, "verify")
     @patch.object(oracle.subprocess, "run")
@@ -93,3 +109,12 @@ class ManagerScheduleOracleTests(unittest.TestCase):
             run.side_effect = [self.responses[0], wrong]
             with self.assertRaises(ValueError):
                 oracle.replay("renovo", {}, self.configs, self.reference)
+
+    @patch.object(oracle.subprocess, "run")
+    def test_missing_repeated_hour_update_fails_the_comparison(self, run):
+        replies = list(self.responses)
+        fall_second_hour = oracle.INSTANTS.index(oracle.NEW_YORK_FALL)
+        replies[13 * len(oracle.INSTANTS) + fall_second_hour] = native_response([])
+        run.side_effect = replies
+        with self.assertRaises(ValueError):
+            oracle.replay("renovo", {}, self.configs, self.reference)

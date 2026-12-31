@@ -1412,3 +1412,31 @@ then waits 60 ms before exiting. Compute each expected digest over the
 entire requested output. Use an 8 MiB limit for the first two workloads
 and 16 MiB for the last. Measure elapsed time with a monotonic clock
 and parent user plus system CPU with `getrusage(RUSAGE_SELF)`.
+
+### Four public projects in one batch
+
+The [mixed performance driver](../scripts/public_mixed_performance.py)
+combines npm and Actions, Go, Cargo and Ruby. Each of the four children
+receives a different project. Stage the public corpus first, then run
+the following on Linux with two trusted Renovo builds.
+
+```sh
+python3 -B scripts/public_mixed_performance.py "$SNAPSHOTS/corpus" \
+  --frozen-catalog fixtures/public-mixed-catalog.json \
+  --baseline "$BASELINE" --binary "$CANDIDATE" \
+  --max-rss-kib 65536 --max-serial-ms 2000 --max-total-kib 196608
+```
+
+The [catalog](../fixtures/public-mixed-catalog.json) was captured with
+the extraction logic at `984cbf4` using `public_performance.prepare`.
+Its 43 release lists use synthetic probes. They do not establish
+registry parity. The input hashes also bind the public files and planner
+configuration. Review any new input hashes separately before comparison.
+The candidate cannot choose releases at measurement time.
+
+Each serial plan must contain updates and no warnings. The two builds
+must produce identical reports on all four inputs before concurrent
+measurement starts. Each concurrent report must then match the
+corresponding serial digest. The serial time ceiling applies to each
+single run. The largest sum of child peaks can include inherited launcher
+memory and does not measure the instantaneous footprint of a fleet.

@@ -20,8 +20,17 @@ MANAGERS = {
                   name="rustix", current="1.1.7", target="1.1.8"),
 }
 MONDAY = 1704067200
-INSTANTS = [MONDAY + delta for delta in (-1, 0, 3599, 3600, 7199, 7200, 10799, 10800, 14399, 14400,
-                                           32399, 32400, 35999, 36000, -32401, -32400, -28801, -28800)]
+MONDAY_INSTANTS = [MONDAY + delta for delta in (
+    -1, 0, 3599, 3600, 7199, 7200, 10799, 10800, 14399, 14400,
+    32399, 32400, 35999, 36000, -32401, -32400, -28801, -28800,
+)]
+NEW_YORK_SPRING = 1710054000  # 2024-03-10 07:00 UTC
+NEW_YORK_FALL = 1730613600  # 2024-11-03 06:00 UTC
+DST_INSTANTS = [
+    *(NEW_YORK_SPRING + delta for delta in (-14400, -1, 0, 3599, 3600)),
+    *(NEW_YORK_FALL + delta for delta in (-3601, -3600, -1, 0, 3599, 3600)),
+]
+INSTANTS = MONDAY_INSTANTS + DST_INSTANTS
 ROOT = "* 0 * * MON"
 MANAGER = "* 1 * * MON"
 KIND = "* 2 * * MON"
@@ -104,6 +113,9 @@ def policies():
     yield dict(base, npm=tokyo, patch=dict(schedule=[morning]))
     yield dict(base, npm=tokyo, packageRules=[*base_rules, dict(override, schedule=[morning])])
     yield dict(base, npm=tokyo)
+    # npm interprets the inherited window in New York. Cargo still uses UTC.
+    for hour in (1, 2, 3):
+        yield dict(base, schedule=f"* {hour} * * SUN", npm=dict(timezone="America/New_York"))
 
 
 def public_files(public):
@@ -148,7 +160,7 @@ def replay(binary, files, configs, reference):
             expected = dict(schema=1, groups=groups, warnings=[])
             require(normalize(load(proc.stdout), reference=False, require_checked_files=True)
                     == normalize(expected, reference=True))
-    require(len(configs) == len(reference) == 13)
+    require(len(configs) == len(reference) == 16)
     return dict(revision=REVISION, profiles=len(configs),
                 decisions=len(configs) * len(INSTANTS) * len(MANAGERS), different=0)
 

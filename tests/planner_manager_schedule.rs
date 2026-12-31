@@ -106,7 +106,11 @@ fn manager_timezone_uses_local_hours_without_changing_other_managers() {
             (MONDAY + 10 * 3600 - 1, vec!["crate:leaf"]),
             (MONDAY + 10 * 3600, vec![]),
         ] {
-            assert_eq!(names(plan(&config, Some(now))), expected, "{config} at {now}");
+            assert_eq!(
+                names(plan(&config, Some(now))),
+                expected,
+                "{config} at {now}"
+            );
         }
     }
 }
@@ -151,7 +155,11 @@ fn manager_timezone_skips_and_repeats_local_hours_at_dst_transitions() {
         let config = format!(
             "{{timezone:'UTC',schedule:'* {hour} * * SUN',npm:{{timezone:'America/New_York'}}}}"
         );
-        assert_eq!(names(plan(&config, Some(now))), expected, "{config} at {now}");
+        assert_eq!(
+            names(plan(&config, Some(now))),
+            expected,
+            "{config} at {now}"
+        );
     }
 }
 

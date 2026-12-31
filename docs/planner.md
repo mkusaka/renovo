@@ -1036,8 +1036,10 @@ and disabled npm configuration. They still accept the reviewed
 
 The [manager schedule comparison](../scripts/manager_schedule_oracle.py)
 uses declarations from the pinned public Pi and Lunox manifests with
-synthetic policies and proposed patches. It checks thirteen profiles at
-eighteen UTC instants, including the seconds on either side of each boundary.
+synthetic policies and proposed patches. It checks 16 profiles at 29 UTC
+instants. The 928 manager decisions include Tokyo's Monday while UTC
+is still Sunday, the New York spring gap and both occurrences of the
+repeated hour in autumn.
 
 `schedule` accepts one schedule string or an array (OR). The examples
 below use the default UTC clock. A schedule can use five-field cron

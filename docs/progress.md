@@ -2239,3 +2239,25 @@ direct refs at the same tip. Local Git controls for SHA-1 and SHA-256
 confirmed stale lease refusal and exact-tip cleanup while preserving
 the recovery ref, HEAD, index and work tree. Native command behavior
 in that state remains subject to the public replay.
+
+### Local verification with Ohm and mold
+
+Ohm 1.100.0-18 with mold 2.37.1 passed formatting, all-target Clippy
+with warnings denied and 1,507 Nextest cases with 34 skipped. Seven
+loopback TLS cases and one paired revocation test passed separately.
+The Python suite passed 645 cases including a real child exit after
+staging link removal. The new case checks retry without a second rename.
+The local namespace publication rehearsal could not start its isolated
+network. Keep the hosted namespace checks in the release decision.
+
+Both Git object formats passed local recovery across nine pinned public
+projects with 81 updated groups per format. An independent Python
+timezone calculation agreed on all 928 decisions for 16 profiles at
+29 instants. Pinned Renovate comparison is a separate hosted check.
+
+Across three local mixed runs with the same 984cbf4 baseline and
+candidate builds, the four distinct public project plans agreed.
+The largest sum of child peaks was 49,664 KiB for each build. The
+slowest concurrent child took 10.362 ms for the baseline and 8.080 ms
+for the candidate. The fixed run order and small sample do not
+establish a speedup. The release decision remains on hold.
