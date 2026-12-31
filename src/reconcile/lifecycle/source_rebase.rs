@@ -4,7 +4,7 @@
 use super::MergeIntentStatus;
 use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum SourceMode {
     Auto,

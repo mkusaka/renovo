@@ -11,6 +11,7 @@ pub(crate) use merge_intent::reviewed_flags;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
+pub use source_rebase::Review as SourceAutoRebaseReview;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Deserialize)]
