@@ -17,7 +17,7 @@ FIXTURE = Path(__file__).resolve().parent.parent / "fixtures/nuget-cpm-source/sd
 BAD = b"renovo: invalid NuGet central package transaction\n"
 
 
-def replay(root, binary, dotnet, source):
+def replay(root, binary, dotnet, source, object_format):
     before, after = source["before"], source["after"]
     directory = root / "repo"
     directory.mkdir()
@@ -43,7 +43,7 @@ def replay(root, binary, dotnet, source):
 
     for path, contents in before.items():
         (directory / path).write_bytes(contents.encode())
-    git("init", "-q", "-b", "main")
+    git("init", "-q", "-b", "main", f"--object-format={object_format}")
     git("add", ".")
     git("commit", "-qm", "independent old CPM source")
     base = git("rev-parse", "HEAD").decode().strip()
@@ -111,19 +111,20 @@ def replay(root, binary, dotnet, source):
     return dict(native_exact=True, local_branch=True, retry=True, reviewed_stage_checks=2,
                 withdrawn_stage_hold=True, generic_hold=2, verified_restore=True, input_holds=10,
                 actual_branch_frozen=bool(dotnet), changed=changed, tree=tree, commit=commit,
-                unchanged=PROJECT, remote_stage=False, whole_original_project=False)
+                unchanged=PROJECT, object_format=object_format, remote_stage=False, whole_original_project=False)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--dotnet", type=Path)
+    parser.add_argument("--object-format", choices=("sha1", "sha256"), default="sha1")
     args = parser.parse_args()
     raw = FIXTURE.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == "6d1747a336fc174ffeccfd603996e17b2b12cb5f6356638d99f6a82ddc475d79")
     with tempfile.TemporaryDirectory(prefix="renovo-nuget-cpm-native-") as directory:
         result = replay(Path(directory), args.binary.resolve(strict=True),
-                        args.dotnet.resolve(strict=True) if args.dotnet else None, load(raw))
+                        args.dotnet.resolve(strict=True) if args.dotnet else None, load(raw), args.object_format)
     print(json.dumps(result, sort_keys=True))
 
 
