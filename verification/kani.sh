@@ -42,6 +42,7 @@ for harness in "$@"; do
         composite_raw_pin_floor_conditions) source_file=composite_raw_pin.rs ;;
         composite_branch_membership_conditions) source_file=composite_branch_gate.rs ;;
         composite_maintenance_conditions) source_file=composite_maintenance.rs ;;
+        reviewed_stage_widths_and_ascii_byte|reviewed_stage_mode_status) source_file=reviewed_stage_conditions.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
@@ -111,6 +112,12 @@ for harness in "$@"; do
                 composite_branch_gate.rs) counter=src/planner/operations/composite/branch_scope/gate.rs ;;
                 *) counter=src/planner/operations/composite/maintenance_branch/condition.rs ;;
             esac
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        reviewed_stage_conditions.rs)
+            counter=src/git/reviewed_stage/condition.rs
             mkdir -p "project/$(dirname "$counter")"
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
@@ -202,7 +209,8 @@ for harness in "$@"; do
     if [[ "$source_file" == gradle_calendar.rs || "$source_file" == github_action_conditions.rs ||
           "$source_file" == node_lts_conditions.rs || "$source_file" == composite_conditions.rs ||
           "$source_file" == composite_bucket.rs || "$source_file" == composite_raw_pin.rs ||
-          "$source_file" == composite_branch_gate.rs || "$source_file" == composite_maintenance.rs ]]; then
+          "$source_file" == composite_branch_gate.rs || "$source_file" == composite_maintenance.rs ||
+          "$source_file" == reviewed_stage_conditions.rs ]]; then
         environment=(env RUSTFLAGS=--edition=2024)
     fi
     timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \

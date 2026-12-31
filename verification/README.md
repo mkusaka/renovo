@@ -2583,3 +2583,28 @@ and new workflow action pin lines are unchanged; the earlier anonymous
 Pinact rate-limit remains distinct from this local comparison. The
 existing verified source changes above must be integrated before the
 new direct harnesses run (no duplicate production source in commit).
+
+### Direct reviewed-stage width/ASCII and regular-mode/status predicates
+
+The exact extracted [production conditions](../src/git/reviewed_stage/condition.rs)
+SHA-256 `e0e18357d3590831c18193f2c088198e52c4abfe8e2d1d9591c8c3a520400d9e`
+and [standalone harness](reviewed_stage_conditions.rs)
+SHA-256 `e30147b73124f1f21efe461567bf1d94326562b060ff02733eafeeb2ea14d590`
+are the actual production delegates for the common width, byte and
+regular modification fields. Official Kani0.69.0 / CBMC6.11.0
+successfully verified only `reviewed_stage_widths_and_ascii_byte`,
+**0/50 failed** (arbitrary full-width counts and bytes, unwind2), and
+`reviewed_stage_mode_status`, **0/53 failed** (finite representative
+nine old/new modes and seven statuses, unwind16). Both verify exact
+condition results directly. The same short combined wrapper subsequently
+returned exit124 at the additional header harness, so that header,
+whole identity loop, raw-path map/set and parser harnesses remain
+unregistered **and not claimed proved**. Concrete exact standalone
+imports passed 3/3, and corrected native source1011bfdd passed official
+Nextest45/45. A separate exact-source Clippy `-D warnings` retry then
+actually passed exit0 in26s after the first outer timeout;
+see [actual source and validation boundary](../docs/reviewed-local-stage.md).
+The independent typed SMT model for the two-path roster has its own
+separate proof scope. These delegates do not establish Git oid
+provenance, arbitrary remote authorization, OS/SCM snapshots or full
+parser/set correctness.

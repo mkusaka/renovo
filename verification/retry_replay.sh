@@ -66,6 +66,10 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_bra
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_maintenance.rs -o "$work/composite-maintenance"
 "$work/composite-maintenance" --exact concrete_composite_maintenance_conditions
 
+# Direct bounded concrete checks of the extracted local reviewed-stage conditions.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/reviewed_stage_conditions.rs -o "$work/reviewed-stage"
+"$work/reviewed-stage"
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

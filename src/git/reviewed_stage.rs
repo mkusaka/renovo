@@ -6,6 +6,8 @@ use crate::lockfile::{
     pip::LegacyProposal,
     terraform::MirrorProposal,
 };
+mod condition;
+use condition::{exact_paths, expected_paths, valid_identity};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -44,69 +46,6 @@ impl Pair<'_> {
             }
         }
     }
-}
-
-fn valid_identity(base: &str, tree: &str, commit: &str) -> bool {
-    matches!(base.len(), 40 | 64)
-        && [base, tree, commit].iter().all(|id| {
-            id.len() == base.len()
-                && id.bytes().any(|b| b != b'0')
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        })
-}
-
-fn expected_paths<'a>(originals: &Files, changes: &'a Files) -> Option<BTreeSet<&'a str>> {
-    // The proposal contains exactly the manifest and lock. The original
-    // NuGet scope can additionally include reviewed unchanged MSBuild props.
-    if changes.len() != 2 {
-        return None;
-    }
-    let mut result = BTreeSet::new();
-    for (path, candidate) in changes {
-        if originals.get(path)? != candidate {
-            result.insert(path.as_str());
-        }
-    }
-    // The Go target's checksum pair may already be recorded exactly, so
-    // one valid candidate can modify only its manifest. Both candidate
-    // blobs (including the unchanged sum) must still be inspected.
-    (!result.is_empty()).then_some(result)
-}
-
-fn exact_paths(raw: &[u8], expected: &BTreeSet<&str>) -> bool {
-    let Some(text) = std::str::from_utf8(raw)
-        .ok()
-        .and_then(|v| v.strip_suffix('\0'))
-    else {
-        return false;
-    };
-    let mut fields = text.split('\0');
-    let mut actual = BTreeSet::new();
-    while let Some(header) = fields.next() {
-        let Some(header) = header.strip_prefix(':') else {
-            return false;
-        };
-        let mut parts = header.split(' ');
-        let (Some(old), Some(mode @ ("100644" | "100755")), Some(_), Some(_), Some("M"), None) = (
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next(),
-        ) else {
-            return false;
-        };
-        let Some(path) = fields.next() else {
-            return false;
-        };
-        if old != mode || !expected.contains(path) || !actual.insert(path) {
-            return false;
-        }
-    }
-    &actual == expected
 }
 
 fn exact_live(

@@ -167,3 +167,81 @@ local artifact fixture replay verified both typed observations
 before/after explicit recovery and the exact same commit, while
 generic stage/restore remained held. It does not certify whole-Python-
 project solver closure or authorize remote stage.
+
+### Latest pure width, ASCII and raw modification predicate delegation
+
+The unchanged previously extracted identity/expected-path/raw-path
+condition bodies passed 31/31 targeted and 2/2 standalone direct
+concrete tests on the earlier immutable graph-wrapper source. Its
+large identity representative Kani attempt timed out. To make useful
+production predicates directly provable without claiming arbitrary
+map/parser loops, the newer verified TF/Pip single-artifact wrapper
+base `3f290cb973f90bbec050634ed9cb55472a065323327cb2614e121bceb9846204`
+now delegates to the actual pure width, ASCII byte and regular
+modification mode/status predicates. The pure condition module now
+checks the three equal widths before byte scanning; it still requires
+nonzero values and only lowercase ASCII hex. Raw header framing and
+five fields use a separately named actual production function and the
+same strict `M`/unchanged regular modes predicate. The parser still
+requires exact UTF-8/NUL framing, all actual paths in the expected set,
+no duplicate paths and exact final set equality. The two Git-produced
+oid text fields are not independently authenticated by this parser;
+no authority or Git/OS/ref-CAS semantics changed. The expected-pair
+map rule and sealed receipt wrappers are retained.
+
+Initial source proposal `77ad751ea787ea1e785169451881e5f05f8ba61eeb7e84047fbfd83c45deaea2`
+needed to retain the existing `BTreeSet` import for the newer
+single-artifact wrapper. The actual first compile reported E0433;
+that import-only correction is exact commit
+`1011bfdd208a40827dce539e2063a2c8d545f178d98d641834174de8c0f35291`,
+parent source SHA-256
+`80121142b4382f5dc6542bdee8e496b7553ff4283f9dadeac35e988025218eb7`.
+The pure [production conditions](../src/git/reviewed_stage/condition.rs)
+SHA-256
+`e0e18357d3590831c18193f2c088198e52c4abfe8e2d1d9591c8c3a520400d9e`
+and [direct harness](../verification/reviewed_stage_conditions.rs)
+SHA-256
+`e30147b73124f1f21efe461567bf1d94326562b060ff02733eafeeb2ea14d590`
+were unchanged by this compile-only correction.
+
+Official Rust1.101 standalone **3/3 passed** in 0.38s. In addition to
+previous whole-function concrete cases, the actual production
+delegates passed 131,072 width/byte controls, 567 mode/status controls
+and 15 raw header controls. Fresh package-cleaned (
+39 generated Renovo files only, 173.0 MiB) isolated official Nextest
+on exact corrected source **45/45** passed; 553 skipped/filtered by
+target selector, actual tests8.073s, full prep/run60s. Newly compiled
+library and lib-test dep-info include the extracted condition, actual
+Pip and Terraform wrapper source in the same exact checkout. This
+runs the actual changed production CLI/private candidate checks,
+including original leaf/graph/Go positive and mismatch/forgery controls,
+Pip catalog preservation and exact TF local branch, typed reviewed
+stage/restore and wrong pair/override/root/roster holds. Native console
+SHA-256 `fd2ec50d546d81adbe610ab31642af14faf8a3fa8d4e733d8febda271c7cb5f9`.
+The separately started targeted all-feature Clippy `-D warnings`
+reached `Checking renovo` and then outer42s exit124; no failed lint
+reported in that time (working console SHA-256
+`07daa2ea1bd8c3532e3eea16fe34ed6110cdea936dfd13bcdc32ffdb0fe0d366`).
+A later exact same-source1011, same isolated checkout/target and
+same selected tests/all-feature Clippy retry **actually passed exit0**
+in 26s (25.51s Cargo dev profile) without warnings. The earlier
+timeout remains a separate incomplete attempt, no source change or
+lint weakening. Successful console SHA-256
+`6def63cdd9b93a106519397b8bbc28135826935a1098a888f1787e320971e9fb`.
+
+Pinned Kani0.69.0 / CBMC6.11.0 directly imported these same pure and
+harness bytes. `reviewed_stage_widths_and_ascii_byte` (unwind2) passed
+**0/50 failed** for arbitrary full-width `usize` widths and full-domain
+`u8` bytes. The actual production mode/status predicate passed
+`reviewed_stage_mode_status` **0/53 failed** (unwind16), for bounded
+nine representative old/new mode labels and seven status labels.
+`reviewed_stage_modification_header` then reached `Checking harness`
+and outside32s deadline terminated the combined wrapper with exit124.
+The full header parser, whole identity strings, map roster and raw set
+parser **are not claimed proved**, and additional raw/header/whole-loop
+harnesses remain unregistered. The proof is only the two named actual
+production delegates, not the Git identity authentication, receipt bytes,
+repository completeness or lifetime of an authorization/lease.
+[Exact gzip console](../verification/evidence/reviewed-stage-primitives-kani.log.gz)
+retains original verifier bytes; decompressed SHA-256
+`13a20ac016ce8525ec228df1e07228215bfe57080c6eef2c326c0a210d60a54f`.
