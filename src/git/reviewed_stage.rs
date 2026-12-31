@@ -12,6 +12,7 @@ use crate::lockfile::{
     yarn::dedupe::DedupeProposal,
 };
 mod condition;
+use crate::planner::operations::composite::original_tree_pins::ReviewedOriginalPins;
 use crate::publish::PnpmWorkspaceProposal;
 use condition::{exact_paths, expected_paths, valid_identity};
 use std::{
@@ -34,6 +35,7 @@ pub(super) enum Pair<'a> {
     NpmLockOnly(&'a LockOnlyProposal),
     CargoLockOnly(&'a CargoLockOnlyProposal),
     BunMirror(&'a BunMirrorProposal),
+    OriginalPins(&'a ReviewedOriginalPins),
 }
 
 impl Pair<'_> {
@@ -69,6 +71,13 @@ impl Pair<'_> {
             }
             Pair::NpmLockOnly(proposal) => {
                 super::check_npm_lock_only(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::OriginalPins(proposal) => {
+                if proposal.base() != base {
+                    return Err(BAD.into());
+                }
+                super::check_original_pin_tree(base, proposal.source_tree(), proposal.originals())?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::YarnDedupe(proposal) => {
@@ -332,6 +341,24 @@ pub(super) fn check_pnpm_workspace_candidate(
         return Err(BAD.into());
     }
     Ok(expected.len())
+}
+
+/// The original Pi typed graph receipt changes only the pinned manifest
+/// and shared lock; the exact source tree proves all other paths unchanged.
+pub(super) fn check_original_pin_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &ReviewedOriginalPins,
+) -> Result<(), String> {
+    let count = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (count == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
 /// Independently rebind the complete original literal pnpm workspace
