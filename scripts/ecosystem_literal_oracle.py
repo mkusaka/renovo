@@ -25,28 +25,60 @@ CASES = (
     ("1.2.3", ["1.0.0", "1.2.2"], []),
     ("1.2.3", ["1.2.3"], []),
 )
-PROBE = """
+PROBE = r"""
 import {readFileSync} from 'node:fs';
 import {init} from './lib/logger/index.ts';
 import {getConfig} from './lib/config/defaults.ts';
 import {GlobalConfig} from './lib/config/global.ts';
 import {getDatasourceFor} from './lib/modules/datasource/common.ts';
+import {MAVEN_REPO} from './lib/modules/datasource/maven/common.ts';
+import {HttpError} from './lib/util/http/index.ts';
 import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
 import {reset} from './lib/util/cache/memory/index.ts';
 await init();
 GlobalConfig.set({localDir:process.env.HOME});
 const rows=[];
-for (const [manager,datasource,versioning,name,current,releases] of JSON.parse(readFileSync(0,'utf8'))) {
+for (const [manager,datasource,versioning,name,current,releases,pomStatus] of JSON.parse(readFileSync(0,'utf8'))) {
   reset();
-  let lookups=0;
-  getDatasourceFor(datasource).getReleases=async()=> {
+  let lookups=0,pomCalls=0,unexpectedPom=0;
+  const ds=getDatasourceFor(datasource);
+  ds.getReleases=async()=> {
     lookups++;
     return {releases:releases.map(version=>({version}))};
   };
+  // A release-list fixture alone is not hermetic: Maven (also used by
+  // Gradle) performs real per-release POM postprocessing after getReleases.
+  // Retain that upstream algorithm, including HTTP error classification,
+  // but supply only the approved synthetic coordinates at its HTTP boundary.
+  if (datasource==='maven') {
+    if(name!=='example:fixture' || !releases.every(v=>/^\d+(?:\.\d+){0,2}$/.test(v)) ||
+       ![200,403,404].includes(pomStatus??200)) throw Error('unexpected Maven fixture');
+    const urls=new Set(releases.map(v=>MAVEN_REPO+'/example/fixture/'+v+'/fixture-'+v+'.pom'));
+    ds.http={
+      hostType:'maven',
+      getText:async (url)=>{
+        if(!urls.has(url)) {
+          unexpectedPom++;
+          throw Error('unexpected intercepted POM');
+        }
+        pomCalls++;
+        const status=pomStatus??200;
+        if(status!==200) {
+          const error=new HttpError('synthetic POM response',{}, {});
+          error.response={statusCode:status};
+          throw error;
+        }
+        return {authorization:false,body:'<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>fixture</artifactId></project>',headers:{}};
+      },
+    };
+  } else if(pomStatus!==undefined) throw Error('POM status outside Maven fixture');
   const config={...getConfig(),manager,datasource,versioning,
       packageName:name,depName:name,currentValue:current,pinDigests:false};
   const {val,err}=(await lookupUpdates(config)).unwrap();
   if(err||!val||lookups!==1||val.skipReason) throw Error('unexpected literal lookup result');
+  if(unexpectedPom ||
+     (datasource==='maven' && (pomStatus!==undefined||val.updates.length>0) && pomCalls===0))
+    throw Error('unverified Maven POM fixture');
   rows.push([val.updates.map(u=>u.newValue).sort(),val.warnings.length]);
 }
 console.log(JSON.stringify({rows}));

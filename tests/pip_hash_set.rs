@@ -16,13 +16,19 @@ fn fixture() -> Value {
     serde_json::from_str(include_str!("support/pip_hash_set.json")).unwrap()
 }
 
-fn cli(root: &Path, args: &[&str], input: &Value) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+fn command(root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    command
         .current_dir(root)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|value| ("LLVM_PROFILE_FILE", value)))
-        .args(args)
+        .args(args);
+    command
+}
+
+fn cli(root: &Path, args: &[&str], input: &Value) -> Output {
+    let mut child = command(root, args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -113,11 +119,20 @@ fn canonical_package_identity_preserves_display_and_exact_non_target_bytes() {
             .status
             .success()
     );
-    // No branch command exists for the new scope.
-    assert!(
-        !cli(root, &["branch-pip-hash-set", "weekly", BASE], req)
-            .status
-            .success()
+    // This deliberately unavailable branch command rejects before reading
+    // stdin. A request written to its pipe races the child exit (the full
+    // fixture exceeds some pipe capacities). Check the actual command
+    // rejection without writing input, and keep the real verify/legacy
+    // input helpers strict so unexpected BrokenPipe is still a failure.
+    let unavailable = command(root, &["branch-pip-hash-set", "weekly", BASE])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(unavailable.status.code(), Some(1));
+    assert!(unavailable.stdout.is_empty());
+    assert_eq!(
+        unavailable.stderr,
+        b"renovo: usage: renovo COMMAND [ARGUMENTS] (see renovo --help)\n"
     );
     assert!(std::fs::read_dir(root).unwrap().next().is_none());
 }

@@ -56,8 +56,20 @@ def rows():
         yield "gomod", "go", "gomod", name, current, releases, expected
 
 
+# The first Maven row was the hosted discrepancy: downstream POM status
+# matters even though the release list is fixture-provided. These additional
+# controls exercise the pinned postprocessor, not a mock return of its decision.
+POM_CONTROLS = tuple(
+    (("maven", "maven", "maven", "example:fixture", "1.2.3",
+      ["1.2.3", "1.2.4", "1.3.0", "2.0.0"], status), expected)
+    for status, expected in ((200, ["1.3.0", "2.0.0"]), (404, []), (403, ["1.3.0", "2.0.0"]))
+)
+
+
 def capture(root):
-    expected = [[sorted(row[-1]), int(not row[-2])] for row in rows()]
+    base = [[sorted(row[-1]), int(not row[-2])] for row in rows()]
+    expected = base + [[sorted(expected), 0] for _, expected in POM_CONTROLS]
+    inputs = [list(row[:-1]) for row in rows()] + [list(row) for row, _ in POM_CONTROLS]
     try:
         verify(root)
         with TemporaryDirectory() as home:
@@ -66,10 +78,10 @@ def capture(root):
                  "--input-type=module", "-e", PROBE], cwd=root,
                 env={"PATH": os.environ["PATH"], "HOME": home, "LOG_LEVEL": "fatal",
                      "RENOVATE_X_IGNORE_RE2": "true"},
-                input=json.dumps([list(row[:-1]) for row in rows()]).encode(),
+                input=json.dumps(inputs).encode(),
                 capture_output=True, check=True, timeout=150)
         observed = load(result.stdout)
-        require(len(expected) == 54 and set(observed) == {"rows"}
+        require(len(base) == 54 and len(POM_CONTROLS) == 3 and set(observed) == {"rows"}
                 and isinstance(observed["rows"], list)
                 and len(observed["rows"]) == len(expected))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
@@ -77,7 +89,7 @@ def capture(root):
     for case, (left, right) in enumerate(zip(expected, observed["rows"], strict=True), 1):
         if left != right:
             raise ComparisonError(1, case)
-    return len(expected)
+    return len(base)
 
 
 def manifest(versioning, name, current):
@@ -136,7 +148,8 @@ def main():
     parser.add_argument("--binary", type=Path)
     args = parser.parse_args()
     try:
-        result = dict(revision=REVISION, upstream=capture(args.root.resolve(strict=True)))
+        result = dict(revision=REVISION, upstream=capture(args.root.resolve(strict=True)),
+                      maven_pom_controls=len(POM_CONTROLS))
         if args.binary:
             result["native"] = replay(args.binary.resolve(strict=True))
         print(json.dumps(result))
