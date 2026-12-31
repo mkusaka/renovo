@@ -3,8 +3,18 @@
 //! witness. No closed PR is reopened, created, updated or read from a provider.
 use crate::Group;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::sync::OnceLock;
 
 const MAX_HISTORY: usize = 4096;
+// Only the separately actually observed historical source presentation is
+// available at this checkpoint. Common-current observations remain unavailable
+// until their independently measured presentation witness is joined.
+const PRESENTATION_TABLE: &str = include_str!(
+    "../../../fixtures/original-complete-tree-source/closed-history-presentations.reference.json"
+);
+const PRESENTATION_TABLE_SHA: &str =
+    "0d722ae055e56952ce7d33bcd842e5715b3726897be43ef40348e3362eefbc07";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,6 +73,36 @@ pub(super) struct VerifiedPresentation {
     pr_title: String,
     old_branch: Option<String>,
     recreate_closed: bool,
+}
+
+#[derive(Deserialize)]
+struct Table {
+    schema: u8,
+    entries: Vec<VerifiedPresentation>,
+}
+
+/// Only the fixed internally included actual source presentation witness
+/// table can supply a verified search identity. Its raw hash and finite
+/// count are checked; arbitrary caller title/recreate flags are not accepted.
+pub(super) fn fixed_presentations() -> Result<&'static [VerifiedPresentation], String> {
+    static TABLE: OnceLock<Result<Vec<VerifiedPresentation>, &'static str>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(PRESENTATION_TABLE.as_bytes()))
+                != PRESENTATION_TABLE_SHA
+            {
+                return Err("invalid fixed source presentation witness");
+            }
+            let table: Table = serde_json::from_str(PRESENTATION_TABLE)
+                .map_err(|_| "invalid fixed source presentation witness")?;
+            if table.schema != 1 || table.entries.is_empty() || table.entries.len() > 8 {
+                return Err("invalid fixed source presentation witness");
+            }
+            Ok(table.entries)
+        })
+        .as_ref()
+        .map(Vec::as_slice)
+        .map_err(|error| (*error).to_owned())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
