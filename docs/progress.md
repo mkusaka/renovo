@@ -3484,3 +3484,9 @@ The failing hosted ordinary Bundler fixture now emits a bounded fixed
 same-run stage/status diagnostic; its root cause is not yet established
 and it remains unverified until the next exact candidate CI. No new
 solver invocation, runner setting or stopped independent task is added.
+
+### 2026-12-31 21:20 UTC: exact hosted and ordinary performance checkpoint
+
+- Main `44d079fadfeec917d9c573703fa219b9258e6ca0f5ce554c79f1db555503381f`: hosted CI 305 and native preview 109 completed successfully. Reference 118 actually failed: ordinary fixed uv comparison reached the version preflight, which exited 1 before lock generation (preceding fixed Pip/uv cases passed); aggregate coverage separately failed its existing minimum. Neither result is a pass; unchanged thresholds, no isolation fallback or host-setting changes. Exact candidate `73bb25928d073ebcbdda6f569a3bf9c66a4711504d4a4390786b4a6c88e594d8` CI 306 remains in progress; formatting, Clippy, full Nextest and doctests completed successfully, later worker stages pending. No forward update pending those results and the already recorded relative-path correction.
+- Separate ordinary npm multi-manifest candidate `793b9efa5124118f92e77ca1066a9d14469591adca9e5d756452f53f95fcbbf9` against exact `2de7f553fc4a44432563c6cd8ca38e213b2e1dc4546db38fe6743505cbf7c725`: first quiet comparison and 4,096-dependency four-plan control exit 0, binary digests stable, all observed output bytes equal. 512-update median improvement 16.8x (2×256), 6.89x (8×64), 15.16x (1+255+255+1); small four-update case worse, 32×16 p95 worse, control throughput -0.73%. Raw evidence independently preserved in `25db7f114ef0578ec942ef0a948e6de39731ee7fb4b309f3e90b1fc77a8a940c`; repeat and integration pending. No universal performance claim.
+- Ordinary native UV then original ESLint current-pin component gates serialized after performance quiet release. No stopped independent task restarted.
