@@ -42,3 +42,15 @@ Production literal draft `6d57f73aabb25bcd9b408302cfaee66412628709591b74573e1976
 `cargo +ohm fmt --all --check`; exact targeted Nextest (lib, best_practices, planner_maintenance, planner_current_age, node_lts_plan, planner_dep_types, planner_migration, all features) **660 passed / 13 skipped**; matching full targeted Clippy `-D warnings` passed. Exact local immutable binary SHA-256 `cc0244eeb6a11c2bd2628816e288a1eb5f33d0ef77a7d1b26c6aa6cc243c391f`.
 
 Next: independently reviewed actual original graph receipts and local fixture Git base; generic `git::pin_inputs` rejects extra original ESLint example package/lock and Pi workspace marker, so do not weaken that guard or equate successful independent literal comparison with whole checked publication. A/E coordinate separate original-tree typed receipt that binds all source roster/bytes, exact selected pins and candidate-manifest hash to verified graph, independently trusted local base/owner and unchanged paths. Full original graph/runtime branches, worker maintenance, actual authorized disposable lifecycle and global completion remain open.
+
+The integration owner independently reran the same pinned ordinary source
+capture with the exact earlier supplied-source bytes. The 1,144,693-byte
+literal witness matched SHA-256
+`2c10e4b2cf0664efda6cc8df2f050e9b8e26544441a7f6ccc84cd0e5e1fdd85f`
+byte-for-byte. Removing only its explicit per-scenario literal witness
+field reproduced the exact 816,395-byte branch witness SHA-256
+`271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859`.
+The integrated reference invokes this one source capture, compares both
+raw commitments and then the native extraction/candidate/literal
+comparators. Disposable literal fixture edits only; no workflow, package
+runtime, registry or remote execution.
