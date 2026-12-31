@@ -3296,3 +3296,54 @@ authority, artifact verification and publication remain explicitly
 false or separate attestation. The same optional fixed isolated Helm
 runtime reference now exercises both inspectors, without a duplicate
 solver invocation or live fallback.
+
+### 2026-12-31 20:32 UTC: exact repair and acceptance closure evidence
+
+- Repaired main `f1915417f77654681cc651ac5e33bb8f337c2c7b678eb1f18a6d7ba7a81329b9`
+  actually completed CI287 (including SCM), native103 both architectures,
+  and Reference111 all four required jobs. The actual public result
+  was 27/27 with zero failures, including both formerly failing branch
+  object formats. No intermediate broken main was created for the repair.
+- Subsequent separately green branch gates were normal fast-forwarded:
+  `52d84a86` at 20:25:01.753 UTC, `9b0f5e0b` at 20:25:05.156,
+  `6388b96c` at 20:31:34.410 and `7cb8bf46` at 20:31:38.515.
+  Each new exact main's long jobs remain independent; branch results
+  are not substituted for them. Intermediate coalesced jobs are not passes.
+- AC05/07/11: fixed actual complete trees 50 extracted declarations,
+  41 eligible, nine source skips, 17 manager matches; independent native
+  extraction 657/657 +13 skips, Clippy, source/native zero diffs and ten
+  controls. Actual pinned source branch witness six scenarios / 202
+  flattened /79 branches /168 retained /26 collision /8 pending drops.
+  Candidate integration is in progress, not yet a complete lifecycle.
+  Actual source literal artifacts: 158 changed steps, nine held
+  maintenance steps, one real Docker source failure; 89 file changes.
+  Custom regex source replacement left old download/execution text;
+  the result is not executable authorization.
+- AC08/09: actual fixed Cargo bare default-caret lock-only lifecycle
+  with independent old/current/new graph; subsequent generic converse
+  guard retained six normal stage and recovery cases and denied all 14
+  unsafe or ownerless cases across SHA-1 and SHA-256. Independent
+  670/670 +14 skips and Clippy. Actual fixed official Bun1.5.0 isolated
+  pair and maintenance both text v2/config1 with exact repeat and frozen
+  stale behavior. Existing native default origin held explicit private
+  URLs; an exact receipt-bound path is under implementation.
+- AC08/11/16: [verified paired npm artifact through full synthetic
+  publication recovery](publication.md#reviewed-paired-artifact-rehearsal)
+  both object formats, exact local branch, stage and both remote-tree
+  content strings in an isolated synthetic transport. No real writes.
+  The complete original configuration-to-artifact-to-operation path is
+  still open.
+- AC13: exact receipt input selectors with 240 deterministic controls,
+  Rust smoke6/6, three fuzz binaries checked. A pinned cargo-fuzz
+  distribution was independently verified for longer instrumented
+  campaigns; sanitizer results pending.
+- AC16: exact integrated public shadow soak 30 passes/480 cases/600.051s,
+  zero errors, FD delta0, zero remaining children, parent peak20,136KiB
+  under 65,536. Coordinated shared load, not a quiet performance claim.
+  See [raw evidence and scope](recovery.md#latest-integrated-read-only-public-shadow-30-paced-passes).
+
+AC02/06/12 retain local verified status, pending exact final integration
+and main replay. Other criteria remain open: no completion by count,
+no relaxation of source/graph/operation parity or security boundaries.
+Human-required external distribution, signing, review and actual
+production operations remain excluded as requested, not performed.
