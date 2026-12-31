@@ -17,6 +17,8 @@ OVERRIDE = PROJECT.replace("<Project>", "<Project><PropertyGroup><nugetlockfilep
                            "$(MSBuildProjectDirectory)/own.json</nugetlockfilepath></PropertyGroup>")
 RESET = PROJECT.replace("<Project>", "<Project><PropertyGroup><NuGetLockFilePath /></PropertyGroup>")
 LOCK = '{"version":1,"dependencies":{}}'
+LOCAL = '<PropertyGroup><NuGetLockFilePath>local.json</NuGetLockFilePath></PropertyGroup>'
+IMPORT = PARENT.removeprefix("<Project>").removesuffix("</Project>")
 
 # Isolate the cases in distinct subtrees so the read-only upstream process
 # can use a single synthetic localDir without seeing unrelated parent props.
@@ -43,9 +45,53 @@ FILES = {
     "reset/src/E.csproj": RESET,
     "reset/src/packages.lock.json": LOCK,
     "reset/locks/E.packages.lock.json": LOCK,
+    # Keep both potential lock locations. Choosing the wrong props file
+    # must change the result, not just happen to find an existing lock.
+    "nearest/Directory.Build.props": CENTRAL,
+    "nearest/src/Directory.Build.props": "<Project/>",
+    "nearest/src/F.csproj": PROJECT,
+    "nearest/src/packages.lock.json": LOCK,
+    "nearest/locks/F.packages.lock.json": LOCK,
+    "nearest/empty/Directory.Build.props": "<Project/>",
+    "nearest/empty/G.csproj": PROJECT,
+    "nearest/locks/G.packages.lock.json": LOCK,
+    "before/Directory.Build.props": CENTRAL,
+    "before/src/Directory.Build.props": "<Project>" + IMPORT + LOCAL + "</Project>",
+    "before/src/H.csproj": PROJECT,
+    "before/src/local.json": LOCK,
+    "before/src/packages.lock.json": LOCK,
+    "before/locks/H.packages.lock.json": LOCK,
+    "after/Directory.Build.props": CENTRAL,
+    "after/src/Directory.Build.props": "<Project>" + LOCAL + IMPORT + "</Project>",
+    "after/src/I.csproj": PROJECT,
+    "after/src/local.json": LOCK,
+    "after/src/packages.lock.json": LOCK,
+    "after/locks/I.packages.lock.json": LOCK,
 }
 PROJECTS = tuple(name for name in FILES if name.endswith(".csproj"))
-PINNED = {"sibling/App.csproj": "sibling/packages.lock.json", "reset/src/E.csproj": "reset/src/packages.lock.json"}
+PINNED = {
+    "sibling/App.csproj": "sibling/packages.lock.json",
+    "reset/src/E.csproj": "reset/src/packages.lock.json",
+    "nearest/src/F.csproj": "nearest/src/packages.lock.json",
+    "before/src/H.csproj": "before/src/packages.lock.json",
+    "after/src/I.csproj": "after/src/packages.lock.json",
+}
+# Expectations from the separate reviewed upstream candidate, not the
+# reference pin. Its path resolver yields a default even when absent.
+CANDIDATE_PATHS = {
+    "plain/App.csproj": "plain/packages.lock.json",
+    "named/App Web.Core.csproj": "named/packages.lock.json",
+    "sibling/App.csproj": "sibling/packages.lock.json",
+    "shared/a/A.csproj": "shared/locks/A.packages.lock.json",
+    "shared/b/B.csproj": "shared/locks/B.packages.lock.json",
+    "shared/nested/C.csproj": "shared/locks/C.packages.lock.json",
+    "override/src/D.csproj": "override/src/own.json",
+    "reset/src/E.csproj": "reset/src/packages.lock.json",
+    "nearest/src/F.csproj": "nearest/src/packages.lock.json",
+    "nearest/empty/G.csproj": "nearest/empty/packages.lock.json",
+    "before/src/H.csproj": "before/src/local.json",
+    "after/src/I.csproj": "after/locks/I.packages.lock.json",
+}
 
 
 def stage(root):

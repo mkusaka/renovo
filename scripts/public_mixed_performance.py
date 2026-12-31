@@ -17,6 +17,7 @@ import tempfile
 
 from benchmark import run_plan
 from compare import load, normalize
+from parallel_memory import observe_usage
 from public_corpus import read_files
 from public_performance import executable, frozen_snapshot, read_catalog, verify_executable
 from scale_gate import concurrent_batch
@@ -55,7 +56,7 @@ def serial(binary, inputs, max_rss_kib, max_serial_ms):
 
 
 def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_total_kib, *,
-            max_concurrent_ms=None, repeats=1):
+            max_concurrent_ms=None, repeats=1, sample_cost=False):
     if any(type(n) is not int or n <= 0 for n in (max_rss_kib, max_serial_ms, max_total_kib)):
         raise ValueError("invalid benchmark budget")
     if max_concurrent_ms is not None and (type(max_concurrent_ms) is not int or max_concurrent_ms <= 0):
@@ -68,6 +69,7 @@ def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_tot
     builds = {"baseline": (baseline, baseline_version), "candidate": (candidate, candidate_version)}
     rounds = {"baseline": [], "candidate": []}
     expected = None
+    sampled = {"baseline": [], "candidate": []}
 
     def concurrent(target, workloads):
         row = concurrent_batch(target, workloads, max_rss_kib,
@@ -90,12 +92,27 @@ def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_tot
         for label in order:
             target, _ = builds[label]
             rounds[label].append(dict(serial=serial_metrics[label], concurrent=concurrent(target, workloads)))
+            if sample_cost:
+                # An independent matching batch measures sampled memory cost;
+                # do not turn a missing sampling interval into zero memory.
+                cases = [(data, bytes.fromhex(report)) for data, report in workloads]
+                observation = observe_usage(str(target), cases, output_limit=OUTPUT_LIMIT)
+                if any(row["sampled_peak_sum_rss_kib"] > max_total_kib
+                       for row in observation["by_active_count"].values()):
+                    raise ValueError("sampled concurrent memory exceeds budget")
+                sampled[label].append(observation)
         for target, version in builds.values():
             verify_executable(target, version)
     if repeats == 1:
-        return dict(cases=len(inputs), baseline=rounds["baseline"][0], candidate=rounds["candidate"][0])
-    return dict(cases=len(inputs), repeats=repeats, baseline=summarize(rounds["baseline"]),
-                candidate=summarize(rounds["candidate"]))
+        output = dict(cases=len(inputs), baseline=rounds["baseline"][0], candidate=rounds["candidate"][0])
+    else:
+        output = dict(cases=len(inputs), repeats=repeats, baseline=summarize(rounds["baseline"]),
+                      candidate=summarize(rounds["candidate"]))
+    if sample_cost:
+        # Coverage can differ between rounds; do not aggregate partial
+        # integrals into an apparent full-lifetime comparison.
+        output["sampled_cost_rounds"] = sampled
+    return output
 
 
 def summarize(rounds):
@@ -121,13 +138,16 @@ def main():
                         help="maximum observed wall time per concurrent planner child")
     parser.add_argument("--repeats", type=int, default=1,
                         help="number of paired rounds, alternating the first build (default: 1)")
+    parser.add_argument("--sample-cost", action="store_true",
+                        help="observe additional matching batches for partial GiB-seconds and throughput")
     args = parser.parse_args()
     if sys.platform != "linux":
         parser.error("requires Linux")
     try:
         result = measure(args.root, args.frozen_catalog, args.binary, args.baseline,
                          args.max_rss_kib, args.max_serial_ms, args.max_total_kib,
-                         max_concurrent_ms=args.max_concurrent_ms, repeats=args.repeats)
+                         max_concurrent_ms=args.max_concurrent_ms, repeats=args.repeats,
+                         sample_cost=args.sample_cost)
     except (KeyError, OSError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Public mixed performance comparison failed.\n")
     print(json.dumps(result, sort_keys=True))

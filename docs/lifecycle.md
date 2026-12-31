@@ -850,3 +850,49 @@ disabled policy keeps its ordinary planning behavior. Match the scope
 of the managed PR inventory to the plan before using it for pruning.
 The new command uses only the supplied offline snapshot and performs
 read-only planning.
+
+### Scoped per-member merge intent
+
+The lifecycle snapshot can contain an explicit `group_merge_intents`
+array. This is an independently reviewed observation supplied by the
+trusted supervisor, not a field accepted from a repository configuration
+and not permission to perform a merge. Each entry binds one desired group
+name and the exact base SHA to every member. Members contain the existing
+update key fields (`file`, `manager`, `datasource`, `name`, `current`,
+`next`) and the resolved configuration's `automerge`,
+`platform_automerge`, and `automerge_type` observations. Unknown groups,
+stale base or member values, duplicate members and omitted groups reject
+the entire explicit scope. A missing explicit observation cannot
+silently inherit the broad global flag.
+
+Renovate's pinned branch generator requires every member to request
+automerge. Renovo preserves that all-member rule and additionally intersects
+it with the trusted supervisor's existing `policy.automerge` permission.
+It reports the resulting `merge_intent` separately from the lifecycle
+action. A requested result identifies platform-native or Renovo-managed
+PR mode; checks, reviews, base/head identity, ownership, drafts, manual
+edits and incomplete state still govern the action. No configuration flag,
+scope observation or returned report authorizes a write.
+
+For the currently supported PR path, every member must agree on PR type
+and platform-native versus managed mode. Pinned Renovate instead takes
+the remaining merge settings from the first sorted upgrade. Renovo holds
+mixed or unsupported modes as an intentional security boundary until
+their specific execution paths and exact ordering are independently
+implemented. Legacy snapshots that omit the optional scope retain the
+trusted-adapter behavior; explicit null or an incomplete scope is invalid.
+No remote merge is executed by this inspection.
+
+The `group_merge_oracle.py` comparison calls the pinned Renovate branch
+generator on a fixed two-member group. It checks individual configuration
+effects, the all-member automerge result, both PR modes, a member opt-out,
+mixed mode holds, trusted-policy denial and reversed input order. The
+independent maintenance branch is not part of the ordinary update group.
+
+Local verification of this slice: Ohm targeted Nextest ran 526 tests
+successfully (13 environment-dependent tests skipped); target Clippy
+reported no warnings with warnings denied. The fixed branch-generator
+comparison exercised seven groups and 14 members with zero unexpected
+differences, two documented unsupported-mode holds and one trusted-policy
+hold. This evidence establishes only the scoped offline merge-intent
+contract; it does not close the complete lifecycle acceptance gate.

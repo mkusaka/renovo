@@ -78,7 +78,7 @@ async function npmChecks(config) {
   return checks;
 }
 
-for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync(0,'utf8'))) {
+for (const {project,raw,workflow,manifest,patchProbe,candidateProbes} of JSON.parse(readFileSync(0,'utf8'))) {
   const original = json5.parse(raw);
   const allowed = new Set(['group:allNonMajor','group:definitelyTyped']);
   if (original.extends[0] !== 'config:best-practices' ||
@@ -140,7 +140,13 @@ for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync
         effective_seconds]);
     }
   }
-  output[project] = {inspection, decisions, ages, groups:groups.size,
+  const effectsByKey={},matchersByKey={};
+  for(const rule of config.packageRules) for(const key of Object.keys(rule)) {
+    const table=key.startsWith('match')?matchersByKey:effectsByKey;
+    table[key]=(table[key]??0)+1;
+  }
+  const inventory={root_keys:Object.keys(config).sort(),effects:effectsByKey,matchers:matchersByKey};
+  output[project] = {inspection, decisions, ages, inventory, groups:groups.size,
     resolved_rules:config.packageRules.length, resolved_managers:config.customManagers.length};
   if (!manifest && Object.hasOwn(original,'npm')) {
     output[project].checks = await npmChecks(getManagerConfig(full,'npm'));
@@ -250,6 +256,48 @@ for (const {project,raw,workflow,manifest,patchProbe} of JSON.parse(readFileSync
       }
       mock.timers.reset();
       output[project].patch_probe=rows;
+    }
+    if (candidateProbes) {
+      // Compare the same real manifest declarations and supplied stable
+      // target versions. The clock and timestamps are synthetic; do not
+      // derive a reference from a native plan or claim registry availability.
+      const declarations = new Map();
+      for(const dep of extractPackageJson(JSON.parse(manifest),'package.json').deps) {
+        normalizeDepNames(dep);
+        const key=JSON.stringify([dep.depType,dep.depName]);
+        if(declarations.has(key)) throw Error('ambiguous candidate declaration');
+        declarations.set(key,dep);
+      }
+      mock.timers.enable({apis:['Date'],now:1700000000000});
+      try {
+        const rows=[],groupRows=[];
+        for(const probe of candidateProbes) {
+          const dep=declarations.get(JSON.stringify([probe.dep_type,probe.dep_name]));
+          if(!dep || dep.skipReason || dep.datasource!=='npm') throw Error('candidate declaration absent');
+          const current=dep.currentValue.replace(/^[\^~]/,'');
+          const kind=classifyRelease(npmVersioning,current,probe.target);
+          if(!['major','minor','patch'].includes(kind)) throw Error('candidate not ordinary');
+          const pre=await applyPackageRules({...npm,...dep,manager:'npm',packageFile:'package.json'});
+          const policy=await resolveUpdateTypeConfig({...pre,manager:'npm',packageFile:'package.json'},kind);
+          const timestamp=probe.publication_age_seconds===null ? null :
+            new Date((1700000000-probe.publication_age_seconds)*1000).toISOString();
+          const age=checkMinimumReleaseAge(policy,timestamp);
+          rows.push({dep_type:dep.depType,update_type:kind,
+            configured_range_strategy:pre.rangeStrategy,range_strategy:resolveRangeStrategy(pre),
+            effective_seconds:age.minimumReleaseAgeMs/1000,
+            has_timestamp:age.hasTimestamp,age_pending:age.isPending,
+            automerge:policy.automerge,platform_automerge:policy.platformAutomerge,
+            automerge_type:policy.automergeType});
+          if(probe.publication_age_seconds===null) {
+            if(dep.sourceUrl != null) throw Error('unreviewed source metadata');
+            groupRows.push({group_name:policy.groupName??null,group_slug:policy.groupSlug??null});
+          }
+        }
+        output[project].candidate_policy=rows;
+        output[project].candidate_groups=groupRows;
+      } finally {
+        mock.timers.reset();
+      }
     }
     const ranges = [], actual = [];
     const apply = async dep => {
@@ -603,34 +651,146 @@ def compare_eslint_patches(binary, manifest, rows):
     return dict(declarations=len(names), decisions=len(names) * len(ESLINT_AGES), different=0)
 
 
+def check_inventory(project, observed):
+    """Keep the full pinned rule surface visible, not just supported probes."""
+    require(project in (PI, ESLINT))
+    pi = project == PI
+    root = ["configMigration", "customManagers", "dependencyDashboard", "description",
+            "ignorePaths", "lockFileMaintenance", "minimumReleaseAge", "npm", "nuget", "packageRules"]
+    root += (["$schema", "automerge", "platformAutomerge"] if pi else
+             ["commitBodyTable", "postUpdateOptions", "prConcurrentLimit", "prHourlyLimit", "rangeStrategy"])
+    effects = dict(
+        semanticCommitType=16, description=509 if pi else 508,
+        groupName=540 if pi else 538, commitMessageTopic=2, groupSlug=5 if pi else 6,
+        prBodyColumns=1, replacementName=165, replacementVersion=157,
+        extractVersion=1, versioning=23, replacementNameTemplate=5,
+        replacementVersionTemplate=1, prBodyNotes=7, commitMessageExtra=1,
+        allowedVersions=10, versionCompatibility=2, enabled=5, overrideDatasource=1,
+        registryUrls=1, isVulnerabilityAlert=2, schedule=2, changelogUrl=8,
+        prBodyDefinitions=3, pinDigests=3, rangeStrategy=1,
+        abandonmentThreshold=4, internalChecksFilter=1, minimumReleaseAge=10 if pi else 5)
+    if pi:
+        effects.update(automerge=4, automergeType=4)
+    matchers = dict(
+        matchPackageNames=281 if pi else 283, matchDepTypes=21 if pi else 19,
+        matchDatasources=240 if pi else 239, matchManagers=28 if pi else 24,
+        matchJsonata=8, matchSourceUrls=464, matchUpdateTypes=507 if pi else 503,
+        matchDepNames=6, matchCurrentVersion=118, matchCurrentValue=19)
+    equal(observed, dict(root_keys=sorted(root), effects=effects, matchers=matchers))
+    return dict(root_options=len(root), rule_effect_types=len(effects),
+                matcher_types=len(matchers), group_rules=effects["groupName"],
+                replacement_rules=effects["replacementName"],
+                source_selectors=matchers["matchSourceUrls"])
+
+
+def candidate_probes(manifest):
+    """Construct fixed ordinary candidates from every stable literal npm declaration."""
+    package = json.loads(manifest)
+    probes = []
+
+    def append(section, name, version):
+        # The wildcard peer declarations are independently covered by the
+        # manifest-range lane; they do not supply a numeric lower bound.
+        if version == "*" and section == "peerDependencies":
+            return
+        if version.startswith("npm:"):
+            _, version = version.removeprefix("npm:").rsplit("@", 1)
+        numbers = version.removeprefix("^").removeprefix("~").split(".")
+        require(len(numbers) == 3 and all(s.isascii() and s.isdecimal() for s in numbers))
+        major, minor, patch = map(int, numbers)
+        for target in (f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0", f"{major + 1}.0.0"):
+            for age in (None, -1, 260999, 261000, 606599, 606600):
+                probes.append(dict(dep_type=section, dep_name=name, target=target,
+                                   publication_age_seconds=age))
+
+    for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+        for name, version in package.get(section, {}).items():
+            append(section, name, version)
+    if "packageManager" in package:
+        name, version = package["packageManager"].split("@", 1)
+        append("packageManager", name, version)
+    require(probes)
+    return probes
+
+
+def compare_candidates(binary, case, facts):
+    candidates = case["candidateProbes"]
+    require(candidates == candidate_probes(case["manifest"]))
+    decisions = facts["candidate_policy"]
+    require(len(decisions) == len(candidates))
+    request = dict(schema=1,config=case["raw"],manifest=case["manifest"],candidates=candidates)
+    proc = subprocess.run([binary, "inspect-best-practices-candidates"],
+                          input=json.dumps(request).encode(), env={}, capture_output=True,
+                          check=True, timeout=15)
+    require(not proc.stderr)
+    equal(load(proc.stdout), dict(schema=1, full_config_supported=False, decisions=decisions))
+    return len(decisions)
+
+
+def compare_candidate_groups(binary, case, facts, catalog):
+    # Group assignment is independent of the synthetic publication timestamp.
+    # Check one row for each declaration and update kind, with explicit absent
+    # source metadata. The separate monorepo oracle exercises source URLs.
+    selected = [probe for probe in case["candidateProbes"]
+                if probe["publication_age_seconds"] is None]
+    observed = facts["candidate_groups"]
+    require(selected and len(selected) == len(observed))
+    candidates = []
+    for probe, group in zip(selected, observed, strict=True):
+        require(set(group) == {"group_name", "group_slug"})
+        candidates.append(dict(dep_type=probe["dep_type"], dep_name=probe["dep_name"],
+                               target=probe["target"], source_url=None,
+                               expected_group_name=group["group_name"],
+                               expected_group_slug=group["group_slug"]))
+    request = dict(schema=1, config=case["raw"], manifest=case["manifest"],
+                   catalog=catalog, candidates=candidates)
+    proc = subprocess.run([binary, "inspect-best-practices-candidate-groups"],
+                          input=json.dumps(request).encode(), env={}, capture_output=True,
+                          check=True, timeout=30)
+    require(not proc.stderr)
+    equal(load(proc.stdout), dict(schema=1, full_config_supported=False, group_rules=536,
+                                 checked=len(candidates), mismatches=[]))
+    return len(candidates)
+
+
 def run(root, binary, public):
     inventory = load((ROOT / "fixtures/public-corpus.json").read_bytes())
     cases = []
     for project in (ESLINT, PI):
         files = read_files(public / project, inventory[project]["files"])
         case = dict(project=project, raw=files["renovate.json5"], manifest=files["package.json"],
-                    workflow=files[WORKFLOW] if project == PI else None)
+                    workflow=files[WORKFLOW] if project == PI else None,
+                    candidateProbes=candidate_probes(files["package.json"]))
         if project == ESLINT:
             case["patchProbe"] = dict(now=ESLINT_PROBE_NOW, patches=ESLINT_PATCHES, ages=ESLINT_AGES)
         cases.append(case)
     reference = capture(root, cases)
+    catalog = (root / "lib/data/monorepo.json").read_bytes().decode("utf-8")
     result = {}
     for case in cases:
         project = case["project"]
         facts = reference[project]
         check_effects(project, facts)
+        inventory = check_inventory(project, facts["inventory"])
         if project == PI:
             check_worker_options(binary, case, facts)
 
         groups = compare_inspections(binary, case, facts)
         migrated = check_migration(binary, case, facts["original"])
         equal(compare_inspections(binary, migrated, facts), groups)
+        observations = compare_candidates(binary, case, facts)
+        equal(compare_candidates(binary, migrated, facts), observations)
+        group_checks = compare_candidate_groups(binary, case, facts, catalog)
+        equal(compare_candidate_groups(binary, migrated, facts, catalog), group_checks)
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
                                range_probes=len(facts["ranges"]), check_probes=len(facts["checks"]),
                                manifest_ranges=len(facts["manifest_ranges"]),
                                group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
                                automerge_intents=sum(g["automerge"] for g in groups),
                                effective_seconds=sorted({row[-1] for row in facts["decisions"]}))
+        result[project]["candidate_policy_observations"] = observations
+        result[project]["candidate_group_checks"] = group_checks
+        result[project]["resolved_inventory"] = inventory
         result[project]["modified_optional_npm_checks"] = compare_modified_optional_npm_checks(
             binary, facts)
         if project == ESLINT:

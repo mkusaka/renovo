@@ -158,25 +158,42 @@ It retains a hard link to the previous archive until both replacements
 succeed. A failed manifest replacement restores the previous archive. On
 a first build it removes the newly placed archive instead.
 
-If rollback also fails, staging remains in a private directory beneath the
-output directory. When replacing an existing pair, that directory holds
-`previous.tar.gz`. Stop callers from using the output and compare the
-saved archive's SHA-256 to the existing `SHA256SUMS` and to any independently
-reviewed digest. Only after both available checks agree, restore the saved
-archive under the canonical name and run the checksum check again.
+If rollback also fails or the process exits after replacing the archive
+but before replacing the manifest, staging may remain in a private
+directory beneath the output directory. When replacing an existing pair,
+that directory holds `previous.tar.gz`. Stop all readers and writers.
+Supply the exact staging directory name (not a path) and the independently
+established digest of the original archive:
 
 ```sh
-sha256sum "$STAGED_PREVIOUS"
-mv -T -- "$STAGED_PREVIOUS" "$DIST/renovo.tar.gz"
+python3 -B scripts/package.py --out "$DIST" \
+  --recover-previous "$STAGING_NAME" --approved-previous "$PREVIOUS_SHA256"
 (cd "$DIST" && sha256sum -c SHA256SUMS)
 ```
 
-Use these commands from a trusted operator shell after confirming that
-`STAGED_PREVIOUS` identifies the saved archive from the failed build.
+The Linux command checks the existing canonical manifest, the archive
+and the explicitly named staging directory without following their
+symbolic links. The digest must match the manifest and the saved archive
+before replacement; it never searches for or guesses a previous package.
+It syncs the saved bytes and the relevant directories and then rechecks
+the recovered pair. A successful result reports the digest and whether it
+actually restored the archive. If a previous recovery already installed
+the approved bytes, a retry confirms the same pair without another rename.
+The command does not delete unrelated staging files.
+
 For an ambiguous first build or a missing trusted prior archive, set
 `--out` to a fresh directory and verify the regenerated pair. If the
-preview was signed, recover the original authenticated archive. A
-regenerated pair requires independent verification.
+preview was signed, establish the original digest from authenticated
+evidence; a local checksum and this recovery receipt do not authenticate
+a signature. A regenerated pair needs independent verification.
+
+A local test interrupts a separate packager process just after the first
+replacement, rejects a wrong digest, restores the old archive byte for
+byte through the CLI and confirms a retry. Additional cases reject
+ambiguous file types and simulate a lost directory-sync acknowledgement.
+The [abstract recovery model](../verification/preview_recovery.smt2)
+checks the corresponding serialized state transitions separately; it
+does not establish filesystem crash durability.
 
 This is exception recovery. The archive and manifest require separate
 renames, so a concurrent reader or unexpected process loss can still
@@ -212,6 +229,15 @@ the driver completes the next shadow audit and switch. It verifies that
 the selector changed and the waiting process still uses its original
 image. Only then does it send the first reviewed snapshot. The report
 must exactly match the one from that image before the switch.
+
+An additional interruption test uses a real disposable selection switch
+and native waiting process, with a controlled clock reaching the deadline
+just after the switch. The old child must be killed and reaped, but the
+completed selection change is retained. Retrying with the old expected
+digest fails before spawning another child. Only an explicit rollback
+using the observed successor restores the previous selection. The test
+does not pretend the failed planner acknowledgement also rolled back a
+completed switch.
 
 This check runs once on upgrade and once on rollback. A successful report
 adds `overlap_exact_reports` with value 2 alongside the 48 fresh launches.
@@ -299,4 +325,25 @@ The native-fixture suite passed all 15 cases locally with the ordinary
 GNU utilities on PATH and again with the verified upstream uutils
 multicall applets. These tests verify the fixture-independent probe
 behavior. A new hosted run is still required to establish successful
-verification on that runner.
+verification on that runner. The subsequent local Python discovery run,
+with the upstream multicall utilities still on PATH and the recovery,
+soak and Git-tool selection changes included, passed all 749 tests
+with no skips (119.581 seconds).
+
+### Local recovery using distinct build profiles
+
+A Debian 13 x86-64 rehearsal used the stable-Rust release and debug
+executables of the same candidate source revision. Their SHA-256 digests
+were `3aee7324755dc0650eb8104d73a93108ce7f4f68dff76327e2974366f6f8e226`
+and `cf50a615f14e1c1af1d55407f9acf833894b509a03ad8c127ffdd3b843b28e3b`.
+The independently exported 16 public npm pairs matched commitment
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`.
+
+The public switch driver completed three switches, one idempotent
+replay and two rejected attempts; the observed rollback took 832.915 ms.
+The restart driver completed 48 fresh planners, two planners overlapping
+switches, and all 16 exact report comparisons on both upgrade and
+rollback. These distinct build profiles exercise local executable
+selection and report stability, not an upgrade between distinct source
+revisions. No package, signing, isolated worker or live service claim
+is established by these measurements.

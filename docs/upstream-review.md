@@ -185,9 +185,14 @@ repository-level directory using the defining props directory and the
 project name. They cover discovery of the existing lock and collection of
 its changed bytes after restore. Renovo's existing central-lock fixture
 covers this input at its publication boundary. It expects a hold with or
-without the generated lock. The next comparison should preserve that hold
-and separately record upstream's selected path, the default sibling case,
-and the result when a nearer props file has no lock setting.
+without the generated lock. The independent fixed-source comparison now
+covers 15 declarations, nine groups, 15 edits and 12 project lock mappings.
+The reviewed candidate finder observed 12 project paths, nine discovered locks
+and six differences in discovery versus the original pin, including default
+siblings and nearer empty props. Native replay covered 12 snapshots and five
+checks in each Git object format; the general central-lock hold remains.
+See [the bounded comparison](providers.md#nuget-lock-ownership) and the separate
+[explicit leaf verification](nuget.md).
 [Candidate lock resolver](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/manager/nuget/lock-file.ts)
 · [Renovo lock controls](../tests/nuget_locks.rs)
 
@@ -203,3 +208,80 @@ pin in place.
 [Helm classifier](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/datasource/helm/url.ts)
 · [Python version datasource](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/datasource/python-version/index.ts)
 · [Terraform provider datasource](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/datasource/terraform-provider/index.ts)
+
+### Cache classification probe at both reviewed revisions
+
+The [cache-scope oracle](../scripts/cache_scope_oracle.py) compares the fixed
+reference and the already reviewed candidate:
+
+~~~sh
+python3 -B scripts/cache_scope_oracle.py "$REFERENCE" "$REVIEWED_CANDIDATE"
+~~~
+
+Both roots must contain separately verified archives and trusted locked
+production dependencies. The script checks their archived runtime sources
+before invoking a bounded Node process. All fetch callbacks return unique
+synthetic values, network entry points are refused, and the upstream file-cache
+writes are confined to an ephemeral directory. No registry request or
+credential is supplied.
+
+The two-revision local comparison on 2026-12-31 passed twelve Helm cases.
+The pinned default repeats the cached result for all twelve; the later
+classifier still admits three canonical HTTPS-equivalent forms, but skips
+cache admission for nine other forms (including arbitrary origins, S3,
+noncanonical paths, query and user-info). It explicitly sets public cache
+policy for Python version and the two fixed public Terraform metadata helpers;
+the generic Terraform registry and provider-supplied hash URL calls retain
+their existing policy. Six repeated callback controls and six namespace/
+private-cache controls passed: different namespaces remain distinct, and a
+private callback cannot read or replace the public entry with identical key
+while private caching is disabled.
+
+This observes reference behavior only. Renovo mounts no shared host package
+cache in the offline worker, and no new cache permissions or connected
+registry operation follow from the upstream policy change. A future private
+cache must bind its entries and lifetime to the independently approved
+repository, job identity/authority and registry scope; generic private
+registry results are not made shareable by a provider's public name. Verify [SEC-10](security.md#security-boundaries-and-evidence) against actual
+worker state and revocation: if a shared private cache is absent, verify that
+absence at runtime, otherwise verify its isolation.
+
+The independent NuGet comparison now covers twelve synthetic project paths
+against the proposed revision, with nine discovered locks and six discovery
+changes relative to the fixed pin. The fixed XML probe checked 15
+declarations; native replay covers twelve snapshots and both local Git object
+formats. See the [NuGet boundary evidence](providers.md#nuget-lock-ownership).
+Central lock regeneration and upstream pin promotion remain separate gates.
+
+## Route changed roots to existing conformance evidence
+
+`python3 -B scripts/conformance_routes.py --compare COMMIT_SHA` validates
+the same pinned recursive inventory, reads but does not execute the candidate
+source, and emits a deterministic JSON plan. Pass `--tree REVIEWED_JSON
+--compare-tree CANDIDATE_JSON` to repeat the decision offline. It reports
+reviewed module identities, added-but-untrusted counts by kind, genuinely
+shared module changes, reference input changes and a fixed route-to-evidence
+map. It distinguishes a changed ancestor tree from a shared source file.
+A new module identifier never becomes a command or a published path; review
+it independently.
+
+The routing table selects the existing manifest, registry, planner, SCM
+and lifecycle evidence and narrow tests for the changed NuGet, cache and
+explicit versioning paths. It requires the complete reference replay after
+any module, shared or reference-input change and calls out unsupported
+comparators for review. A route is the **minimum** affected gate, not a
+proof that all affected behavior has a test. Candidate-specific probes are
+bound to the revision they review; they must not silently run code at a new
+upstream SHA. The scheduled drift summary also reports the route IDs and
+local evidence paths while omitting new untrusted names.
+
+The actual pinned-to-reviewed `7415feefa29e4967ae73567ed702203db69d6aaf`
+tree comparison produced eight changed reviewed modules (one manager,
+three datasources, four platforms), no added unreviewed modules, one
+genuinely shared `lib/config` root and three reference dependency inputs.
+The `lib/modules` root was a changed ancestor of reviewed module trees,
+not an extra unclassified shared leaf. Twelve local conformance routes
+were selected, including the two NuGet review boundaries, cache scope,
+SCM lifecycle and a complete reference replay. Four synthetic route tests
+and seven drift tests passed. This was read-only planning of what to
+recheck at that candidate revision, not an update to the fixed pin.

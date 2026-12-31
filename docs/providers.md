@@ -369,16 +369,18 @@ A case-insensitive text check for `NuGetLockFilePath`,
 conditions, resets and missing custom locks. It does not evaluate MSBuild,
 follow arbitrary imports, regenerate locks or inspect the host filesystem.
 A single-file edit or a dependency-only plan cannot certify lock coverage.
+The separate [NuGet leaf proposal](nuget.md) verifies a closed reviewed
+project and its default or literal custom lock without enabling publication.
 
-The [XML comparison](../scripts/xml_types_oracle.py) stages eight
+The [XML comparison](../scripts/xml_types_oracle.py) stages twelve
 [synthetic project inputs](../scripts/nuget_lock_oracle.py) for the
 pinned extractor under a temporary local directory. It checks the exact
-dependency and lock file list for each project. The expected outcomes
-below distinguish the current reference from behavior inferred from the
-[candidate's tests](https://github.com/renovatebot/renovate/blob/d20d23f28f297b4ff3308e6bb60e7effc05e2a58/lib/modules/manager/nuget/lock-file.spec.ts).
-The candidate code is not executed by this comparison.
+dependency and lock file list for each project. A separate read-only probe
+against the reviewed [follow-up commit](https://github.com/renovatebot/renovate/commit/7415feefa29e4967ae73567ed702203db69d6aaf)
+checks both the lock path selected by its resolver and the lock files
+returned by extraction. That comparison does not alter the reference pin.
 
-| Project | Pinned extractor | Candidate expectation | Renovo patch |
+| Project | Pinned extractor | Follow-up extractor | Renovo patch |
 | --- | --- | --- | --- |
 | Plain project with an unrelated named lock | No lock | No lock | Edit and converge |
 | Named lock for App Web.Core | No lock | No lock | Hold |
@@ -387,12 +389,39 @@ The candidate code is not executed by this comparison.
 | C importing its parent props | No lock | Central lock for C | Hold |
 | D with lowercase project override | No lock | Project-local custom file | Hold |
 | E with empty property reset | Sibling | Sibling | Hold |
+| F with a nearer empty props and an existing default lock | Sibling | Sibling | Hold |
+| G with a nearer empty props and no default lock | No lock | No lock | Hold |
+| H defining a local path after importing parent props | Sibling | Local lock | Hold |
+| I importing parent props after defining a local path | Sibling | Central lock | Hold |
 
 The native replay isolates each project while retaining the lock and
 props evidence. It requires the exact lock-verification diagnostic and
-empty output from both `plan` and `patch` on all seven held projects.
+empty output from both `plan` and `patch` on all eleven held projects.
 The plain project is tested alongside unrelated locks. The probe does
 not run a restore or claim byte parity for lock generation.
+
+A pinned XML capture and the separate follow-up capture completed on
+Linux using Node.js 24.24.0 and pnpm 11.29.1. The pinned extraction
+returned five locks; the follow-up returned nine, with six changed
+discovery decisions. All twelve native snapshot checks passed against
+the baseline Renovo build at `57176f60`. The near-empty props cases
+remain conservatively held even when the follow-up resolver selects a
+default lock absent from the inventory.
+
+To reproduce the follow-up comparison, independently prepare a
+disposable checkout of the follow-up archive with the process in
+[the oracle guide](oracle.md), not the reference checkout. Its source
+archive SHA-256 is
+`d7bd13aeb2a20bcfbe7ed946fa81210f7714cf98f30cff081f69f9c6e8908247`.
+Install its own frozen production dependencies without scripts. The
+[comparison driver](../scripts/nuget_lock_candidate_oracle.py) verifies
+the pinned archive and runtime TypeScript inputs before executing the
+read-only probe. Neither project scripts, MSBuild nor registry lookups
+run during the comparison.
+
+```sh
+python3 -B scripts/nuget_lock_candidate_oracle.py FOLLOW_UP --binary target/release/renovo
+```
 
 ### Reproducing NuGet Git checks without a build
 
@@ -402,7 +431,7 @@ With a trusted local binary, run the standalone replay from the checkout.
 python3 -B scripts/nuget_lock_oracle.py --binary target/debug/renovo
 ```
 
-A successful run reports eight snapshots, five SHA-1 and five SHA-256
+A successful run reports twelve snapshots, five SHA-1 and five SHA-256
 Git cases. In each disposable repository the replay commits the test
 files, then removes the companion files from the work tree and omits
 them from the CLI input. A plain project can still create a local
@@ -1507,3 +1536,35 @@ Renovo uses the source span to replace only `20` with `22` and requires
 the second plan to be empty. This case contributes to the native checks
 and the separate template difference count. It does not contribute to
 the count of matching upstream replacements.
+
+### Offline Quay page catalogs
+
+The one-shot [public Quay lookup](security.md) continues to permit only its
+independently approved first-page operation and reject a continuation.
+A trusted operator with separately acquired, reviewed public or private
+metadata can assemble a complete Quay catalog offline:
+
+~~~sh
+renovo releases-quay-catalog quay.io/team/fixture <<'JSON'
+{"schema":1,"package":"quay.io/team/fixture","pages":[
+ {"request_page":1,"package":"quay.io/team/fixture","response":{"tags":[{"name":"1.3"}],"has_additional":true}},
+ {"request_page":2,"package":"quay.io/team/fixture","response":{"tags":[],"has_additional":false}}
+]}
+JSON
+~~~
+
+Supply all pages in request order, no more than 128 pages or 100 tag records
+per page, and bind every page independently to the exact package. An optional
+response page number must agree with the explicit request number. An empty
+intermediate page is invalid; the final empty page is permitted, matching
+the pinned Redis example. Early termination, inconsistent scope, reordered
+or repeated requests, duplicate keys, malformed tags and unsupported
+response fields fail without publishing a partial inventory. Exact duplicate
+tags retain their last observed position, including across page boundaries,
+so equal-ranked spellings keep the Docker planner's ordering.
+
+The result is a list of raw releases, not authorization or proof that a
+service supplied the pages. The command performs no network I/O and accepts
+no registry credentials, continuation endpoints or permission changes.
+The supervisor must verify acquisition scope, response provenance and
+the enclosing complete plan before using a catalog for lifecycle decisions.

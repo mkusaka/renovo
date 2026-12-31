@@ -39,6 +39,16 @@ jobs:
           package-manager-cache: false
       - run: sudo apt-get update && sudo apt-get install -y mold podman
       - run: cargo build --release --locked --bin renovo --example group_benchmark --example provider_action_history --example provider_memory
+      - name: Install the fixed independent NuGet SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/renovo-dotnet
+        with:
+          dotnet-version: '10.0.405'
+          skip-lts-prepass: true
+          cache: false
+      - name: Compare verified NuGet leaf updates with offline restores
+        run: python3 -B scripts/nuget_leaf_oracle.py --dotnet "$RUNNER_TEMP/renovo-dotnet/dotnet" --binary target/release/renovo
       - name: Measure accepted and rejected provider inventories
         run: |
           for pass in 1 2 3; do
@@ -121,7 +131,8 @@ jobs:
           bash verification/models.sh
       - name: Verify scheduler and permit accounting
         run: >-
-          bash verification/kani.sh single_permit_restoration held_pair_restoration
+          bash verification/kani.sh single_permit_restoration full_width_single_restoration
+          merge_intent_members held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit
           refund_during_cancellation

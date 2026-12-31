@@ -34,6 +34,8 @@ for harness in "$@"; do
         encoded_budget) source_file=encoded_budget.rs ;;
         stream_claims) source_file=stream_claims.rs ;;
         small_pair_restoration) source_file=small_pair.rs ;;
+        full_width_single_restoration) source_file=full_width_single.rs ;;
+        merge_intent_members) source_file=merge_intent.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;
         held_triple_restoration) source_file=held_triple.rs ;;
         refund_accounting) source_file=refund.rs ;;
@@ -59,7 +61,13 @@ for harness in "$@"; do
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
             sha256sum "project/$counter" ;;
-        small_pair.rs|kani.rs) cp "$root/verification/$source_file" project/verification/ ;;
+        merge_intent.rs)
+            counter=src/reconcile/lifecycle/merge_intent/condition.rs
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        small_pair.rs|kani.rs|full_width_single.rs) cp "$root/verification/$source_file" project/verification/ ;;
         *)
             # Append private-state probes without widening production visibility.
             {

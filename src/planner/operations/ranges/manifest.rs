@@ -41,12 +41,10 @@ pub fn inspect_manifest(request: ManifestRequest) -> Result<ManifestReport, Stri
     evaluate(&review, &explicit, &request.manifest, |_| {})
 }
 
-pub(super) fn evaluate(
-    review: &super::super::Review,
-    explicit: &[bool],
+pub(in crate::planner::operations) fn visit(
     manifest: &str,
-    mut skip: impl FnMut(&str),
-) -> Result<ManifestReport, String> {
+    mut visit_entry: impl FnMut(&'static str, &str, &str, &str) -> Result<(), String>,
+) -> Result<usize, String> {
     if manifest.len() > 1_048_576 {
         return Err(INVALID.into());
     }
@@ -68,9 +66,6 @@ pub(super) fn evaluate(
     {
         return Err(INVALID.into());
     }
-    let mut counts = BTreeMap::new();
-    let mut dep = probe("npm", "npm");
-    dep.file = "package.json".into();
     let mut declarations = 0;
     let mut record =
         |section: &'static str, name: &str, package: &str, current: &str| -> Result<(), String> {
@@ -82,18 +77,7 @@ pub(super) fn evaluate(
             {
                 return Err(INVALID.into());
             }
-            dep.name.clear();
-            dep.name.push_str(package);
-            dep.current.clear();
-            dep.current.push_str(current);
-            let (configured, strategy) = decision(review, explicit, &dep, name, section)?;
-            if section == "devDependencies" && strategy != Strategy::Pin {
-                skip(name);
-            }
-            *counts
-                .entry((section, configured, strategy))
-                .or_insert(0usize) += 1;
-            Ok(())
+            visit_entry(section, name, package, current)
         };
     for section in SECTIONS {
         let Some(entries) = root.get(section) else {
@@ -124,6 +108,32 @@ pub(super) fn evaluate(
         }
         record("packageManager", name, name, current)?;
     }
+    Ok(declarations)
+}
+
+pub(super) fn evaluate(
+    review: &super::super::Review,
+    explicit: &[bool],
+    manifest: &str,
+    mut skip: impl FnMut(&str),
+) -> Result<ManifestReport, String> {
+    let mut counts = BTreeMap::new();
+    let mut dep = probe("npm", "npm");
+    dep.file = "package.json".into();
+    let declarations = visit(manifest, |section, name, package, current| {
+        dep.name.clear();
+        dep.name.push_str(package);
+        dep.current.clear();
+        dep.current.push_str(current);
+        let (configured, strategy) = decision(review, explicit, &dep, name, section)?;
+        if section == "devDependencies" && strategy != Strategy::Pin {
+            skip(name);
+        }
+        *counts
+            .entry((section, configured, strategy))
+            .or_insert(0usize) += 1;
+        Ok(())
+    })?;
     Ok(ManifestReport {
         schema: 1,
         full_config_supported: false,

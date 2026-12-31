@@ -248,12 +248,7 @@ impl<'a> Graph<'a> {
     }
 
     fn header(&self) -> String {
-        let mut out = PREFIX.to_owned();
-        if self.dedupe {
-            out.push_str(DEDUPE);
-        }
-        out.push_str("  excludeLinksFromLockfile: false\n\nimporters:\n");
-        out
+        lock_header(self.dedupe)
     }
 
     fn importer(out: &mut String, dir: &str, leaves: &Leaves<'_>) {
@@ -287,31 +282,50 @@ impl<'a> Graph<'a> {
         }
     }
 
-    fn records(&self, mut out: String) -> String {
-        out.push_str("\npackages:\n");
-        for &name in &self.record_order {
-            let leaf = self.leaves[name];
-            let q = quote(name);
-            writeln!(
-                out,
-                "\n  {q}{name}@{}{q}:\n{RESOLUTION}{}}}",
-                leaf.version, leaf.integrity
-            )
-            .unwrap();
-        }
-        out.push_str("\nsnapshots:\n");
-        for &name in &self.record_order {
-            let leaf = self.leaves[name];
-            let q = quote(name);
-            let snapshot = if leaf.section == OPTIONAL {
-                "\n    optional: true"
-            } else {
-                " {}"
-            };
-            writeln!(out, "\n  {q}{name}@{}{q}:{snapshot}", leaf.version).unwrap();
-        }
-        out
+    fn records(&self, out: String) -> String {
+        lock_records(
+            out,
+            self.record_order
+                .iter()
+                .map(|&name| (name, self.leaves[name])),
+        )
     }
+}
+
+fn lock_header(dedupe: bool) -> String {
+    let mut out = PREFIX.to_owned();
+    if dedupe {
+        out.push_str(DEDUPE);
+    }
+    out.push_str("  excludeLinksFromLockfile: false\n\nimporters:\n");
+    out
+}
+
+fn lock_records<'a>(
+    mut out: String,
+    records: impl Iterator<Item = (&'a str, Leaf<'a>)> + Clone,
+) -> String {
+    out.push_str("\npackages:\n");
+    for (name, leaf) in records.clone() {
+        let q = quote(name);
+        writeln!(
+            out,
+            "\n  {q}{name}@{}{q}:\n{RESOLUTION}{}}}",
+            leaf.version, leaf.integrity
+        )
+        .unwrap();
+    }
+    out.push_str("\nsnapshots:\n");
+    for (name, leaf) in records {
+        let q = quote(name);
+        let snapshot = if leaf.section == OPTIONAL {
+            "\n    optional: true"
+        } else {
+            " {}"
+        };
+        writeln!(out, "\n  {q}{name}@{}{q}:{snapshot}", leaf.version).unwrap();
+    }
+    out
 }
 
 /// Supply a reviewed root pair at one base revision. Each release must

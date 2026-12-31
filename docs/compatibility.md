@@ -206,3 +206,112 @@ Both policies have strict internal checks and a configured three-day
 package manager floor. Synchronization is disabled, so the synchronized
 age is null. This does not predict legacy npm command flags or authorize
 an update. The probes neither resolve releases nor start a package manager.
+
+### Candidate policy on real npm manifests
+
+`inspect-best-practices-candidates` accepts a schema 1 JSON object containing
+the original JSON5 `config`, a strict JSON `manifest` string, and an ordered
+`candidates` list. Each candidate has `dep_type`, the local `dep_name`,
+an exact stable `target`, and optional `publication_age_seconds` (null for
+a missing timestamp and a negative integer for a future timestamp). The
+schema and entire manifest must validate; unknown declarations, unsupported
+siblings, workspace/override inputs, non-increasing or unstable versions,
+and rules needing unavailable metadata reject the whole report.
+
+The command computes major/minor/patch relative to each literal numeric
+lower bound. It reports the configured and effective range strategy,
+effective release-age duration, timestamp presence, the **age-only** pending
+decision and the three independent automerge flags/types. Local aliases
+and ordered package rules retain their identities during matching; the
+returned rows expose only these fixed fields in caller order. It does not
+return dependency or group names, authorize an action, predict eligibility
+under every upstream rule, or change the ordinary planner's fail-closed
+behavior. It does not prove that the supplied target exists, classify
+against a resolved lock version, evaluate schedules or vulnerability
+exceptions, resolve replacements, execute post-upgrade tasks, or create PRs.
+
+The pinned best-practices oracle exercises both original public policies
+against actual npm declarations. Each supported literal declaration has one
+synthetic patch, minor and major target. For each, test missing and future
+timestamps, one second before and exactly at the three- and seven-day
+cutoffs including the default 30-minute buffer. The wildcard peer
+declarations remain outside numeric target classification. The oracle
+compares all ordered fields against Renovate and repeats the comparison
+after semantic migration. A successful result does not remove the
+`full_config_supported: false` hold.
+
+### Resolved preset inventory versus native support
+
+The same pinned reference resolves the original ESLint and Pi policies to
+793 and 796 package rules, respectively. Keep the full surface alongside
+the candidate comparisons. These counts are field occurrences, not distinct
+semantics or implementation coverage.
+
+| Effect or matcher | ESLint | Pi |
+| --- | ---: | ---: |
+| Root option names | 15 | 13 |
+| `groupName` | 538 | 540 |
+| `matchSourceUrls` | 464 | 464 |
+| `matchCurrentVersion` | 118 | 118 |
+| `replacementName` | 165 | 165 |
+| `replacementVersion` | 157 | 157 |
+| `replacementNameTemplate` | 5 | 5 |
+| `versioning` | 23 | 23 |
+| `allowedVersions` | 10 | 10 |
+| `pinDigests` | 3 | 3 |
+| `abandonmentThreshold` | 4 | 4 |
+| `semanticCommitType` | 16 | 16 |
+| `prBodyNotes` | 7 | 7 |
+| `changelogUrl` | 8 | 8 |
+| `minimumReleaseAge` | 5 | 10 |
+
+The independent reference inventory is a locked comparison in the public
+best-practices oracle. It does not imply support for a rule's complete
+effects. Replacement selection, arbitrary source/version predicates,
+versioning transitions, abandonments, semantic messages, dashboard
+operations, PR limits, maintenance and approved post-update effects retain
+their own end-to-end acceptance gates. Do not reduce the full policy support
+denominator to the fields exercised by the installed candidate probe.
+
+### Actual candidate group comparison
+
+`inspect-best-practices-candidate-groups` validates the same direct npm
+manifest and ordinary candidate domain, with the digest-pinned upstream
+monorepo catalog as a string in `catalog`. The input candidates have
+`dep_type`, `dep_name`, `target`, an explicitly present `source_url`
+(string or null), and independently reviewed `expected_group_name` and
+`expected_group_slug` (strings or null).
+
+The check uses the complete 536 grouping-rule projection of the pinned
+config bundle, then the two reviewed companion presets and ordered local
+rules. A later literal group name regenerates an already-present slug
+when the rule does not set one, while a previously un-slugged group remains
+un-slugged. Group labels themselves never appear in the response; a mismatch
+returns its input index. Dynamic local group templates, unsupported inferred
+slugs, unknown declarations and an unverified monorepo catalog fail the
+whole request. This is a raw group-field comparison. It does not compare
+the final branch name or publish a group.
+
+The public comparison uses all stable literal declarations and one
+synthetic patch/minor/major target per declaration, with explicit absent
+source metadata. The upstream group labels and slugs are independently
+resolved and fed to the native verifier. It repeats the checks on the
+semantically migrated configuration and runs the separate source URL
+grouping oracle. In particular, the ESLint companion groups and Pi's
+local dev-dependency group must preserve exact labels/slugs and the
+pinned oxlint monorepo assignment must survive a major update. These
+observations are not full-config support or approval to update a lock.
+
+### Local candidate-policy verification
+
+The candidate built with Ohm Rust 1.100.0-18 and mold passed 503 selected
+library and CLI Nextest cases, with 13 environment-dependent cases outside
+that selection. All selected Clippy targets passed with warnings denied.
+The best-practices Python suite passed 32 tests. Against the digest-checked
+Renovate source and both unmodified public JSON5 policies, 252 ESLint and
+108 Pi candidate age/range/merge observations matched, as did 42 ESLint
+and 18 Pi literal group-name/slug observations. The migrated forms matched
+again. The full pinned resolved-policy inventory and existing partial
+probes also passed. These are offline, scoped comparisons; the complete
+original policies, shared lock resolution, publisher and production gates
+remain open.

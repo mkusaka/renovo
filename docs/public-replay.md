@@ -808,6 +808,30 @@ pairs per object format. All 32 waves had one winner and the expected
 ref state. This covers local Git transactions. The integrated CLI and
 remote recovery require independent evidence.
 
+The default rehearsal keeps Git on `/usr/bin:/bin`. An explicitly
+reviewed alternate local Git executable can be selected for additional
+toolchain compatibility checks while preserving the same private
+repository, fixed environment and lack of remotes:
+
+```sh
+python3 -B scripts/public_branches.py "$PUBLIC_CORPUS" --binary "$RENOVO" \
+  --object-format sha256 --git-binary "$TRUSTED_GIT"
+```
+
+The driver adds only the named executable through its private temporary
+tool directory, not the caller's full PATH or Git configuration.
+A local Debian 13 replay with the fixed release candidate
+`3aee7324755dc0650eb8104d73a93108ce7f4f68dff76327e2974366f6f8e226`
+passed the nine selected public branch trials and all 81 group
+rehearsals with both SHA-1 and SHA-256, first under Git 2.47.3 and
+then under Git 2.56.1. Each of the four runs checked 18 contested
+withdrawal/restore waves. Exactly one of four callers won each wave;
+the expected three rejections and the final refs were checked.
+The alternate executable's SHA-256 was
+`97544cf49c1d8cd7e4963e396bea2b7a54c408992c7afbea6ecee013fe51a755`.
+This is local conditional Git recovery, not remote publication or
+production recovery.
+
 ### Four public npm major proposals
 
 The npm history stage also checks the proposed manifests from ESLint

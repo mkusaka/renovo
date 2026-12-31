@@ -1,5 +1,6 @@
 """Build a deterministic preview archive and a CycloneDX lockfile inventory."""
 import argparse
+from contextlib import contextmanager
 import gzip
 import hashlib
 import io
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import stat
 import shutil
+import sys
 import tarfile
 import tomllib
 
@@ -142,12 +144,118 @@ def package(binary, directory):
             shutil.rmtree(work)
 
 
+@contextmanager
+def private_directory(path, *, parent=None):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise ValueError("recovery directory is not privately writable")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def recovery_file(directory, name, limit):
+    before = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    if not stat.S_ISREG(before.st_mode):
+        raise ValueError("invalid recovery file")
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        if (not os.path.samestat(info, before) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o022 or not 0 < info.st_size <= limit):
+            raise ValueError("invalid recovery file")
+        yield source, info.st_size
+
+
+def recovery_digest(directory, name, *, sync=False):
+    with recovery_file(directory, name, 64 << 20) as (source, remaining):
+        digest = hashlib.sha256()
+        while remaining:
+            data = source.read(min(65536, remaining))
+            if not data:
+                raise ValueError("recovery archive shrank")
+            digest.update(data)
+            remaining -= len(data)
+        if source.read(1):
+            raise ValueError("recovery archive grew")
+        if sync:
+            os.fsync(source.fileno())
+        return digest.hexdigest()
+
+
+def check_recovery_manifest(directory, approved, *, sync=False):
+    with recovery_file(directory, "SHA256SUMS", 128) as (source, _):
+        if source.read(129) != f"{approved}  renovo.tar.gz\n".encode():
+            raise ValueError("recovery manifest does not match approved digest")
+        if sync:
+            os.fsync(source.fileno())
+
+
+def recover_previous(directory, staging, approved):
+    """Restore exactly one approved local archive; never guess a previous pair."""
+    if sys.platform != "linux":
+        raise ValueError("preview recovery requires Linux")
+    if not re.fullmatch(r"[a-f0-9]{64}", approved):
+        raise ValueError("invalid approved archive digest")
+    if not re.fullmatch(r"tmp[a-zA-Z0-9_-]{1,61}", staging):
+        raise ValueError("invalid staging directory name")
+    # As with packaging, the operator owns a trusted output directory and
+    # has stopped concurrent readers and writers. No directory scan or
+    # implicit backup selection is performed.
+    with private_directory(directory) as destination:
+        check_recovery_manifest(destination, approved, sync=True)
+        try:
+            previous = recovery_digest(destination, "renovo.tar.gz", sync=True)
+        except FileNotFoundError:
+            previous = None
+        if previous != approved:
+            with private_directory(staging, parent=destination) as source:
+                if recovery_digest(source, "previous.tar.gz", sync=True) != approved:
+                    raise ValueError("recovery archive does not match approved digest")
+                os.replace("previous.tar.gz", "renovo.tar.gz",
+                           src_dir_fd=source, dst_dir_fd=destination)
+                os.fsync(source)
+        else:
+            # A prior recovery may have lost its acknowledgement after
+            # replacing the archive but before syncing staging.
+            try:
+                with private_directory(staging, parent=destination) as source:
+                    os.fsync(source)
+            except FileNotFoundError:
+                pass
+        os.fsync(destination)
+        check_recovery_manifest(destination, approved)
+        if recovery_digest(destination, "renovo.tar.gz") != approved:
+            raise ValueError("recovery did not restore approved archive")
+        return previous != approved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/renovo"))
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--binary", type=Path)
+    operation.add_argument("--recover-previous", metavar="STAGING_DIR",
+                           help="restore previous.tar.gz from one named staging directory")
+    parser.add_argument("--approved-previous", metavar="SHA256",
+                        help="independently established digest of the previous archive")
     parser.add_argument("--out", type=Path, default=Path("target/dist"))
     args = parser.parse_args()
-    package(args.binary, args.out)
+    if args.recover_previous is None:
+        if args.approved_previous is not None:
+            parser.error("--approved-previous requires --recover-previous")
+        package(args.binary or Path("target/release/renovo"), args.out)
+    else:
+        if args.approved_previous is None:
+            parser.error("--recover-previous requires --approved-previous")
+        try:
+            restored = recover_previous(args.out, args.recover_previous, args.approved_previous)
+        except (OSError, ValueError):
+            parser.exit(1, "Preview recovery unconfirmed. Inspect the output pair before retrying.\n")
+        print(json.dumps({"schema": 1, "restored": restored, "archive_sha256": args.approved_previous},
+                         sort_keys=True))
 
 
 if __name__ == "__main__":

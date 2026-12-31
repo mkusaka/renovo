@@ -603,6 +603,169 @@ fn shared_pnpm_roster_updates_all_users_and_one_lock_without_publication() {
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
+fn divergent_shared_request(web_version: &str, web_integrity: &str) -> Value {
+    let mut data = shared_request();
+    data["files"][WEB] = data["files"][WEB]
+        .as_str()
+        .unwrap()
+        .replace(r#""demo":"1.0.0""#, &format!(r#""demo":"{web_version}""#))
+        .into();
+    let lock = data["files"][SHARED].as_str().unwrap();
+    let (before_web, web_and_records) = lock.split_once("  apps/web:\n").unwrap();
+    let web = web_and_records
+        .replacen("specifier: 1.0.0", &format!("specifier: {web_version}"), 1)
+        .replacen("version: 1.0.0", &format!("version: {web_version}"), 1)
+        .replace(
+            "  other@1.0.0:\n",
+            &format!(
+                "  demo@{web_version}:\n    resolution: {{integrity: {web_integrity}}}\n\n  other@1.0.0:\n"
+            ),
+        )
+        .replace(
+            "  other@1.0.0: {}\n",
+            &format!("  demo@{web_version}: {{}}\n\n  other@1.0.0: {{}}\n"),
+        );
+    data["files"][SHARED] = format!("{before_web}  apps/web:\n{web}").into();
+    // Only the API user's original record is selected.
+    data["group"]["updates"] = json!([data["group"]["updates"][1]]);
+    data["trusted"] = json!([data["trusted"][1]]);
+    data
+}
+
+#[test]
+fn shared_pnpm_updates_one_installed_version_without_rewriting_the_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let keep = format!("sha512-{}AA==", "B".repeat(84));
+    let data = divergent_shared_request("1.0.2", &keep);
+    let old = format!("sha512-{}==", "A".repeat(86));
+    let lock = data["files"][SHARED].as_str().unwrap();
+    let (head, _) = lock.split_once("\npackages:\n").unwrap();
+    let head = head
+        .replacen("specifier: 1.0.0", "specifier: 1.1.0", 1)
+        .replacen("version: 1.0.0", "version: 1.1.0", 1);
+    let expected = format!(
+        "{head}\npackages:\n\n  demo@1.0.2:\n    resolution: {{integrity: {keep}}}\n\n  demo@1.1.0:\n    resolution: {{integrity: {INTEGRITY}}}\n\n  other@1.0.0:\n    resolution: {{integrity: {old}}}\n\nsnapshots:\n\n  demo@1.0.2: {{}}\n\n  demo@1.1.0: {{}}\n\n  other@1.0.0: {{}}\n"
+    );
+    let out = cli(dir.path(), WORKSPACE, "weekly", &data);
+    assert!(out.status.success() && out.stderr.is_empty());
+    let patch: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        patch,
+        json!({
+            (API): data["files"][API].as_str().unwrap().replace(r#""demo":"1.0.0""#,r#""demo":"1.1.0""#),
+            (SHARED): expected,
+        })
+    );
+    let plan = |files: &Value| {
+        let input = json!({
+            "files": files,
+            "config": "{groupName:'weekly',packageRules:[{matchFileNames:['apps/web/package.json'],enabled:false}]}",
+            "releases": {"npm:demo":["1.1.0"],"npm:other":["1.0.0"]},
+        });
+        let output = invoke(dir.path(), &["plan"], &input);
+        assert!(output.status.success() && output.stderr.is_empty());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let report = plan(&data["files"]);
+    assert_eq!(report["groups"][0]["checked_files"], json!([API]));
+    assert_eq!(
+        report["workspaces"][0]["shared_lock"]["blockers"],
+        json!(["shared_resolution_disabled"])
+    );
+    let mut applied = data["files"].clone();
+    for (path, source) in patch.as_object().unwrap() {
+        applied[path] = source.clone();
+    }
+    assert_eq!(plan(&applied)["groups"], json!([]));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn shared_pnpm_existing_target_must_keep_its_digest_and_merge_snapshots() {
+    let dir = tempfile::tempdir().unwrap();
+    let keep = format!("sha512-{}AA==", "B".repeat(84));
+    let wrong = divergent_shared_request("1.1.0", &keep);
+    assert!(
+        !cli(dir.path(), WORKSPACE, "weekly", &wrong)
+            .status
+            .success()
+    );
+    let data = divergent_shared_request("1.1.0", INTEGRITY);
+    let out = cli(dir.path(), WORKSPACE, "weekly", &data);
+    assert!(out.status.success() && out.stderr.is_empty());
+    let patch: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 2);
+    assert!(patch.get(WEB).is_none());
+    assert_eq!(
+        patch[SHARED],
+        shared_lock(expected()[SHARED].as_str().unwrap(), "1.1.0")
+    );
+    // Merge into a previously optional target. The required API user turns
+    // just that record's flag off; the untouched manifest stays identical.
+    let mut optional = data.clone();
+    optional["files"][WEB] = optional["files"][WEB]
+        .as_str()
+        .unwrap()
+        .replace(
+            r#""devDependencies":{"demo":"1.1.0","other":"1.0.0"}"#,
+            r#""devDependencies":{"other":"1.0.0"},"optionalDependencies":{"demo":"1.1.0"}"#,
+        )
+        .into();
+    let lock = optional["files"][SHARED].as_str().unwrap().replace(
+        "  apps/web:\n    devDependencies:\n      demo:\n        specifier: 1.1.0\n        version: 1.1.0\n      other:\n        specifier: 1.0.0\n        version: 1.0.0\n",
+        "  apps/web:\n    devDependencies:\n      other:\n        specifier: 1.0.0\n        version: 1.0.0\n    optionalDependencies:\n      demo:\n        specifier: 1.1.0\n        version: 1.1.0\n",
+    );
+    optional["files"][SHARED] = lock
+        .replace("  demo@1.1.0: {}", "  demo@1.1.0:\n    optional: true")
+        .into();
+    let out = cli(dir.path(), WORKSPACE, "weekly", &optional);
+    assert!(out.status.success() && out.stderr.is_empty());
+    let patch: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(patch.get(WEB).is_none());
+    let lock = patch[SHARED].as_str().unwrap();
+    assert!(lock.contains("  demo@1.1.0: {}\n"));
+    assert!(!lock.contains("optional: true"));
+    assert_eq!(lock.matches("  demo@1.1.0:").count(), 2);
+}
+
+#[test]
+fn distinct_old_versions_can_share_a_single_verified_target_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let keep = format!("sha512-{}AA==", "B".repeat(84));
+    let mut data = divergent_shared_request("1.0.2", &keep);
+    let mut other = data["group"]["updates"][0].clone();
+    other["dep"]["file"] = WEB.into();
+    other["dep"]["current"] = "1.0.2".into();
+    data["group"]["updates"].as_array_mut().unwrap().push(other);
+    let mut receipt = data["trusted"][0].clone();
+    receipt["file"] = WEB.into();
+    data["trusted"].as_array_mut().unwrap().push(receipt);
+    let out = cli(dir.path(), WORKSPACE, "weekly", &data);
+    assert!(out.status.success() && out.stderr.is_empty());
+    let patch: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 3);
+    assert_eq!(
+        patch[SHARED],
+        shared_lock(expected()[SHARED].as_str().unwrap(), "1.1.0")
+    );
+    let mut bad = data.clone();
+    bad["group"]["updates"][1]["dep"]["current"] = "1.0.0".into();
+    assert!(!cli(dir.path(), WORKSPACE, "weekly", &bad).status.success());
+}
+
+#[test]
+fn shared_pnpm_retains_the_all_users_rule_for_each_exact_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = divergent_shared_request("1.0.0", &format!("sha512-{}AA==", "B".repeat(84)));
+    // A forged second record for the same installed version cannot be
+    // used to avoid the existing requirement that both users move.
+    assert!(!cli(dir.path(), WORKSPACE, "weekly", &data).status.success());
+    let mut data = shared_request();
+    data["group"]["updates"] = json!([data["group"]["updates"][1]]);
+    data["trusted"] = json!([data["trusted"][1]]);
+    assert!(!cli(dir.path(), WORKSPACE, "weekly", &data).status.success());
+}
+
 #[test]
 fn local_workspace_links_survive_native_plan_verification_and_replan() {
     let dir = tempfile::tempdir().unwrap();

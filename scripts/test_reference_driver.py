@@ -127,6 +127,8 @@ report_stage scripts/empty_groups_oracle.py
         for failures in [
             "", "shadow.py", "mixed_shadow.py", "manager_schedule_oracle.py", "manager_age_oracle.py",
             "pr_limits_oracle.py",
+            "exact_versioning_oracle.py npm_timestamp_matrix.py best_practices_oracle.py",
+            "public_migration_inventory.py public_pi_digest.py public_pnpm_age.py public_pnpm_age_guards.py",
             "docker_calendar_oracle.py", "group_case_oracle.py public_replay.py",
             "cargo_inheritance_oracle.py python_types_oracle.py group_benchmark.py",
         ]:

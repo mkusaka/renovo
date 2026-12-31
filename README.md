@@ -43,6 +43,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Manifest fuzzing](fuzz/README.md)
 - [Implementation log](docs/implementation-log.md)
 - [Provider inventory delta](docs/provider-inventory.md)
+- [Per-capability provider evidence](docs/provider-capabilities.md)
 - [Workspace graph](docs/workspaces.md)
 - [Provider protocol](docs/protocol.md)
 - [Planner semantics](docs/planner.md)
@@ -71,6 +72,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `releases-for DATASOURCE PACKAGE` checks a package-specific registry response, including a chart selected from a Helm index.
 - `releases-for-plan DATASOURCE PACKAGE` uses the same identity checks and keeps Docker release order for [equally ranked tags](docs/providers.md#docker-differential-replay).
+- `releases-quay-catalog PACKAGE` joins independently acquired [complete Quay pages](docs/providers.md#offline-quay-page-catalogs) without granting another lookup.
 - [Compare provider versions](docs/protocol.md#offline-provider-comparison) or [replay public snapshots](docs/public-replay.md) offline.
 - `lookup --check-route` [validates a route offline](docs/security.md#check-one-route-before-provisioning-a-credential). Supply only the job and grant, with no bearer field. Success reports one checked route. It does not consume an approval or contact a registry.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
@@ -89,6 +91,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `review-docker-digest` checks a source-bound Docker update with separately supplied registry evidence. It returns a digest and counts only.
 - `verify-pnpm GROUP BASE_SHA` reconstructs [pnpm v9-format leaf updates](docs/pnpm.md). `branch-pnpm GROUP BASE_SHA` also checks the repository layout before creating a local branch.
 - `verify-pnpm-workspace GROUP BASE_SHA` returns an [offline shared pnpm proposal](docs/pnpm.md#explicit-shared-lock-proposal) for an explicit leaf-only roster. It never creates a branch.
+- `verify-nuget-lock GROUP BASE_SHA` returns a [reviewed NuGet leaf proposal](docs/nuget.md) for one explicit project and lock. It never runs MSBuild or creates a branch.
 - `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).
 - `branch-npm-verified GROUP BASE_SHA` also checks npm archive bytes. `branch-verified GROUP BASE_SHA` requires byte evidence for every supplied npm, Cargo and Bundler lock update.

@@ -3,7 +3,9 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import shlex
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -156,6 +158,24 @@ class PublicBranches(unittest.TestCase):
         self.assertGreater(stale[2], 0)
         self.assertEqual(actual, ("refs/heads/renovo/demo", self.tip, 0))
         self.assertFalse(self.workdir.exists())
+
+    def test_explicit_git_binary_is_used_instead_of_inheriting_its_directory(self):
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            marker = base / "used"
+            wrapper = base / "pinned executable"
+            wrapper.write_text("#!/bin/sh\nprintf x >> " + shlex.quote(str(marker))
+                               + '\nexec /usr/bin/git "$@"\n')
+            wrapper.chmod(0o700)
+            self.assertEqual(branches.trial(CLI, FILES, git_binary=wrapper), 1)
+            self.assertGreater(marker.stat().st_size, 0)
+            self.assertFalse(self.workdir.exists())
+
+    def test_invalid_git_binary_is_rejected_before_cli_calls(self):
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                branches.trial(CLI, FILES, git_binary=Path(directory))
+        self.assertFalse(self.calls)
 
     def test_symbolic_retries_are_rejected_without_retargeting_or_writing(self):
         self.assertEqual(branches.trial(CLI, FILES, "sha256"), 1)

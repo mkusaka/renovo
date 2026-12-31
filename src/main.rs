@@ -110,6 +110,18 @@ fn run() -> Result<(), String> {
             io::stdin().lock(),
         )?);
     }
+    if command == Some("inspect-best-practices-candidate-groups") && args.len() == 1 {
+        let error = "invalid or unsupported npm candidate grouping";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &planner::operations::candidate_groups::inspect(request).map_err(|_| error)?,
+        );
+    }
+    if command == Some("inspect-best-practices-candidates") && args.len() == 1 {
+        let error = "invalid or unsupported npm candidate policy";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::candidates::inspect(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-best-practices-ranges")
         && args.len() == 2
         && args[1] == "--manifest"
@@ -352,6 +364,7 @@ fn run() -> Result<(), String> {
                     | "branch-yarn"
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
+                    | "verify-nuget-lock"
                     | "branch-pnpm"
                     | "verify-workspace"
                     | "branch-workspace"
@@ -419,6 +432,9 @@ fn run() -> Result<(), String> {
             )?),
             Some("verify-pnpm-workspace") => {
                 output(&renovo::publish::pnpm_workspace(&bytes, name, base)?)
+            }
+            Some("verify-nuget-lock") => {
+                output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
             }
             Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
                 &bytes,
@@ -656,7 +672,7 @@ fn run() -> Result<(), String> {
                         | "scm"
                 ),
                 1
-            ) | (Some("patch" | "releases"), 2)
+            ) | (Some("patch" | "releases" | "releases-quay-catalog"), 2)
                 | (Some("releases-for" | "releases-for-plan"), 3)
                 | (
                     Some(
@@ -749,6 +765,13 @@ fn run() -> Result<(), String> {
         return output(&report);
     }
     match command {
+        Some("releases-quay-catalog") => {
+            let package = args[1].to_str().ok_or("invalid package")?;
+            return output(
+                &renovo::registry::planning_quay_pages(package, &data)
+                    .map_err(|_| "invalid metadata")?,
+            );
+        }
         Some("releases-for" | "releases-for-plan") => {
             let source = args[1].to_str().ok_or("invalid datasource")?;
             let package = args[2].to_str().ok_or("invalid package")?;

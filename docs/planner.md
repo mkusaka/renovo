@@ -1560,6 +1560,30 @@ peer roles. A compatible release may require no manifest edit. The npm
 range oracle compares explicit mode with the same 13 reviewed default
 cases, excluding lock-only changes from manifest expectations.
 
+### Exact literal versioning
+
+Select explicit `versioning: "exact"` at the root or in a pre-lookup package
+rule to keep the extracted current value unchanged. The pinned exact
+comparator uses literal equality and never reports one version as greater
+than another. Native planning must therefore not apply numeric parsing or
+a manager's fallback version ranking to the selected declaration.
+
+A nonempty usable release catalog is still required. An absent or empty
+catalog withholds completeness and blocks affected groups; it cannot imply
+that an existing PR is obsolete. A nonempty catalog need not contain the
+current literal: the fixed Renovate lookup likewise proposes no ordinary
+update in that case. Numeric current-version constraints, current-age
+selectors, allowed-version constraints and range strategy on exact inputs
+remain conservatively unsupported. Exact mode does not enable new manifest
+grammar, digest operations or a different public lookup route.
+
+The independent [exact comparator oracle](../scripts/exact_versioning_oracle.py)
+exercises the pinned lookup pipeline with nine synthetic observations. The
+native replay covers eight already extractable npm current values, including
+range-like and prerelease spellings, plus an incomplete-catalog control. The
+opaque nonnumeric upstream observation does not imply support for extracting
+npm dist-tags.
+
 The default `versioning` is `semver`. Select the narrower numeric subset of
 `loose` explicitly for managers whose extracted pins use one or two decimal
 components. For example:

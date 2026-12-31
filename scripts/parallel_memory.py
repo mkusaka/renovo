@@ -85,7 +85,7 @@ def mixed_case(count, colocated):
     return data, audit
 
 
-def measure(binary, count, *, mixed=False):
+def measure(binary, count, *, mixed=False, sample_cost=False):
     binary = Path(binary).resolve(strict=True)
     cases = []
     for colocated, make, audit in ((True, fixture, verify), (False, dense_fixture, verify_dense)):
@@ -94,7 +94,8 @@ def measure(binary, count, *, mixed=False):
         else:
             data = make(count)
         cases.append(audited(binary, data, audit, count))
-    return dict(updates_per_plan=count, **observe(binary, cases * 2))
+    observer = observe_usage if sample_cost else observe
+    return dict(updates_per_plan=count, **observer(binary, cases * 2))
 
 
 def audited(binary, data, audit, *args):
@@ -108,7 +109,7 @@ def audited(binary, data, audit, *args):
     return data, hashlib.sha256(report).digest()
 
 
-def measure_workspaces(binary):
+def measure_workspaces(binary, *, sample_cost=False):
     binary = Path(binary).resolve(strict=True)
     cases = []
     declarations = {}
@@ -116,7 +117,8 @@ def measure_workspaces(binary):
         data, count, total = ownership(profile)
         cases.append(audited(binary, data, check_ownership, profile, count, total))
         declarations[profile] = total
-    return dict(workload="workspace", declarations=declarations, **observe(binary, cases))
+    observer = observe_usage if sample_cost else observe
+    return dict(workload="workspace", declarations=declarations, **observer(binary, cases))
 
 
 class NoOverlappingSample(ValueError):
@@ -153,7 +155,60 @@ def observe_tail(binary, cases, *, output_limit=OUTPUT_LIMIT):
     return _observe(binary, cases, output_limit, include_tail=True)
 
 
-def _observe(binary, cases, output_limit, *, include_tail):
+# A large scheduling gap is unobserved, not a zero-memory interval. Retain
+# only consecutive successful sweeps of the same live processes.
+MAX_SAMPLE_GAP_NS = 50_000_000
+
+
+class SampleCost:
+    def __init__(self):
+        self.previous = None
+        self.intervals = 0
+        self.observed_ns = 0
+        self.rss_twice_kib_ns = 0
+        self.pss_twice_kib_ns = 0
+
+    def gap(self):
+        self.previous = None
+
+    def sample(self, timestamp, active, rss, pss):
+        previous = self.previous
+        if previous is not None:
+            then, ids, prev_rss, prev_pss = previous
+            elapsed = timestamp - then
+            if elapsed <= 0:
+                raise ValueError("nonincreasing memory sample clock")
+            if ids == active and elapsed <= MAX_SAMPLE_GAP_NS:
+                # Integer trapezoid numerator, with a factor of two retained
+                # until reporting. This estimates sampled windows only.
+                self.intervals += 1
+                self.observed_ns += elapsed
+                self.rss_twice_kib_ns += (rss + prev_rss) * elapsed
+                self.pss_twice_kib_ns += (pss + prev_pss) * elapsed
+        self.previous = timestamp, active, rss, pss
+
+    def report(self, elapsed_ns, count):
+        if elapsed_ns <= 0 or self.observed_ns > elapsed_ns:
+            raise ValueError("invalid observed batch duration")
+        denominator = 2 * (1 << 20) * 1_000_000_000
+        return dict(
+            verified_plans=count,
+            elapsed_ns=elapsed_ns,
+            throughput_plans_per_second=count * 1_000_000_000 / elapsed_ns,
+            sampled_intervals=self.intervals,
+            sampled_window_ns=self.observed_ns,
+            # No accepted interval yields no memory estimate, not zero.
+            sampled_rss_gib_seconds=self.rss_twice_kib_ns / denominator if self.intervals else None,
+            sampled_pss_gib_seconds=self.pss_twice_kib_ns / denominator if self.intervals else None,
+        )
+
+
+def observe_usage(binary, cases, *, output_limit=OUTPUT_LIMIT):
+    """Opt in to sampled memory-time and verified batch throughput."""
+    return _observe(binary, cases, output_limit, include_tail=True, sample_cost=True)
+
+
+def _observe(binary, cases, output_limit, *, include_tail, sample_cost=False):
     if len(cases) != 4:
         raise ValueError("expected four audited plans")
     if type(output_limit) is not int or output_limit <= 0:
@@ -169,6 +224,8 @@ def _observe(binary, cases, output_limit, *, include_tail):
         children = []
         captures = []
         deadline = time.monotonic() + OBSERVATION_SECONDS
+        cost = SampleCost() if sample_cost else None
+        started_ns = time.monotonic_ns() if cost is not None else None
         for source, _ in tasks:
             child = subprocess.Popen([binary, "plan"], stdin=source, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, env={})
@@ -196,6 +253,8 @@ def _observe(binary, cases, output_limit, *, include_tail):
                         raise ValueError("unexpected process image")
                     rows.append(rollup((proc / "smaps_rollup").read_text()))
             except (FileNotFoundError, ProcessLookupError) as error:
+                if cost is not None:
+                    cost.gap()
                 # Procfs can lose an exiting child's entries before poll
                 # observes the exit. Check every exit status and report below.
                 reading_proc = error.filename in (str(proc / "exe"), str(proc / "smaps_rollup"))
@@ -213,6 +272,8 @@ def _observe(binary, cases, output_limit, *, include_tail):
                     raise
                 continue
             except (OSError, ValueError):
+                if cost is not None:
+                    cost.gap()
                 if include_tail:
                     exited = child.poll() is not None
                 else:
@@ -223,10 +284,15 @@ def _observe(binary, cases, output_limit, *, include_tail):
             if len(rows) == len(active) and not any(c.poll() is not None for c in active):
                 width = len(active)
                 samples, peak_rss, peak_pss = widths.get(width, (0, 0, 0))
-                widths[width] = (samples + 1, max(peak_rss, sum(row[0] for row in rows)),
-                                 max(peak_pss, sum(row[1] for row in rows)))
-            elif not include_tail:
-                break
+                rss, pss = sum(row[0] for row in rows), sum(row[1] for row in rows)
+                widths[width] = (samples + 1, max(peak_rss, rss), max(peak_pss, pss))
+                if cost is not None:
+                    cost.sample(time.monotonic_ns(), tuple(child.pid for child in active), rss, pss)
+            else:
+                if cost is not None:
+                    cost.gap()
+                if not include_tail:
+                    break
             sweep_end = min(deadline, time.monotonic() + 0.002)
             drain_until(selector, sweep_end, output_limit)
             time.sleep(max(0, sweep_end - time.monotonic()))
@@ -238,14 +304,17 @@ def _observe(binary, cases, output_limit, *, include_tail):
                 raise ValueError("planner failed")
             if capture.digest.digest() != digest:
                 raise ValueError("concurrent report drift")
-        if not widths:
+        if not widths and cost is None:
             raise NoOverlappingSample("no complete overlapping sample")
         if include_tail:
-            return {"by_active_count": {
+            result = {"by_active_count": {
                 str(width): dict(complete_sweeps=samples, sampled_peak_sum_rss_kib=peak_rss,
                                  sampled_peak_sum_pss_kib=peak_pss)
                 for width, (samples, peak_rss, peak_pss) in sorted(widths.items())
             }}
+            if cost is not None:
+                result["sampled_cost"] = cost.report(time.monotonic_ns() - started_ns, len(children))
+            return result
         samples, peak_rss, peak_pss = widths[4]
         return dict(simultaneous_plans=4, complete_sweeps=samples,
                     sampled_peak_sum_pss_kib=peak_pss, sampled_peak_sum_rss_kib=peak_rss)
@@ -257,9 +326,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mixed", action="store_true", help="compare colocated and separated manager inputs")
     mode.add_argument("--workspace", action="store_true", help="sample four distinct workspace ownership profiles")
+    parser.add_argument("--sample-cost", action="store_true",
+                        help="report partial sampled GiB-seconds and verified batch throughput")
     args = parser.parse_args()
     try:
-        result = measure_workspaces(args.binary) if args.workspace else measure(args.binary, 4096, mixed=args.mixed)
+        result = (measure_workspaces(args.binary, sample_cost=args.sample_cost) if args.workspace
+                  else measure(args.binary, 4096, mixed=args.mixed, sample_cost=args.sample_cost))
         if args.mixed:
             result["workload"] = "mixed"
         print(json.dumps(result))

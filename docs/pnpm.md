@@ -285,26 +285,33 @@ packages:
   A peer must be backed by a required direct pin in the same importer.
   The unchanged constraint must cover its original and proposed versions.
   A dependency in another member cannot supply the binding.
-  Each importer retains its declaration section. A shared snapshot must
-  contain `optional: true` exactly when all its importers use
+  Each importer retains its declaration section. A shared snapshot
+  for one exact external package and version must contain
+  `optional: true` exactly when all users of that record use
   `optionalDependencies`. Any production or development user requires an
   empty snapshot. This applies to updated and unchanged leaves alike.
 - Each workspace has at most 256 direct declarations. The manifests
   together and the lock each have a 1 MiB limit, individual manifests
   have a 256 KiB limit and the marker has a 64 KiB limit.
 - The original v9 lock must reproduce exactly, including empty importer
-  maps and unchanged packages. All users of a package must agree on one
-  exact external version and move together. Supply one independent
-  receipt per file and package, plus one compressed archive per unique
-  updated package. The receipts must agree on the new version and digest.
+  maps and unchanged packages. A package may have distinct exact
+  versions in different importers. All users of the same original
+  package/version record must move together; users of other versions
+  keep their installed record. Supply one independent receipt per file
+  and package, plus one compressed archive per unique updated package.
+  The receipts for a package must agree on the new version and digest.
+  When that target is already installed, its existing digest must match
+  the receipt. Snapshot optionalness is then recomputed from the retained
+  and updated users of each exact version.
 
 pnpm sorts importer declarations by package name, but sorts packages
 and snapshots by the complete record key. In the pinned pnpm 11.29.1
 probe, `demo` preceded `demo-a` in the importer, while `demo-a@1.0.0`
 preceded `demo@1.0.0` in both record maps. The same distinction applied
 to scoped names. Both leaf commands bind original integrity fields and
-emit records in that order. They compare the name plus its separator
-because each package has only one version. A separate 11-importer
+emit records in that order. Shared records compare the complete
+name and version, including the separator. This preserves the integrity
+of an untouched version when another record moves. A separate 11-importer
 offline fixture confirmed directory ordering across hyphens, dots,
 nested paths, digits and underscores.
 
@@ -331,8 +338,29 @@ The runs use indented, inline and unindented lists respectively.
 Two archives cover three receipts in each run.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies
-that a partial update, a replay against the updated base, positional
-archives and an unknown dependency field are rejected.
+that a partial update of a shared exact version, a replay against the
+updated base, positional archives and an unknown dependency field are rejected.
+Two additional workspaces exercise a package with different installed
+versions: updating only one to a new version, and merging into a target
+already used by another importer. The comparison uses separate generated
+base and reference workspaces, requires exactly one manifest plus the
+shared lock to change, checks empty replan under the scoped rule and
+requires another frozen lockfile-only check.
+
+### Distinct installed version evidence
+
+At code revision `66e1105`, official stable Rust 1.101.0 and mold
+passed all 28 focused Nextest cases, with no skips, and focused Clippy.
+The pnpm 11.29.1 replay passed the existing direct, optional, mixed
+and virtual workspace controls plus two distinct-version cases. In one,
+only the API importer advances and a different installed web version
+retains its original package record. In the other, API merges into the
+web importer's existing target record after matching its integrity.
+Both byte comparisons, scoped replans and offline frozen lockfile-only
+checks passed. The web manifest remained unchanged in both cases.
+The prior baseline at `57176f60` explicitly rejected these two valid
+proposals. The complete-owner check for an exact original record and
+the ordinary planner's shared-resolution hold remain in place.
 
 ### Isolated replay evidence
 

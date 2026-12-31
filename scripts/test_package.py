@@ -134,6 +134,175 @@ class Package(unittest.TestCase):
             self.assertNotEqual(archive.read_bytes(), previous)
             self.assertNotEqual(sums.read_bytes(), manifest)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux local preview recovery")
+    def test_recovery_cli_restores_after_process_exit_and_confirms_retry(self):
+        import hashlib
+        from tempfile import TemporaryDirectory
+        from package import package
+
+        interrupted = """
+import os
+from pathlib import Path
+import runpy
+import sys
+from unittest.mock import patch
+
+replace = Path.replace
+
+def stop(source, destination):
+    result = replace(source, destination)
+    if source.name == "renovo.tar.gz":
+        os._exit(72)
+    return result
+
+sys.argv = sys.argv[1:]
+with patch.object(Path, "replace", stop):
+    runpy.run_path(sys.argv[0], run_name="__main__")
+raise AssertionError("archive replacement was not reached")
+"""
+        script = Path(__file__).with_name("package.py")
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            binary, output = base / "binary", base / "out"
+            binary.write_bytes(b"previous")
+            package(binary, output)
+            archive, sums = output / "renovo.tar.gz", output / "SHA256SUMS"
+            previous, manifest = archive.read_bytes(), sums.read_bytes()
+            approved = hashlib.sha256(previous).hexdigest()
+            binary.write_bytes(b"candidate")
+            result = subprocess.run([sys.executable, "-B", "-c", interrupted, str(script),
+                                     "--binary", str(binary), "--out", str(output)],
+                                    capture_output=True, timeout=10)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (72, b"", b""))
+            self.assertNotEqual(archive.read_bytes(), previous)
+            self.assertEqual(sums.read_bytes(), manifest)
+            backup, = output.glob("*/previous.tar.gz")
+            self.assertEqual(backup.read_bytes(), previous)
+            untouched = backup.parent / "unrelated"
+            untouched.write_bytes(b"preserve")
+
+            command = [sys.executable, "-B", str(script), "--out", str(output),
+                       "--recover-previous", backup.parent.name, "--approved-previous"]
+            for digest, restored in (("0" * 64, None), (approved, True), (approved, False)):
+                with self.subTest(digest=digest, restored=restored):
+                    result = subprocess.run([*command, digest], capture_output=True, timeout=10)
+                    if digest != approved:
+                        self.assertEqual((result.returncode, result.stdout), (1, b""))
+                        self.assertEqual(backup.read_bytes(), previous)
+                        self.assertNotEqual(archive.read_bytes(), previous)
+                    else:
+                        self.assertEqual((result.returncode, result.stderr), (0, b""))
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report, {"schema": 1, "archive_sha256": approved, "restored": restored})
+                        self.assertIs(report["restored"], restored)
+                        self.assertEqual((archive.read_bytes(), sums.read_bytes()), (previous, manifest))
+                        self.assertFalse(backup.exists())
+                    self.assertEqual(untouched.read_bytes(), b"preserve")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux local preview recovery")
+    def test_recovery_rejects_ambiguous_inputs_without_replacing_archive(self):
+        import hashlib
+        import os
+        from tempfile import TemporaryDirectory
+        from package import recover_previous
+
+        approved = hashlib.sha256(b"previous").hexdigest()
+        for kind in ("manifest", "backup", "linked-backup", "linked-stage", "linked-archive",
+                     "writable-stage", "traversal", "missing-backup"):
+            with self.subTest(kind=kind), TemporaryDirectory() as temp:
+                base = Path(temp)
+                output = base / "out"
+                output.mkdir(mode=0o700)
+                archive = output / "renovo.tar.gz"
+                archive.write_bytes(b"candidate")
+                manifest = output / "SHA256SUMS"
+                manifest.write_text(f"{approved}  renovo.tar.gz\n")
+                stage = output / "tmpfixture"
+                stage.mkdir(mode=0o700)
+                backup = stage / "previous.tar.gz"
+                backup.write_bytes(b"previous")
+                if kind == "manifest":
+                    manifest.write_bytes(b"wrong manifest")
+                elif kind == "backup":
+                    backup.write_bytes(b"wrong backup")
+                elif kind in ("linked-backup", "linked-archive"):
+                    destination = base / "other"
+                    destination.write_bytes(b"previous" if kind == "linked-backup" else b"candidate")
+                    path = backup if kind == "linked-backup" else archive
+                    path.unlink()
+                    path.symlink_to(destination)
+                elif kind == "linked-stage":
+                    other = base / "other"
+                    stage.rename(other)
+                    stage.symlink_to(other, target_is_directory=True)
+                elif kind == "writable-stage":
+                    stage.chmod(0o777)
+                elif kind == "missing-backup":
+                    backup.unlink()
+                selected = "../" + stage.name if kind == "traversal" else stage.name
+                before = archive.lstat()
+                with self.assertRaises((OSError, ValueError)):
+                    recover_previous(output, selected, approved)
+                self.assertEqual(archive.read_bytes(), b"candidate")
+                self.assertTrue(os.path.samestat(archive.lstat(), before))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux local preview recovery")
+    def test_recovery_can_restore_an_absent_archive_only_with_matching_previous_pair(self):
+        import hashlib
+        from tempfile import TemporaryDirectory
+        from package import recover_previous
+
+        approved = hashlib.sha256(b"previous").hexdigest()
+        with TemporaryDirectory() as temp:
+            output = Path(temp)
+            stage = output / "tmpfixture"
+            stage.mkdir(mode=0o700)
+            (stage / "previous.tar.gz").write_bytes(b"previous")
+            archive = output / "renovo.tar.gz"
+            with self.assertRaises(FileNotFoundError):
+                recover_previous(output, stage.name, approved)
+            self.assertFalse(archive.exists())
+            (output / "SHA256SUMS").write_text(f"{approved}  renovo.tar.gz\n")
+            self.assertTrue(recover_previous(output, stage.name, approved))
+            self.assertEqual(archive.read_bytes(), b"previous")
+            stage.rmdir()
+            self.assertFalse(recover_previous(output, stage.name, approved))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux local preview recovery")
+    def test_recovery_sync_failure_does_not_acknowledge_and_can_be_retried(self):
+        import errno
+        import hashlib
+        import os
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from package import recover_previous
+
+        approved = hashlib.sha256(b"previous").hexdigest()
+        with TemporaryDirectory() as temp:
+            output = Path(temp)
+            stage = output / "tmpfixture"
+            stage.mkdir(mode=0o700)
+            (stage / "previous.tar.gz").write_bytes(b"previous")
+            archive = output / "renovo.tar.gz"
+            archive.write_bytes(b"candidate")
+            (output / "SHA256SUMS").write_text(f"{approved}  renovo.tar.gz\n")
+            sync = os.fsync
+
+            def fail_stage_sync(fd):
+                if os.path.samestat(os.fstat(fd), stage.stat()):
+                    raise OSError(errno.EIO, "synthetic directory sync failure")
+                return sync(fd)
+
+            with patch("package.os.fsync", side_effect=fail_stage_sync):
+                with self.assertRaises(OSError):
+                    recover_previous(output, stage.name, approved)
+            self.assertEqual(archive.read_bytes(), b"previous")
+            with patch("package.os.fsync", side_effect=fail_stage_sync):
+                with self.assertRaises(OSError):
+                    recover_previous(output, stage.name, approved)
+            self.assertFalse(recover_previous(output, stage.name, approved))
+            self.assertEqual(archive.read_bytes(), b"previous")
+
     def test_refuses_ambiguous_previous_outputs(self):
         from tempfile import TemporaryDirectory
         from package import package

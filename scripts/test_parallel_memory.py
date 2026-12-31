@@ -264,3 +264,58 @@ class WorkspaceProfiles(unittest.TestCase):
                 self.assertEqual(result, {"updates_per_plan": 4, "simultaneous_plans": 4})
                 self.assertEqual(audit.call_count, 2)
                 self.assertEqual(observe.call_args.args[1], [("first", 1), ("second", 2)] * 2)
+
+class SampledCost(unittest.TestCase):
+    def test_integrates_only_consecutive_same_population_intervals(self):
+        from parallel_memory import MAX_SAMPLE_GAP_NS, SampleCost
+
+        gib_kib = 1 << 20  # One GiB in KiB.
+        cost = SampleCost()
+        cost.sample(0, (1, 2), gib_kib, gib_kib // 2)
+        cost.sample(10_000_000, (1, 2), 2 * gib_kib, gib_kib)
+        # A changed active set is not attributed to the previous width.
+        cost.sample(20_000_000, (1,), gib_kib, gib_kib // 2)
+        cost.sample(30_000_000, (1,), gib_kib, gib_kib // 2)
+        cost.gap()
+        cost.sample(40_000_000, (1,), gib_kib, gib_kib // 2)
+        cost.sample(40_000_000 + MAX_SAMPLE_GAP_NS + 1, (1,), gib_kib, gib_kib // 2)
+        result = cost.report(1_000_000_000, 4)
+        self.assertEqual(result["sampled_intervals"], 2)
+        self.assertEqual(result["sampled_window_ns"], 20_000_000)
+        self.assertAlmostEqual(result["sampled_rss_gib_seconds"], 0.025)
+        self.assertAlmostEqual(result["sampled_pss_gib_seconds"], 0.0125)
+        self.assertEqual(result["throughput_plans_per_second"], 4)
+
+    def test_no_interval_is_unknown_and_clock_regression_is_rejected(self):
+        from parallel_memory import SampleCost
+
+        cost = SampleCost()
+        cost.sample(1, (1,), 100, 50)
+        result = cost.report(1_000_000, 4)
+        self.assertIsNone(result["sampled_rss_gib_seconds"])
+        self.assertIsNone(result["sampled_pss_gib_seconds"])
+        self.assertEqual(result["sampled_window_ns"], 0)
+        with self.assertRaisesRegex(ValueError, "nonincreasing"):
+            cost.sample(1, (1,), 100, 50)
+        with self.assertRaisesRegex(ValueError, "duration"):
+            cost.report(0, 4)
+
+    def test_no_overlap_retains_verified_throughput_only(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        from parallel_memory import observe_usage
+
+        cases = [(b"input", hashlib.sha256(b"report").digest())]*4
+
+        def spawn(*_args, **_kwargs):
+            child = Mock(stdout=pipe_output(b"report"))
+            child.poll.return_value = 0
+            child.wait.return_value = 0
+            return child
+
+        with patch("parallel_memory.subprocess.Popen", side_effect=spawn):
+            result = observe_usage("unused", cases)
+        self.assertEqual(result["by_active_count"], {})
+        self.assertIsNone(result["sampled_cost"]["sampled_pss_gib_seconds"])
+        self.assertGreater(result["sampled_cost"]["throughput_plans_per_second"], 0)
+        self.assertEqual(result["sampled_cost"]["verified_plans"], 4)

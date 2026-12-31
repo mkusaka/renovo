@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Generate capability evidence for every identifier at the pinned Renovate revision.
+
+This is a coverage ledger, not a success counter: rows describe the narrow
+contract present in the tree. Unknown or unclassified behavior remains open.
+"""
+import argparse
+from collections import defaultdict
+import difflib
+from pathlib import Path
+import re
+import sys
+
+from provider_inventory import ROOT, SEPARATE, fixture_ids, upstream_ids
+
+REPORT = ROOT / "docs" / "provider-capabilities.md"
+
+# Only these explicitly reviewed public planning paths select their own
+# fixed registry endpoint, and all still require an operator's exact permits.
+PUBLIC = {
+    "npm": {"npm"},
+    "bun": {"npm"},
+    "cargo": {"crate"},
+    "bundler": {"rubygems"},
+    "gomod": {"go", "golang-version"},
+}
+
+# Record an independently reviewable *narrower* lock contract, not a yes/no
+# claim about complete lock generation. Runtime evidence is revision-bound.
+LOCK = {
+    "npm": ("lockfile.md", "npm offline worker and selected leaf checks; shared npm, pnpm, Yarn profiles"),
+    "bun": ("lockfile.md", "verified Bun graph/leaf profiles"),
+    "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
+    "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
+    "gomod": ("providers.md", "reviewed Go graph/sum controls"),
+    "pip_requirements": ("providers.md", "reviewed pip hash controls"),
+    "terraform": ("providers.md", "reviewed provider lock controls"),
+    "nuget": ("nuget.md", "explicit single-project leaf lock verification; general restore and publication held"),
+}
+
+# The enum is deliberately small. Other pinned versioning modules require
+# separate conformance evidence even where a provider parses similar strings.
+VERSION_MODES = {
+    "Semver": "semver",
+    "Npm": "npm",
+    "Exact": "exact",
+    "Loose": "loose",
+    "Docker": "docker",
+    "DockerRounded": "docker-rounded",
+    "DockerCalendar": "docker-calendar",
+}
+
+VERSION_TESTS = {
+    "semver": ("scripts/semver_oracle.py", "SemVer selection controls"),
+    "exact": ("scripts/exact_versioning_oracle.py", "literal nonadvancing selection and incomplete catalogs"),
+    "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
+    "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
+    "loose": ("src/planner/versioning.rs", "restricted numeric pins; matching precision"),
+}
+
+PLATFORMS = {
+    "github": ("github-replay.json", "read-only reconciliation; separately approved stage/draft"),
+    "gitlab": ("gitlab-replay.json", "offline reconciliation and approved read-only status"),
+    "bitbucket-server": ("bitbucket-server-replay.json", "offline reconciliation"),
+    "bitbucket": ("bitbucket-replay.json", "offline reconciliation"),
+    "gitea": ("gitea-replay.json", "offline reconciliation"),
+    "forgejo": ("forgejo-replay.json", "offline reconciliation"),
+    "azure": ("azure-replay.json", "offline reconciliation"),
+    "codecommit": ("codecommit-replay.json", "offline reconciliation"),
+    "gerrit": ("gerrit-replay.json", "offline reconciliation"),
+    "scm-manager": ("scm-manager-replay.json", "offline reconciliation"),
+    "local": (None, "local Git ref and checked tree operations; no PR reader"),
+}
+
+
+def closed_routes(source):
+    block = re.search(r"^allow_pairs! \{\n(.*?)^\}", source, re.M | re.S)
+    if not block:
+        raise ValueError("missing lookup policy block")
+    # Reject a changed grammar instead of silently hiding an unparsed row.
+    rows = []
+    pattern = r'\s*\("([A-Za-z0-9_.-]+)", "([A-Za-z0-9_.-]+)"\),'
+    for line in block[1].splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(pattern, line)
+        if not match:
+            raise ValueError("malformed lookup policy row")
+        rows.append(match.groups())
+    if not rows or len(rows) != len(set(rows)):
+        raise ValueError("missing or duplicate lookup policy rows")
+    return set(rows)
+
+
+def version_modes(source):
+    block = re.search(r"enum Versioning \{(.*?)\n\}", source, re.S)
+    if not block:
+        raise ValueError("missing native versioning enum")
+    modes = re.findall(r"^\s*([A-Z][A-Za-z0-9]*),$", block[1], re.M)
+    if len(modes) != len(set(modes)) or set(modes) != VERSION_MODES.keys():
+        raise ValueError("review changed native versioning modes")
+    return {VERSION_MODES[mode] for mode in modes}
+
+
+def names(values):
+    return ", ".join(sorted(values)) if values else "None recorded"
+
+
+def render(root=ROOT):
+    upstream = (root / "docs" / "upstream.md").read_text(encoding="utf-8")
+    fixtures = fixture_ids(root)
+    managers = upstream_ids(upstream, "Manager")
+    datasources = upstream_ids(upstream, "Datasource")
+    versions = upstream_ids(upstream, "Versioning")
+    platforms = upstream_ids(upstream, "Platform")
+    routes = closed_routes((root / "src/isolation/lookup.rs").read_text(encoding="utf-8"))
+    modes = version_modes((root / "src/planner/versioning.rs").read_text(encoding="utf-8"))
+    if (set(SEPARATE) != managers - fixtures["Manager"]
+            or not set(PUBLIC) <= managers
+            or not set(LOCK) <= managers
+            or set(PLATFORMS) != platforms
+            or not set(VERSION_TESTS) <= (versions & modes)):
+        raise ValueError("review changed capability inventory")
+    for manager, source in routes:
+        if manager not in fixtures["Manager"] or source not in fixtures["Datasource"]:
+            raise ValueError("route lacks a reviewed fixture identifier")
+    for manager, sources in PUBLIC.items():
+        if not all((manager, source) in routes for source in sources):
+            raise ValueError("public policy lacks a closed route")
+    for test, _ in SEPARATE.values():
+        if not (root / "tests" / test).is_file():
+            raise ValueError("missing specialized adapter evidence")
+    for evidence, _ in list(LOCK.values()):
+        if not (root / "docs" / evidence).is_file():
+            raise ValueError("missing lock boundary evidence")
+    for evidence, _ in VERSION_TESTS.values():
+        if not (root / evidence).is_file():
+            raise ValueError("missing versioning evidence")
+    for fixture, _ in PLATFORMS.values():
+        if fixture and not (root / "fixtures" / fixture).is_file():
+            raise ValueError("missing platform fixture")
+
+    by_manager, by_source = defaultdict(set), defaultdict(set)
+    for manager, source in routes:
+        by_manager[manager].add(source)
+        by_source[source].add(manager)
+
+    lines = [
+        "# Provider capability evidence", "",
+        "Generated by `python3 scripts/provider_capabilities.py --write`.",
+        "Verify offline with no flags. The [reference inventory](upstream.md) sets the row denominator.",
+        "The [engineering register](acceptance.md) keeps full acceptance open.",
+        "", "Every pinned identifier has one row. **No row establishes full parity.**",
+        "The manifest and release fixtures exercise one supported grammar or response shape.",
+        "A closed route describes a scope-check contract, not a live registry connection.",
+        "A public planning endpoint also requires explicit operator permits.",
+        "A lock entry identifies only the narrow separately documented contract.",
+        "A missing entry is unclassified, not permission to publish or a claim of absence.",
+        "", "## Manager capabilities", "",
+        "| Pinned manager | Manifest/adapter evidence | Closed metadata sources | Explicit public planning | Lock evidence |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for manager in sorted(managers):
+        if manager in fixtures["Manager"]:
+            manifest = "[literal fixture, plan/edit/replan](../tests/provider_matrix.rs)"
+        else:
+            test, contract = SEPARATE[manager]
+            manifest = f"[{contract}](../tests/{test})"
+        lock = "Unclassified"
+        if manager in LOCK:
+            evidence, contract = LOCK[manager]
+            lock = f"[{contract}]({evidence})"
+        lines.append(f"| {manager} | {manifest} | {names(by_manager[manager])} | "
+                     f"{names(PUBLIC.get(manager))} | {lock} |")
+
+    lines += [
+        "", "## Datasource capabilities", "",
+        "| Pinned datasource | Response evidence | Closed manager scopes | Explicit public planning |",
+        "| --- | --- | --- | --- |",
+    ]
+    for source in sorted(datasources):
+        page = "[single-page fixture](../tests/registry_matrix.rs)" if source in fixtures["Datasource"] else "Unclassified"
+        public = {manager for manager, sources in PUBLIC.items() if source in sources}
+        lines.append(f"| {source} | {page} | {names(by_source[source])} | {names(public)} |")
+
+    lines += [
+        "", "## Versioning capabilities", "",
+        "| Pinned versioning module | Explicit native mode | Narrow evidence |",
+        "| --- | --- | --- |",
+    ]
+    for mode in sorted(versions):
+        evidence = "Unclassified separate comparator"
+        if mode in VERSION_TESTS:
+            test, contract = VERSION_TESTS[mode]
+            evidence = f"[{contract}](../{test})"
+        lines.append(f"| {mode} | {'Present' if mode in modes else 'Not classified as a separate mode'} | {evidence} |")
+    lines += ["", f"Additional local modes outside the pinned identifiers: {names(modes - versions)}.",
+              "", "## Platform capabilities", "",
+              "| Pinned platform | Current narrow operation contract | Evidence |",
+              "| --- | --- | --- |"]
+    for platform in sorted(platforms):
+        fixture, contract = PLATFORMS[platform]
+        evidence = f"[offline fixture](../fixtures/{fixture})" if fixture else "[local Git checks](architecture.md#local-git-publication)"
+        lines.append(f"| {platform} | {contract} | {evidence} |")
+    lines += [
+        "", "## Acceptance boundary", "",
+        "The next implementation slice must add behavioral coverage with a concrete",
+        "reference input and runtime result, not change a cell merely to claim completion.",
+        "All required scope, isolation, lifecycle, recovery and production-equivalent",
+        "evidence is recorded separately. Revisit this ledger when the fixed reference,",
+        "fixture contracts, dispatch policy or native versioning vocabulary changes.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+    generated = render()
+    if args.write:
+        REPORT.write_text(generated, encoding="utf-8")
+        return 0
+    old = REPORT.read_text(encoding="utf-8") if REPORT.exists() else ""
+    if old == generated:
+        return 0
+    sys.stdout.writelines(difflib.unified_diff(
+        old.splitlines(True), generated.splitlines(True), fromfile="checked-in", tofile="current"))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

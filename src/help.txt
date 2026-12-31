@@ -31,6 +31,7 @@ Planning, provider and SCM data
   releases DATASOURCE
   releases-for DATASOURCE PACKAGE
   releases-for-plan DATASOURCE PACKAGE
+  releases-quay-catalog PACKAGE
   scm
   snapshot PATH...
 
@@ -39,6 +40,8 @@ Configuration and inspection
   inspect-best-practices-ages [--npm-checks]
   inspect-best-practices-groups
   inspect-best-practices-ranges [--manifest]
+  inspect-best-practices-candidates
+  inspect-best-practices-candidate-groups
   inspect-config
   inspect-go-sums
   inspect-maintenance UNIX_SECONDS

@@ -1,7 +1,8 @@
 //! Explicit, offline whole-workspace proposals. The supervisor supplies the
 //! original literal roster and authenticates all inputs at one revision.
 use super::{
-    Archive, BAD, Files, Graph, Group, LOCK, Leaves, MANIFEST, Release, key, publish, stable,
+    Archive, BAD, DEDUPE, Files, Graph, Group, LOCK, Leaf, Leaves, MANIFEST, OPTIONAL, PREFIX,
+    RESOLUTION, Release, key, lock_header, lock_records, publish, stable,
 };
 use crate::lockfile::{parse, shared};
 use semver::{Version, VersionReq};
@@ -12,6 +13,8 @@ const MARKER: &str = "pnpm-workspace.yaml";
 const LIMIT: usize = 1024 * 1024;
 type Documents<'a> = BTreeMap<&'a str, (&'a str, Value)>;
 type Importers<'a> = BTreeMap<&'a str, Leaves<'a>>;
+type RecordKey<'a> = (&'a str, &'a str);
+type Records<'a> = BTreeMap<RecordKey<'a>, Leaf<'a>>;
 
 // Accept the same three literal list layouts observed during workspace
 // discovery. Split only on exact separators. The shared literal parser
@@ -107,11 +110,11 @@ fn matches_workspace(range: &str, version: &Version) -> bool {
     }
 }
 
-// There is exactly one version and one integrity field per external
-// package, even when different importers use different dependency sections.
-fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), String> {
+// Each distinct package/version record owns its integrity and optional
+// status. Importer declarations remain indexed by the bare name.
+fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Records<'a>), String> {
     let mut names = BTreeMap::new();
-    let mut packages = Leaves::new();
+    let mut packages = Records::new();
     let mut importers = Importers::new();
     let mut total = 0;
     for (&dir, (_, manifest)) in docs {
@@ -138,30 +141,86 @@ fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), S
             if leaf.link_target.is_some() {
                 continue;
             }
-            let record = packages.entry(name).or_insert(leaf);
-            if record.version != leaf.version {
+            if names.contains_key(name) {
                 return Err(BAD.into());
             }
-            // Keep per-importer roles intact. The shared snapshot is optional
-            // only when every importer uses the optional section.
-            if record.section == super::OPTIONAL {
-                record.section = leaf.section;
-            }
+            merge_record(&mut packages, name, leaf);
         }
         importers.insert(dir, dependencies);
-    }
-    if names.keys().any(|name| packages.contains_key(name)) {
-        return Err(BAD.into());
     }
     Ok((importers, packages))
 }
 
-fn render(graph: &Graph<'_>, importers: &Importers<'_>) -> String {
-    let mut out = graph.header();
-    for (dir, leaves) in importers {
-        Graph::importer(&mut out, dir, leaves);
+fn merge_record<'a>(records: &mut Records<'a>, name: &'a str, leaf: Leaf<'a>) {
+    let record = records.entry((name, leaf.version)).or_insert(leaf);
+    // A snapshot is optional only when every user of this exact record
+    // uses the optional section.
+    if record.section == OPTIONAL {
+        record.section = leaf.section;
     }
-    graph.records(out)
+}
+
+fn order<'a>(records: &Records<'a>) -> Vec<RecordKey<'a>> {
+    let mut keys: Vec<_> = records.keys().copied().collect();
+    keys.sort_unstable_by(|(a, av), (b, bv)| {
+        a.bytes()
+            .chain(*b"@")
+            .chain(av.bytes())
+            .cmp(b.bytes().chain(*b"@").chain(bv.bytes()))
+    });
+    keys
+}
+
+struct SharedGraph<'a> {
+    records: Records<'a>,
+    record_order: Vec<RecordKey<'a>>,
+    dedupe: bool,
+}
+
+impl<'a> SharedGraph<'a> {
+    fn capture(mut records: Records<'a>, lock: &'a str) -> Result<Self, String> {
+        if records.is_empty() {
+            return Err(BAD.into());
+        }
+        let mut digests = lock
+            .lines()
+            .filter_map(|row| row.strip_prefix(RESOLUTION)?.strip_suffix('}'));
+        let record_order = order(&records);
+        for &key in &record_order {
+            let (name, version) = key;
+            let record = records.get_mut(&key).ok_or(BAD)?;
+            let digest = digests.next().ok_or(BAD)?;
+            let basename = name.rsplit('/').next().ok_or(BAD)?;
+            let resolved = format!("https://registry.npmjs.org/{name}/-/{basename}-{version}.tgz");
+            if !crate::lockfile::provenance(&resolved, digest) {
+                return Err(BAD.into());
+            }
+            record.integrity = digest;
+        }
+        if digests.next().is_some() {
+            return Err(BAD.into());
+        }
+        Ok(Self {
+            records,
+            record_order,
+            dedupe: lock
+                .strip_prefix(PREFIX)
+                .is_some_and(|s| s.starts_with(DEDUPE)),
+        })
+    }
+
+    fn render(&self, importers: &Importers<'_>) -> String {
+        let mut out = lock_header(self.dedupe);
+        for (dir, leaves) in importers {
+            Graph::importer(&mut out, dir, leaves);
+        }
+        lock_records(
+            out,
+            self.record_order
+                .iter()
+                .map(|key| (key.0, self.records[key])),
+        )
+    }
 }
 
 pub(crate) fn propose(
@@ -172,14 +231,23 @@ pub(crate) fn propose(
 ) -> Result<Files, String> {
     let lock = snapshot.get(LOCK).filter(|s| s.len() <= LIMIT).ok_or(BAD)?;
     let docs = documents(snapshot)?;
-    let (mut importers, leaves) = collect(&docs)?;
-    let mut graph = Graph::capture(leaves, lock)?;
-    if render(&graph, &importers) != *lock {
+    let (mut importers, records) = collect(&docs)?;
+    let graph = SharedGraph::capture(records, lock)?;
+    if graph.render(&importers) != *lock {
         return Err(BAD.into());
     }
     shared::verify_archives(group, trusted, archives)?;
+    let directories = docs
+        .iter()
+        .map(|(&dir, &(file, _))| (file, dir))
+        .collect::<BTreeMap<_, _>>();
     let mut users = BTreeSet::new();
-    let mut updated = BTreeSet::new();
+    let mut updates = BTreeMap::<RecordKey<'_>, (&str, &str)>::new();
+    let mut integrities: BTreeMap<_, _> = graph
+        .records
+        .iter()
+        .map(|(&key, leaf)| (key, leaf.integrity))
+        .collect();
     for release in trusted {
         let Release::Npm {
             package,
@@ -191,19 +259,33 @@ pub(crate) fn propose(
         else {
             return Err(BAD.into());
         };
-        users.insert((file.as_str(), package.as_str()));
-        // verify_archives requires identical targets for repeated names.
-        if updated.insert(package) {
-            let leaf = graph.leaves.get_mut(package.as_str()).ok_or(BAD)?;
-            if stable(version)? <= stable(leaf.version)? || leaf.integrity == integrity {
-                return Err(BAD.into());
-            }
-            leaf.version = version;
-            leaf.integrity = integrity;
+        let dir = directories.get(file.as_str()).ok_or(BAD)?;
+        let leaf = importers[*dir].get(package.as_str()).ok_or(BAD)?;
+        if leaf.link_target.is_some() {
+            return Err(BAD.into());
+        }
+        let key = (package.as_str(), leaf.version);
+        let old = graph.records.get(&key).ok_or(BAD)?;
+        if stable(version)? <= stable(leaf.version)? || old.integrity == integrity {
+            return Err(BAD.into());
+        }
+        // An already installed target must agree with the independent
+        // receipt. Never rewrite the integrity of an unchanged record.
+        let target = (version.as_str(), integrity.as_str());
+        if integrities
+            .insert((package.as_str(), target.0), target.1)
+            .is_some_and(|previous| previous != target.1)
+            || updates
+                .insert(key, target)
+                .is_some_and(|previous| previous != target)
+            || !users.insert((file.as_str(), package.as_str()))
+        {
+            return Err(BAD.into());
         }
     }
     let mut patch = publish::reconstruct(group, snapshot)?;
     let mut remaining = LIMIT;
+    let mut records = Records::new();
     for (dir, dependencies) in &mut importers {
         let (file, original) = &docs[dir];
         let mut expected = None;
@@ -211,14 +293,18 @@ pub(crate) fn propose(
             if leaf.link_target.is_some() {
                 continue;
             }
-            let next = graph.leaves[name].version;
-            if leaf.version != next {
+            // Moving an exact record still requires all its users. Users
+            // of another installed version are independent and untouched.
+            if let Some(&(next, _)) = updates.get(&(name, leaf.version)) {
                 if !users.remove(&(*file, name)) {
                     return Err(BAD.into());
                 }
                 expected.get_or_insert_with(|| original.clone())[leaf.section][name] = next.into();
                 leaf.version = next;
             }
+            let mut record = *leaf;
+            record.integrity = *integrities.get(&(name, leaf.version)).ok_or(BAD)?;
+            merge_record(&mut records, name, record);
         }
         let text = patch.get(*file).unwrap_or(&snapshot[*file]);
         remaining = remaining.checked_sub(text.len()).ok_or(BAD)?;
@@ -234,7 +320,12 @@ pub(crate) fn propose(
             }
         }
     }
-    let next_lock = render(&graph, &importers);
+    let next_lock = SharedGraph {
+        record_order: order(&records),
+        records,
+        dedupe: graph.dedupe,
+    }
+    .render(&importers);
     if !users.is_empty() || next_lock.len() > LIMIT {
         return Err(BAD.into());
     }

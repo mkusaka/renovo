@@ -3,6 +3,7 @@ from collections import Counter
 import sys
 from urllib.request import urlopen
 
+from conformance_routes import plan as conformance_plan
 from provider_inventory import ROOT, fixture_ids
 from upstream import REPO, REVISION, checked_revision, inventory, metadata, reference_delta, reviewed, tree
 
@@ -94,6 +95,14 @@ def report():
         print("\nReview the toolchain and frozen dependency installation before replaying comparisons.")
     if counts or files or inputs:
         print(f"\nReview the delta with `python3 scripts/upstream.py --compare {head}`.")
+    routes = conformance_plan(before, after, original, current, fixture_ids(ROOT))
+    if routes["required_routes"]:
+        print("\n### Minimum affected conformance routes\n")
+        print("These are local evidence paths, not instructions from upstream or a substitute for full replay.")
+        for route, evidence in routes["required_routes"].items():
+            print(f"- `{route}`: `{evidence}`")
+        if routes["added_unreviewed"]:
+            print("New modules require independent review; candidate identifiers are not replay instructions.")
     print("\nTree changes include tests and documentation. No pin has been updated.")
 
 

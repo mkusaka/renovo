@@ -18,6 +18,15 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold "$work/combined.rs" -o "$w
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/kani.rs -o "$work/pair"
 "$work/pair" --exact concrete_permit_restoration
 
+# Independently exercise the default queue with an arbitrary-width request.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/full_width_single.rs -o "$work/single"
+"$work/single" --exact concrete_full_width_single_restoration
+
+# Exercise the production all-member fold without the surrounding JSON
+# and SCM structures. The symbolic check uses the same assertions.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/merge_intent.rs -o "$work/intent"
+"$work/intent" --exact concrete_merge_intent_members
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

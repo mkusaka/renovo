@@ -18,12 +18,12 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | P9 | [Native literal readers and editors](providers.md), Yarn Classic and Bun verified leaf branches, Cargo graph edits and checked pip hashes | Broader native lock graphs and remaining priority managers |
 | P10 | 117 matching manager names plus seven specialized adapters, 88 registry fixtures and scoped SCM snapshots | Broader real grammars, authentication, platform operations and behavioral parity |
 | P11 | Dashboard approval presets, scoped checks and GitHub lifecycle reads | Live SCM enforcement and lifecycle parity |
-| P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
+| P12 | Verified upstream tree diff and [fixed affected conformance routes](upstream-review.md#route-changed-roots-to-existing-conformance-evidence) | Expand narrower provider coverage and validate reference refresh without changing the reviewed pin |
 | P13 | Bounded libFuzzer campaign, properties and targeted scheduler, dispatch and output budget mutations | Longer sanitizer runs and broader mutation campaigns |
 | P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for admission under load, stream accounting and arbitrary two-permit refunds | Unrestricted concurrent queue histories and runtime checks |
 | P15 | Planning RSS, [paired upstream grouping](benchmark.md#paired-grouping-worker-observations), latency gates and measured worker cgroups | Validate representative production workloads and aggregate memory under contention |
-| P16 | Operator CLI, redacted inspection, shadow comparison and 160 local Git rollback trials | Live recovery rehearsal, production shadow runs and operational evidence |
-| P17 | Linux offline rebuild comparison, lockfile SBOM, pre-signing review and reversible activation | [Verify real signed artifacts](release.md#review-a-signed-pair), production authorization, promotion and release |
+| P16 | Operator CLI, redacted inspection, shadow comparison, local Git rollback and checked native preview recovery | Representative automated read-only shadow, isolation and disposable recovery evidence; actual production authorization external to the engineering gate |
+| P17 | Linux offline rebuild comparison, lockfile SBOM, pre-signing review and reversible activation | Automated supported-target package/reproducibility/provenance verification and upgrade/rollback; external human-only signing identity, publishing and production approval excluded, not passed |
 
 ## Decisions and experiments
 

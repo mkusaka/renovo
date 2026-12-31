@@ -663,6 +663,15 @@ def replay(root, binary):
                 [binary, "releases-for-plan", "docker", "bitnami/redis"], env={}, cwd=work,
                 input=json.dumps(page).encode(), capture_output=True, check=True, timeout=30)
             require(json.loads(result.stdout) == names)
+        package = "quay.io/bitnami/redis"
+        catalog = dict(schema=1, package=package, pages=[
+            dict(request_page=index, package=package, response=page)
+            for index, page in enumerate(pages, 1)
+        ])
+        result = subprocess.run(
+            [binary, "releases-quay-catalog", package], env={}, cwd=work,
+            input=json.dumps(catalog).encode(), capture_output=True, check=True, timeout=30)
+        require(json.loads(result.stdout) == [name for names, _ in quay for name in names])
         for case in CASES:
             check(binary, case, work)
             if case.renovo != case.upstream:

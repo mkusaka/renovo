@@ -54,7 +54,7 @@ pub(super) fn supports(rule: &Map<String, Value>) -> bool {
             .any(|key| rule.contains_key(*key)))
 }
 
-fn validated(review: &super::Review) -> Result<&Config, String> {
+pub(super) fn validated(review: &super::Review) -> Result<&Config, String> {
     let cfg = &review.settings;
     if !review.age_probes_supported
         || cfg.managers.iter().any(|(manager, opts)| {
@@ -212,7 +212,7 @@ pub fn inspect_npm_checks(source: &str) -> Result<NpmChecks, String> {
 }
 
 impl Decision {
-    fn new(
+    pub(super) fn new(
         manager: &'static str,
         datasource: &'static str,
         dep_type: Option<&'static str>,
@@ -232,6 +232,15 @@ impl Decision {
     }
 
     fn apply(&mut self, cfg: &Config, dep: &Dependency) -> Result<(), &'static str> {
+        self.apply_named(cfg, dep, &dep.name)
+    }
+
+    pub(super) fn apply_named(
+        &mut self,
+        cfg: &Config,
+        dep: &Dependency,
+        dep_name: &str,
+    ) -> Result<(), &'static str> {
         if let Some(age) = cfg.minimum_release_age {
             self.age_seconds = age.0;
             self.age_source = Source::Repository;
@@ -263,7 +272,7 @@ impl Decision {
         }
         for rule in &cfg.package_rules {
             if (rule.minimum_release_age.is_none() && rule.minimum_release_age_buffer.is_none())
-                || !rule.matches(dep, None, &dep.name, self.dep_type)
+                || !rule.matches(dep, None, dep_name, self.dep_type)
                 || rule
                     .match_update_types
                     .as_ref()

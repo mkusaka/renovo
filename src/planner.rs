@@ -1213,6 +1213,14 @@ fn plan_eligible(
             .rev()
             .find_map(|r| r.versioning)
             .unwrap_or(default_mode);
+        let exact = matches!(mode, Versioning::Exact);
+        if exact
+            && applicable.iter().any(|rule| {
+                rule.match_current_version.is_some() || rule.match_current_age.is_some()
+            })
+        {
+            return Err("exact versioning cannot evaluate current version or age selectors".into());
+        }
         let npm = matches!(mode, Versioning::Npm);
         if npm && (dep.datasource != "npm" || !matches!(dep.manager.as_str(), "npm" | "bun")) {
             return Err("npm versioning requires an npm or Bun manifest".into());
@@ -1241,7 +1249,11 @@ fn plan_eligible(
         let ruby_range = dep.manager == "bundler"
             && dep.datasource == "rubygems"
             && (prefix.starts_with("~>") || prefix.starts_with(">="));
-        let (current, flavor) = if calendar {
+        let (current, flavor) = if exact {
+            // Literal exact strings have no numeric ordering. Do not let a
+            // manager's numeric fallback turn them into ordinary updates.
+            (None, "")
+        } else if calendar {
             (mode.current(&dep.current), "")
         } else if cargo_requirement || ruby_range || action_tool.is_some() {
             (numeric_pin(raw), "")
@@ -1402,20 +1414,33 @@ fn plan_eligible(
         }
         // Config validation forbids update-type selectors on rangeStrategy.
         // The effective strategy is therefore identical across all kinds.
-        let projection = policies[0]
-            .range_strategy
-            .or_else(|| npm.then_some(RangeStrategy::Auto))
-            .or_else(|| ruby_range.then_some(RangeStrategy::Replace))
-            .map(|strategy| {
-                let section = if matches!(strategy, RangeStrategy::Auto) {
-                    Some(sections.declaration(dep, files)?.section)
-                } else {
-                    None
-                };
-                Projection::resolve(strategy, dep, mode, prefix, raw, section)
-            })
-            .transpose()?;
-        if matches!(dep.manager.as_str(), "npm" | "bun")
+        let projection = if exact {
+            if policies
+                .iter()
+                .any(|policy| policy.range_strategy.is_some() || policy.allowed.is_some())
+            {
+                return Err(
+                    "exact versioning cannot evaluate numeric constraints or range strategy".into(),
+                );
+            }
+            None
+        } else {
+            policies[0]
+                .range_strategy
+                .or_else(|| npm.then_some(RangeStrategy::Auto))
+                .or_else(|| ruby_range.then_some(RangeStrategy::Replace))
+                .map(|strategy| {
+                    let section = if matches!(strategy, RangeStrategy::Auto) {
+                        Some(sections.declaration(dep, files)?.section)
+                    } else {
+                        None
+                    };
+                    Projection::resolve(strategy, dep, mode, prefix, raw, section)
+                })
+                .transpose()?
+        };
+        if !exact
+            && matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.current.contains(" || ")
             && !projection.is_some_and(Projection::widens_peer)
         {
@@ -1438,6 +1463,37 @@ fn plan_eligible(
         } else {
             &dep.name
         };
+        if exact {
+            if dep.current.is_empty() || dep.current.chars().any(char::is_control) {
+                return Err("invalid exact version".into());
+            }
+            // Exact versioning never orders or advances a release. A nonempty
+            // catalog is still required so an absent lookup cannot authorize
+            // pruning an otherwise desired group.
+            if let Some(rows) = &mut preflight {
+                for (kind, policy) in KINDS.iter().zip(&policies) {
+                    policy.named_key(dep, kind, dep_name, dep_type)?;
+                }
+                rows[i] = true;
+                continue;
+            }
+            let missing = !releases.get(&lookup).is_some_and(|versions| {
+                versions
+                    .iter()
+                    .any(|version| !version.is_empty() && !version.chars().any(char::is_control))
+            });
+            if missing {
+                unusable_catalog = true;
+                warnings.insert(format!("{lookup}: missing releases"));
+            }
+            for (kind, policy) in KINDS.iter().zip(&policies) {
+                let key = policy.named_key(dep, kind, dep_name, dep_type)?;
+                if missing && policy.enabled {
+                    blocked.insert(key);
+                }
+            }
+            continue;
+        }
         // Public scope selection stops at the same point as an offline
         // release read, after the effective rules and schedules are known.
         if let Some(rows) = &mut preflight {

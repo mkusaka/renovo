@@ -160,3 +160,31 @@ class PublicMixedPerformance(unittest.TestCase):
         with patch.object(mixed, "run_plan", return_value=({}, raw)):
             with self.assertRaisesRegex(ValueError, "expected nonempty public plan"):
                 mixed.serial("binary", (b"input",), 20, 10)
+
+class PublicSampleCost(unittest.TestCase):
+    def test_cost_rounds_use_identical_audited_digest_inputs_and_remain_separate(self):
+        cases = [b"npm", b"go", b"cargo", b"ruby"]
+        fingerprints = [hashlib.sha256(row).hexdigest() for row in cases]
+        serial = dict(peak_rss_kib=17, slowest_ms=0.25)
+        concurrent = dict(child_peaks_kib=[10, 11, 12, 13],
+                          sum_child_peaks_kib=46, slowest_ms=1)
+        observed = dict(by_active_count={},
+                        sampled_cost=dict(sampled_rss_gib_seconds=None,
+                                          sampled_pss_gib_seconds=None,
+                                          verified_plans=4))
+        with patch.object(mixed, "snapshots", return_value=tuple(cases)), \
+                patch.object(mixed, "executable", side_effect=[
+                    ("new", "new-digest", "new-version"), ("old", "old-digest", "old-version")]), \
+                patch.object(mixed, "serial", return_value=(fingerprints, serial)), \
+                patch.object(mixed, "concurrent_batch", return_value=concurrent), \
+                patch.object(mixed, "verify_executable"), \
+                patch.object(mixed, "observe_usage", return_value=observed) as observer:
+            result = mixed.measure(Path("corpus"), Path("catalog"), Path("new"),
+                                   Path("old"), 20, 10, 50, sample_cost=True)
+        expected = list(zip(cases, [bytes.fromhex(digest) for digest in fingerprints]))
+        self.assertEqual(observer.call_args_list, [
+            call("old", expected, output_limit=mixed.OUTPUT_LIMIT),
+            call("new", expected, output_limit=mixed.OUTPUT_LIMIT),
+        ])
+        self.assertEqual(result["sampled_cost_rounds"], {"baseline": [observed], "candidate": [observed]})
+        self.assertEqual(result["candidate"]["concurrent"]["sum_child_peaks_kib"], 46)

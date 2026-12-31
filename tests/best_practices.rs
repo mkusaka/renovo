@@ -364,3 +364,137 @@ fn manifest_range_projection_rejects_partial_or_ambiguous_inputs() {
     }
     assert!(!manifest_counts("{}", "{}").status.success());
 }
+
+#[test]
+fn actual_candidate_policy_preserves_alias_rule_precedence_and_age_boundaries() {
+    let raw = r#"{
+        extends:['config:best-practices'],minimumReleaseAge:'7 days',
+        rangeStrategy:'bump',automerge:true,platformAutomerge:false,automergeType:'branch',
+        packageRules:[{matchDepNames:['alias'],matchPackageNames:['synthetic-private'],
+            matchUpdateTypes:['patch'],minimumReleaseAge:'1 day',
+            automerge:false,automergeType:'label',platformAutomerge:true}]
+    }"#;
+    let manifest = r#"{
+        "dependencies":{"runtime":"1.2.3"},
+        "devDependencies":{"alias":"npm:synthetic-private@^1.2.3"}
+    }"#;
+    let cases = [
+        ("devDependencies", "alias", "1.2.4", Some(88199)),
+        ("devDependencies", "alias", "1.2.4", Some(88200)),
+        ("devDependencies", "alias", "1.3.0", Some(261000)),
+        ("dependencies", "runtime", "2.0.0", None),
+        ("dependencies", "runtime", "1.3.0", Some(-1)),
+    ];
+    let candidates = cases.map(|(dep_type, dep_name, target, age)| {
+        json!({
+            "dep_type":dep_type,"dep_name":dep_name,"target":target,"publication_age_seconds":age
+        })
+    });
+    let request = json!({"schema":1,"config":raw,"manifest":manifest,"candidates":candidates});
+    let output = invoke(
+        "inspect-best-practices-candidates",
+        &serde_json::to_vec(&request).unwrap(),
+    );
+    assert!(output.status.success() && output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let decision = |section, kind, strategy, seconds, timestamp, pending, auto, platform, merge| {
+        json!({"dep_type":section,"update_type":kind,
+            "configured_range_strategy":strategy,"range_strategy":strategy,
+            "effective_seconds":seconds,"has_timestamp":timestamp,"age_pending":pending,
+            "automerge":auto,"platform_automerge":platform,"automerge_type":merge})
+    };
+    assert_eq!(
+        report,
+        json!({"schema":1,"full_config_supported":false,"decisions":[
+            decision("devDependencies","patch","pin",88200,true,true,false,true,"label"),
+            decision("devDependencies","patch","pin",88200,true,false,false,true,"label"),
+            decision("devDependencies","minor","pin",261000,true,false,true,false,"branch"),
+            decision("dependencies","major","bump",261000,false,true,true,false,"branch"),
+            decision("dependencies","minor","bump",261000,true,true,true,false,"branch")
+        ]})
+    );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("synthetic-private"));
+
+    let plan = json!({"config":raw,"files":{"package.json":manifest},"releases":{}});
+    let refused = invoke("plan", &serde_json::to_vec(&plan).unwrap());
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty());
+}
+
+#[test]
+fn candidate_probe_rejects_missing_declarations_and_unsupported_siblings() {
+    let base = json!({
+        "schema":1,"config":"{extends:['config:best-practices']}",
+        "manifest":"{\"dependencies\":{\"tool\":\"1.2.3\"}}",
+        "candidates":[{"dep_type":"dependencies","dep_name":"tool","target":"1.2.4",
+            "publication_age_seconds":261000}]
+    });
+    for (pointer, replacement) in [
+        ("/schema", json!(2)),
+        (
+            "/manifest",
+            json!("{\"dependencies\":{\"tool\":\"1.2.3\",\"sibling\":\"file:secret\"}}"),
+        ),
+        (
+            "/manifest",
+            json!("{\"dependencies\":{\"tool\":\"1.2.3\",\"tool\":\"1.2.4\"}}"),
+        ),
+        ("/candidates/0/dep_name", json!("missing")),
+        ("/candidates/0/dep_type", json!("devDependencies")),
+        ("/candidates/0/target", json!("1.2.2")),
+        ("/candidates/0/target", json!("1.2.4-pre")),
+        ("/candidates/0/target", json!("9007199254740992.1.0")),
+        ("/candidates/0/publication_age_seconds", json!(i64::MIN)),
+        (
+            "/config",
+            json!("{extends:['config:best-practices'],postUpgradeTasks:{}}"),
+        ),
+        (
+            "/config",
+            json!(
+                "{extends:['config:best-practices'],packageRules:[{matchSourceUrls:['*'],automerge:true}]}"
+            ),
+        ),
+    ] {
+        let mut request = base.clone();
+        *request.pointer_mut(pointer).unwrap() = replacement;
+        let result = invoke(
+            "inspect-best-practices-candidates",
+            &serde_json::to_vec(&request).unwrap(),
+        );
+        assert_eq!(result.status.code(), Some(1), "{pointer}");
+        assert!(result.stdout.is_empty(), "{pointer}");
+        assert_eq!(
+            result.stderr, b"renovo: invalid or unsupported npm candidate policy\n",
+            "{pointer}"
+        );
+    }
+    let mut request = base;
+    request["candidates"] = json!([]);
+    let result = invoke(
+        "inspect-best-practices-candidates",
+        &serde_json::to_vec(&request).unwrap(),
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+}
+
+#[test]
+fn actual_candidate_group_verification_does_not_trust_a_substitute_catalog() {
+    let request = json!({
+        "schema":1,"config":"{extends:['config:best-practices']}",
+        "manifest":"{\"dependencies\":{\"synthetic-private\":\"1.2.3\"}}",
+        "catalog":"{}","candidates":[{"dep_type":"dependencies","dep_name":"synthetic-private",
+            "target":"1.2.4","source_url":null,"expected_group_name":null,"expected_group_slug":null}]
+    });
+    let output = invoke(
+        "inspect-best-practices-candidate-groups",
+        &serde_json::to_vec(&request).unwrap(),
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        output.stderr,
+        b"renovo: invalid or unsupported npm candidate grouping\n"
+    );
+}

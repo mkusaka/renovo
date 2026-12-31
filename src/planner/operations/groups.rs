@@ -28,6 +28,7 @@ pub struct Report {
 struct Flags {
     auto: Option<bool>,
     platform: Option<bool>,
+    merge_type: Option<MergeType>,
 }
 
 impl Flags {
@@ -35,16 +36,38 @@ impl Flags {
         Self {
             auto: scope.get("automerge").and_then(Value::as_bool),
             platform: scope.get("platformAutomerge").and_then(Value::as_bool),
+            merge_type: match scope.get("automergeType").and_then(Value::as_str) {
+                Some("branch") => Some(MergeType::Branch),
+                Some("pr") => Some(MergeType::Pr),
+                Some("pr-comment") => Some(MergeType::PrComment),
+                Some("label") => Some(MergeType::Label),
+                _ => None,
+            },
         }
     }
 }
 
-struct Local {
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum MergeType {
+    Branch,
+    Pr,
+    PrComment,
+    Label,
+}
+
+pub(super) struct MergePolicy {
+    pub(super) automerge: bool,
+    pub(super) platform_automerge: bool,
+    pub(super) automerge_type: MergeType,
+}
+
+pub(super) struct Local {
     root: Flags,
     rules: Vec<Flags>,
 }
 
-fn capture(root: &Map<String, Value>) -> Option<Local> {
+pub(super) fn capture(root: &Map<String, Value>) -> Option<Local> {
     // The pinned best-practices baseline has no group for synthetic 'tool'.
     // Allow only the two observed companion presets. Neither sets merge
     // flags. Their groupName selectors go through the native planner.
@@ -94,19 +117,47 @@ fn capture(root: &Map<String, Value>) -> Option<Local> {
     })
 }
 
-/// Inspect the fixed matrix using the pinned defaults for local merge
-/// overrides. A true flag never grants a permission to merge or publish.
-pub fn inspect(source: &str) -> Result<Report, String> {
-    let (review, local) = checked_with(source, capture).ok_or(INVALID)?;
+// Native normalization prepends root preset rules without reordering
+// the local packageRules. Rule-level extends are forbidden by capture.
+pub(super) fn merge_policy(
+    review: &super::Review,
+    local: &Local,
+    dep: &crate::Dependency,
+    dep_name: &str,
+    dep_type: Option<&str>,
+    update_type: &str,
+) -> Result<MergePolicy, &'static str> {
     let config = &review.settings;
-    // Native normalization prepends root preset rules without reordering
-    // the local packageRules. Rule-level extends are forbidden by capture.
     let first = config
         .package_rules
         .len()
         .checked_sub(local.rules.len())
         .ok_or(INVALID)?;
-    let rules = &config.package_rules[first..];
+    let mut policy = MergePolicy {
+        automerge: local.root.auto.unwrap_or(false),
+        platform_automerge: local.root.platform.unwrap_or(true),
+        automerge_type: local.root.merge_type.unwrap_or(MergeType::Pr),
+    };
+    for (rule, flags) in config.package_rules[first..].iter().zip(&local.rules) {
+        if rule.matches(dep, None, dep_name, dep_type)
+            && rule
+                .match_update_types
+                .as_ref()
+                .is_none_or(|set| set.matches(update_type))
+        {
+            policy.automerge = flags.auto.unwrap_or(policy.automerge);
+            policy.platform_automerge = flags.platform.unwrap_or(policy.platform_automerge);
+            policy.automerge_type = flags.merge_type.unwrap_or(policy.automerge_type);
+        }
+    }
+    Ok(policy)
+}
+
+/// Inspect the fixed matrix using the pinned defaults for local merge
+/// overrides. A true flag never grants a permission to merge or publish.
+pub fn inspect(source: &str) -> Result<Report, String> {
+    let (review, local) = checked_with(source, capture).ok_or(INVALID)?;
+    let config = &review.settings;
     let mut decisions = Vec::with_capacity(PROBES.len() * KINDS.len());
     for (manager, datasource, dep_type) in PROBES {
         let dep = probe(manager, datasource);
@@ -115,27 +166,15 @@ pub fn inspect(source: &str) -> Result<Report, String> {
             if !policy.enabled {
                 return Err(INVALID.into());
             }
-            let mut automerge = local.root.auto.unwrap_or(false);
-            let mut platform_automerge = local.root.platform.unwrap_or(true);
-            for (rule, flags) in rules.iter().zip(&local.rules) {
-                if rule.matches(&dep, None, &dep.name, dep_type)
-                    && rule
-                        .match_update_types
-                        .as_ref()
-                        .is_none_or(|set| set.matches(update_type))
-                {
-                    automerge = flags.auto.unwrap_or(automerge);
-                    platform_automerge = flags.platform.unwrap_or(platform_automerge);
-                }
-            }
+            let merge = merge_policy(&review, &local, &dep, &dep.name, dep_type, update_type)?;
             decisions.push(Decision {
                 manager,
                 datasource,
                 dep_type,
                 update_type,
                 grouped: policy.group.is_some(),
-                automerge,
-                platform_automerge,
+                automerge: merge.automerge,
+                platform_automerge: merge.platform_automerge,
             });
         }
     }

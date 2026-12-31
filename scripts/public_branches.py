@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, BrokenBarrierError
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -39,12 +40,26 @@ def contested_move(binary, root, env, action, base, tree, tip):
     return json.loads(winner.stdout)
 
 
-def trial(binary, files, object_format="sha1", *, contested=False):
+def selected_git(path):
+    binary = Path(path).resolve(strict=True)
+    require(binary.is_file() and os.access(binary, os.X_OK))
+    return binary
+
+
+def trial(binary, files, object_format="sha1", *, contested=False, git_binary=None):
     files = {name: value for name, value in files.items() if name != "renovate.json5"}
     with tempfile.TemporaryDirectory() as home:
         root = Path(home) / "trial"
         root.mkdir()
-        env = {"PATH": "/usr/bin:/bin", "HOME": home, "GIT_CONFIG_NOSYSTEM": "1",
+        paths = "/usr/bin:/bin"
+        if git_binary is not None:
+            # Only the chosen local Git executable is added to the trusted
+            # system search path, never the caller's entire tool directory.
+            tools = Path(home) / "tools"
+            tools.mkdir(mode=0o700)
+            (tools / "git").symlink_to(selected_git(git_binary))
+            paths = str(tools) + os.pathsep + paths
+        env = {"PATH": paths, "HOME": home, "GIT_CONFIG_NOSYSTEM": "1",
                "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
 
         def run(*args, data=None, success=True):
@@ -179,14 +194,21 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--object-format", choices=("sha1", "sha256"), default="sha1")
+    parser.add_argument("--git-binary", type=Path,
+                        help="trusted Git executable for alternate toolchain comparison")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
+    if args.git_binary is not None:
+        try:
+            args.git_binary = selected_git(args.git_binary)
+        except (OSError, ValueError):
+            parser.exit(1, "Invalid Git executable.\n")
     cases = json.loads(Path("fixtures/public-corpus.json").read_bytes())
     failed = 0
     for name, case in cases.items():
         try:
             count = trial(binary, read_files(args.root / name, case["files"]), args.object_format,
-                          contested=True)
+                          contested=True, git_binary=args.git_binary)
             require(count == case["expected"]["patched"])
             print(name, count, flush=True)
         except subprocess.TimeoutExpired:

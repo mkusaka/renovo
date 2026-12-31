@@ -24,3 +24,7 @@ verify_model approval_window 7 4
 verify_model recovery_move 5 4
 verify_model activation_retry 8 7
 verify_model permit_pair 6 6
+verify_model preview_recovery 10 10
+verify_model cohort_coverage 14 10
+verify_model leaf_binding 12 8
+verify_model merge_intent 10 8

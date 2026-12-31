@@ -34,7 +34,7 @@ class NuGetLocks(unittest.TestCase):
 
     def test_candidate_lock_moves_force_review(self):
         expected = rows()
-        self.assertEqual(len(expected), 8)
+        self.assertEqual(len(expected), 12)
         locks.verify_rows(expected)
         for path, candidate in {
             "sibling/App.csproj": [],
@@ -44,6 +44,10 @@ class NuGetLocks(unittest.TestCase):
             "shared/nested/C.csproj": ["shared/locks/C.packages.lock.json"],
             "override/src/D.csproj": ["override/src/own.json"],
             "reset/src/E.csproj": ["reset/locks/E.packages.lock.json"],
+            "nearest/src/F.csproj": ["nearest/locks/F.packages.lock.json"],
+            "nearest/empty/G.csproj": ["nearest/locks/G.packages.lock.json"],
+            "before/src/H.csproj": ["before/src/local.json"],
+            "after/src/I.csproj": ["after/locks/I.packages.lock.json"],
         }.items():
             self.assertTrue(all(lock in locks.FILES for lock in candidate))
             changed = deepcopy(expected)
@@ -52,6 +56,21 @@ class NuGetLocks(unittest.TestCase):
                 locks.verify_rows(changed)
         with self.assertRaises(ValueError):
             locks.verify_rows(expected[1:])
+
+    def test_candidate_path_expectations_do_not_redefine_the_reference(self):
+        self.assertEqual(set(locks.PROJECTS), set(locks.CANDIDATE_PATHS))
+        for path in locks.PROJECTS:
+            resolved = locks.CANDIDATE_PATHS[path]
+            if path == "nearest/empty/G.csproj":
+                self.assertNotIn(resolved, locks.FILES)
+                self.assertIn("nearest/locks/G.packages.lock.json", locks.FILES)
+            elif path.startswith(("plain/", "named/")):
+                self.assertNotIn(resolved, locks.FILES)
+            else:
+                self.assertIn(resolved, locks.FILES)
+        self.assertEqual(locks.PINNED["nearest/src/F.csproj"], locks.CANDIDATE_PATHS["nearest/src/F.csproj"])
+        for path in ("before/src/H.csproj", "after/src/I.csproj"):
+            self.assertNotEqual(locks.PINNED[path], locks.CANDIDATE_PATHS[path])
 
     def test_only_an_explicit_refusal_counts_as_a_hold(self):
         def reply(argv, *, input, **kwargs):

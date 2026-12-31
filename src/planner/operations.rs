@@ -2,6 +2,8 @@
 //! The leading bundle remains unresolved. Counts are local declarations,
 //! never effective settings, permissions, or a request to publish anything.
 pub mod age;
+pub mod candidate_groups;
+pub mod candidates;
 pub mod groups;
 pub mod limits;
 pub mod ranges;

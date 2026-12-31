@@ -393,3 +393,70 @@ class SharedUpdate(unittest.TestCase):
                        "wrong_lock", "partial_check", "extra_lookup"):
             with self.subTest(defect=defect), self.assertRaises(ValueError):
                 self.check_cases(defect)
+
+
+class DivergentUpdate(unittest.TestCase):
+    def exercise(self, defect=None):
+        api = "apps/api/package.json"
+        web = "apps/web/package.json"
+        lock = "pnpm-lock.yaml"
+
+        def state(files):
+            return (json.loads(files[api])["dependencies"][oracle.PACKAGE],
+                    json.loads(files[web])["devDependencies"][oracle.PACKAGE])
+
+        def pnpm(directory, *args):
+            self.assertTrue({"--offline", "--lockfile-only", "--ignore-scripts",
+                             "--ignore-pnpmfile", "--registry=local"}.issubset(args))
+            files = {path: (directory/path).read_text() for path in (api, web)}
+            expected = ":".join(state(files))
+            target = directory/lock
+            if "--frozen-lockfile" in args:
+                self.assertEqual(target.read_text(), expected)
+                if defect == "frozen":
+                    target.write_text("changed")
+            else:
+                target.write_text(expected)
+
+        update = dict(dep=dict(manager="npm", datasource="npm", file=api,
+                               name=oracle.PACKAGE, current=oracle.OLD), next=oracle.NEW)
+
+        def cli(argv, **options):
+            self.assertEqual(options["env"], {})
+            data = json.loads(options["input"])
+            files = data["files"]
+            current, alternate = state(files)
+            if argv[1] == "plan":
+                owner = dict(shared_lock=dict(blockers=["shared_resolution_disabled"]))
+                groups = [dict(checked_files=[api], jobs=[dict(updates=[update])])]
+                if current == oracle.NEW and defect != "replan":
+                    groups = []
+                if defect == "wrong_owner":
+                    owner["shared_lock"]["blockers"] = []
+                result = dict(groups=groups, warnings=[], workspaces=[owner])
+            else:
+                self.assertEqual(argv, ["cli", "verify-pnpm-workspace", "trial", "a"*40])
+                self.assertEqual(data["group"]["updates"], [update])
+                self.assertEqual([row["file"] for row in data["trusted"]], [api])
+                self.assertEqual([row["package"] for row in data["archives"]], [oracle.PACKAGE])
+                manifest = files[api].replace(
+                    json.dumps(oracle.PACKAGE)+": "+json.dumps(oracle.OLD),
+                    json.dumps(oracle.PACKAGE)+": "+json.dumps(oracle.NEW))
+                result = {api: manifest, lock: oracle.NEW+":"+alternate}
+                if defect == "other":
+                    result[web] = files[web]
+                if defect == "digest":
+                    result[lock] = oracle.NEW+":"+oracle.NEW
+            return subprocess.CompletedProcess(argv, 0, json.dumps(result).encode(), b"")
+
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
+            blobs = {p: {oracle.NEW: oracle.archive(p, oracle.NEW)}
+                     for p in (oracle.PACKAGE, oracle.DEV)}
+            self.assertEqual(oracle.divergent_shared_update(pnpm, "cli", Path(scratch), "local", blobs),
+                             dict(cases=2, frozen_offline=2, unchanged_importers=2))
+
+    def test_independent_workspace_cases_and_guards(self):
+        self.exercise()
+        for defect in ("other", "digest", "frozen", "replan", "wrong_owner"):
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                self.exercise(defect)

@@ -3,6 +3,7 @@
 mod manifest;
 use super::{INVALID, checked_with, probe};
 use crate::planner::ranges::RangeStrategy;
+pub(super) use manifest::visit;
 pub use manifest::{ManifestReport, ManifestRequest, inspect_manifest};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -53,7 +54,7 @@ pub struct Report {
 
 // The executable resolver lowers an explicit peer-only widen to auto.
 // Retain that distinction in the inspection, even when outcomes coincide.
-fn capture(root: &Map<String, Value>) -> Option<Vec<bool>> {
+pub(super) fn capture(root: &Map<String, Value>) -> Option<Vec<bool>> {
     if !root.get("extends")?.as_array()?.iter().all(|name| {
         matches!(
             name.as_str(),
@@ -89,7 +90,7 @@ fn capture(root: &Map<String, Value>) -> Option<Vec<bool>> {
     Some(explicit)
 }
 
-fn decision(
+pub(super) fn decision(
     review: &super::Review,
     explicit: &[bool],
     dep: &crate::Dependency,

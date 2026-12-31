@@ -230,3 +230,212 @@ fn malformed_or_unimplemented_policy_presets_are_rejected() {
         assert!(run(&state).is_err());
     }
 }
+
+fn scoped_merge_state() -> Value {
+    let mut state = snapshot();
+    let second = json!({
+        "dep":{"manager":"bundler","datasource":"rubygems","name":"another",
+               "current":"2.0.0","file":"Gemfile"},"next":"2.0.1"
+    });
+    state["desired"][0]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    state["open"][0]["group"] = state["desired"][0].clone();
+    let members: Vec<_> = state["desired"][0]["updates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| {
+            json!({"file":u["dep"]["file"],"manager":u["dep"]["manager"],
+               "datasource":u["dep"]["datasource"],"name":u["dep"]["name"],
+               "current":u["dep"]["current"],"next":u["next"],
+               "automerge":true,"platform_automerge":false,"automerge_type":"pr"})
+        })
+        .collect();
+    state["group_merge_intents"] = json!([{
+        "base":state["base"],"group":"tool","members":members
+    }]);
+    state
+}
+
+#[test]
+fn group_merge_intent_intersects_all_members_and_trusted_policy() -> Result<(), String> {
+    use renovo::reconcile::lifecycle::{MergeIntentStatus, MergeMode};
+    let mut state = scoped_merge_state();
+    let passed = run(&state)?;
+    assert_eq!(passed.decisions[0].action, Intent::Automerge);
+    let intent = passed.decisions[0].merge_intent.unwrap();
+    assert_eq!(intent.status, MergeIntentStatus::Requested);
+    assert_eq!(intent.mode, Some(MergeMode::RenovoManagedPr));
+    state["group_merge_intents"][0]["members"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    assert_eq!(run(&state)?, passed);
+
+    for (a, b) in [(false, false), (false, true), (true, false)] {
+        let mut blocked = state.clone();
+        blocked["group_merge_intents"][0]["members"][0]["automerge"] = json!(a);
+        blocked["group_merge_intents"][0]["members"][1]["automerge"] = json!(b);
+        let item = &run(&blocked)?.decisions[0];
+        assert_eq!(item.action, Intent::Unchanged);
+        assert_eq!(
+            item.merge_intent.unwrap().status,
+            MergeIntentStatus::MemberOptOut
+        );
+    }
+    let mut disabled = state.clone();
+    disabled["policy"]["automerge"] = json!(false);
+    let item = &run(&disabled)?.decisions[0];
+    assert_eq!(item.action, Intent::Unchanged);
+    assert_eq!(
+        item.merge_intent.unwrap().status,
+        MergeIntentStatus::DisabledByTrustedPolicy
+    );
+
+    state["group_merge_intents"][0]["members"][0]["platform_automerge"] = json!(true);
+    let item = &run(&state)?.decisions[0];
+    assert_eq!(item.action, Intent::Unchanged);
+    assert_eq!(
+        item.merge_intent.unwrap().status,
+        MergeIntentStatus::UnsupportedMode
+    );
+    state["group_merge_intents"][0]["members"][1]["platform_automerge"] = json!(true);
+    assert_eq!(
+        run(&state)?.decisions[0].merge_intent.unwrap().mode,
+        Some(MergeMode::PlatformNativePr)
+    );
+    for mode in ["branch", "pr-comment", "label"] {
+        let mut unsupported = state.clone();
+        unsupported["group_merge_intents"][0]["members"][0]["automerge_type"] = json!(mode);
+        let item = &run(&unsupported)?.decisions[0];
+        assert_eq!(item.action, Intent::Unchanged);
+        assert_eq!(
+            item.merge_intent.unwrap().status,
+            MergeIntentStatus::UnsupportedMode
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn scoped_merge_intent_is_not_authority_to_bypass_existing_pr_checks() -> Result<(), String> {
+    let base = scoped_merge_state();
+    for (pointer, value, expected) in [
+        ("/complete", json!(false), Intent::HoldIncomplete),
+        ("/open/0/bot_owned", json!(false), Intent::HoldForeign),
+        ("/open/0/manually_edited", json!(true), Intent::HoldManual),
+        ("/checks/0/head", json!("c".repeat(40)), Intent::HoldChecks),
+        ("/checks/0/draft", json!(true), Intent::HoldChecks),
+        (
+            "/checks/0/reviews_satisfied",
+            json!(false),
+            Intent::HoldChecks,
+        ),
+        (
+            "/checks/0/required_checks_passed",
+            json!(false),
+            Intent::HoldChecks,
+        ),
+    ] {
+        let mut stale = base.clone();
+        *stale.pointer_mut(pointer).unwrap() = value;
+        assert_eq!(run(&stale)?.decisions[0].action, expected);
+    }
+    let mut changed = base;
+    changed["open"][0]["group"]["updates"][0]["next"] = json!("1.0.2");
+    assert_eq!(run(&changed)?.decisions[0].action, Intent::Update);
+    Ok(())
+}
+
+#[test]
+fn scoped_merge_observations_require_exact_base_group_and_membership() {
+    let state = scoped_merge_state();
+    for (pointer, value) in [
+        ("/group_merge_intents", Value::Null),
+        ("/group_merge_intents", json!([])),
+        ("/group_merge_intents/0/base", json!("c".repeat(40))),
+        ("/group_merge_intents/0/group", json!("different-group")),
+        (
+            "/group_merge_intents/0/members/1/file",
+            json!("other/Gemfile"),
+        ),
+        ("/group_merge_intents/0/members/1/manager", json!("npm")),
+        ("/group_merge_intents/0/members/1/datasource", json!("npm")),
+        (
+            "/group_merge_intents/0/members/1/name",
+            json!("other-package"),
+        ),
+        ("/group_merge_intents/0/members/1/current", json!("1.9.0")),
+        ("/group_merge_intents/0/members/1/next", json!("2.0.2")),
+        (
+            "/group_merge_intents/0/members/1/automerge_type",
+            json!("unknown"),
+        ),
+    ] {
+        let mut invalid = state.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value;
+        assert!(run(&invalid).is_err(), "{pointer}");
+    }
+    let mut ambiguous = state.clone();
+    ambiguous["group_merge_intents"][0]["members"][1] =
+        ambiguous["group_merge_intents"][0]["members"][0].clone();
+    assert!(run(&ambiguous).is_err());
+    let mut missing = state.clone();
+    missing["group_merge_intents"][0]["members"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(run(&missing).is_err());
+    let mut duplicate = state.clone();
+    duplicate["group_merge_intents"]
+        .as_array_mut()
+        .unwrap()
+        .push(state["group_merge_intents"][0].clone());
+    assert!(run(&duplicate).is_err());
+    let mut extra = state;
+    extra["group_merge_intents"][0]["members"][0]["unexpected"] = json!(true);
+    assert!(run(&extra).is_err());
+}
+
+#[test]
+fn an_existing_group_scope_cannot_supply_intent_to_another_group() -> Result<(), String> {
+    use renovo::reconcile::lifecycle::MergeIntentStatus;
+    let mut state = scoped_merge_state();
+    let mut second = group("other-group");
+    second["updates"][0]["dep"]["name"] = json!("different");
+    state["desired"]
+        .as_array_mut()
+        .unwrap()
+        .push(second.clone());
+    state["open"].as_array_mut().unwrap().push(json!({
+        "number":4,"head":"d".repeat(40),"group":second,
+        "bot_owned":true,"manually_edited":false
+    }));
+    state["checks"].as_array_mut().unwrap().push(json!({
+        "number":4,"head":"d".repeat(40),"base":"a".repeat(40),"behind":false,
+        "required_checks_passed":true,"mergeable":true,"reviews_satisfied":true,"draft":false
+    }));
+    assert!(run(&state).is_err());
+    state["group_merge_intents"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "base":"a".repeat(40),"group":"other-group","members":[{
+                "file":"package.json","manager":"npm","datasource":"npm","name":"different",
+                "current":"1.0.0","next":"1.1.0","automerge":false,
+                "platform_automerge":false,"automerge_type":"pr"
+            }]
+        }));
+    let report = run(&state)?;
+    assert_eq!(report.decisions[0].group, "other-group");
+    assert_eq!(report.decisions[0].action, Intent::Unchanged);
+    assert_eq!(
+        report.decisions[0].merge_intent.unwrap().status,
+        MergeIntentStatus::MemberOptOut
+    );
+    assert_eq!(report.decisions[1].group, "tool");
+    assert_eq!(report.decisions[1].action, Intent::Automerge);
+    Ok(())
+}

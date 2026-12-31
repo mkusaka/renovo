@@ -1,9 +1,11 @@
 //! Pure lifecycle intents. Only the trusted SCM adapter may supply status and
 //! approvals. Serialized input itself never establishes authorization.
 pub mod github;
+mod merge_intent;
 mod presets;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
+pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,6 +37,8 @@ struct Snapshot {
     base: String,
     #[serde(default)]
     policy: Policy,
+    #[serde(default, deserialize_with = "presets::present")]
+    group_merge_intents: Option<Vec<merge_intent::Observation>>,
     created_last_hour: Option<usize>,
     #[serde(default)]
     approvals: Vec<Approval>,
@@ -92,6 +96,8 @@ pub struct Item {
     pub number: Option<u64>,
     pub expected_head: Option<String>,
     pub action: Intent,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge_intent: Option<MergeIntent>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,8 +214,14 @@ impl Policy {
         })
     }
 
-    fn existing(&self, check: Option<&Check>, head: Option<&str>, base: &str) -> Intent {
-        if !self.automerge && !self.rebase_when_behind {
+    fn existing(
+        &self,
+        check: Option<&Check>,
+        head: Option<&str>,
+        base: &str,
+        automerge: bool,
+    ) -> Intent {
+        if !automerge && !self.rebase_when_behind {
             return Intent::Unchanged;
         }
         let Some(c) = check else {
@@ -232,7 +244,7 @@ impl Policy {
                 Intent::HoldChecks
             };
         }
-        if !self.automerge {
+        if !automerge {
             return Intent::Unchanged;
         }
         if c.mergeable
@@ -266,6 +278,11 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     }
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
+    let group_merge_intents = input
+        .group_merge_intents
+        .as_deref()
+        .map(|observed| merge_intent::validate(&input.base, &desired, observed, policy.automerge))
+        .transpose()?;
     if let Some(order) = &input.pr_creation_order {
         let ranks: BTreeMap<_, _> = order
             .iter()
@@ -311,6 +328,14 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         } else {
             false
         };
+        let merge_intent = group_merge_intents
+            .as_ref()
+            .and_then(|scope| scope.get(decision.group.as_str()))
+            .copied();
+        let automerge = policy.automerge
+            && group_merge_intents
+                .as_ref()
+                .is_none_or(|_| merge_intent.is_some_and(MergeIntent::permits));
         let action = match decision.action {
             Action::HoldIncomplete => Intent::HoldIncomplete,
             Action::HoldManual => Intent::HoldManual,
@@ -327,6 +352,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 decision.number.and_then(|n| reports.get(&n)).copied(),
                 decision.expected_head.as_deref(),
                 &input.base,
+                automerge,
             ),
         };
         if input.complete
@@ -357,6 +383,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             number: decision.number,
             expected_head: decision.expected_head,
             action,
+            merge_intent,
         });
     }
     if input.pr_creation_order.is_some() {

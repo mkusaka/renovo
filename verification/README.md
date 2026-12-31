@@ -1,6 +1,6 @@
 # Budget proof target
 
-**Verified individual accounting transitions, fixed-size permit cases and two specific refund interleavings.** The combined general two-permit proof remains open. The standalone harnesses use production code and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
+**Verified individual accounting transitions, fixed-size permit cases, two specific refund interleavings and the full-width sequential two-permit case with a preallocated queue.** The general default-allocation and concurrent-dispatch paths remain open. The standalone harnesses use production code and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
 
 For a manual Linux x86-64 CI run, start with Rustup, curl, GNU coreutils
 and tar on an ephemeral runner. The script verifies the pinned archive
@@ -8,7 +8,7 @@ digest, installs its matching Rust toolchain in a private directory,
 copies the selected production and harness sources and prints their
 fingerprints. Pass one or more harness names to share a single toolchain
 installation. Without arguments the script runs `single_permit_restoration`.
-The Reference workflow selects 14 standard harnesses and a separate preallocated two-job proof. They run sequentially with
+The Reference workflow selects 17 standard harnesses and a separate preallocated two-job proof. They run sequentially with
 a ten-minute timeout per harness and stop on the first failure. The script
 cleans its temporary directory on exit. Do not expose deployment credentials
 to this job.
@@ -37,6 +37,26 @@ The smaller `single_permit_restoration` harness selects a nonzero 64-bit
 capacity and one arbitrary 16-bit amount. It checks admission, rejection,
 the queue length, the debit on dispatch and the refund on drop. Its unwind
 bound is two.
+
+An independent [full-width single request harness](full_width_single.rs)
+uses the default queue constructor and an arbitrary 64-bit request,
+nonzero capacity and job identity. It checks the zero-request path,
+oversized rejection with the returned identity, exact debit, empty-queue
+observations and refund. The same assertions replay 468 concrete cases
+around the 16-, 32- and 63-bit boundaries and `u64::MAX` through
+`verification/retry_replay.sh`. The local stable Rust replay passed.
+The official Kani 0.69.0 / CBMC 6.11.0 run completed with unwind 2:
+zero of 788 checks failed, 16 unreachable, one successfully verified
+harness, and 19.708685 seconds of verification time. The scheduler was
+`4f60a5f2b80e88a3253536b987cb3f163ba9355f2ebae069a84247ea0aa8bd4e`
+and the harness
+`5e45da8738fc0b757c60cfb94888fd58cdcb4d803156f849ebd2d61ae88263ae`
+(SHA-256). This verifies the one-request default queue case, not
+multiple dynamic growth allocations or concurrent scheduling.
+
+```sh
+bash verification/kani.sh full_width_single_restoration
+```
 
 The `held_pair_restoration` harness begins after the first reservation.
 Capacity is five units, one actual `Permit` already owns either two or three
@@ -183,7 +203,8 @@ target/verification/restoration
 The regular retry script runs this concrete check with the default queue.
 The preallocated Kani run checks the same assertions with a two-slot queue.
 The earlier symbolic result for 16-bit inputs does not cover the enlarged
-domain. Keep this proof open until the new target passes.
+domain; the full-width preallocated hosted result is recorded below.
+The default-allocation path remains open.
 
 ## Bounded concurrency and mutation checks
 
@@ -587,6 +608,23 @@ default bound of eight exhausted memory locally at both 1,500,000
 and 2,250,000 KiB. This result neither removes the checks on unwinding
 nor establishes behavior under arbitrary concurrent dispatch.
 
+The [2026-12-31 hosted reference job](https://github.com/mkusaka/renovo/actions/runs/52924153837/job/163851118804)
+then completed the full-width combined preallocated proof on main
+`2b7354e1`. Kani 0.69.0 and CBMC 6.11.0 used the same two-slot constructor
+and explicit unwind 2 without removing unwinding assertions. The solver
+reported zero of 931 checks failed, 29 unreachable, one verified harness,
+and 13.65849 seconds of verification time. The exact inputs were:
+
+| Prepared input | SHA-256 |
+| --- | --- |
+| Production scheduler | `4f60a5f2b80e88a3253536b987cb3f163ba9355f2ebae069a84247ea0aa8bd4e` |
+| Harness after the preallocation substitution | `5fd415ba1e911230b6baa8a90cd2043591ebb660282c92ddb0a698f0fb03c89b` |
+
+Both digests were independently reproduced from candidate `57176f60`.
+This closes the full-width sequential two-permit case for that
+preallocated path, not the default queue's dynamic growth, arbitrary
+concurrent dispatcher histories or physical resource enforcement.
+
 ### Dispatch authorization boundary
 
 The authorization campaign introduced three variants, bringing its
@@ -796,7 +834,7 @@ restored credit. The separate Kani result requires a hosted run.
 
 ### FIFO order across cancellation
 
-Run `bash verification/models.sh` with Z3 to check all seven model files.
+Run `bash verification/models.sh` with Z3 to check all listed model files.
 The [rank model](fifo_rank.smt2) tracks any two pending survivors.
 Enqueue preserves their ranks. A successful dispatch shifts both ranks
 by one if neither was removed. A stable cancellation subtracts the
@@ -912,6 +950,33 @@ change away from and back to the same digest, or establish how a real
 filesystem handles a crash. The [Linux tests](../scripts/test_rehearse_activation.py)
 exercise the switch separately with injected failures.
 
+### Restore a local preview pair without guessing a backup
+
+The [preview recovery model](preview_recovery.smt2) describes visible
+states of `recover_previous` in the [packager](../scripts/package.py).
+Positive identities abstract verified archive digests; zero denotes an
+absent object. The validity flags summarize the production file-type,
+ownership, size, path and directory checks. A rename requires the
+supplied prior digest to match both the existing manifest and the saved
+archive. An already restored pair does not consume another saved copy.
+
+Ten counterexample queries check denied writes, digest identity, sync
+before acknowledgement, idempotence, interruption before and after rename,
+loss of a synced acknowledgement, protection of a different complete
+pair written between attempts, and rejection of a mismatched manifest or
+saved archive. Ten satisfiable controls exercise each distinct relevant
+state, including an absent canonical archive, missing staging on a
+confirmed retry and an invalid existing staging directory.
+
+Local Z3 5.5.0 returned ten unsatisfiable answers and ten satisfiable
+controls. The [CLI tests](../scripts/test_package.py) independently
+exercise a real local process exit between the packager's replacements,
+an explicit digest-bound restore, denial, lost sync and retry. The
+model assumes serialized callers and coherent visible state after a
+process exit. It does not prove the Python implementation, SHA-256
+collision resistance, filesystem power-loss behavior, or an artifact's
+signature. No production deployment is involved.
+
 ### Two sequential permit requests over the full unsigned range
 
 [The paired model](permit_pair.smt2) follows the arithmetic of
@@ -946,3 +1011,102 @@ The replay checks the balance after each callback, stable survivor order,
 head blocking and full restoration on drain. The callback positions are
 exhaustive for this fixture. The OS chooses the worker interleaving.
 Run `bash verification/retry_replay.sh` to exercise the production code.
+
+### Shared record coverage and exact leaf associations
+
+[The pnpm cohort model](cohort_coverage.smt2) follows the exact
+`(package, old version)` key and importer-user coverage in
+`lockfile/pnpm/workspace.rs`. For an arbitrary user witness, the
+inductive invariant partitions the approved users into remaining
+and consumed approvals and requires a changed user to belong to the
+affected roster. A successful final traversal with no unused approvals
+therefore changes all and only the users of affected records. An
+unaffected installed version is independent. The separate optionalness
+fold records whether any user of the exact post-update record is
+non-optional. It also checks that two target receipts cannot disagree on
+the target version or integrity, and an existing target digest cannot
+be changed by an accepted proposal.
+
+[The NuGet model](leaf_binding.smt2) follows the two exact-spelling maps
+in the offline verifier `lockfile/nuget.rs`. Each successful update
+consumes one matching receipt and archive and reserves its normalized
+package ID. The conservation and uniqueness invariants exclude
+duplicate normalized updates and leftover entries when the final maps
+are empty. The model checks that mismatched version, hash or required
+conditions do not authorize a record change, that a successful update
+binds the new version/hash to the receipt, that unrelated normalized IDs
+are unchanged and that equal initial manifest/lock cardinalities with
+unique exact lookups leave no extra entries.
+
+Local Z3 5.5.0 returned fourteen unsatisfiable counterexample queries
+and ten satisfiable controls for the cohort model, and twelve
+unsatisfiable queries and eight satisfiable controls for the leaf model.
+These are abstract inductive obligations for the candidate contracts,
+not a verification of BTreeMap, parsing, serialization or cryptographic
+hash implementations. Rejected proposals may discard temporary in-memory
+changes; the properties concern accepted outputs. The production
+implementation and its executable regression tests must be verified
+separately. Neither model authorizes a registry request, publication,
+lockfile modification or a broader version grammar.
+
+The corresponding implementation checks are recorded separately in
+[the pnpm guide](../docs/pnpm.md) and [the NuGet guide](../docs/nuget.md).
+The pnpm candidate `66e1105d` passed 28 Nextest cases and independent
+pnpm regeneration checks. The NuGet candidate `e88cb7d3` passed 11
+Nextest cases and independent SDK lock generation. These are separate
+runtime observations of the candidate implementations, not additional
+properties proved by these abstract solver models.
+
+### Development replay check on the integrated candidate sources
+
+With stable upstream Rust and mold on 2026-12-31, the standalone
+replay script passed 18 composed scheduler tests, one full-width pair
+test, one full-width single-request test and two supervisor tests. The
+targeted budget mutation suites detected all 33 variants across
+admission, refund interleaving, supervisor reservations and FIFO.
+The output/input/encoded writer suites detected all 34 variants.
+These checks exercise the production source fragments and finite
+mutations; they do not replace the symbolic Kani results or native
+worker-isolation verification.
+
+### All-member merge intent without permission aggregation
+
+The [dependency-free production fold](../src/reconcile/lifecycle/merge_intent/condition.rs)
+combines a member's automerge preference, its PR mode and its platform
+mode with an independent trusted-policy flag. Empty groups have no
+intent. Any opt-out prevents a positive intent; a non-PR member or a
+mixed platform mode has the same effect. A unanimous supported
+group is still disabled when the trusted flag is false. This result
+is an annotation, not authorization to merge or a substitute for
+identity validation in the surrounding reconciliation code.
+
+[The inductive model](merge_intent.smt2) verifies that an arbitrary
+prefix's opt-out or unsupported mode cannot be masked by later
+members, that any positive result satisfies every arbitrary earlier
+member and the new member, and that two summaries cannot create a
+permission by combining mismatched modes or differing policy intent.
+Z3 5.5.0 returned ten unsatisfiable counterexample queries and eight
+satisfiable controls. The model does not prove the surrounding Rust
+identity parsing, group membership, SCM conditions or any write.
+
+The [standalone harness](merge_intent.rs) imports the production fold
+directly and compares its result with independent existential checks
+over the member list. It also checks reversal and the independent
+trusted-policy restriction. Local stable Rust passed all 40,960
+combinations of four members' three flags, every prefix length and
+both trusted-policy values against the condition source at
+`ae2aa884ac3ff9a6d15705893042629cbfaaf3d848bd97c5ec521ae67a87f9c8`.
+The official Kani 0.69.0 / CBMC 6.11.0 run verified the same
+production-importing harness with unwind 5: zero of 299 checks failed,
+two unreachable, one verified harness and 8.494997 seconds of verification
+time. The condition source SHA-256 was
+`25d3e3450aeb99f687cad4fbc30210f35e862b6569429745a73f0209ba108c77`
+and the harness SHA-256
+`6c2fb416e6cc408c532bdbf7d9dbf7573dd9fbe27462446d10bc791daf73750f`.
+The symbolic target covers four arbitrary members and all prefix lengths,
+not arbitrary-length iterator behavior; the separate induction model
+addresses the abstract recurrence.
+
+```sh
+bash verification/kani.sh merge_intent_members
+```

@@ -79,6 +79,7 @@ pub(super) enum Versioning {
     #[default]
     Semver,
     Npm,
+    Exact,
     Loose,
     Docker,
     #[serde(rename = "docker-rounded")]
@@ -99,6 +100,8 @@ impl Versioning {
     pub fn current(self, raw: &str) -> Option<(Version, usize)> {
         match self {
             Self::Npm => npm_pin(raw).map(|v| (v, 3)),
+            // Exact strings have equality but no ordered SemVer projection.
+            Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
             Self::Loose | Self::Docker | Self::DockerRounded => numeric_pin(raw),
             Self::DockerCalendar => docker_month(raw).map(|version| (version, 2)),
@@ -109,6 +112,7 @@ impl Versioning {
         match self {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
             Self::Npm => npm_pin(raw),
+            Self::Exact => None,
             Self::DockerCalendar => docker_month(raw),
             Self::Loose | Self::Docker | Self::DockerRounded => {
                 let raw = if prefix == "v" {

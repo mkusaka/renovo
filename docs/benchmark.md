@@ -1777,3 +1777,43 @@ These short local samples can miss peaks between observations. They
 exclude any external scheduler and service processes. Resource approval
 for a deployment still requires representative work and limits measured
 on the target host.
+
+### Sampled memory occupation and verified batch throughput
+
+Use the existing source-bound workspace and public performance probes with
+the optional `--sample-cost` lane:
+
+~~~sh
+python3 -B scripts/parallel_memory.py --workspace --sample-cost --binary "$BINARY"
+python3 -B scripts/public_mixed_performance.py "$CORPUS" \
+  --frozen-catalog fixtures/public-mixed-catalog.json --baseline "$REFERENCE_BINARY" \
+  --binary "$BINARY" --max-rss-kib 65536 --max-serial-ms 2000 \
+  --max-total-kib 196608 --repeats 3 --sample-cost
+~~~
+
+Each batch must still produce the previously verified report digest in input
+order. The sample-cost lane measures elapsed time from launch through all
+verified child exits and reports verified plans per second. It integrates
+RSS and PSS using trapezoids between consecutive successful procfs sweeps
+of exactly the same live child population, dropping intervals over 50 ms
+and any interval crossing an exit, a failed sweep or an image mismatch.
+It reports the measured interval count and window duration. Lack of a
+complete interval produces a null GiB-seconds estimate, not zero. The
+public comparison uses an additional separately audited batch; it retains
+each round without aggregating partial windows from different populations.
+
+These are partial sample estimates, not complete lifetime memory cost or
+an upper bound on resource consumption. Keep the existing individual and
+combined peak budget gates. Measure representative workloads with sufficient
+sample coverage and without unrelated compilation before drawing a capacity
+conclusion.
+
+An instrumentation check using the same local stable release executable
+on 2026-12-31 measured four exact workspace reports in 115.37 ms
+(34.67 plans/s), with 18 accepted intervals covering 60.25 ms. Sampled RSS
+and PSS integrals were 0.001586 and 0.000971 GiB-seconds for just those
+intervals. Two paired rounds on the four public projects, comparing this
+same executable to itself, verified all report digests but left most
+memory-cost estimates null because the workloads exited rapidly. The
+shared machine was compiling other work at the time. These results check
+measurement behavior and missing-data handling, not a performance gain.

@@ -43,7 +43,7 @@ final integrated revision satisfies every engineering gate.
 | AC-07 | P7 | Reproduce version choices, scheduling/timezone, minimum age, grouping and workspace ownership without losing or duplicating declarations or unioning authority. | Open |
 | AC-08 | P8 | End-to-end extraction, controlled resolver, independently verified artifact changes and publication/reconciliation in an authorized disposable test target. Replay failures and lost responses without unintended duplicate operations. | Open |
 | AC-09 | P9 | Priority ecosystems: Actions, Docker, npm, Bun, Terraform, NuGet, custom regex, pnpm, Yarn, Cargo, Bundler, Python, Go, JSONata, custom datasource and GitHub. Real manifest updates and native/isolated lock regeneration for applicable managers with unrelated files unchanged and idempotent replan. | Open |
-| AC-10 | P10 | Cover 124 managers, 86 datasources, 58 versioning modules and 11 platform modules at the current pin by capability, not merely names or fixture counts. Maintain the capability-to-test ledger with explicit supported, held and unimplemented slices. | Open |
+| AC-10 | P10 | Cover 124 managers, 86 datasources, 58 versioning modules and 11 platform modules at the current pin by capability, not merely names or fixture counts. Maintain the [capability-to-test ledger](provider-capabilities.md) with explicit supported, held and unimplemented slices. | Open |
 | AC-11 | P11 | Branch/PR lifecycle, limits, maintenance, dashboard, approvals, rebase, recreation, cleanup, automerge metadata, review/labels/body, and policy-controlled post-update behavior. End-to-end conformance for major use cases with no duplicate PRs or unauthorized writes. | Open |
 | AC-12 | P12 | Repeatable inventory diff and automated affected-provider/contract detection with validated upstream inputs; migration/replay tests and update/revert guidance. | Open |
 | AC-13 | P13 | Sustained fuzzing, property and mutation coverage on key input paths; explain surviving important mutations and retain regressions. | Open |
@@ -97,6 +97,54 @@ queue and must not be waived.
   gate. Use mold on Linux, pinned release binaries and locked dependencies.
   Review workflow pin updates with pinact if workflows change.
 
+
+### Local continuation evidence
+
+The GitHub verification branch
+[d5719cb](https://github.com/mkusaka/renovo/commit/d5719cbfbfcd4180e74f81e683dfcb08a71cfef79e6393c67f68b46facf5b27e)
+has the same tree as the reviewed local fixture repair and acceptance register.
+At this revision:
+
+- Official Rust 1.101.0 with mold 3.1.0 passed fmt, all-target Clippy with
+  warnings denied and the concrete retry/queue replay. Dependency review
+  recorded 95 normal and 98 fuzz registry components.
+- Full Nextest passed 1,526 tests, with 34 ignored/environment-specific
+  tests excluded from that invocation. Separate loopback TLS and paired
+  revocation checks passed seven and one tests respectively. The doc test
+  target contained zero cases. All 736 Python tests passed. The first test
+  build exhausted the workspace's disk; clearing 13.6 GiB of generated dev
+  artifacts and disabling local debug information/incremental build output
+  allowed every ordinary test to run, without changing the source, test set
+  or compiler. The independent reference replay and hosted CI have separate
+  outcomes. This host cannot perform the complete rootless namespace and
+  cgroup probes; keep the hosted environment checks open.
+- Supplemental pinned comparisons passed 20 timestamp plans and 60
+  declaration decisions, the 43-snapshot/63-file migration inventory,
+  the two disabled-automerge Pi plan controls, 12 projected digest reviews
+  and 16 standalone pnpm age guards. The two original public policies
+  still hold for full planning. The standalone *omitted* npm range strategy
+  comparison correctly identifies 11 manifest differences of 13 cases and
+  two upstream lock-only decisions; this is an unresolved compatibility
+  boundary, not a skipped or passing reference gate.
+
+Independently verified, later implementation slices are being integrated.
+The actual public best-practices candidate inspector compared 360 candidate
+policy observations and 60 group/slug decisions against the fixed reference
+with no difference in those observations. It grants no publication or
+configuration execution authority. The pnpm shared leaf proposal now handles
+two independently regenerated multi-version cases while keeping the
+existing artifact and write holds. The NuGet path comparison, cache admission
+probe, capability register, recovery refinements and sampled memory-cost
+checks add separate evidence. See their respective guides for bounds and
+controls.
+
+These observations do not complete AC-05, AC-07, AC-09, AC-10 or AC-11.
+Continue inspecting full-policy planning, resolver and lifecycle paths.
+The next integrated tree must be validated again, including newly added
+read-only exact versioning, complete offline Quay page catalogs and the
+full reference driver. Local implementation and isolated candidate success
+are not the same as an integrated main gate.
+
 ### Hosted retry checkpoint
 
 The [d5719cb retry](https://github.com/mkusaka/renovo/actions/runs/52963072453)
@@ -115,3 +163,68 @@ unchanged d5719cb Rust source (release binary SHA-256
 with exit 0 and all 27 public replay stages passing. The release was for
 comparison only, not a signed or path-remapped distribution artifact. The
 omitted npm range strategy comparison remains a known unresolved gate.
+
+### Continued integration evidence
+
+The first integration build from the continuation tree passed 49 of 49
+official stable Nextest cases (best-practices, exact versioning, pnpm and
+Quay pages), with no skips. Its development binary SHA-256 was
+`bdde9abe0f06f2b449645ac62ee79d62fc6c47251353f86ac3100bbc2e7ea463`.
+Independent reference comparisons passed eight native exact-version
+snapshots and nine upstream lookups, plus the existing Docker oracle's
+9,706 tag order checks, two upstream Quay pages, 622 of 631 expected
+calendar/ordering outcomes (nine explicitly classified differences), and
+360 candidate policy plus 60 group observations on the two original public
+configurations. The independently regenerated pnpm 11.29.1 shared-lock
+slice passed two distinct-version cases, two frozen restores and unchanged
+non-target importer checks, alongside the existing membership, peer, mixed
+and virtual workspace controls. These are incremental scoped gates, not
+whole-config parity or unbounded resolver support.
+
+A later NuGet candidate has independent official SDK 10.0.405 verification
+of two exact native leaf replacements (default and explicit custom path),
+including independent locked restores and negative controls. The next
+integrated reference job must rerun it on the fixed SDK, with no published
+packages or external registry input.
+
+### Full local integrated Rust verification
+
+The expanded continuation tree retained the same Rust source, test and
+lock objects throughout the full official Rust 1.101.0 verification:
+
+- `src`: `0b153ea9bfe7fb24b03a71558cecdcab4f049314e46e25389d7bbf4b861e5338`
+- `tests`: `75978f6a06cbc5b77024e1ae01c915a9bf1991966cf4cb5f5fb4df63fcb91ec5`
+- `Cargo.lock`: `2fc91ddeb690cbdcfc79cb0c2e45b711d1265f7c5dd56077e23163667efed37b`
+
+Formatting and all-target/all-feature Clippy with warnings denied passed.
+Nextest passed all 1,554 ordinary cases across 159 binaries, with 34
+ignored/environment-specific cases not counted as passed. The doc test
+target had zero cases. The subsequent development binary SHA-256 was
+`776db9c189e96c6c027c448f562cafe10456f8ded5428f5df50f093c91f8d7f2`.
+The subsequent complete Python unittest suite passed all 779 cases without
+skips. That exact binary passed both independent SDK 10.0.405 native leaf byte
+comparisons and both frozen restores (four reference locks, four stale or
+false-leaf controls), and the pinned group-merge oracle matched seven
+groups and 14 members, with two deliberate heterogeneous-mode holds and
+one trusted-policy hold. Neither command allows an external PR merge.
+
+The new full-width single admission harness and four-member production
+merge-condition Kani run passed zero failed checks of 788 and 299
+respectively (bounded unwinds 2 and 5). Thirteen Z3 models passed 96
+unsatisfiable obligations and 76 satisfiable controls. These bounds and
+proof-to-source hashes are in [verification](../verification/README.md);
+unrestricted concurrent and external OS behavior remain separate gates.
+
+The corrected native-fixture verification branch
+[c691bf9](https://github.com/mkusaka/renovo/commit/c691bf9ab0cef46984486331db78db9dc4c569fc3e509eb68d16d2176c0680a5)
+passed all 737 Python tests locally at its exact fetched tree. Hosted
+[CI #208](https://github.com/mkusaka/renovo/actions/runs/52966971514)
+started after a queue delay; as of 12:53 UTC it was still running. The
+previous hosted failure is not waived. An unresolved hosted environment
+check stays open even when a same-source local subset passes.
+
+The next unintegrated lanes are real-manifest lifecycle merge profiles and
+quota policies, explicit local shared pnpm branches, central NuGet lock
+paths and graph controls, further scoped versioning, broader formal
+verification and a path-remapped package rehearsal. None closes all of
+AC-00 through AC-17.

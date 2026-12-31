@@ -27,6 +27,7 @@ OTHER = PACKAGE + "-extra"
 DEV = "@renovo-fixture/dev"
 OLD = "1.0.0"
 NEW = "1.1.0"
+ALT = "1.0.2"
 
 
 def archive(package, version):
@@ -371,23 +372,27 @@ def shared_files(version, *, mixed=False, virtual=False):
     return files
 
 
+def generate_workspace_lock(run, root, registry, label, files, *, frozen=False):
+    directory = root / label
+    directory.mkdir()
+    for path, source in files.items():
+        target = directory / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.encode())
+    flags = ["--frozen-lockfile"] if frozen else []
+    run(directory, "install", "--registry=" + registry, "--offline", "--lockfile-only",
+        "--ignore-scripts", "--ignore-pnpmfile", *flags)
+    for path, source in files.items():
+        require((directory / path).read_bytes() == source.encode())
+    require(not any(directory.rglob("node_modules")))
+    return dict(files, **{"pnpm-lock.yaml": (directory / "pnpm-lock.yaml").read_bytes().decode()})
+
+
 def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=False):
     """Use the warmed store only. The reference and proposal use distinct directories."""
     def generate(label, files, *, frozen=False):
         prefix = "virtual-" if virtual else "mixed-" if mixed else ""
-        directory = root / (prefix + label)
-        directory.mkdir()
-        for path, source in files.items():
-            target = directory / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.encode())
-        flags = ["--frozen-lockfile"] if frozen else []
-        run(directory, "install", "--registry=" + registry, "--offline", "--lockfile-only",
-            "--ignore-scripts", "--ignore-pnpmfile", *flags)
-        for path, source in files.items():
-            require((directory / path).read_bytes() == source.encode())
-        require(not any(directory.rglob("node_modules")))
-        return dict(files, **{"pnpm-lock.yaml": (directory / "pnpm-lock.yaml").read_bytes().decode()})
+        return generate_workspace_lock(run, root, registry, prefix + label, files, frozen=frozen)
 
     before = generate("shared-base", shared_files(OLD, mixed=mixed, virtual=virtual))
     after = generate("shared-reference", shared_files(NEW, mixed=mixed, virtual=virtual))
@@ -453,6 +458,64 @@ def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=Fa
     return dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=4)
 
 
+def divergent_shared_update(run, binary, root, registry, blobs):
+    """The same package may retain another version or merge into an existing target."""
+    api = "apps/api/package.json"
+    web = "apps/web/package.json"
+    lock = "pnpm-lock.yaml"
+
+    def replace(files, file, current, target):
+        old = files[file]
+        needle = json.dumps(PACKAGE) + ": " + json.dumps(current)
+        require(old.count(needle) == 1)
+        files[file] = old.replace(needle, json.dumps(PACKAGE) + ": " + json.dumps(target))
+
+    for alternate in (ALT, NEW):
+        initial = shared_files(OLD)
+        replace(initial, web, OLD, alternate)
+        final = dict(initial)
+        replace(final, api, OLD, NEW)
+        prefix = "divergent-" + alternate
+        before = generate_workspace_lock(run, root, registry, prefix + "-base", initial)
+        after = generate_workspace_lock(run, root, registry, prefix + "-reference", final)
+        plan = dict(
+            files=before,
+            config="{groupName:'trial',packageRules:[{matchFileNames:['apps/web/package.json'],enabled:false}]}",
+            releases={"npm:" + PACKAGE: [NEW], "npm:" + DEV: [OLD], "npm:" + OTHER: [OLD]},
+        )
+
+        def native_plan(files):
+            out = subprocess.run([binary, "plan"], cwd=root, env={}, check=True, timeout=30,
+                                 capture_output=True, input=json.dumps(dict(plan, files=files)).encode())
+            require(not out.stderr)
+            return json.loads(out.stdout)
+
+        report = native_plan(before)
+        owner, = report["workspaces"]
+        group, = report["groups"]
+        job, = group["jobs"]
+        update, = job["updates"]
+        require(not report["warnings"] and group["checked_files"] == [api])
+        require(owner["shared_lock"]["blockers"] == ["shared_resolution_disabled"])
+        require(update == dict(dep=dict(manager="npm", datasource="npm", file=api,
+                                        name=PACKAGE, current=OLD), next=NEW))
+        data = transaction(before, blobs)
+        data["group"]["updates"] = [update]
+        data["trusted"] = [dict(data["trusted"][0], file=api)]
+        data["archives"] = data["archives"][:1]
+        result = subprocess.run([binary, "verify-pnpm-workspace", "trial", data["revision"]],
+                                cwd=root, env={}, check=True, timeout=30,
+                                capture_output=True, input=json.dumps(data).encode())
+        require(not result.stderr)
+        patch = json.loads(result.stdout)
+        require(set(patch) == {api, lock})
+        require(before | patch == after and before[web] == after[web])
+        require(not native_plan(before | patch)["groups"])
+        require(generate_workspace_lock(run, root, registry, prefix + "-frozen",
+                                        before | patch, frozen=True) == after)
+    return dict(cases=2, frozen_offline=2, unchanged_importers=2)
+
+
 def replay(binary, pnpm, root):
     home = root / "home"
     home.mkdir()
@@ -465,6 +528,7 @@ def replay(binary, pnpm, root):
     require(run(root, "--version").strip() == PIN)
     blobs = {p: {v: archive(p, v) for v in (OLD, NEW)} for p in (PACKAGE, DEV)}
     blobs[OTHER] = {OLD: archive(OTHER, OLD)}
+    blobs[PACKAGE][ALT] = archive(PACKAGE, ALT)
     locks = {}
     optional = {}
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
@@ -500,6 +564,13 @@ def replay(binary, pnpm, root):
                 require(lock.count("    optional: true\n") == 1)
                 optional[version] = {"package.json": source, "pnpm-lock.yaml": lock}
                 require(not server.invalid.is_set())
+            warm = root / ("prime-" + ALT)
+            warm.mkdir()
+            source = json.loads(manifest(OLD))
+            source["dependencies"][PACKAGE] = ALT
+            (warm / "package.json").write_text(json.dumps(source))
+            run(warm, "install", "--registry=" + registry, "--ignore-scripts", "--ignore-pnpmfile")
+            require(not server.invalid.is_set())
             with server.lock:
                 require(server.reads == server.routes.keys())
         finally:
@@ -539,7 +610,8 @@ def replay(binary, pnpm, root):
                 optional=optional_leaves(run, binary, root, registry, blobs, optional),
                 shared=shared_update(run, binary, root, registry, blobs),
                 mixed=shared_update(run, binary, root, registry, blobs, mixed=True),
-                virtual=shared_update(run, binary, root, registry, blobs, virtual=True))
+                virtual=shared_update(run, binary, root, registry, blobs, virtual=True),
+                divergent=divergent_shared_update(run, binary, root, registry, blobs))
 
 
 def main():

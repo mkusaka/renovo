@@ -7,6 +7,7 @@ mod identity;
 mod metadata;
 mod orb;
 mod packages;
+mod quay_pages;
 use crate::unique_json::{Unique, from_object};
 pub(crate) use buildpacks::releases as buildpack;
 pub(crate) use cocoapods::releases as pod_versions;
@@ -14,6 +15,7 @@ pub(crate) use galaxy::role as galaxy_role;
 pub(crate) use helm::index as helm_index;
 pub(crate) use identity::matches_python_project;
 pub(crate) use orb::releases as public_orb;
+pub use quay_pages::planning_pages as planning_quay_pages;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
