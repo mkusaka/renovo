@@ -48,10 +48,29 @@ struct Snapshot {
     repository_lifecycle_policy: Option<repository_policy::Profile>,
     created_last_hour: Option<usize>,
     #[serde(default)]
+    source_utc_hour_observation: Option<SourceUtcHourObservation>,
+    #[serde(default)]
     approvals: Vec<Approval>,
     #[serde(default)]
     checks: Vec<Check>,
     dashboard: Option<Vec<Entry>>,
+}
+
+/// The trusted caller has already scoped these ordinary PR creation events to
+/// the repository and source branch prefix. Never fetch or infer events from
+/// an unrelated provider or local candidate ref.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceUtcHourObservation {
+    now: u64,
+    created_prs: Vec<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct SourceUtcHourUsage {
+    now: u64,
+    hour_start: u64,
+    created_this_hour: usize,
 }
 
 /// Scope the exact group and base to one trusted repository in the SCM adapter.
@@ -132,6 +151,10 @@ pub struct Report {
     pub decisions: Vec<Item>,
     /// None means leave the dashboard untouched. Empty means remove all managed entries.
     pub dashboard_update: Option<Vec<Entry>>,
+    /// Present only for the explicitly supplied source UTC-hour observation;
+    /// legacy precomputed usage keeps its exact previous response shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_utc_hour_usage: Option<SourceUtcHourUsage>,
 }
 
 pub(super) fn revision(value: &str) -> bool {
@@ -339,10 +362,34 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             approved.insert(a.group.name.as_str());
         }
     }
+    // An explicit source observation and the legacy precomputed usage are
+    // distinct trusted input forms, never two values to combine or override.
+    let source_utc_hour_usage = match &input.source_utc_hour_observation {
+        Some(observation) => {
+            if input.created_last_hour.is_some() {
+                return Err("ambiguous lifecycle hourly usage".into());
+            }
+            let created_this_hour = crate::planner::operations::limits::source_utc_hour_count(
+                observation.now,
+                &observation.created_prs,
+            )
+            .map_err(str::to_owned)?;
+            Some(SourceUtcHourUsage {
+                now: observation.now,
+                hour_start: observation.now / 3600 * 3600,
+                created_this_hour,
+            })
+        }
+        None => None,
+    };
+    let hourly_usage = source_utc_hour_usage
+        .as_ref()
+        .map(|usage| usage.created_this_hour)
+        .or(input.created_last_hour);
     let open_count = input.open.iter().filter(|pr| pr.bot_owned).count();
     let mut available = remaining(settings.concurrent, open_count).min(remaining(
         settings.hourly,
-        input.created_last_hour.unwrap_or(usize::MAX),
+        hourly_usage.unwrap_or(usize::MAX),
     ));
     let mut dashboard = Vec::new();
     let mut items = Vec::new();
@@ -424,6 +471,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         expected_base: input.base,
         decisions: items,
         dashboard_update,
+        source_utc_hour_usage,
     })
 }
 

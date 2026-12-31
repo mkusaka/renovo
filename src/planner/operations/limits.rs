@@ -108,6 +108,17 @@ pub(crate) fn lifecycle_policy(source: &str) -> Result<RootLifecyclePolicy, &'st
     Ok(policy)
 }
 
+/// The pinned source counts creation timestamps strictly after the current
+/// UTC hour boundary, including the trusted current instant. Duplicate
+/// timestamps can represent distinct PRs; the scoped caller supplies events.
+pub(crate) fn source_utc_hour_count(now: u64, times: &[u64]) -> Result<usize, &'static str> {
+    if times.len() > MAX_EVENTS || times.iter().any(|&time| time > now) {
+        return Err(INVALID);
+    }
+    let hour_start = now / HOUR * HOUR;
+    Ok(times.iter().filter(|&&time| time > hour_start).count())
+}
+
 /// Inspect the capacity for creating an ordinary PR under root limits.
 /// The caller supplies complete, scoped observations for each positive limit.
 pub fn inspect(source: &str) -> Result<Report, &'static str> {
@@ -120,15 +131,10 @@ pub fn inspect(source: &str) -> Result<Report, &'static str> {
     }
     let (review, (concurrent_limit, hourly_limit)) =
         checked_with(&request.config, root_limits).ok_or(INVALID)?;
-    let hour_start = request.now / HOUR * HOUR;
     let created_this_hour = request
         .created_prs
-        .map(|times| {
-            if times.len() > MAX_EVENTS || times.iter().any(|&time| time > request.now) {
-                return Err(INVALID);
-            }
-            Ok(times.into_iter().filter(|&time| time > hour_start).count())
-        })
+        .as_deref()
+        .map(|times| source_utc_hour_count(request.now, times))
         .transpose()?;
     let missing = (concurrent_limit > 0 && request.open_prs.is_none())
         || (hourly_limit > 0 && created_this_hour.is_none());
