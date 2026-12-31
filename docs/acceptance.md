@@ -1098,3 +1098,23 @@ maintenance joint adapter; moving only items before tests and repeating
 the complete gate succeeded. The three optimized example helpers were
 built separately. New local AC scripts were actually executed after that
 full Python gate and are registered for subsequent revalidation.
+
+### Ordinary independent candidate checkpoint (2026-12-31 22:15 UTC)
+
+These results are against exact independent candidate `872beace…` (local
+`3bdf559b…`), not a main acceptance. See the [actual integrated source and
+native replay ledger](progress.md#2026-12-31-2215-utc-independent-ordinary-exact-integrated-gate).
+No status above is upgraded by this checkpoint.
+
+| AC | New actual ordinary evidence | Remaining acceptance condition |
+|---|---|---|
+| AC-00 | Full official all-features 1893/1893, 34 documented skips, fmt, strict all-target Clippy and docs passed. Prior exact candidate coverage passed 87.51% lines/88.78% functions/84.97% regions. | Latest exact coverage failed before aggregation (existing instrumented test reported unavailable). Remains open; thresholds unchanged. |
+| AC-01/05/07 | Fresh pinned source full original two trees, 50 declarations/41 eligible/9 skips; six fixtures exact 202 flattened and79 branches/168 members with observed collisions, pending order and literal outcomes. Separate known historical release case exact source/native. | Complete generic configuration/range/template/calendar/workspace and actual registry/worker behavior beyond these finite witnesses; full required reference chain and intentional differences. |
+| AC-08/09 | Actual scoped local components Pi3, ESLint2, ESLint9+observed checkout identity, exact historical old/new archive-bound Yarn leaf read-only graph; validated finite UV/Bun/Cargo/npm/Helm local routes and existing independent SDK references. | Whole original artifact solver/post-update, complete provenance and remote test-target lifecycle; original Docker literal source failure and worker holds. Separate new Bundler checksum fixture fails with pinned 2.6.9 in its closed network; existing hosted UV namespace unavailable. Existing Gradle SDK leg not yet demonstrated (portable exact-tool independent comparison pending). |
+| AC-10 | Existing provider capability ledger retained; new finite ordinary source/graph components have exact fixture evidence and unrelated inputs preserved. | Full 124/86/58/11 capability scope rather than names or isolated finite examples. |
+| AC-11 | Actual three disposable original graph-backed local lifecycle receipts: exact local candidate trees, repeat/start/stage/withdraw/restore; Pi scoped ordinary lifecycle decisions and idempotent dashboard matched. | Original complete worker and platform lifecycle in authorized disposable targets, all policy options and no duplicate external effects. No actual remote authorization asserted by local evidence. |
+| AC-15 | Same-output ordinary multiple-manifest path early comparisons replicated; four large 512-update cases improved substantially and single-route second comparison approximately unchanged. | Small-case latency/order effect unresolved; separate candidate and complete requirement’s cold/warm/mixed, child/cgroup and I/O suite pending, no universal improvement claimed. |
+
+The earlier independent stopped work remains incomplete and is not restarted.
+External human operations remain excluded as separately documented; the
+hosted UV environment decision is pending and no new environment was made.
