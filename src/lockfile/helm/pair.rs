@@ -388,3 +388,135 @@ pub fn review(input: impl Read) -> Result<Report, &'static str> {
     let input: Review = crate::unique_json::read_object(input, 16 * 1024 * 1024).ok_or(BAD)?;
     check(&input).ok_or(BAD)
 }
+
+/// This typed local route is deliberately narrower than read-only pair
+/// review: only the frozen independently captured synthetic chart.
+const LOCAL_AUTHORITY: &str = "https://charts.example.invalid:18443/stable";
+const LOCAL_INDEX_SHA: &str = "b48606bfa5472f389d025c5042cb25f8b6a6547f0d9d7fbc1fdcae807768dbd8";
+const ORIGINAL_CHART_SHA: &str = "48d8c6d464f147dfceb2881f73c2c5608741ca6a5ed399aa702cff6bf600a040";
+const ORIGINAL_LOCK_SHA: &str = "0c578d518cf6a0b3990c2c4c5a0cc5974e29f87884a47ea36838f36c6fd0de72";
+const CANDIDATE_CHART_SHA: &str =
+    "2a870aa9f250709887949a6091af9d44e994a0dbad8adc9bb2c89e532ab24945";
+const CANDIDATE_LOCK_SHA: &str = "5bf8552f436b16b130650ce7a7398d61466888c3546fdf5584822a249c050ece";
+type Files = BTreeMap<String, String>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalRequest {
+    revision: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
+    review: Review,
+}
+
+pub(crate) struct LocalProposal {
+    originals: Files,
+    changes: Files,
+}
+impl LocalProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn local_proposal(input: &[u8], base: &str) -> Result<LocalProposal, &'static str> {
+    if input.len() > 16 * 1024 * 1024
+        || !matches!(base.len(), 40 | 64)
+        || !base
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+        || !base.bytes().any(|byte| byte != b'0')
+    {
+        return Err(BAD);
+    }
+    let request: LocalRequest = crate::unique_json::from_object(input).map_err(|_| BAD)?;
+    if request.revision != base || request.review.authority != LOCAL_AUTHORITY {
+        return Err(BAD);
+    }
+    let report = check(&request.review).ok_or(BAD)?;
+    if report.index_sha256 != LOCAL_INDEX_SHA
+        || report.original_chart_sha256 != ORIGINAL_CHART_SHA
+        || report.original_lock_sha256 != ORIGINAL_LOCK_SHA
+        || report.candidate_chart_sha256 != CANDIDATE_CHART_SHA
+        || report.candidate_lock_sha256 != CANDIDATE_LOCK_SHA
+        || report.dependencies != 2
+        || report.updates != 1
+        || report.index_releases != 3
+        || report.supplied_archive_receipts_sha256_verified != 4
+        || !report.consistent
+        || !report.tool_receipt_bound
+    {
+        return Err(BAD);
+    }
+    // The exact index and snapshot hashes bind every admitted release
+    // identity and target timestamp; check() independently verifies all
+    // supplied old/new receipt bytes and ordered dependency semantics.
+    let Review {
+        original,
+        candidate,
+        ..
+    } = request.review;
+    Ok(LocalProposal {
+        originals: Files::from([
+            ("Chart.yaml".into(), original.chart),
+            ("Chart.lock".into(), original.lock),
+        ]),
+        changes: Files::from([
+            ("Chart.yaml".into(), candidate.chart),
+            ("Chart.lock".into(), candidate.lock),
+        ]),
+    })
+}
+pub fn verify_local(input: &[u8], base: &str) -> Result<serde_json::Value, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    crate::git::check_helm_https_local(base, &proposal)
+        .map_err(|_| "unsupported reviewed Helm local branch layout")?;
+    Ok(
+        serde_json::json!({"files":proposal.changes(),"reviewed_chart_lock_pair":true,
+        "runtime_verified":false,"source_verified":false,"archive_metadata_verified":false,
+        "artifact_verified":false,"publication_authorized":false,"remote_stage":false}),
+    )
+}
+pub fn branch_local(input: &[u8], base: &str) -> Result<serde_json::Value, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    let local = crate::git::create_helm_https_branch(base, &proposal)
+        .map_err(|_| "Helm HTTPS local publication failed")?;
+    Ok(
+        serde_json::json!({"local":local,"reviewed_chart_lock_pair":true,
+        "runtime_verified":false,"source_verified":false,"archive_metadata_verified":false,
+        "artifact_verified":false,"publication_authorized":false,"remote_stage":false}),
+    )
+}
+pub fn stage_local(
+    input: &[u8],
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    let files = crate::git::check_helm_https_stage(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(
+        serde_json::json!({"files":files,"revision":base,"tree":tree,"commit":commit,
+        "reviewed_chart_lock_pair":true,"reviewed_only":true,
+        "runtime_verified":false,"source_verified":false,"archive_metadata_verified":false,
+        "artifact_verified":false,"publication_authorized":false,"remote_stage":false}),
+    )
+}
+pub fn restore_local(
+    input: &[u8],
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    let proposal = local_proposal(input, base)?;
+    crate::git::restore_helm_https(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate restore failed")?;
+    Ok(
+        serde_json::json!({"restored":true,"commit":commit,"reviewed_chart_lock_pair":true,
+        "runtime_verified":false,"source_verified":false,"archive_metadata_verified":false,
+        "artifact_verified":false,"publication_authorized":false,"remote_stage":false}),
+    )
+}

@@ -75,6 +75,10 @@ Configuration and inspection
   inspect-julia-general-metadata
   inspect-helm-chart-lock
   review-helm-chart-lock-pair
+  verify-helm-https-chart-lock-pair BASE_SHA
+  branch-helm-https-chart-lock-pair BASE_SHA
+  stage-check-helm-https-chart-lock-pair BASE_SHA TREE_SHA COMMIT_SHA
+  restore-helm-https-chart-lock-pair BASE_SHA TREE_SHA COMMIT_SHA
   inspect-uv-leaf-lock
   review-uv-leaf-lock-pair
   review-uv-https-leaf-lock-pair

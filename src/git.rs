@@ -480,6 +480,66 @@ pub(crate) fn check_npm_lock_only_stage(
     )
 }
 
+pub(crate) fn check_helm_https_local(
+    base: &str,
+    proposal: &crate::lockfile::helm::pair::LocalProposal,
+) -> Result<(), String> {
+    const BAD: &str = "unsupported reviewed Helm local branch layout";
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if originals.len() != 2
+        || changes.len() != 2
+        || ["Chart.yaml", "Chart.lock"].iter().any(|path| {
+            !originals.contains_key(*path)
+                || changes
+                    .get(*path)
+                    .is_none_or(|new| originals.get(*path) == Some(new))
+        })
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err(BAD.into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    check_tree(base, |path, _, mode| {
+        mode == "100644"
+            && matches!(path, "Chart.yaml" | "Chart.lock")
+            && seen.insert(path.to_owned())
+    })?;
+    if seen.len() != 2 {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+pub(crate) fn create_helm_https_branch(
+    base: &str,
+    proposal: &crate::lockfile::helm::pair::LocalProposal,
+) -> Result<Published, String> {
+    check_helm_https_local(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed Helm private HTTPS chart pair\n",
+    )
+}
+pub(crate) fn check_helm_https_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::helm::pair::LocalProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::HelmHttps(proposal),
+    )
+}
+
 fn check_uv_https(
     base: &str,
     proposal: &crate::lockfile::uv::https_pair::Proposal,
@@ -1540,6 +1600,7 @@ enum CandidateMove<'a> {
     ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
     ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
     ReviewedUvHttpsRestore(&'a crate::lockfile::uv::https_pair::Proposal),
+    ReviewedHelmHttpsRestore(&'a crate::lockfile::helm::pair::LocalProposal),
     ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
     ReviewedOriginalPinsWithdraw(&'a ReviewedOriginalPins),
     ReviewedOriginalPinsRestore(&'a ReviewedOriginalPins),
@@ -1683,6 +1744,20 @@ pub(crate) fn restore_npm_lock_only(
         tree,
         commit,
         CandidateMove::ReviewedNpmLockOnlyRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_helm_https(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::helm::pair::LocalProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedHelmHttpsRestore(proposal),
     )
 }
 
@@ -1867,6 +1942,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedGradleRestore(proposal) => {
             gradle_companion::check_reviewed(base, proposal)?;
             reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedHelmHttpsRestore(proposal) => {
+            check_helm_https_local(base, proposal)?;
+            reviewed_stage::check_helm_https_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedUvHttpsRestore(proposal) => {
             check_uv_https(base, proposal)?;

@@ -5,6 +5,7 @@ use crate::lockfile::{
     cargo::graph::lock_only::Proposal as CargoLockOnlyProposal,
     go_sums::leaf::GoLeafProposal,
     gradle::GradleProposal,
+    helm::pair::LocalProposal as HelmHttpsProposal,
     npm::LockOnlyProposal,
     nuget::{LeafProposal, graph::GraphProposal},
     pip::{LegacyProposal, hash_set::HashSetProposal},
@@ -38,6 +39,7 @@ pub(super) enum Pair<'a> {
     BunMirror(&'a BunMirrorProposal),
     OriginalPins(&'a ReviewedOriginalPins),
     UvHttps(&'a UvHttpsProposal),
+    HelmHttps(&'a HelmHttpsProposal),
 }
 
 impl Pair<'_> {
@@ -61,6 +63,10 @@ impl Pair<'_> {
             }
             Pair::Gradle(proposal) => {
                 super::gradle_companion::check_reviewed(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::HelmHttps(proposal) => {
+                super::check_helm_https_local(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::UvHttps(proposal) => {
@@ -518,6 +524,22 @@ pub(super) fn check_npm_lock_only_candidate(
         proposal.changes(),
     )?;
     (changed == 1).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_helm_https_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &HelmHttpsProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
 pub(super) fn check_uv_https_candidate(
