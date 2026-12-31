@@ -2754,3 +2754,50 @@ remains unregistered and unproved. The new CI list includes only
 the independently successful timestamp harness, and retry replay
 includes the concrete tests. The existing production feature source
 above is required at composition and is not duplicated by this proof.
+
+### Exact composite release metadata freshness and filter precedence
+
+The fixed, independently native-checked C production source
+`src/planner/operations/composite/release_metadata/condition.rs` at
+`c92eb012012ab6674df7af3c04cec870d5e3b37f22b9909bb5f3f1b7b7e7a791`,
+SHA-256 `5b41ad167d2d4fb0ecc519fc200f471b6b5c3739a8091aac6167a83f8d4b2e76`,
+is directly included by [composite release metadata harness](composite_release_metadata.rs),
+SHA-256 `1bb56757defa5f51eff7cc2d3d95e74643b53f104e699a5262a51c4c5fc98f21`.
+C's independent native evidence was 604/604 +13 documented skips,
+Clippy, and exact actual pinned 247/428/35+1/87/28 plus old six-scope
+controls. Official Rust1.101 direct standalone ran 3/3, including
+65,536 filter flag/full-width combinations and concrete 0..2-row rank
+selection and timestamp boundary checks.
+
+Official SHA-checked Kani0.69.0/CBMC6.11.0 actual successful harnesses:
+
+- `composite_release_metadata_freshness`, unwind2: **0/56 failed**,
+  0.22838907s. All u64 now, observation and maximum: future observation
+  returns no freshness, successful subtraction exact versus widened
+  arithmetic, equality to allowed age fresh, no overflow at max.
+- `composite_release_metadata_filter`, unwind8: **0/99 failed**
+  (one unreachable), 1.3385403s. All input booleans and full-width u64
+  majors and maximum increment: independent ranked rejection predicates
+  for current/older, deprecated-from-clean-current, positive major
+  excess, applicable above-latest, unstable; admitted iff none rejects.
+  Major excess uses independent widened arithmetic; unstable relies
+  on observed current/stability and same-scope policy flags. Rank and
+  policy inputs are supplied by the checked caller, not independently
+  proven release provenance, dependency graph or ability to edit.
+
+`composite_release_metadata_two_rows` was reached but did **not**
+complete before outer36s timeout (wrapper rc124). It remains unregistered
+and unproved; bounded concrete checks are separate. This is not a
+successful embedded current-selection theorem or a whole planner proof.
+The same combined raw console additionally contains two actual successful
+Julia pure **extraction-candidate** results, which belong to separately
+prepared source commit and are neither part of this C claim nor a
+mandatory CI registration until the production extraction is independently
+native-tested and integrated. No proof result is inferred from timeout.
+
+[Exact combined console](evidence/composite-release-julia-kani.log.gz)
+retains original bytes, decompressed SHA-256
+`06392e7af50a522e62ce1ebbc72e6bc3652db0f79a3de7306d3c91fb652fb099`.
+Register only the two successful fixed C harnesses and concrete replay;
+CI action pins unchanged. Production feature source is an earlier
+required integration input, not duplicated here.

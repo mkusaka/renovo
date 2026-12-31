@@ -71,6 +71,8 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_act
 "$work/composite-action" --exact concrete_composite_action_conditions
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_metadata.rs -o "$work/composite-metadata"
 "$work/composite-metadata" --exact concrete_composite_metadata_conditions
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_release_metadata.rs -o "$work/composite-release-metadata"
+"$work/composite-release-metadata" --exact concrete_composite_release_metadata_conditions
 
 # Direct bounded concrete checks of the extracted local reviewed-stage conditions.
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/reviewed_stage_conditions.rs -o "$work/reviewed-stage"
