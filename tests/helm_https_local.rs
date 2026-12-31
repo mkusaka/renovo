@@ -106,7 +106,7 @@ fn fixed_chart_pair_local_lifecycle_preserves_exact_two_file_tree() {
         let files = &verified["files"];
         assert_eq!(
             files,
-            json!({"Chart.yaml":request["review"]["candidate"]["chart"],
+            &json!({"Chart.yaml":request["review"]["candidate"]["chart"],
                                "Chart.lock":request["review"]["candidate"]["lock"]})
         );
         assert_eq!(git(&["show-ref"]), initial);
