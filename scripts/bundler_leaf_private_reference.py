@@ -200,9 +200,20 @@ def main():
     if args.capture:
         with args.capture.open("x",encoding="utf-8") as output:
             output.write(serialized)
-    print(json.dumps({key:value for key,value in report.items() if key not in ("paired","maintenance","archives")},sort_keys=True))
-    print(json.dumps({mode:{key:report[mode][key] for key in ("stale_frozen_status","stale_frozen_preserved","repeat_same")}
-                      for mode in ("paired","maintenance")},sort_keys=True))
+    summary={key:value for key,value in report.items() if key not in ("paired","maintenance","archives")}
+    summary["scope"]="inert_synthetic_metadata_only"
+    summary["archive_receipts"]=[dict(name=name,version=version,sha256=digest)
+                                 for (name,version),digest in sorted(archives.items())]
+    print(json.dumps(summary,sort_keys=True))
+    observations={}
+    for mode in ("paired","maintenance"):
+        source=report[mode]
+        evidence={key:source[key] for key in ("stale_frozen_status","stale_frozen_preserved","repeat_same")}
+        for key in ("old_manifest","new_manifest","before","after"):
+            label={"before":"old_lock","after":"new_lock"}.get(key,key)
+            evidence[label+"_sha256"]=hashlib.sha256(source[key].encode()).hexdigest()
+        observations[mode]=evidence
+    print(json.dumps(observations,sort_keys=True))
 
 
 if __name__=="__main__":

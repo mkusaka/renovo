@@ -1617,6 +1617,30 @@ fn bundler_metadata_only_exact_pair_and_range_maintenance() {
     assert_eq!(fixed["network_requests"], 0);
     assert_eq!(fixed["installations"], 0);
     assert_eq!(fixed["package_builds"], 0);
-    assert_eq!(replay["paired"]["repeat_same"], true);
-    assert_eq!(replay["maintenance"]["repeat_same"], true);
+    assert_eq!(fixed["scope"], "inert_synthetic_metadata_only");
+    assert_eq!(fixed["archive_receipts"].as_array().unwrap().len(), 3);
+    assert_eq!(fixed["native_sha256"].as_str().unwrap().len(), 64);
+    for mode in ["paired", "maintenance"] {
+        assert_eq!(replay[mode]["repeat_same"], true);
+        for field in [
+            "old_manifest_sha256",
+            "new_manifest_sha256",
+            "old_lock_sha256",
+            "new_lock_sha256",
+        ] {
+            let hash = replay[mode][field].as_str().unwrap();
+            assert_eq!(hash.len(), 64);
+            assert!(
+                hash.bytes()
+                    .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+            );
+        }
+    }
+    // Same isolated execution, bounded synthetic summary only. Keep this
+    // prefix in the CI test output filter so exact observed per-mode
+    // evidence can be recovered without an extra solver run.
+    println!(
+        "Bundler ordinary evidence: {}",
+        serde_json::json!({"fixed":fixed,"modes":replay})
+    );
 }
