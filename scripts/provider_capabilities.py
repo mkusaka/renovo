@@ -35,8 +35,8 @@ LOCK = {
     "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
     "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
-    "pip_requirements": ("lockfile.md", "reviewed pip hash-set preview and original hash controls; general resolver held"),
-    "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal and exact closed local branch; generic stage/restore, registry and additional modules held"),
+    "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
+    "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held"),
     "nuget": ("nuget.md", "explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held"),
 }
 

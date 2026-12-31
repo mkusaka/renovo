@@ -9,6 +9,8 @@ use std::{
 
 const BASE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BAD: &[u8] = b"renovo: invalid or unsupported Terraform mirror lock transaction\n";
+const STAGE_HOLD: &[u8] = b"renovo: Terraform mirror reviewed local stage check failed\n";
+const RESTORE_HOLD: &[u8] = b"renovo: Terraform mirror restoration failed\n";
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("support/terraform_mirror_lock.json")).unwrap()
@@ -300,6 +302,19 @@ fn branch_held(root: &Path, data: &Value, base: &str, diagnostic: &[u8]) {
     assert_eq!(git(root, &["write-tree"]), index);
 }
 
+fn typed_held(root: &Path, data: &Value, args: &[&str], diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let out = invoke(root, args, data);
+    assert_eq!(out.status.code(), Some(1), "{args:?}");
+    assert_eq!(out.stderr, diagnostic);
+    assert!(out.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
 #[test]
 fn exact_reviewed_mirror_local_branch_binds_full_platform_pair_and_dirty_state() {
     let document = fixture();
@@ -350,6 +365,26 @@ fn exact_reviewed_mirror_local_branch_binds_full_platform_pair_and_dirty_state()
         let retry = accepted(branch(root, &data, &base));
         assert_eq!(retry["created"], false);
         assert_eq!(retry["commit"], commit);
+        let reviewed = [
+            "stage-check-terraform-provider-lock",
+            "mirror",
+            &base,
+            &tree,
+            commit,
+        ];
+        let recovery = [
+            "restore-terraform-provider-lock",
+            "mirror",
+            &base,
+            &tree,
+            commit,
+        ];
+        let stage_value = json!({"files":2,"tree":tree,"commit":commit,"revision":base,
+                               "reviewed_only":true,"remote_stage":false});
+        let refs = git(root, &["show-ref"]);
+        assert_eq!(accepted(invoke(root, &reviewed, &data)), stage_value);
+        assert_eq!(git(root, &["show-ref"]), refs);
+        typed_held(root, &data, &recovery, RESTORE_HOLD);
         let stage = no_input(root, &["stage-check", &base, &tree, commit]);
         assert_eq!(stage.status.code(), Some(1));
         assert_eq!(
@@ -359,6 +394,7 @@ fn exact_reviewed_mirror_local_branch_binds_full_platform_pair_and_dirty_state()
         assert!(stage.stdout.is_empty());
         let withdrawn = accepted(no_input(root, &["withdraw-local", &base, &tree, commit]));
         assert_eq!(withdrawn["restored"], false);
+        typed_held(root, &data, &reviewed, STAGE_HOLD);
         let restored = no_input(root, &["restore-local", &base, &tree, commit]);
         assert_eq!(restored.status.code(), Some(1));
         assert_eq!(
@@ -374,6 +410,22 @@ fn exact_reviewed_mirror_local_branch_binds_full_platform_pair_and_dirty_state()
             commit
         );
         branch_held(root, &data, &base, BRANCH_HOLD);
+        assert_eq!(
+            accepted(invoke(root, &recovery, &data)),
+            json!({"restored":true,"commit":commit})
+        );
+        assert_eq!(accepted(invoke(root, &reviewed, &data)), stage_value);
+        typed_held(root, &data, &recovery, RESTORE_HOLD);
+        let retry = accepted(branch(root, &data, &base));
+        assert_eq!(retry["created"], false);
+        assert_eq!(retry["commit"], commit);
+        let stage = no_input(root, &["stage-check", &base, &tree, commit]);
+        assert_eq!(stage.status.code(), Some(1));
+        assert_eq!(
+            stage.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        assert!(stage.stdout.is_empty());
         assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
         assert_eq!(git(root, &["status", "--porcelain"]), status);
         assert_eq!(git(root, &["write-tree"]), index_tree);
@@ -479,6 +531,218 @@ fn mirror_branch_rejects_wrong_original_pair_platform_evidence_and_override_mani
         &data,
     ));
     branch_held(root, &data, &base, BRANCH_HOLD);
+}
+
+#[test]
+fn reviewed_mirror_stage_and_restore_bind_exact_tree_roster_and_fresh_receipt() {
+    let document = fixture();
+    let case = &document["cases"][1];
+    let manifest = case["manifest"].as_str().unwrap();
+    let lock = case["lock"].as_str().unwrap();
+    let mut data = case["payload"].clone();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let base = init(root, &mut data, "sha256");
+    let expected = accepted(invoke(
+        root,
+        &["verify-terraform-provider-lock", "mirror", &base],
+        &data,
+    ));
+    for kind in [
+        "extra",
+        "missing",
+        "stale",
+        "mode",
+        "wrong-path",
+        "wrong-parent",
+    ] {
+        git(root, &["reset", "--hard", &base]);
+        write(root, manifest, expected[manifest].as_str().unwrap());
+        if !matches!(kind, "missing" | "wrong-path") {
+            let candidate = expected[lock].as_str().unwrap();
+            if kind == "stale" {
+                write(root, lock, &format!("{candidate}\n"));
+            } else {
+                write(root, lock, candidate);
+            }
+        }
+        if kind == "extra" {
+            write(root, "README.md", "other change\n");
+        }
+        if kind == "wrong-path" {
+            write(
+                root,
+                "other/.terraform.lock.hcl",
+                expected[lock].as_str().unwrap(),
+            );
+        }
+        git(root, &["add", "."]);
+        if kind == "mode" {
+            git(root, &["update-index", "--chmod=+x", manifest]);
+        }
+        let tree = git(root, &["write-tree"]);
+        let commit = if kind == "wrong-parent" {
+            git(root, &["commit-tree", &tree, "-m", "other parent"])
+        } else {
+            git(
+                root,
+                &["commit-tree", &tree, "-p", &base, "-m", "other fixture"],
+            )
+        };
+        let live = format!("refs/heads/renovo/{base}/{tree}");
+        let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+        git(root, &["update-ref", &live, &commit]);
+        typed_held(
+            root,
+            &data,
+            &[
+                "stage-check-terraform-provider-lock",
+                "mirror",
+                &base,
+                &tree,
+                &commit,
+            ],
+            STAGE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &live, &commit]);
+        git(root, &["update-ref", &recovery, &commit]);
+        typed_held(
+            root,
+            &data,
+            &[
+                "restore-terraform-provider-lock",
+                "mirror",
+                &base,
+                &tree,
+                &commit,
+            ],
+            RESTORE_HOLD,
+        );
+        git(root, &["update-ref", "-d", &recovery, &commit]);
+    }
+    git(root, &["reset", "--hard", &base]);
+    let first = accepted(branch(root, &data, &base));
+    let commit = first["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    let review = [
+        "stage-check-terraform-provider-lock",
+        "mirror",
+        &base,
+        &tree,
+        commit,
+    ];
+    let recover = [
+        "restore-terraform-provider-lock",
+        "mirror",
+        &base,
+        &tree,
+        commit,
+    ];
+    assert_eq!(accepted(invoke(root, &review, &data))["files"], 2);
+    let mut other = document["cases"][0]["payload"].clone();
+    other["revision"] = base.clone().into();
+    accepted(invoke(
+        root,
+        &["verify-terraform-provider-lock", "mirror", &base],
+        &other,
+    ));
+    typed_held(root, &other, &review, STAGE_HOLD);
+    for (pointer, invalid) in [
+        ("/trusted/0/content_hash", json!("h1:invalid")),
+        ("/trusted/0/zip_sha256", json!("0".repeat(64))),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut bad = data.clone();
+        *bad.pointer_mut(pointer).unwrap() = invalid;
+        typed_held(root, &bad, &review, BAD);
+        typed_held(root, &bad, &recover, BAD);
+    }
+    let mut missing = data.clone();
+    missing["trusted"].as_array_mut().unwrap().pop();
+    typed_held(root, &missing, &review, BAD);
+    typed_held(root, &missing, &recover, BAD);
+    for (bad_tree, bad_commit) in [("HEAD", commit), (tree.as_str(), base.as_str())] {
+        typed_held(
+            root,
+            &data,
+            &[
+                "stage-check-terraform-provider-lock",
+                "mirror",
+                &base,
+                bad_tree,
+                bad_commit,
+            ],
+            STAGE_HOLD,
+        );
+    }
+    let live = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    let alias = "refs/heads/fixture-mirror";
+    git(root, &["update-ref", alias, commit]);
+    git(root, &["update-ref", "-d", &live, commit]);
+    git(root, &["symbolic-ref", &live, alias]);
+    typed_held(root, &data, &review, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &live]);
+    git(root, &["update-ref", &live, commit]);
+    git(
+        root,
+        &["symbolic-ref", &recovery, "refs/heads/absent-mirror"],
+    );
+    typed_held(root, &data, &review, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &recovery]);
+    accepted(no_input(root, &["withdraw-local", &base, &tree, commit]));
+    typed_held(root, &other, &recover, RESTORE_HOLD);
+    write(root, "unreviewed/override.tf", "hidden control\n");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "new head"]);
+    typed_held(root, &data, &review, STAGE_HOLD);
+    typed_held(root, &data, &recover, RESTORE_HOLD);
+    // Even an exact candidate against the new actual immutable base is
+    // held when the supplied mirror receipt omits this tracked override.
+    let newer = git(root, &["rev-parse", "HEAD"]);
+    data["revision"] = newer.clone().into();
+    accepted(invoke(
+        root,
+        &["verify-terraform-provider-lock", "mirror", &newer],
+        &data,
+    ));
+    write(root, manifest, expected[manifest].as_str().unwrap());
+    write(root, lock, expected[lock].as_str().unwrap());
+    git(root, &["add", "--", manifest, lock]);
+    let tree = git(root, &["write-tree"]);
+    let commit = git(
+        root,
+        &["commit-tree", &tree, "-p", &newer, "-m", "omitted control"],
+    );
+    let live = format!("refs/heads/renovo/{newer}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{newer}/{tree}");
+    git(root, &["update-ref", &live, &commit]);
+    typed_held(
+        root,
+        &data,
+        &[
+            "stage-check-terraform-provider-lock",
+            "mirror",
+            &newer,
+            &tree,
+            &commit,
+        ],
+        STAGE_HOLD,
+    );
+    git(root, &["update-ref", "-d", &live, &commit]);
+    git(root, &["update-ref", &recovery, &commit]);
+    typed_held(
+        root,
+        &data,
+        &[
+            "restore-terraform-provider-lock",
+            "mirror",
+            &newer,
+            &tree,
+            &commit,
+        ],
+        RESTORE_HOLD,
+    );
 }
 
 #[cfg(unix)]

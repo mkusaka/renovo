@@ -2896,3 +2896,30 @@ Kani condition proofs (bucket, raw floor, branch membership and
 maintenance) passed with exact integrated source SHA; uncompleted
 symbolic raw lookup/selection and generalized properties remain held.
 See [verification ledger](../verification/README.md).
+
+The next independent verified artifacts extend explicit local-only
+receipt operations without granting generic publication. E fresh
+official 100/100 selected tests, all-feature focused Clippy, exact
+immutable CLI SHA-256
+`e1900ef4a1c74af7a0d43e1b3a69aea6db665542bf2b9b52b76862859ddbb7a3`.
+The legacy Pip exact source four declarations/six inert artifacts,
+one local candidate, two receipt-bound stage observations, exact
+restore/retry and generic holds passed. The new closed multi-platform
+hash-set receipt generated two exact local branches in SHA-1/SHA-256
+repositories, retry/withdraw/receipt-less holds; actual fixed Pip
+26.3 verified six offline downloads including three from the actual
+committed candidate and two hash rejection controls. The fixed
+Terraform 1.17.3 mirror replay verified seven independent/frozen
+controls, three exact local branches, three typed stage/restore
+operations, restored observations/retry and generic holds. Existing
+SDK flags and pinned source comparisons replay these actual modes;
+Pip-only branch flag is isolated from the independent uv check.
+See [Pip hash-set](pip-hash-set-local-branch.md), [legacy boundary](pip-hashed-local-boundary-audit.md) and [Terraform](terraform-mirror-local-branch.md).
+The exact modified Python wrapper ran successfully with the same
+immutable E binary and checksum-verified official Pip/uv tool wheels:
+Pip explicit branch2/committed candidate offline downloads3 of six,
+hash rejection2; independent uv 0.13.15 stale `--locked` hold and
+both exact old/new wheel sets, native plan/ordinary write and hidden
+branch/stage/restore holds and withdrawal all matched. The Pip-only
+flag did not pass to the uv oracle. No actual project install/build
+or remote registry access occurred.

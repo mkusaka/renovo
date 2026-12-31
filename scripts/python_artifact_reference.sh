@@ -33,5 +33,13 @@ mkdir "$work/home"
 env -i HOME="$work/home" PATH="$PATH" PIP_CONFIG_FILE=/dev/null \
     "$python" -I -m pip --isolated --disable-pip-version-check --no-cache-dir \
     install --no-index --no-deps --only-binary=:all: "$work/$uv_name"
-python3 -B scripts/pip_hash_set_oracle.py --pip-python "$python" "$@"
+# Only the Pip oracle understands the explicit closed-roster local mode.
+# Do not pass the Pip option to the independent uv solver boundary.
+pip_args=()
+case "${RENOVO_PIP_HASH_SET_BRANCH:-0}" in
+    0) ;;
+    1) pip_args+=(--branch) ;;
+    *) echo 'Invalid Pip hash-set branch replay option' >&2; exit 1 ;;
+esac
+python3 -B scripts/pip_hash_set_oracle.py --pip-python "$python" "$@" "${pip_args[@]}"
 python3 -B scripts/uv_lock_boundary_oracle.py --uv "$work/venv/bin/uv" --python "$python" "$@"

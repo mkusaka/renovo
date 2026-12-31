@@ -3,6 +3,8 @@
 use crate::lockfile::{
     go_sums::leaf::GoLeafProposal,
     nuget::{LeafProposal, graph::GraphProposal},
+    pip::LegacyProposal,
+    terraform::MirrorProposal,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,6 +20,7 @@ pub(super) enum Pair<'a> {
     Nuget(&'a LeafProposal),
     NugetGraph(&'a GraphProposal),
     Go(&'a GoLeafProposal),
+    TerraformMirror(&'a MirrorProposal),
 }
 
 impl Pair<'_> {
@@ -33,6 +36,10 @@ impl Pair<'_> {
             }
             Pair::Go(proposal) => {
                 super::go_leaf::check(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::TerraformMirror(proposal) => {
+                super::terraform_mirror::check(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
         }
@@ -164,6 +171,82 @@ pub(super) fn check_graph_candidate(
     base: &str,
     commit: &str,
     proposal: &GraphProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+/// The legacy hashed requirements receipt changes exactly one file.
+/// The caller independently binds the exact original committed blob.
+pub(super) fn check_pip_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &LegacyProposal,
+) -> Result<(), String> {
+    let (path, candidate) = proposal.changes().first_key_value().ok_or(BAD)?;
+    if proposal.originals().len() != 1
+        || proposal.changes().len() != 1
+        || proposal
+            .originals()
+            .get(path)
+            .is_none_or(|source| source == candidate)
+        || !exact_paths(
+            &super::staged_diff(index, base, commit)?,
+            &BTreeSet::from([path.as_str()]),
+        )
+        || &super::read_blobs(index, commit, std::slice::from_ref(path), 8 * 1024 * 1024)?
+            != proposal.changes()
+    {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+/// Read-only legacy one-file receipt observation. This does not evaluate
+/// the package graph, broad repository config, or grant remote authority.
+pub(super) fn check_pip_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &LegacyProposal,
+) -> Result<(), String> {
+    if !valid_identity(base, tree, commit) {
+        return Err(BAD.into());
+    }
+    super::pip_hashes::check_legacy(base, proposal)?;
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let branch = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    exact_live(&index, base, commit, &branch, &recovery)?;
+    if super::git(
+        &index,
+        &["show", "--no-patch", "--format=%T %P", commit],
+        b"",
+    )?
+    .trim_ascii()
+        != format!("{tree} {base}").as_bytes()
+    {
+        return Err(BAD.into());
+    }
+    check_pip_candidate(&index, base, commit, proposal)?;
+    exact_live(&index, base, commit, &branch, &recovery)
+}
+
+/// Explicit provider mirror recovery reuses the exact changed pair
+/// checker after the full same sealed original mirror roster is bound.
+pub(super) fn check_terraform_mirror_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &MirrorProposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,

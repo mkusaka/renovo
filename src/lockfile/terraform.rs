@@ -1,5 +1,5 @@
 //! Explicit reviewed Terraform filesystem-mirror provider lock proposal.
-//! No registry, provider executable, installation, or publication is invoked.
+//! No registry, provider executable, installation, or remote publication is invoked.
 use super::{
     graph::archive_sha256,
     review::{files, group, objects},
@@ -547,4 +547,43 @@ pub fn branch(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     let published =
         crate::git::create_terraform_mirror_branch(base, &proposal).map_err(|_| ERROR)?;
     serde_json::to_value(published).map_err(|_| ERROR)
+}
+
+/// Read-only local candidate observation, binding the same complete
+/// independently reviewed provider mirror receipt and closed committed
+/// root to the exact live immutable pair. Never external authentication.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Terraform mirror reviewed local stage check failed";
+    let proposal = checked(input, name, base)?;
+    let files = crate::git::check_terraform_mirror_stage(base, tree, commit, &proposal)
+        .map_err(|_| ERROR)?;
+    if files != 2 {
+        return Err(ERROR);
+    }
+    Ok(
+        serde_json::json!({"files":files,"tree":tree,"commit":commit,"revision":base,
+                         "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Restore only the exact withdrawn local mirror pair after rerunning the
+/// independent receipt and immutable roster checks. Generic restoration
+/// and remote staging remain held, and no provider code can run.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Terraform mirror restoration failed";
+    let proposal = checked(input, name, base)?;
+    crate::git::restore_terraform_mirror(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
 }

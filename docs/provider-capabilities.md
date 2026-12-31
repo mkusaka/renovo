@@ -104,7 +104,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pep723 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip-compile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
-| pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed pip hash-set preview and original hash controls; general resolver held](lockfile.md) |
+| pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held](lockfile.md) |
 | pip_setup | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pipenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pixi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | conda | None recorded | Unclassified |
@@ -127,7 +127,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | sveltos | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | swift | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | [read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held](swift-exact-pin.md) |
 | tekton | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
-| terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal and exact closed local branch; generic stage/restore, registry and additional modules held](providers.md) |
+| terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held](providers.md) |
 | terraform-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | terragrunt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | terragrunt-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |

@@ -19,14 +19,17 @@ type Files = BTreeMap<String, String>;
 const BAD: &str = "invalid hashed requirements review";
 const MAX: usize = 1024 * 1024;
 
-pub(crate) fn protected(file: &str, source: &str) -> bool {
+pub(crate) fn protected_path(file: &str) -> bool {
     let Some(name) = file.rsplit('/').next() else {
         return false;
     };
-    (name.contains("requirements")
+    name.contains("requirements")
         || name.starts_with("constraints")
-        || file.split('/').any(|s| s == "requirements"))
-        && (source.contains("--hash") || source.contains("--require-hashes"))
+        || file.split('/').any(|s| s == "requirements")
+}
+
+pub(crate) fn protected(file: &str, source: &str) -> bool {
+    protected_path(file) && (source.contains("--hash") || source.contains("--require-hashes"))
 }
 
 fn sha(text: &str) -> String {
@@ -366,11 +369,23 @@ fn replace(req: &Review, file: &str, source: &str) -> Option<String> {
         .then_some(output)
 }
 
-pub(crate) fn checked(
-    bytes: &[u8],
-    name: &str,
-    base: &str,
-) -> Result<(Files, Files), &'static str> {
+/// Sealed exact legacy single-file review. Neither a raw candidate map
+/// nor the newer hash-set receipt can exercise this authority.
+pub(crate) struct LegacyProposal {
+    originals: Files,
+    changes: Files,
+}
+
+impl LegacyProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked_proposal(bytes: &[u8], name: &str, base: &str) -> Result<LegacyProposal, &'static str> {
     if bytes.len() > 16 * MAX
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -387,5 +402,50 @@ pub(crate) fn checked(
     }
     let (file, source) = input(&req.files).ok_or(BAD)?;
     let proposed = Files::from([(file.to_owned(), replace(&req, file, source).ok_or(BAD)?)]);
-    Ok((req.files, proposed))
+    Ok(LegacyProposal {
+        originals: req.files,
+        changes: proposed,
+    })
+}
+
+pub(crate) fn checked(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<(Files, Files), &'static str> {
+    let proposal = checked_proposal(bytes, name, base)?;
+    Ok((proposal.originals, proposal.changes))
+}
+
+/// This read-only local stage observation rechecks the complete strict
+/// legacy artifact receipt and exact committed single-file candidate.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "hashed requirements reviewed local stage check failed";
+    let proposal = checked_proposal(input, name, base)?;
+    crate::git::check_pip_legacy_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(
+        json!({"files":1,"tree":tree,"commit":commit,"revision":base,
+              "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Recover the exact local legacy candidate only after the same complete
+/// independent strict receipt is verified anew. No remote stage granted.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    const ERROR: &str = "hashed requirements restoration failed";
+    let proposal = checked_proposal(input, name, base)?;
+    crate::git::restore_pip_legacy(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(json!({"restored":true,"commit":commit}))
 }

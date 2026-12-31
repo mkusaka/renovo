@@ -178,7 +178,7 @@ def observe(root, terraform, mirror, config, label, manifest, platforms, existin
     return observed
 
 
-def branch_replay(root,terraform,mirror,config,binary,case,index):
+def branch_replay(root,terraform,mirror,config,binary,case,index,*,reviewed_stage=False,reviewed_restore=False):
     repo=root/("branch-"+case["name"])
     repo.mkdir()
     git_env=dict(PATH=os.environ["PATH"],GIT_CONFIG_NOSYSTEM="1",
@@ -235,16 +235,35 @@ def branch_replay(root,terraform,mirror,config,binary,case,index):
     # No provider executable, Terraform init/plan/apply or remote operation.
     require(observe(root,terraform,mirror,config,case["name"]+"-branch-verified",
                     candidate[manifest],request["platforms"],existing=candidate[lockfile])==candidate[lockfile])
+    reviewed=["stage-check-terraform-provider-lock","mirror",base,tree,commit]
+    recover=["restore-terraform-provider-lock","mirror",base,tree,commit]
+    stage_receipt=dict(files=2,tree=tree,commit=commit,revision=base,reviewed_only=True,remote_stage=False)
+    if reviewed_stage:
+        refs=git("show-ref")
+        require(native(reviewed,request)==stage_receipt and git("show-ref")==refs)
+    if reviewed_restore:
+        native(recover,request,hold=b"renovo: Terraform mirror restoration failed\n")
     native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
     require(native(["withdraw-local",base,tree,commit])["restored"] is False)
+    if reviewed_stage:
+        native(reviewed,request,hold=b"renovo: Terraform mirror reviewed local stage check failed\n")
     native(["restore-local",base,tree,commit],hold=b"renovo: Terraform provider lock verification required\n")
     require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}")==commit)
     native(["branch-terraform-provider-lock","mirror",base],request,hold=b"renovo: Terraform mirror branch publication failed\n")
+    if reviewed_restore:
+        require(native(recover,request)==dict(restored=True,commit=commit))
+        if reviewed_stage:
+            require(native(reviewed,request)==stage_receipt)
+        native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+        repeated=native(["branch-terraform-provider-lock","mirror",base],request)
+        require(repeated["created"] is False and repeated["commit"]==commit)
+        native(recover,request,hold=b"renovo: Terraform mirror restoration failed\n")
     require(git("status","--porcelain")==status and git("write-tree")==index_tree
             and git("rev-parse","HEAD")==base)
 
 
-def replay(root, terraform, binary=None, *, branch=False):
+def replay(root, terraform, binary=None, *, branch=False, reviewed_stage=False, reviewed_restore=False):
+    require(not (reviewed_stage or reviewed_restore) or branch)
     version = subprocess.run([terraform, "version", "-json"], cwd=root,
                              env=dict(HOME=str(root), CHECKPOINT_DISABLE="1", TF_IN_AUTOMATION="1"),
                              capture_output=True, check=True, timeout=20)
@@ -303,7 +322,8 @@ def replay(root, terraform, binary=None, *, branch=False):
         native(["verify-terraform-provider-lock", "mirror", BASE],
                dict(request, files=proposal), hold=BAD)
         if branch:
-            branch_replay(root,terraform,mirror,config,binary,case,index)
+            branch_replay(root,terraform,mirror,config,binary,case,index,
+                          reviewed_stage=reviewed_stage,reviewed_restore=reviewed_restore)
     invalid = deepcopy(first["payload"])
     invalid["files"][first["lock"]] = incomplete
     native(["verify-terraform-provider-lock", "mirror", BASE], invalid, hold=BAD)
@@ -314,6 +334,13 @@ def replay(root, terraform, binary=None, *, branch=False):
         metrics.update(reviewed_local_branches=3,branch_exact_pairs=3,branch_repeat_verified=3,
                        same_commit_retries=3,generic_stage_holds=3,withdrawals=3,generic_restore_holds=3,
                        withdrawn_republish_holds=3,incomplete_platform_branch_hold=1)
+    if reviewed_stage:
+        metrics.update(reviewed_mirror_stage_checks=3,withdrawn_reviewed_mirror_stage_holds=3)
+    if reviewed_restore:
+        metrics.update(reviewed_mirror_restores=3,restored_generic_mirror_stage_holds=3,
+                       restored_mirror_commit_retries=3,live_mirror_restore_holds=6)
+        if reviewed_stage:
+            metrics.update(restored_reviewed_mirror_stage_checks=3)
     return metrics
 
 
@@ -322,14 +349,19 @@ def main():
     parser.add_argument("--terraform", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--branch",action="store_true",help="also compare explicit reviewed local provider branches")
+    parser.add_argument("--stage-check",action="store_true",help="also compare explicit reviewed local mirror inspection (requires --branch)")
+    parser.add_argument("--restore",action="store_true",help="also compare exact reviewed local mirror restoration (requires --branch)")
     args = parser.parse_args()
+    if (args.stage_check or args.restore) and not args.branch:
+        parser.error("--stage-check or --restore requires --branch")
     if args.branch and args.binary is None:
         parser.error("--branch requires --binary")
     try:
         require(load(CAPTURE.read_bytes()) == fixture_document())
         with tempfile.TemporaryDirectory() as directory:
             result = replay(Path(directory), args.terraform.resolve(strict=True),
-                            args.binary.resolve(strict=True) if args.binary else None, branch=args.branch)
+                            args.binary.resolve(strict=True) if args.binary else None, branch=args.branch,
+                            reviewed_stage=args.stage_check,reviewed_restore=args.restore)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Terraform mirror lock replay failed\n")
