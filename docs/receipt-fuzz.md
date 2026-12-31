@@ -42,3 +42,9 @@ libfuzzer-sys 0.4.13 is cached. The exact cargo-fuzz executable is not installed
 in the checked environment. C++ GCC14.2 available; Clang not on PATH. Tool and
 instrumented package builds, sanitizer runs and their cost estimates are still
 pending; longer local campaign does not change existing hosted 90s fuzz gates.
+
+The subsequent sustained sanitizer build was stopped during compilation
+(exit 130) before running any campaign. No sustained executions or result
+are available. This is not a passing gate and AC13 remains Open.
+The stopped scope will not be retried or delegated; ordinary previously
+completed receipt compatibility tests and compiler checks remain distinct.

@@ -3347,3 +3347,11 @@ and main replay. Other criteria remain open: no completion by count,
 no relaxation of source/graph/operation parity or security boundaries.
 Human-required external distribution, signing, review and actual
 production operations remain excluded as requested, not performed.
+
+At the next checkpoint, the planned sustained sanitizer build was stopped
+during compilation (exit 130), with zero campaigns executed. Record AC13
+sustained coverage as incomplete; no retry or delegation of that stopped
+scope. Subsequent work is limited to ordinary functional compatibility,
+operations, distribution evidence and performance. The earlier six
+receipt compatibility smoke tests and ordinary compilation evidence
+are unchanged.
