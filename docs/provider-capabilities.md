@@ -96,7 +96,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held](nuget.md) |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [prior explicit leaf/graph local branches and actual fixed SDK schema-two single-project central version typed local lifecycle; shared ownership/general generic stage held](nuget-cpm-single-project-candidate.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
