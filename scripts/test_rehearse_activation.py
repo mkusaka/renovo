@@ -58,6 +58,68 @@ class ReleaseRecovery(unittest.TestCase):
         self.assertEqual(observations, ["shadow", "review", "shadow", "review"])
 
 
+    def test_unconfirmed_promotion_rechecks_main_before_acknowledging_retry(self):
+        from activate import current, switch, switch_stream
+        from release_checks import check
+        from test_release_checks import ReleaseChecks
+
+        observations = ReleaseChecks()
+        observations.setUp()
+        revision = observations.sha
+        candidate = b"candidate"
+        selected = rehearse_activation.digest(candidate)
+        sync = os.fsync
+
+        with TemporaryDirectory() as directory:
+            install = Path(directory)
+            previous = switch(install, "empty", b"previous")["current"]
+
+            def promote(expected):
+                return switch_stream(install, expected, io.BytesIO(candidate), len(candidate),
+                                     selected, policy=object(), shadow=object(), promote=revision)
+
+            def fail_after_rename(fd):
+                if current(install) == selected:
+                    self.assertTrue(os.path.samestat(os.fstat(fd), install.stat()))
+                    raise OSError("selection sync unavailable")
+                sync(fd)
+
+            with patch("activate.validate_deployment"), patch("activate.service_uid"), \
+                    patch("rollout_shadow.validate", return_value={"cases": 16}) as shadow, \
+                    patch("release_checks.check", side_effect=lambda rev: check(rev, observations.fetch)) as review:
+                with patch("activate.os.fsync", side_effect=fail_after_rename):
+                    with self.assertRaisesRegex(OSError, "selection sync unavailable"):
+                        promote(previous)
+                self.assertEqual(current(install), selected)
+                self.assertFalse(list(install.glob("pending-*")))
+                shadow.assert_called_once()
+                review.assert_called_once_with(revision)
+
+                with self.assertRaises(ValueError):
+                    promote(previous)
+                shadow.assert_called_once()
+                review.assert_called_once_with(revision)
+
+                observations.main["object"]["sha"] = "e" * 64
+                with self.assertRaises(ValueError):
+                    promote(selected)
+                self.assertEqual(current(install), selected)
+                self.assertEqual(shadow.call_count, 2)
+                self.assertEqual(review.call_count, 2)
+
+                observations.main["object"]["sha"] = revision
+                with patch("activate.os.replace", side_effect=AssertionError("unexpected rename")):
+                    receipt = promote(selected)
+                self.assertEqual(receipt["previous"], selected)
+                self.assertEqual(receipt["current"], selected)
+                self.assertEqual(receipt["checks"]["revision"], revision)
+                self.assertEqual(receipt["shadow"], {"cases": 16})
+                self.assertEqual(shadow.call_count, 3)
+                self.assertEqual(review.call_count, 3)
+                self.assertEqual(current(install), selected)
+                self.assertFalse(list(install.glob("pending-*")))
+
+
 @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-based rehearsal")
 class PublicShadowInputs(unittest.TestCase):
     def setUp(self):

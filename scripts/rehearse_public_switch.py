@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from time import monotonic_ns
 
 import activate
 from public_performance import executable, verify_executable
@@ -71,14 +72,20 @@ def rehearse(previous, candidate, corpus, scratch):
         move(after, candidate, after)
         require(os.path.samestat((root / "current").lstat(), selector))
         hold(before, previous, before, approved, after)
+        # Measure the rollback through its durable switch receipt and verified
+        # selector, including the public shadow audit performed by the switch.
+        rollback_start = monotonic_ns()
         move(after, previous, before)
+        rollback_ns = monotonic_ns() - rollback_start
+        require(rollback_ns > 0)
         for digest in (before, after):
             activate.installed(root / digest)
 
     verify_executable(previous, previous_version)
     verify_executable(candidate, candidate_version)
     return dict(schema=1, cases=16, successful_switches=3, idempotent_replays=1,
-                rejected_attempts=2, rollback=True)
+                rejected_attempts=2, rollback=True, rollback_ns=rollback_ns,
+                rollback_verified_builds=2)
 
 
 def main():

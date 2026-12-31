@@ -733,7 +733,10 @@ memory and serial timing limits. It installs the previous build, rejects a
 wrong corpus digest, switches to the candidate and repeats that selection
 without renaming the pointer. It rejects a stale expected digest and rolls
 back to the previous build. The rehearsal verifies both installed digests
-and reports only aggregate counts. All installation and shadow scratch files
+after measuring the rollback. The monotonic interval in `rollback_ns`
+includes the public shadow audit, switch receipt and selector check.
+The final inspection of both retained files falls outside that interval.
+All installation and shadow scratch files
 stay under the supplied directory and are removed afterward. This exercises
 the local switch with public planner inputs. It provides no signing,
 publication, production workload or deployment evidence.

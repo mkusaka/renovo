@@ -909,3 +909,32 @@ this check even after a valid promotion. Investigate before acting. The
 receipt itself is unsigned. This comparison depends on independent trust
 in the original approvals and build logs. It cannot authenticate reported
 timings, repeat the sandbox probe or prove what ran between observations.
+
+### Check the candidate job history
+
+On a review host with GitHub CLI read access, supply the independently
+reviewed revision and Actions run ID. For an ordinary main push, run
+
+```sh
+python3 -B scripts/candidate_jobs.py "$REVISION" "$PUSH_RUN"
+```
+
+This checks both native jobs through the packaging step. The report
+identifies the event and job attempts. It makes no claim about uploads
+or signatures. For the separate manual dispatch, use
+
+```sh
+python3 -B scripts/candidate_jobs.py --dispatch "$REVISION" "$DISPATCH_RUN" < "$REVIEWED_SUMMARY"
+```
+
+The second command requires the reviewed pair JSON, both uploads,
+the main review, both attestations from the stated attempt, subsequent
+verification of each architecture and the final pair check. A later
+verification rerun can reuse a complete signing attempt. The command
+rechecks the run after reading job results. It rejects an attempt change
+during that read. The step labels include pinned upload and attestation
+actions. Review their labels when updating the workflow.
+
+This read-only check does not fetch archives or authenticate a copied
+summary. Independently verify the signatures, compare the native receipts,
+check current main and obtain promotion approval as described above.

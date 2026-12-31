@@ -33,6 +33,10 @@ MODI_CASES = (
     ("github.com/sergi/go-diff", "v1.3.2-0.20230802210424-5b0b94c5c0d3",
      "v1.3.2-0.20230803210424-4ab92cf65dd2"),
 )
+MONDAY = 1704067200
+SCHEDULE_INSTANTS = tuple(MONDAY + delta for delta in (-1, 0, 3599, 3600, 9 * 3600))
+SCHEDULE_CASES = (CASES[0], CASES[-1])
+SCHEDULE_WINDOWS = ((False, True, True, False, False), (True,) * len(SCHEDULE_INSTANTS))
 
 
 def policy(module, dep_type):
@@ -41,6 +45,14 @@ def policy(module, dep_type):
     if dep_type == "indirect":
         rules.insert(0, dict(**match, enabled=True))
     return dict(groupSingleUpdates=True, packageRules=rules)
+
+
+def schedule_policy():
+    config = policy(MODULE, "require")
+    config.update(timezone="UTC", gomod=dict(timezone="Asia/Tokyo"))
+    config["packageRules"].append(dict(matchManagers=["gomod"], matchPackageNames=[MODULE],
+                                       matchUpdateTypes=["digest"], schedule=["* 9 * * MON"]))
+    return config
 
 
 def release_row(version, digest):
@@ -55,8 +67,10 @@ def release_row(version, digest):
 
 PROBE = """
 import {readFileSync} from 'node:fs';
+import {mock} from 'node:test';
 import {GlobalConfig} from './lib/config/global.ts';
 import {getConfig} from './lib/config/defaults.ts';
+import {getManagerConfig,mergeChildConfig} from './lib/config/index.ts';
 import {getDatasourceFor} from './lib/modules/datasource/common.ts';
 import {extractPackageFile} from './lib/modules/manager/gomod/extract.ts';
 import {updateDependency} from './lib/modules/manager/gomod/update.ts';
@@ -64,9 +78,12 @@ import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
 import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
 import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
+import {hasValidSchedule,isScheduledNow} from './lib/workers/repository/update/branch/schedule.ts';
 import {reset} from './lib/util/cache/memory/index.ts';
-const {source, policy, name, depType, current, currentDigest, catalogs, tagDigests} = JSON.parse(readFileSync(0, 'utf8'));
+const {source, policy, name, depType, current, currentDigest, catalogs, tagDigests, instants} =
+  JSON.parse(readFileSync(0, 'utf8'));
 GlobalConfig.set({localDir:process.cwd()});
+const managerConfig = getManagerConfig(mergeChildConfig(getConfig(), policy), 'gomod');
 const registry = getDatasourceFor('go');
 registry.getDigest = async ({packageName}, version) => {
   if (packageName !== name || !Object.hasOwn(tagDigests, version)) throw Error('unexpected digest lookup');
@@ -89,8 +106,7 @@ for (const releases of catalogs) {
     queried = true;
     return {releases: releases.map(row => ({...row}))};
   };
-  const config = await applyPackageRules({...getConfig(), ...policy, ...dep, manager:'gomod',
-                                         packageFile:'go.mod'}, 'pre-lookup');
+  const config = await applyPackageRules({...managerConfig, ...dep, packageFile:'go.mod'}, 'pre-lookup');
   const {val, err} = (await lookupUpdates(config)).unwrap();
   if (!queried || err || !val || val.warnings.length || val.updates.length > 1)
     throw Error('unexpected Go lookup outcome');
@@ -104,21 +120,41 @@ for (const releases of catalogs) {
     throw Error('unexpected Go update status');
   const patched = updateDependency({fileContent:source, upgrade:{...dep, ...update}});
   if (!patched || patched === source) throw Error('missing Go edit');
-  reports.push({kind:update.updateType, group:effective.groupName, next:update.newValue, patched});
+  const report = {kind:update.updateType, group:effective.groupName, next:update.newValue, patched};
+  // Project one selected upgrade's schedule using the branch scheduler.
+  if (instants.length) {
+    if (effective.timezone !== 'Asia/Tokyo' || !hasValidSchedule(effective.schedule)[0])
+      throw Error('unexpected Go scheduling policy');
+    mock.timers.enable({apis:['Date'],now:instants[0]*1000});
+    try {
+      report.windows = instants.map(now => {
+        mock.timers.setTime(now*1000);
+        return isScheduledNow(effective);
+      });
+    } finally {
+      mock.timers.reset();
+    }
+  }
+  reports.push(report);
 }
 console.log(JSON.stringify({reports}));
 """
 
 
-def capture(root, source, module=MODULE, current=CURRENT, cases=CASES, dep_type="require"):
+def capture(root, source, module=MODULE, current=CURRENT, cases=CASES, dep_type="require",
+            *, schedule=False):
     verify(root)
     current_digest = current.rsplit("-", 1)[1]
     current_release = release_row(current, current_digest)
     catalogs = [[current_release, release_row(target, digest)] for target, digest, _ in cases]
     # Proxy pseudo releases have embedded digests. A tag uses the fixture-only adapter.
     tag_digests = {STABLE: STABLE_DIGEST} if dep_type == "require" else {}
-    payload = dict(source=source, policy=policy(module, dep_type), name=module, depType=dep_type,
-                   current=current, currentDigest=current_digest, catalogs=catalogs, tagDigests=tag_digests)
+    if schedule:
+        require((module, current, cases, dep_type) == (MODULE, CURRENT, SCHEDULE_CASES, "require"))
+    payload = dict(source=source, policy=schedule_policy() if schedule else policy(module, dep_type),
+                   name=module, depType=dep_type, current=current, currentDigest=current_digest,
+                   catalogs=catalogs, tagDigests=tag_digests,
+                   instants=SCHEDULE_INSTANTS if schedule else ())
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "LOG_LEVEL": "fatal", "RENOVATE_X_IGNORE_RE2": "true"},
@@ -126,21 +162,30 @@ def capture(root, source, module=MODULE, current=CURRENT, cases=CASES, dep_type=
     )
     reports = load(result.stdout)["reports"]
     require(isinstance(reports, list) and len(reports) == len(cases))
-    for (target, _, kind), row in zip(cases, reports, strict=True):
+    for index, ((target, _, kind), row) in enumerate(zip(cases, reports, strict=True)):
         if kind is None:
             require(row is None)
         else:
-            require(row == dict(kind=kind, group=GROUPS[kind], next=target,
-                                patched=source.replace(f"{module} {current}", f"{module} {target}", 1)))
+            expected = dict(kind=kind, group=GROUPS[kind], next=target,
+                            patched=source.replace(f"{module} {current}", f"{module} {target}", 1))
+            if schedule:
+                expected["windows"] = list(SCHEDULE_WINDOWS[index])
+                require(all(type(value) is bool for value in row["windows"]))
+            require(row == expected)
     return reports
 
 
-def compare(binary, source, reports, module=MODULE, current=CURRENT, cases=CASES, dep_type="require"):
+def fixture_catalog(source, module, current):
     pins = requirements(source)
     require(pins[module] == current)
     toolchain, = re.findall(r"^toolchain go(\d+\.\d+\.\d+)$", source, re.MULTILINE)
     releases = {f"go:{name}": [pin] for name, pin in pins.items()}
     releases["golang-version:go"] = [toolchain]
+    return releases
+
+
+def compare(binary, source, reports, module=MODULE, current=CURRENT, cases=CASES, dep_type="require"):
+    releases = fixture_catalog(source, module, current)
     changes = 0
     for (candidate, _, _), row in zip(cases, reports, strict=True):
         snapshot = dict(files={PATH: source}, config=json.dumps(policy(module, dep_type)),
@@ -168,6 +213,25 @@ def compare(binary, source, reports, module=MODULE, current=CURRENT, cases=CASES
     return dict(cases=len(cases), changes=changes)
 
 
+def compare_schedule(binary, source, reports):
+    releases = fixture_catalog(source, MODULE, CURRENT)
+    checks = 0
+    for (candidate, _, _), row in zip(SCHEDULE_CASES, reports, strict=True):
+        for now, open_window in zip(SCHEDULE_INSTANTS, row["windows"], strict=True):
+            snapshot = dict(files={PATH: source}, config=json.dumps(schedule_policy()),
+                            releases={**releases, f"go:{MODULE}": [CURRENT, candidate]},
+                            time=dict(now=now, published={}))
+            proc = subprocess.run([binary, "plan"], env={}, timeout=60, capture_output=True,
+                                  check=True, input=json.dumps(snapshot).encode())
+            require(not proc.stderr)
+            groups, warnings = normalize(load(proc.stdout), reference=False, require_checked_files=True)
+            update = ("gomod", "go", MODULE, CURRENT, PATH, row["next"])
+            expected = {(row["group"], (update,)): 1} if open_window else {}
+            require(not warnings and groups == expected)
+            checks += 1
+    return checks
+
+
 def run(root, corpus, binary):
     inventory = load(INVENTORY.read_bytes())
     source = read_files(corpus / PROJECT, {PATH: inventory[PROJECT]["files"][PATH]})[PATH]
@@ -181,4 +245,6 @@ def run(root, corpus, binary):
         reports = capture(root, modi, module, current, cases, "indirect")
         result = compare(binary, modi, reports, module, current, cases, "indirect")
         results = dict(cases=results["cases"] + result["cases"], changes=results["changes"] + result["changes"])
+    reports = capture(root, source, cases=SCHEDULE_CASES, schedule=True)
+    results["schedule_checks"] = compare_schedule(binary, source, reports)
     return results

@@ -87,8 +87,8 @@ def query(endpoint):
                       parse_constant=invalid_constant)
 
 
-def check_steps(name, steps):
-    required = REQUIRED_STEPS[name]
+def check_steps(name, steps, requirements=REQUIRED_STEPS):
+    required = requirements[name]
     require(isinstance(steps, list))
     found = {}
     numbers = set()
@@ -104,7 +104,7 @@ def check_steps(name, steps):
     require(tuple(sorted(found, key=found.get)) == required)
 
 
-def completed_jobs(get, run_id, names, revision, seen, attempt):
+def completed_jobs(get, run_id, names, revision, seen, attempt, *, requirements=REQUIRED_STEPS):
     result = get(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
     require(isinstance(result, dict) and type(result.get("total_count")) is int)
     rows = result.get("jobs")
@@ -120,7 +120,7 @@ def completed_jobs(get, run_id, names, revision, seen, attempt):
         name = row["name"]
         if name in names:
             require(name not in found and row.get("status") == "completed" and row.get("conclusion") == "success")
-            check_steps(name, row.get("steps"))
+            check_steps(name, row.get("steps"), requirements)
             found[name] = row["id"], row["run_attempt"]
     require(set(found) == set(names))
     # A successful partial rerun can retain earlier passes, but a stale

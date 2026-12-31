@@ -2295,3 +2295,30 @@ or private input inventory and both native build identities after
 the remote review. These tests cannot establish live restoration times
 or service-level capacity. A separate Go regression checks the schedule
 after pseudo-version promotion to a digest update.
+
+### Dispatch audit and public recovery observations
+
+The [main push](https://github.com/mkusaka/renovo/actions/runs/52858728510)
+at 984cbf4 passed the read-only candidate job check on both architectures.
+The native log receipts had distinct archive and executable hashes and
+the same inventory digest. The upload and signing stages were skipped.
+The dispatch path has only simulated job records so far. It still needs a
+reviewed manual run and independent archive and provenance checks.
+
+Ten disposable Linux rehearsals with the public npm pairs restored the
+previous selector, verified both retained executables and passed both
+refusal controls. The rollback interval ranged from 199.857 to 572.473 ms
+with a median of 271.971 ms. These observations include the shadow check
+and exclude service restart. They cannot establish a production recovery
+objective.
+
+The pinned Go comparison now checks ten schedule decisions after resolving
+the update type of a single candidate. It covers a Tokyo Monday window
+for a pseudo-version digest and an unrestricted patch control. It does
+not exercise the full upstream branch lifecycle.
+
+A separate recovery case injects a directory sync failure after the
+selector has changed. A retry with the old digest fails. A retry against
+the observed candidate also fails while the simulated main ref has moved.
+Only a new successful review permits an acknowledgement without renaming
+the selector again.

@@ -17,6 +17,12 @@ def controls():
             for target, _, kind in oracle.CASES]
 
 
+def schedule_controls():
+    rows = [controls()[0], controls()[-1]]
+    return [dict(row, windows=list(windows))
+            for row, windows in zip(rows, oracle.SCHEDULE_WINDOWS, strict=True)]
+
+
 def report(row=None):
     groups = []
     if row is not None:
@@ -72,11 +78,14 @@ class GoPseudoOracle(unittest.TestCase):
         with self.assertRaises(ValueError):
             oracle.compare("candidate", SOURCE, rows)
 
+    @patch("go_pseudo_oracle.compare_schedule")
     @patch("go_pseudo_oracle.compare")
     @patch("go_pseudo_oracle.capture")
     @patch("go_pseudo_oracle.read_files")
     @patch("go_pseudo_oracle.INVENTORY")
-    def test_reads_both_public_go_manifests_before_reference(self, inventory, read_files, capture, compare):
+    def test_reads_both_public_go_manifests_before_reference(
+        self, inventory, read_files, capture, compare, compare_schedule
+    ):
         inventory.read_bytes.return_value = (
             b'{"trending":{"files":{"go.mod":"trending-hash"}},"modi":{"files":{"go.mod":"modi-hash"}}}'
         )
@@ -84,9 +93,11 @@ class GoPseudoOracle(unittest.TestCase):
                 + "".join(f"\t{name} {current} // indirect\n" for name, current, _ in oracle.MODI_CASES)
                 + ")\n")
         read_files.side_effect = [{"go.mod": SOURCE}, {"go.mod": modi}]
-        capture.side_effect = [controls(), ["digest-first"], ["digest-second"]]
+        capture.side_effect = [controls(), ["digest-first"], ["digest-second"], schedule_controls()]
         compare.side_effect = [{"cases": 5, "changes": 4}, {"cases": 1, "changes": 1}, {"cases": 1, "changes": 1}]
-        self.assertEqual(oracle.run("reviewed", Path("corpus"), "candidate"), {"cases": 7, "changes": 6})
+        compare_schedule.return_value = 10
+        self.assertEqual(oracle.run("reviewed", Path("corpus"), "candidate"),
+                         {"cases": 7, "changes": 6, "schedule_checks": 10})
         self.assertEqual([call.args for call in read_files.call_args_list],
                          [(Path("corpus/trending"), {"go.mod": "trending-hash"}),
                           (Path("corpus/modi"), {"go.mod": "modi-hash"})])
@@ -95,6 +106,10 @@ class GoPseudoOracle(unittest.TestCase):
             cases = ((target, target.rsplit("-", 1)[1], "digest"),)
             self.assertEqual(capture.call_args_list[index].args, ("reviewed", modi, name, current, cases, "indirect"))
             self.assertEqual(compare.call_args_list[index].args[:2], ("candidate", modi))
+        self.assertEqual(capture.call_args_list[-1].args, ("reviewed", SOURCE))
+        self.assertEqual(capture.call_args_list[-1].kwargs,
+                         {"cases": oracle.SCHEDULE_CASES, "schedule": True})
+        compare_schedule.assert_called_once_with("candidate", SOURCE, schedule_controls())
 
     @patch("go_pseudo_oracle.subprocess.run")
     @patch("go_pseudo_oracle.verify")
@@ -112,3 +127,39 @@ class GoPseudoOracle(unittest.TestCase):
         ))
         self.assertEqual(payload["catalogs"][0][1]["releaseTimestamp"], "2023-03-08T22:02:36.000Z")
         self.assertEqual(payload["tagDigests"], {})
+
+    @patch("go_pseudo_oracle.subprocess.run")
+    @patch("go_pseudo_oracle.verify")
+    def test_schedule_capture_requires_open_digest_and_ordinary_patch_controls(self, verify, process):
+        rows = schedule_controls()
+        process.return_value = SimpleNamespace(stdout=json.dumps({"reports": rows}).encode())
+        self.assertEqual(oracle.capture(Path("reviewed"), SOURCE, cases=oracle.SCHEDULE_CASES,
+                                        schedule=True), rows)
+        verify.assert_called_once_with(Path("reviewed"))
+        request = json.loads(process.call_args.kwargs["input"])
+        self.assertEqual(request["instants"], list(oracle.SCHEDULE_INSTANTS))
+        self.assertEqual(request["policy"]["gomod"]["timezone"], "Asia/Tokyo")
+        self.assertEqual(request["policy"]["packageRules"][-1]["matchUpdateTypes"], ["digest"])
+        self.assertIn("isScheduledNow(effective)", process.call_args.args[0][-1])
+        rows[0]["windows"][1] = 1
+        process.return_value.stdout = json.dumps({"reports": rows}).encode()
+        with self.assertRaises(ValueError):
+            oracle.capture(Path("reviewed"), SOURCE, cases=oracle.SCHEDULE_CASES, schedule=True)
+
+    @patch("go_pseudo_oracle.subprocess.run")
+    def test_native_schedule_compares_each_instant_and_rejects_a_held_patch(self, process):
+        rows = schedule_controls()
+        replies = [
+            SimpleNamespace(stdout=json.dumps(report(row if eligible else None)).encode(), stderr=b"")
+            for row in rows for eligible in row["windows"]
+        ]
+        process.side_effect = replies
+        self.assertEqual(oracle.compare_schedule("candidate", SOURCE, rows), 10)
+        requests = [json.loads(call.kwargs["input"]) for call in process.call_args_list]
+        self.assertEqual([req["time"]["now"] for req in requests], list(oracle.SCHEDULE_INSTANTS) * 2)
+        for request in requests:
+            self.assertEqual(json.loads(request["config"]), oracle.schedule_policy())
+        replies[-1] = SimpleNamespace(stdout=json.dumps(report()).encode(), stderr=b"")
+        process.side_effect = replies
+        with self.assertRaises(ValueError):
+            oracle.compare_schedule("candidate", SOURCE, rows)

@@ -43,10 +43,30 @@ class PublicSwitch(unittest.TestCase):
             return rehearsal.rehearse(*self.builds, self.corpus, self.scratch)
 
     def test_only_verified_transitions_reach_selection(self):
-        self.assertEqual(self.run_trial(), dict(schema=1, cases=16, successful_switches=3,
-                                                idempotent_replays=1, rejected_attempts=2, rollback=True))
+        readings = iter(((4, b"after", 100), (5, b"before", 350)))
+
+        def clock():
+            calls, selected, now = next(readings)
+            self.assertEqual(len(self.calls), calls)
+            [root] = self.scratch.iterdir()
+            self.assertEqual(rehearsal.activate.current(root), hashlib.sha256(selected).hexdigest())
+            return now
+
+        with patch.object(rehearsal, "monotonic_ns", side_effect=clock) as timer:
+            report = self.run_trial()
+        self.assertEqual(timer.call_count, 2)
+        self.assertEqual(report, dict(schema=1, cases=16, successful_switches=3,
+                                      idempotent_replays=1, rejected_attempts=2, rollback=True,
+                                      rollback_ns=250, rollback_verified_builds=2))
         self.assertEqual(self.calls, [(b"before", self.pin), (b"after", "0" * 64),
                                       (b"after", self.pin), (b"after", self.pin), (b"before", self.pin)])
+        self.assertFalse(list(self.scratch.iterdir()))
+
+    def test_nonpositive_rollback_duration_cannot_produce_evidence(self):
+        with patch.object(rehearsal, "monotonic_ns", side_effect=(100, 100)):
+            with self.assertRaises(ValueError):
+                self.run_trial()
+        self.assertEqual(len(self.calls), 5)
         self.assertFalse(list(self.scratch.iterdir()))
 
     def test_same_build_and_changed_pair_fail_before_execution(self):
