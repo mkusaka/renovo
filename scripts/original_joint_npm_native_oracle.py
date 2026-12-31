@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 from best_practices_composite_oracle import ROOT
+from best_practices_oracle import ESLINT, PI
 from original_full_raw_pin_native_oracle import native as raw_native, capture_raw
 from original_full_lifecycle_scope_oracle import capture
 from original_npm_source_branch_native_oracle import native as branch_native
@@ -24,6 +25,7 @@ from original_eslint_mixed_tree_pin_lifecycle_oracle import actual as mixed_pin_
 from original_pi_lifecycle_operations import observe as original_pi_operations
 from original_eslint_historical_major_native import native as historical_eslint
 from original_eslint_historical_tree_range_oracle import actual as historical_local
+from original_whole_lifecycle_oracle import actual as whole_lifecycle
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -88,6 +90,11 @@ def main():
                 ROOT/"fixtures/original-complete-tree-source/historical-eslint-compare-versions-archives.reference.json",
                 a.binary)
             print(json.dumps({"historical_original_eslint_local_lifecycle":historical_operation},sort_keys=True),flush=True)
+            whole=[whole_lifecycle(a.root,tree,a.public,prior,
+                ROOT/"tests/support/original_yarn_pin_dedupe.reference.json",
+                ROOT/"fixtures/original-complete-tree-source/eslint-checkout-v1-observation.reference.json",
+                project,a.binary) for project in (ESLINT,PI)]
+            print(json.dumps({"original_whole_source_lifecycle_rosters":whole},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()
