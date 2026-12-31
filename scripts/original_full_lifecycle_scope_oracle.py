@@ -47,7 +47,7 @@ import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {fetchUpdates} from './lib/workers/repository/process/fetch.ts';
 import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
 import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/range-strategy.ts';
-import {calculateMinimumReleaseAgeMs} from './lib/util/minimum-release-age.ts';
+import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {updateDependency} from './lib/modules/manager/npm/update/dependency/index.ts';
 import {getNodeUpdate} from './lib/modules/manager/npm/post-update/node-version.ts';
 import {flattenUpdates} from './lib/workers/repository/updates/flatten.ts';
@@ -115,7 +115,7 @@ function makeCatalogs(scenario){
   catalogs.set('node-version|node',{sourceUrl:'https://github.com/nodejs/node',releases});
  }
 }
-const update=(u)=>({manager:u.manager??null,file:u.packageFile??null,dep_type:u.depType??null,name:u.depName??null,type:u.updateType,bucket:u.bucket??null,current_value:u.currentValue??null,current_version:u.currentVersion??null,current_digest:u.currentDigest??null,release:u.newVersion??null,value:u.newValue??null,digest:u.newDigest??null,pending:u.pendingChecks??false,pending_versions:u.pendingVersions??[],lockfile_update:u.isLockfileUpdate??false});
+const update=(u)=>({manager:u.manager??null,file:u.packageFile??null,dep_type:u.depType??null,name:u.depName??null,type:u.updateType,bucket:u.bucket??null,current_value:u.currentValue??null,current_version:u.currentVersion??null,current_digest:u.currentDigest??null,release:u.newVersion??null,value:u.newValue??null,digest:u.newDigest??null,pending:u.pendingChecks??false,pending_versions:u.pendingVersions??[],lockfile_update:u.isLockfileUpdate??false,source_is_bump:u.isBump??false});
 const flattened=(u)=>({...update(u),source_branch_name:u.branchName,source_group_name:u.groupName??null,source_group_slug:u.groupSlug??null,source_file_replace_position:u.fileReplacePosition??null,source_automerge:u.automerge,source_platform_automerge:u.platformAutomerge,source_automerge_type:u.automergeType,source_minimum_group_size:u.minimumGroupSize});
 const branch=(b)=>({name:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,auto:b.automerge,platform:b.platformAutomerge,mode:b.automergeType,minimum_group_size:b.minimumGroupSize,pending:b.pendingChecks??false,members:b.upgrades.map(update),node_runtime_constraint:getNodeUpdate(b.upgrades)??null});
 const packageFiles=(npm,actions)=>({npm:[{...npmFile,packageFile:'package.json',deps:npm}],...(actionFile?{'github-actions':[{...actionFile,packageFile:workflowPath,deps:actions}]}:{})});
@@ -137,7 +137,12 @@ try{
     const actual=applyDatasourceDefaultConfig(mergeChildConfig(opts,{...originalDep,manager,packageFile:file}));actual.versioning??=getDefaultVersioning(actual.datasource);
     const pre=await applyPackageRules(actual,'pre-lookup');const post=await applyPackageRules({...pre,sourceUrl:response.sourceUrl},'source-url');
     if((dep.warnings??[]).length||dep.skipReason==='internal-error'||dep.lookupFailed)throw Error('source lookup failed '+id.name+' '+JSON.stringify([dep.skipReason,dep.warnings]));
-    const effective=[];for(const u of dep.updates){const c=await resolveUpdateTypeConfig({...post,...dep,...u},u.updateType);effective.push({type:u.updateType,age_seconds:calculateMinimumReleaseAgeMs(c)/1000,group:c.groupName??null,auto:c.automerge,platform:c.platformAutomerge,mode:c.automergeType,range_strategy:resolveRangeStrategy(c)});}
+    const effective=[];for(const u of dep.updates){const c=await resolveUpdateTypeConfig({...post,...dep,...u},u.updateType);let lookupAge=null,lookupPending=null;
+      if(id.lane==='ordinary'){
+        if(u.updateType==='pin'){lookupAge=0;lookupPending=false;}
+        else {const release=response.releases.find(r=>r.version===u.newVersion);if(!release)throw Error('source selected release missing '+id.name);const lookupConfig=mergeChildConfig({...post,currentVersion:dep.currentVersion},release);const lookupEffective=await resolveUpdateTypeConfig(lookupConfig,u.updateType);const check=checkMinimumReleaseAge(lookupEffective,release.releaseTimestamp);lookupAge=check.minimumReleaseAgeMs/1000;lookupPending=check.isPending;}
+      }
+      effective.push({type:u.updateType,age_seconds:calculateMinimumReleaseAgeMs(c)/1000,lookup_age_seconds:lookupAge,lookup_pending:lookupPending,source_is_bump:u.isBump??false,group:c.groupName??null,auto:c.automerge,platform:c.platformAutomerge,mode:c.automergeType,range_strategy:resolveRangeStrategy(c)});}
     const responseDigest=createHash('sha256').update(JSON.stringify(canonical(response))).digest('hex');
     lookups.push({...id,source_url:response.sourceUrl,response_sha256:responseDigest,now,versioning:post.versioning,range_strategy:resolveRangeStrategy(post),source_current:dep.currentVersion??null,skip:dep.skipReason??null,fixed:dep.fixedVersion??null,updates:dep.updates.map(update),effective,lookup_eligible:true});
    }
@@ -237,7 +242,7 @@ def replay_ordinary_manifest_previews(result,manifest):
 
 def validate(project,result,manifest=None):
     inventory=result['inventory'];expected={'ordinary':14,'peer_engine':3} if project==ESLINT else {'ordinary':5,'package_manager':1,'peer_engine':2,'actions':5};equal({k:sum(d['lane']==k for d in inventory) for k in expected},expected);equal(len(inventory),sum(expected.values()));equal(result['actual_custom_regex_matches'],0);equal(result['mocked_release_calls'],sum(r['count'] for c in result['reports'] for r in c['mocked_response_calls']));equal(result['unbound_digest_calls'],0);equal(result['unexpected_runner_lookup_calls'],0);equal(result['unexpected_setup_node_lookup_calls'],0);equal(result['mocked_release_calls'],70 if project==ESLINT else 50);equal([x['scenario'] for x in result['reports']],list(SCENARIOS))
-    ids={(d['manager'],d['file'],d['dep_type'],d['name']) for d in inventory};equal(len(ids),len(inventory))
+    ids={(d['manager'],d['file'],d['dep_type'],d['name']) for d in inventory};equal(len(ids),len(inventory));bumps=0
     for case,metrics,drop_counts,ordinary_counts in zip(result['reports'],EXPECTED[project],EXPECTED_DROPS[project],EXPECTED_ORDINARY[project],strict=True):
         equal(case['now'],NOW);lookups=case['lookups'];require({(d['manager'],d['file'],d['dep_type'],d['name']) for d in lookups}==ids);equal(len(lookups),len(ids));catalogs={r['key']:r for r in case['response_catalogs']};equal(len(catalogs),len(case['response_catalogs']))
         for r in catalogs.values():equal(r['sha256'],digest(json.dumps(r['response'],sort_keys=True,separators=(',',':'),ensure_ascii=False)))
@@ -246,6 +251,11 @@ def validate(project,result,manifest=None):
             if row['extraction_skip'] is not None:
                 expected_skip=['github-runner','ubuntu','ubuntu','github-runners','latest','invalid-version',None] if row['dep_type']=='github-runner' else ['uses-with','node','actions/node-versions','github-releases',None,'unspecified-version','extract'];equal([row['dep_type'],row['name'],row['package_name'],row['datasource'],row['current_value'],row['skip'],row['extraction_skip_stage']],expected_skip);equal([row['extraction_skip'],row['source_url'],row['response_sha256'],row['lookup_eligible'],row['updates']],[row['skip'],None,None,False,[]]);continue
             require(row['lookup_eligible']);source=catalogs[row['datasource']+'|'+row['package_name']];equal(row['response_sha256'],source['sha256']);equal(row['source_url'],source['response']['sourceUrl']);equal(row['now'],NOW);equal(len(row['updates']),len(row['effective']));require(row['skip'] not in ('internal-error',))
+            if row['lane']=='ordinary':
+                for u,e in zip(row['updates'],row['effective'],strict=True):
+                    equal([u['source_is_bump'],u['pending']],[e['source_is_bump'],e['lookup_pending']]);bumps+=e['source_is_bump']
+                    if e['source_is_bump']:equal([e['lookup_age_seconds'],e['age_seconds']],[261000,0])
+                    else:equal(e['lookup_age_seconds'],e['age_seconds'])
         joint=case['joint'];names=[x['name'] for x in joint['branches']];equal(len(names),len(set(names)));equal(names.count('renovate/lock-file-maintenance'),1);require(set(case['isolated'])==set(expected));flat_keys={member_key(u) for u in joint['flat']};equal(len(flat_keys),len(joint['flat']));members=[member_key(u) for b in joint['branches'] for u in b['members'] if u['type']!='lockFileMaintenance'];equal(len(members),len(set(members)));require(set(members)<=flat_keys)
         # Only source branches are compared; isolated lanes may not be
         # concatenated blindly if the source groups the same branch name.
@@ -267,6 +277,7 @@ def validate(project,result,manifest=None):
             equal(names,['renovate/definitelytyped','renovate/pin-dependencies','renovate/lock-file-maintenance'] if project==ESLINT else ['renovate/pin-dependencies','renovate/lock-file-maintenance']);equal(sum(u['type']=='pin' for u in joint['flat']),11 if project==ESLINT else 3)
         require({x['branch'] for x in case['previews']}==set(names));equal(len(case['previews']),len(names))
         for preview in case['previews']:require(len(preview['manifest_preview_sha256'])==64)
+    equal(bumps,12 if project==ESLINT else 0)
     if manifest is not None:equal(replay_ordinary_manifest_previews(result,manifest),47 if project==ESLINT else 21)
 
 

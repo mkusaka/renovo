@@ -209,6 +209,14 @@ fn run() -> Result<(), String> {
                 .map_err(|_| error)?,
         );
     }
+    if command == Some("inspect-best-practices-original-npm-branch-stage") && args.len() == 1 {
+        let error = "invalid or unsupported original ordinary npm branch stage";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &planner::operations::composite::ordinary_source_branch::inspect(request)
+                .map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-best-practices-raw-pin-stage") && args.len() == 1 {
         let error = "invalid or unsupported raw pin stage inspection";
         let request = snapshot(io::stdin().lock(), error)?;

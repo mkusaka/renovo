@@ -9,6 +9,7 @@ mod coverage;
 mod intent;
 pub mod maintenance_branch;
 pub mod metadata_stage;
+pub mod ordinary_source_branch;
 pub mod raw_pin;
 mod release_metadata;
 pub use release_metadata::package_manager::{

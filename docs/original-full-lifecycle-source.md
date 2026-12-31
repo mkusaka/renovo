@@ -181,3 +181,33 @@ pending-only branch previews, were included. This is finite source
 artifact-preview evidence, not a native editor or authorization; the
 existing generic version-preserving editor must not silently turn a raw
 pin into a caret-preserving edit.
+
+### Lookup age and emitted bump policy are distinct source stages
+
+The fixed full actual source probe now retains `source_is_bump` on each
+lookup/flattened/final member, and independently calls the actual
+`checkMinimumReleaseAge` on the selected ordinary release's pre-generation
+lookup configuration. It compares lookup `isPending` to the actual emitted
+source update and separately preserves the emitted update-type config's
+effective age from the source resolver.
+
+All **12** actual ESLint in-range direct nonmajor bump updates (three root
+runtime dependencies across all four advancing finite cases) use **261,000
+seconds lookup age** and **0 seconds emitted age**. Four are still pending
+at source lookup (one mixed and three all-pending). This is source's
+`generateUpdate` `isBump` flag when `rangeStrategy=bump` and the selected
+release satisfies the old requirement, followed by the actual update-type
+matcher matching primary kind **or** `bump`: pinned rule 790 has
+`minimumReleaseAge: null` for bump/lockfileUpdate/rollback at the emitted
+stage. It must never retroactively bypass the pre-generation eligibility
+gate. The original Pi profile has no such generated bump flag in these
+cases. For non-bump ordinary updates both independently measured ages
+agree; source pin age exemption remains its own case.
+
+Actual extended source replay succeeded with all ten prior joint/isolated
+branch counts, 26 drops, exact 68 ordinary source preview bytes, and new
+age/flag assertions unchanged except the newly exposed stage distinction.
+Source output SHA-256
+`3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da`
+(1,260,959 bytes in recorded serialization). This is not an age exemption
+for general candidate selection or permission to create/update a PR.

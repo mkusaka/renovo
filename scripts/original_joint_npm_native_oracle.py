@@ -1,0 +1,27 @@
+"""Compare both verified native raw pin and ordinary branch stages against
+one exact pinned source capture; retain the independent older raw controls."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+from best_practices_composite_oracle import ROOT
+from original_full_raw_pin_native_oracle import native as raw_native, capture_raw
+from original_full_lifecycle_scope_oracle import capture
+from original_npm_source_branch_native_oracle import native as branch_native
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("root",type=Path);p.add_argument("public",type=Path)
+    p.add_argument("--sources",type=Path,default=ROOT/"fixtures/best-practices-audit/public-npm-current-sources.reference.json")
+    p.add_argument("--binary",type=Path,required=True)
+    a=p.parse_args()
+    try:
+        shared=capture(a.root,a.public,a.sources)
+        raw=raw_native(a.root,a.public,a.binary,shared,capture_raw(a.root,a.public,a.sources))
+        print(json.dumps({"raw_pin":raw},sort_keys=True),flush=True)
+        branch=branch_native(a.root,a.public,a.binary,shared)
+        print(json.dumps({"ordinary_branch":branch},sort_keys=True),flush=True)
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        sys.exit("joint original npm source/native comparison failed")
+if __name__=="__main__":main()

@@ -129,6 +129,12 @@ pub(super) fn original_lock_path(config_sha256: &str) -> Option<&'static str> {
 
 /// The two exact original profiles are reviewed source evidence. A caller
 /// cannot supply arbitrary rule text and label it the pinned complete preset.
+#[derive(Clone, Copy)]
+struct EvaluationStage {
+    raw_pin: bool,
+    is_bump: bool,
+}
+
 impl Catalog {
     pub(super) fn parse(raw_config: &str, raw_rules: &str) -> Result<Self, String> {
         Self::compile(&Self::verified_rows(raw_config, raw_rules)?)
@@ -262,7 +268,17 @@ impl Catalog {
         kind: &str,
         source: Source<'_>,
     ) -> Result<Coverage, String> {
-        self.evaluate_stage(dep, local_name, section, Some(kind), source, false)
+        self.evaluate_stage(
+            dep,
+            local_name,
+            section,
+            Some(kind),
+            source,
+            EvaluationStage {
+                raw_pin: false,
+                is_bump: false,
+            },
+        )
     }
 
     /// Raw pre-lookup/source stage has no UpdateType. Its reviewed Node
@@ -276,7 +292,41 @@ impl Catalog {
         kind: Option<&str>,
         source: Source<'_>,
     ) -> Result<Coverage, String> {
-        self.evaluate_stage(dep, local_name, section, kind, source, true)
+        self.evaluate_stage(
+            dep,
+            local_name,
+            section,
+            kind,
+            source,
+            EvaluationStage {
+                raw_pin: true,
+                is_bump: false,
+            },
+        )
+    }
+
+    /// Actual source generateUpdate can mark an advancing primary kind as
+    /// an in-range bump. UpdateTypesMatcher then checks primary OR bump
+    /// at the emitted-update stage, after lookup internal age checks.
+    pub(super) fn evaluate_emitted_bump(
+        &self,
+        dep: &Dependency,
+        local_name: &str,
+        section: &str,
+        kind: &str,
+        source: Source<'_>,
+    ) -> Result<Coverage, String> {
+        self.evaluate_stage(
+            dep,
+            local_name,
+            section,
+            Some(kind),
+            source,
+            EvaluationStage {
+                raw_pin: false,
+                is_bump: true,
+            },
+        )
     }
 
     fn evaluate_stage(
@@ -286,7 +336,7 @@ impl Catalog {
         section: &str,
         kind: Option<&str>,
         source: Source<'_>,
-        raw_pin: bool,
+        stage: EvaluationStage,
     ) -> Result<Coverage, String> {
         if let Some(url) = source.url() {
             validate_source(url)?;
@@ -325,10 +375,11 @@ impl Catalog {
                 };
                 let predicate = &self.selectors[compiled];
                 if !predicate.matches(dep, source.url(), local_name, Some(section))
-                    || predicate
-                        .match_update_types
-                        .as_ref()
-                        .is_some_and(|set| kind.is_none_or(|kind| !set.matches(kind)))
+                    || predicate.match_update_types.as_ref().is_some_and(|set| {
+                        kind.is_none_or(|kind| {
+                            !(set.matches(kind) || stage.is_bump && set.matches("bump"))
+                        })
+                    })
                 {
                     applied = Applicability::No;
                     break;
@@ -350,7 +401,7 @@ impl Catalog {
                 if applied == Applicability::Yes {
                     coverage.effective.insert(key.clone(), value.clone());
                 }
-                let exact_node_versioning = raw_pin
+                let exact_node_versioning = stage.raw_pin
                     && key == "versioning"
                     && value.as_str() == Some("node")
                     && dep.manager == "npm"
@@ -426,6 +477,17 @@ impl Coverage {
         self.candidate_complete && !self.unknown_operations.contains("abandonmentThreshold")
     }
 
+    /// Source merge flags can be reported independently of worker intent,
+    /// but no unknown selector may conditionally change those flags.
+    pub(super) fn merge_flag_effects_known(&self) -> bool {
+        !self.unknown_operations.iter().any(|effect| {
+            matches!(
+                effect.as_str(),
+                "automerge" | "platformAutomerge" | "automergeType"
+            )
+        })
+    }
+
     pub(super) fn operation_uncertain(&self) -> bool {
         // Rule-level operations other than verified merge flags may flow
         // from the pinned bundle rather than the independently reviewed raw
@@ -486,6 +548,51 @@ mod tests {
         assert!(cover.candidate_complete);
         assert!(cover.unmodeled_presentation.contains("prBodyNotes"));
         assert!(cover.unsupported_candidate_effects.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn emitted_bump_matches_additional_type_without_weakening_lookup_age() -> Result<(), String> {
+        let rules = json!([
+            {"matchDatasources":["npm"],"minimumReleaseAge":"3 days"},
+            {"matchUpdateTypes":["minor"],"groupName":"non-major"},
+            {"matchDatasources":["npm"],"matchUpdateTypes":["bump","rollback"],"minimumReleaseAge":null}
+        ]);
+        let catalog = Catalog::compile(rules.as_array().unwrap())?;
+        let dep = Dependency {
+            manager: "npm".into(),
+            datasource: "npm".into(),
+            name: "tool".into(),
+            current: "^1.0.0".into(),
+            file: "package.json".into(),
+        };
+        let lookup = catalog.evaluate(
+            &dep,
+            "tool",
+            "dependencies",
+            "minor",
+            Source::Observed(None),
+        )?;
+        let emitted = catalog.evaluate_emitted_bump(
+            &dep,
+            "tool",
+            "dependencies",
+            "minor",
+            Source::Observed(None),
+        )?;
+        assert_eq!(
+            lookup.effective.get("minimumReleaseAge"),
+            Some(&json!("3 days"))
+        );
+        assert_eq!(
+            emitted.effective.get("minimumReleaseAge"),
+            Some(&json!(null))
+        );
+        assert_eq!(
+            lookup.effective.get("groupName"),
+            emitted.effective.get("groupName")
+        );
+        assert!(lookup.candidate_complete && emitted.candidate_complete);
         Ok(())
     }
 

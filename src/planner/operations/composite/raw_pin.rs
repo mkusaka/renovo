@@ -78,7 +78,7 @@ struct Ordinary {
 }
 
 #[derive(Debug, Serialize)]
-struct DeclarationReport {
+pub(super) struct DeclarationReport {
     key: DependencyKey,
     actual_locked: String,
     reported_current: Option<String>,
@@ -127,13 +127,13 @@ fn label((major, minor, patch): Core) -> String {
     format!("{major}.{minor}.{patch}")
 }
 
-struct RawPolicy {
+pub(super) struct RawPolicy {
     catalog: Catalog,
     review: super::super::Review,
     range: Vec<bool>,
 }
 impl RawPolicy {
-    fn new(profile: &Profile) -> Result<Self, String> {
+    pub(super) fn new(profile: &Profile) -> Result<Self, String> {
         let catalog = Catalog::parse(&profile.config, &profile.rules)?;
         let (review, range) = checked_with(&profile.config, |root| {
             groups::capture(root)?;
@@ -189,7 +189,7 @@ fn versioning(coverage: &Coverage, key: &DependencyKey) -> Option<Versioning> {
     }
 }
 
-fn projection(
+pub(super) fn projection(
     policy: &RawPolicy,
     key: DependencyKey,
     locked: &str,
@@ -460,6 +460,57 @@ fn projection(
     row.reported_current = Some(locked.into());
     row.stage_status = Status::CompleteSourceStageReview;
     Ok(row)
+}
+
+/// Internal source-stage projection only; all fields originate from the
+/// checked raw stage, never a caller supplied serialized stage result.
+pub(super) struct SourceMember {
+    pub(super) kind: &'static str,
+    pub(super) bucket: Option<&'static str>,
+    pub(super) lookup_kind: &'static str,
+    pub(super) release: String,
+    pub(super) value: String,
+    pub(super) pending: bool,
+    pub(super) pending_versions: Vec<String>,
+    pub(super) lockfile_update: bool,
+    pub(super) pin_age_exempt: bool,
+}
+impl DeclarationReport {
+    pub(super) fn source_members(&self) -> Option<Vec<SourceMember>> {
+        if self.stage_status != Status::CompleteSourceStageReview {
+            return None;
+        }
+        let pin = self.pin.as_ref()?;
+        let mut members = vec![SourceMember {
+            kind: "pin",
+            bucket: None,
+            lookup_kind: "pin",
+            release: pin.release.clone(),
+            value: pin.source_pin_value.clone(),
+            pending: false,
+            pending_versions: Vec::new(),
+            lockfile_update: false,
+            pin_age_exempt: pin.age_exempt,
+        }];
+        for index in &self.final_ordinary_indices {
+            let u = self.intermediate.get(*index)?;
+            if !u.survives_noop {
+                return None;
+            }
+            members.push(SourceMember {
+                kind: u.final_type,
+                bucket: Some(u.bucket),
+                lookup_kind: u.lookup_kind,
+                release: u.release.clone(),
+                value: u.manifest_value.clone(),
+                pending: u.pending,
+                pending_versions: u.pending_versions.clone(),
+                lockfile_update: u.explicit_lockfile_update,
+                pin_age_exempt: false,
+            });
+        }
+        Some(members)
+    }
 }
 
 /// The requested names are a finite, explicit subset of root dev caret
