@@ -19,6 +19,10 @@ from original_complete_tree_source_oracle import (
 
 def expected(root, tree, public, supplied):
     observed = capture(root, tree, public, read_prior(supplied), collect_presentation=True)
+    return checked_presentation(observed)
+
+
+def checked_presentation(observed):
     saved = fixture("branch-witness.reference.json", SOURCE_SHA)
     projects = {}
     for project, branch_count, member_count in [(ESLINT, 3, 13), (PI, 4, 7)]:

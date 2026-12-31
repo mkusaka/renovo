@@ -181,6 +181,16 @@ if(input.catalogCases){
    if(planned.errors.length||planned.warnings.length)throw Error('source finite branchify error '+JSON.stringify([planned.errors,planned.warnings]));
    const branches=planned.branches.map(b=>({name:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,auto:b.automerge,platform:b.platformAutomerge,mode:b.automergeType,minimum_group_size:b.minimumGroupSize,pending:b.pendingChecks??false,members:b.upgrades.map(update),node_runtime_constraint:getNodeUpdate(b.upgrades)??null}));
    const report={scenario:scenario.name,now:input.now,common_response_count:catalog.size,mocked_response_calls:[...calls],digest_claim_calls:digestCalls,observed,flattened:flat.map(flattened),branches,synthetic_release_catalog:true,actual_registry_verified:false,artifact_complete:false,executable:false};
+   if(input.collectHistory && scenario.name==='common_currents'){
+    // Observe generated values, not a guessed policy from updateType.
+    // This does not call prAlreadyExisted or a platform adapter.
+    const flags=c=>({recreate_when:c.recreateWhen??null,recreate_closed:c.recreateClosed??null});
+    report.source_history=planned.branches.map(b=>({
+     source_branch:b.branchName, base_branch:b.baseBranch??null, pr_title:b.prTitle,
+     branch_prefix:b.branchPrefix??null, branch_prefix_old:b.branchPrefixOld??null,
+     ...flags(b), members:b.upgrades.map(u=>({identity:update(u),...flags(u)})),
+    }));
+   }
    if(input.collectPresentation && scenario.name==='common_currents'){
     // Materialize linked upgrade metadata through the unmodified source.
     // Disable only final body assembly; no platform adapter is needed.
@@ -345,7 +355,8 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False):
+    if collect_history:require(collect_presentation)
     if collect_presentation:
         require(prior is not None and checkout_v1_digest is None and not collect_artifacts)
     if checkout_v1_digest is not None:
@@ -362,6 +373,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
                 inp['now'],inp['catalogCases']=witness_catalogs(project,prior,checkout_v1_digest)
             if collect_artifacts:inp['collectArtifacts']=True
             if collect_presentation:inp['collectPresentation']=True
+            if collect_history:inp['collectHistory']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
             if collect_artifacts:permissions.append(f'--allow-fs-write={dirname}')
