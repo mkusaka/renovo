@@ -1,0 +1,6 @@
+11 manager preset combinations match
+702 scoped manager decisions match
+2 Elm local/registry ignoreDeps identity controls match
+108 current-value decisions match
+1902 file filter decisions match
+3552 package-rule decisions and 5 labels match

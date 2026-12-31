@@ -50,6 +50,10 @@ class ManagerCases(unittest.TestCase):
         names = sorted(oracle.fixture_ids(oracle.ROOT)["Manager"])
         rows = [{"manager": name, "file": f"{name}/manifest", "name": f"{name}-dep"}
                 for name in reversed(names)]
+        # Keep native registry identity even when the local declaration
+        # name differs. PROBE independently checks the real Elm extractor.
+        next(row for row in rows if row["manager"] == "elm").update(
+            file="elm.json", name="elm/compiler", datasource="github-tags", current="1.2.3")
         with patch.object(oracle.subprocess, "run", return_value=SimpleNamespace(
                 stdout=json.dumps(rows).encode())) as run:
             snapshot, selected, scopes = oracle.manager_cases("renovo")
@@ -57,16 +61,41 @@ class ManagerCases(unittest.TestCase):
         self.assertEqual(json.loads(run.call_args.kwargs["input"]), snapshot)
         self.assertEqual(len(selected), 117)
         self.assertEqual(len(scopes), 6)
+        elm = next(row for row in selected if row["manager"] == "elm")
+        self.assertEqual((elm["name"], elm["depName"]), ("elm/compiler", "elm"))
+        self.assertIn({"ignorePaths": [], "ignoreDeps": ["elm"]}, [config["elm"] for config in scopes])
+        self.assertNotIn({"ignorePaths": [], "ignoreDeps": ["elm/compiler"]}, [config["elm"] for config in scopes])
         for row in selected:
             options = [config[row["manager"]] for config in scopes]
             self.assertCountEqual(options, [
                 {"ignorePaths": []},
                 {"ignorePaths": [], "includePaths": ["absent/**"]},
-                {"ignorePaths": [], "ignoreDeps": [row["name"]]},
+                {"ignorePaths": [], "ignoreDeps": [row.get("depName", row["name"])]},
                 {"ignorePaths": [row["file"]]},
                 {"ignorePaths": [], "enabled": False},
                 {"ignorePaths": [], "enabled": True},
             ])
+
+    def test_elm_both_local_and_registry_ignore_controls_are_required(self):
+        snapshot = json.loads((oracle.ROOT / "fixtures/provider-matrix.json").read_bytes())
+        current = json.loads(snapshot["files"]["elm.json"])["elm-version"]
+        target, = snapshot["releases"]["github-tags:elm/compiler"]
+        update = dict(dep=dict(manager="elm", datasource="github-tags", name="elm/compiler",
+                               file="elm.json", current=current), next=target)
+        kept = dict(dependencies=1, warnings=[], groups=[dict(name="matrix", jobs=[dict(updates=[update])])])
+        held = dict(dependencies=1, warnings=[], groups=[])
+        def response(value): return SimpleNamespace(stdout=json.dumps(value).encode())
+        with patch.object(oracle.subprocess, "run", side_effect=[response(held), response(kept)]) as run:
+            self.assertEqual(oracle.compare_elm_aliases("renovo", snapshot, [False, True]), 2)
+        bodies = [json.loads(call.kwargs["input"]) for call in run.call_args_list]
+        self.assertEqual([json.loads(body["config"])["elm"]["ignoreDeps"] for body in bodies], [["elm"], ["elm/compiler"]])
+        self.assertTrue(all(list(body["releases"]) == ["github-tags:elm/compiler"] for body in bodies))
+        with self.assertRaises(ValueError):
+            oracle.compare_elm_aliases("renovo", snapshot, [True, False])
+        with patch.object(oracle.subprocess, "run", side_effect=[response(kept), response(kept)]):
+            with self.assertRaises(ValueError): oracle.compare_elm_aliases("renovo", snapshot, [False, True])
+        with patch.object(oracle.subprocess, "run", side_effect=[response(held), response(held)]):
+            with self.assertRaises(ValueError): oracle.compare_elm_aliases("renovo", snapshot, [False, True])
 
     def test_presets_reopen_disabled_base_and_keep_child_override(self):
         singles = [["npm"], ["docker-compose", "dockerfile"], ["gomod"], ["meteor"], ["pre-commit"]]
@@ -105,7 +134,7 @@ class ManagerCases(unittest.TestCase):
             with patch.object(oracle, "verify"), patch.object(
                     oracle.subprocess, "run", return_value=failure):
                 with self.assertRaises(SystemExit) as error:
-                    oracle.reference(".", [], [])
+                    oracle.reference(".", [], [], "{}")
             self.assertEqual(str(error.exception), f"Matcher reference failed ({category})")
 
 

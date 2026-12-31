@@ -18,8 +18,26 @@ import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
-const { selectors, dependencies, labels, pathCases, managerRows, scopes, switches, valueCases, predicates } = await json(process.stdin);
+import { extractPackageFile as extractElm } from './lib/modules/manager/elm/extract.ts';
+const { selectors, dependencies, labels, pathCases, managerRows, scopes, switches, valueCases, predicates, elmManifest } = await json(process.stdin);
 const defaults = getConfig();
+// Native extract exposes the registry identity. Renovate's fetch ignoreDeps
+// uses the independently extracted local depName, not packageName.
+const elmRows = managerRows.filter(row => row.manager === 'elm');
+if (elmRows.length !== 1) throw Error('Unexpected native Elm fixture roster');
+const elmRow = elmRows[0];
+const elmDeps = extractElm(elmManifest, elmRow.file)?.deps;
+if (!elmDeps || elmDeps.length !== 1) throw Error('Unexpected original Elm fixture extraction');
+const compiler = elmDeps[0];
+if (elmRow.file !== 'elm.json' || elmRow.name !== 'elm/compiler' || elmRow.depName !== 'elm' ||
+    compiler.depName !== elmRow.depName || compiler.packageName !== elmRow.name ||
+    compiler.datasource !== elmRow.datasource || compiler.currentValue !== elmRow.current ||
+    compiler.depType !== 'elm-version') throw Error('Unexpected Elm local/registry identity');
+const elmAliases = ['elm', 'elm/compiler'].map(ignored => {
+  const config = {groupName:'matrix', elm:{ignoreDeps:[ignored]}};
+  const options = getManagerConfig(mergeChildConfig(defaults, config), 'elm');
+  return getFilteredFileList(options, [elmRow.file]).length > 0 && !options.ignoreDeps?.includes(compiler.depName);
+});
 const paths = [];
 for (const {manager, files, config} of pathCases) {
   const policy = config.extends ? (await resolveConfigPresets(config)).config : config;
@@ -30,7 +48,8 @@ const scoped = scopes.map(config => {
   return managerRows.filter(({manager, file, name}) => {
     const options = getManagerConfig(merged, manager);
     if (Object.hasOwn(config[manager], 'enabled') && options.enabled === false) return false;
-    return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(name);
+    const depName = manager === 'elm' ? compiler.depName : name;
+    return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(depName);
   }).map(row => row.manager).sort();
 });
 const toggles = [];
@@ -72,7 +91,7 @@ const titles = labels.map(depName => {
   });
   return [update.groupName, update.branchName];
 });
-console.log(JSON.stringify({matrix, titles, paths, scoped, toggles, selections}));
+console.log(JSON.stringify({matrix, titles, paths, scoped, toggles, selections, elmAliases}));
 """
 LABELS = ["@scope/core", "@types/react", "react", "@other/lib", "plain-tool"]
 CASES = [
@@ -334,7 +353,14 @@ def manager_cases(binary):
     require(isinstance(deps, list) and all(isinstance(dep, dict) for dep in deps))
     rows = {d["manager"]: d for d in deps}
     require(len(deps) == len(rows) == 123 and set(names) <= rows.keys())
-    selected = [rows[name] for name in names]
+    selected = [dict(rows[name]) for name in names]
+    # The actual Elm source extractor in PROBE independently verifies this
+    # local identity against the exact fixture bytes and registry identity.
+    elm = next(row for row in selected if row["manager"] == "elm")
+    require(elm["file"] == "elm.json" and elm["name"] == "elm/compiler"
+            and elm["datasource"] == "github-tags"
+            and elm["current"] == load(snapshot["files"][elm["file"]].encode())["elm-version"])
+    elm["depName"] = "elm"
     scopes = []
     for offset in range(6):
         config = {"ignorePaths": ["**"], "ignoreDeps": ["unused-root-name"]}
@@ -342,7 +368,7 @@ def manager_cases(binary):
             options = [
                 {"ignorePaths": []},
                 {"ignorePaths": [], "includePaths": ["absent/**"]},
-                {"ignorePaths": [], "ignoreDeps": [row["name"]]},
+                {"ignorePaths": [], "ignoreDeps": [row.get("depName", row["name"])]},
                 {"ignorePaths": [row["file"]]},
                 {"ignorePaths": [], "enabled": False},
                 {"ignorePaths": [], "enabled": True},
@@ -450,7 +476,7 @@ def compare_values(binary, selections):
     return len(files) * len(selections)
 
 
-def reference(root, rows, scopes):
+def reference(root, rows, scopes, elm_manifest):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name,
                  depType="dependencies", categories=["js"], currentValue="1.0.0")
@@ -460,13 +486,41 @@ def reference(root, rows, scopes):
         cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS,
                                         valueCases=VALUE_CASES, predicates=PREDICATES,
                                         switches=list(switch_cases(rows)),
-                                        pathCases=path_cases(), managerRows=rows, scopes=scopes)).encode(),
+                                        pathCases=path_cases(), managerRows=rows, scopes=scopes, elmManifest=elm_manifest)).encode(),
         capture_output=True, check=False, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     if result.returncode:
         raise SystemExit(f"Matcher reference failed ({probe_failure(result.stderr)})")
     return load(result.stdout)
+
+
+
+def compare_elm_aliases(binary, snapshot, expected):
+    # Both directions are required. The registry package name is still the
+    # release lookup key; it must not act as the local ignoreDeps spelling.
+    require(expected == [False, True])
+    files = {"elm.json": snapshot["files"]["elm.json"]}
+    releases = {"github-tags:elm/compiler": snapshot["releases"]["github-tags:elm/compiler"]}
+    current = load(files["elm.json"].encode())["elm-version"]
+    target, = releases["github-tags:elm/compiler"]
+    for ignored, visible in zip(("elm", "elm/compiler"), expected, strict=True):
+        config = dict(groupName="matrix", elm=dict(ignoreDeps=[ignored]))
+        proc = subprocess.run([binary, "plan"], input=json.dumps(dict(files=files, releases=releases,
+            config=json.dumps(config))).encode(), env={}, capture_output=True, timeout=20, check=True)
+        report = load(proc.stdout)
+        require(report["dependencies"] == 1 and not report["warnings"])
+        groups = report["groups"]
+        updates = [u for g in groups for j in g["jobs"] for u in j["updates"]]
+        if visible:
+            group, = groups
+            require(group["name"] == "matrix")
+            update, = updates
+            require(update == dict(dep=dict(manager="elm", datasource="github-tags", name="elm/compiler",
+                                            file="elm.json", current=current), next=target))
+        else:
+            require(not groups and not updates)
+    return len(expected)
 
 
 def native(binary, selector):
@@ -520,11 +574,12 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
     snapshot, rows, scopes = manager_cases(args.binary)
-    report = reference(args.root, rows, scopes)
+    report = reference(args.root, rows, scopes, snapshot["files"]["elm.json"])
     compare_switches(args.binary, snapshot, rows, report["toggles"])
     print(f'{len(report["toggles"])} manager preset combinations match')
     compare_managers(args.binary, snapshot, scopes, report["scoped"])
     print(f"{len(rows) * len(scopes)} scoped manager decisions match")
+    print(f'{compare_elm_aliases(args.binary, snapshot, report["elmAliases"])} Elm local/registry ignoreDeps identity controls match')
     expected = report["matrix"]
     require(len(expected) == len(SELECTORS))
     mismatches = [i for i, rule in enumerate(SELECTORS) if native(args.binary, rule) != expected[i]]

@@ -57,3 +57,75 @@ fast-forwarded normally to main `ba91267d26f77b20c57ec134183130026c13e1dbb3ff8e2
 with matching readback at 16:11 UTC. Its main workflows are separate
 from the earlier candidate green, as are manual sign/review/publish
 steps not authorized in this task. See [actual recovery records](recovery.md).
+
+### Exact Elm local-name versus registry-name matcher repair
+
+The exact current Hex/Julia-source main
+`df37e5c2cdc7ec72562833546595ce4d656042e03759c71ff5ca5736a96b122f`
+[Reference #90 compare](https://github.com/mkusaka/renovo/actions/runs/53003377767/job/164115007430)
+actually failed (`matcher_oracle.py`, exit1), even though all later
+comparisons completed and final public replay was **27/27, failures={}**.
+The independent native architecture candidate jobs and CI/SCM passed;
+verify/coverage/fuzz passed within Reference. The matcher failure is not
+an unrun/canceled job, and the entire Reference compare must not be
+regarded as green until this exact repair independently passes it.
+
+The actual pinned f9ee source `lib/modules/manager/elm/extract.ts`
+SHA-256 `bdf2e1cb3534037aee96831c4d28123c75dfa17a125b64cb28a280fe0c7b466c`
+returns the local `depName: 'elm'` and registry `packageName:
+'elm/compiler'` for `elm-version`. Actual `fetch.ts` SHA-256
+`a180d971cec3b11c9398353562c3764ed2e143897b7a546b802748f5709cae4a`
+checks `ignoreDeps.includes(depName)`, not the registry package name.
+The previous matcher compared native `extract`'s registry `name`
+(`elm/compiler`) as though it were the upstream local depName, and
+thus expected the compiler to disappear under `ignoreDeps:['elm/compiler']`.
+Native already correctly resolves `sections.dep_name` before ignore
+and retains registry identity for release lookup. No production
+planner/alias rule is modified to satisfy the faulty oracle.
+
+The exact same script (prior SHA-256
+`3a9348893bbdd37313731be8cdd4d4f4e788f4bd79d00f2e001e641639095d1c`)
+reproduced exit1 locally with the pinned Node24.22.3 and native debug
+planner/extraction binary
+`29b4346bb353fc1d3774dc94f145e3169841ee2743bcae3bf9bc28311d7ece9c`
+(the tested native Hex source with matching planner/provider logic).
+Eleven preset comparisons passed; scoped status then failed in scope1
+with extra Elm, no other manager differences. Actual original six
+scoped counts `[39,38,38,39,40,40]`, native before repair
+`[39,39,38,39,40,40]`; native extraction still had all123 rows, exact
+117 shared scopes, and no warnings. The one previous extra was the
+registry-name ignore case; native enabled/default Elm presence in
+scopes4/5 was correct. No old binary lacking Elm is promoted as
+comparable to this new fixture.
+
+The narrow script fix independently invokes the actual pinned Elm
+`extractPackageFile` on the exact existing `elm.json`, requires the
+local/registry names, fixture path, datasource, current value and
+version depType to agree, and keeps the registry key for native lookup.
+The common scoped oracle selects local Elm `ignoreDeps:['elm']`, and
+adds two separate independent pinned source/config and actual native
+controls: `elm` suppresses the update, `elm/compiler` does **not**.
+The retained native case must emit the exact unchanged registry identity
+and expected next version; the held case must contain zero groups.
+The existing 117×6 scoped manager decisions, original fixtures,
+selector/path/label, preset and value controls remain required. The
+source-only oracle models the actual fetch ignore check on extracted
+local names without executing network lookup. The existing capture
+and opaque failure output policy, CI action pins and production source
+remain unchanged.
+
+Actual repaired script SHA-256
+`10adcb9a0021d6fcf878501d3017e3b70670bdb78870e5c7b820be1b67f8943b`;
+fixed Node executable SHA-256
+`a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01`.
+The same native debug binary, fixed prepared pinned source and full
+unchanged matcher stages then **exit0, 26 seconds** locally:
+11 manager presets, **702** scoped manager decisions and **2** added
+local/registry controls, 108 value decisions, 1,902 file-filter
+checks, 3,552 rule decisions and five labels all matched. Matcher
+unit tests7/7 passed with the same Node, including negative controls
+that detect either direction being incorrectly kept/held.
+[Actual replay stdout](recovery-evidence/df37e5c2-matcher-fixed.txt)
+SHA-256 `cb8b9cbe616f79fbc31e57adaad3eb2cf36e894fbd9d9e4f767e59c5d371aadf`;
+stderr empty. This is directly reproduced/locally fixed exact failure
+with a script-only repair, not yet a claim of the next hosted result.
