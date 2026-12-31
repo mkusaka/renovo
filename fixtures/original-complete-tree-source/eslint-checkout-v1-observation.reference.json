@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "repository": "actions/checkout",
+  "git_ref": "v1",
+  "resolved_commit": "50fbc622fc4ef5163becd7fab6573eac35f8462e",
+  "exact_commit_readback": "50fbc622fc4ef5163becd7fab6573eac35f8462e",
+  "commit_url": "https://github.com/actions/checkout/commit/50fbc622fc4ef5163becd7fab6573eac35f8462e",
+  "observed_utc_minute": "2026-12-31T21:03Z",
+  "source_read_only": true,
+  "archive_verified": false,
+  "runtime_verified": false,
+  "publication_authorized": false
+}
