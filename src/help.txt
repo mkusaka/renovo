@@ -105,6 +105,7 @@ Preview and verification
   stage-check-pip-hashes GROUP BASE TREE COMMIT
   stage-check-terraform-provider-lock GROUP BASE TREE COMMIT
   verify-bun GROUP BASE_SHA
+  verify-bun-mirror GROUP BASE_SHA
   verify-bun-graph
   verify-bundler
   verify-bundler-graph
@@ -160,6 +161,9 @@ Network and private channels
 Local Git writes
   branch GROUP BASE_SHA
   branch-bun GROUP BASE_SHA
+  branch-bun-mirror GROUP BASE_SHA
+  stage-check-bun-mirror GROUP BASE TREE COMMIT
+  restore-bun-mirror GROUP BASE TREE COMMIT
   branch-cargo-update GROUP BASE_SHA
   verify-cargo-lock-only GROUP BASE_SHA
   branch-cargo-lock-only GROUP BASE_SHA

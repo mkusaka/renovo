@@ -244,9 +244,77 @@ def native_probe(binary, pair, packages):
     return dict(status=run.returncode,exact=exact,request=req)
 
 
+def typed_lifecycle(binary, report):
+    from copy import deepcopy
+    counts={"branches":0,"stage_checks":0,"restores":0,"bad_receipts":0}
+    for mode,pair in review_requests(report).items():
+        for object_format in ("sha1","sha256"):
+            with TemporaryDirectory(prefix="bun-typed-branch-") as temp:
+                root=Path(temp)
+                repo,home=root/"repo",root/"home"
+                repo.mkdir()
+                home.mkdir()
+                env={"PATH":"/usr/bin:/bin","HOME":str(home),"GIT_CONFIG_NOSYSTEM":"1",
+                     "GIT_CONFIG_GLOBAL":"/dev/null","GIT_TERMINAL_PROMPT":"0",
+                     "GIT_AUTHOR_NAME":"Fixture","GIT_AUTHOR_EMAIL":"fixture@example.invalid",
+                     "GIT_COMMITTER_NAME":"Fixture","GIT_COMMITTER_EMAIL":"fixture@example.invalid"}
+                def git(*args):
+                    return subprocess.run(["/usr/bin/git",*args],cwd=repo,env=env,input=b"",
+                                          capture_output=True,check=True,timeout=10).stdout
+                def native(args,data=None,hold=False):
+                    call=subprocess.run([binary,*args],cwd=repo,env=env,
+                        input=json.dumps(data).encode() if data is not None else b"",
+                        capture_output=True,timeout=15)
+                    if hold:
+                        require(call.returncode==1 and not call.stdout)
+                        counts["bad_receipts"]+=1
+                        return None
+                    require(call.returncode==0 and not call.stderr)
+                    return json.loads(call.stdout)
+                request=deepcopy(pair["request"])
+                expected=pair["expected"]
+                git("init","-q","-b","main","--object-format="+object_format)
+                for path,body in request["files"].items():
+                    (repo/path).write_text(body)
+                (repo/"README.md").write_text("inert unchanged fixture")
+                git("add",".")
+                git("commit","-qm","base")
+                base=git("rev-parse","HEAD").decode().strip()
+                request["revision"]=base
+                bad=deepcopy(request)
+                bad["trusted"][0]["old"]["tgz_base64"]="H4sIAAAA"
+                before=git("show-ref")
+                require(native(["verify-bun-mirror",mode,base],request)==expected)
+                native(["branch-bun-mirror",mode,base],bad,hold=True)
+                require(git("show-ref")==before)
+                branch=native(["branch-bun-mirror",mode,base],request)
+                commit=branch["commit"]
+                tree=git("rev-parse",commit+"^{tree}").decode().strip()
+                require(set(git("diff-tree","--no-commit-id","--name-only","-r",base,commit).decode().splitlines())==set(expected))
+                for path in request["files"]:
+                    require(git("show",commit+":"+path)==expected.get(path,request["files"][path]).encode())
+                counts["branches"]+=1
+                stage=["stage-check-bun-mirror",mode,base,tree,commit]
+                restore=["restore-bun-mirror",mode,base,tree,commit]
+                accepted=native(stage,request)
+                require(accepted["files"]==len(expected) and accepted["publication_authorized"] is False)
+                counts["stage_checks"]+=1
+                native(stage,bad,hold=True)
+                native(["withdraw-local",base,tree,commit])
+                native(restore,bad,hold=True)
+                require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}").decode().strip()==commit)
+                require(native(restore,request)["restored"] is True)
+                counts["restores"]+=1
+                require(native(stage,request)==accepted)
+                again=native(["branch-bun-mirror",mode,base],request)
+                require(again["created"] is False and again["commit"]==commit)
+                require(git("rev-parse","HEAD").decode().strip()==base and not git("status","--porcelain"))
+    return counts
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary",required=True)
+    parser.add_argument("--typed",action="store_true")
     args=parser.parse_args()
     version=subprocess.run(["/runtime/bun","--version"],env={"PATH":"/runtime:/usr/bin:/bin"},
                            input=b"",capture_output=True,check=True,timeout=10)
@@ -259,6 +327,8 @@ def main():
         require(not state["unexpected"] and state["requests"])
         result=dict(bun_version="1.5.0",paired=pair,maintenance=maintained,native=native_probe(args.binary,pair,packages),
                     requests=state["requests"],install_scripts=0,package_builds=0,installed_packages=0)
+        if args.typed:
+            result["typed_lifecycle"]=typed_lifecycle(args.binary,result)
         print(json.dumps(result,sort_keys=True))
     finally:
         server.shutdown()

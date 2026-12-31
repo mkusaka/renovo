@@ -355,6 +355,40 @@ pub(crate) fn check_npm_lock_only_stage(
     )
 }
 
+fn check_bun_mirror(
+    base: &str,
+    proposal: &crate::lockfile::bun::mirror::Proposal,
+) -> Result<(), String> {
+    yarn_dedupe::check_bun_mirror(base, proposal.originals(), proposal.changes())
+}
+
+pub(crate) fn create_bun_mirror_branch(
+    base: &str,
+    proposal: &crate::lockfile::bun::mirror::Proposal,
+) -> Result<Published, String> {
+    check_bun_mirror(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed Bun mirror leaves\n",
+    )
+}
+
+pub(crate) fn check_bun_mirror_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::bun::mirror::Proposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::BunMirror(proposal),
+    )
+}
+
 fn check_cargo_lock_only(
     base: &str,
     proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
@@ -1350,6 +1384,7 @@ enum CandidateMove<'a> {
     ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
     ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
+    ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
     ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
     ReviewedYarnDedupeRestore(&'a crate::lockfile::yarn::dedupe::DedupeProposal),
 }
@@ -1494,6 +1529,20 @@ pub(crate) fn restore_npm_lock_only(
     )
 }
 
+pub(crate) fn restore_bun_mirror(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::bun::mirror::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedBunMirrorRestore(proposal),
+    )
+}
+
 pub(crate) fn restore_cargo_lock_only(
     base: &str,
     tree: &str,
@@ -1628,6 +1677,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedGradleRestore(proposal) => {
             gradle_companion::check_reviewed(base, proposal)?;
             reviewed_stage::check_gradle_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedBunMirrorRestore(proposal) => {
+            check_bun_mirror(base, proposal)?;
+            reviewed_stage::check_bun_mirror_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedCargoLockOnlyRestore(proposal) => {
             check_cargo_lock_only(base, proposal)?;

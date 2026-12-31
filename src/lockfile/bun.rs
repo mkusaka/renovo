@@ -1,6 +1,7 @@
 //! Offline structural audit of the single-root Bun text lock v2 subset.
 //! Optional package records remain in the graph regardless of host platform.
 pub mod leaf;
+pub mod mirror;
 use super::{package_name, parse};
 use semver::{Version, VersionReq};
 use serde::Serialize;
