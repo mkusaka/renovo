@@ -1,0 +1,112 @@
+{
+  "bun_sha256": "323303f7f3d43ff465f76d452a6a3a4a95c1493f76a4441b3f819f9a4e197f63",
+  "bun_version": "1.5.0",
+  "install_scripts": 0,
+  "installed_packages": 0,
+  "maintenance": {
+    "after": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"^1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.1.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz\", {}, \"sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+    "before": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"^1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.0.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz\", {}, \"sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+    "config_versions": [
+      1,
+      1
+    ],
+    "frozen_repeat": true,
+    "lock_versions": [
+      2,
+      2
+    ],
+    "manifest": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"^1.0.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n",
+    "new_origins": [
+      "private-uri",
+      "private-uri"
+    ],
+    "old_origins": [
+      "private-uri",
+      "private-uri"
+    ]
+  },
+  "native": {
+    "exact": false,
+    "request": {
+      "files": {
+        "bun.lock": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.0.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz\", {}, \"sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+        "package.json": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"1.0.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n"
+      },
+      "group": {
+        "name": "paired",
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "renovo-bun-leaf"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "trusted": [
+        {
+          "new": {
+            "integrity": "sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==",
+            "resolved": "https://registry.npmjs.org/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsU7DMBSFYT+K5bkNcVtl4A0YmOgLmHALhmBHtlOpqnj3JqFSpc4RC/+3HOv4Wndx79ov9y4P/W9WnzkGtbB61Ox2c47us7bN7Tz31jabrdK1+gNDLi6N69X/dDbBfYt51CZJiMe4fh3CuhN3MCttjpKyj2G6tZWt6qnrfCshzy+en/ZT8ya5Tb4v18mXUygfUnyrfZBUdJFc9PV7mR8FAAAAAAAAAAAAAAAAAFjEBaDvFt0AKAAA",
+            "version": "1.1.0"
+          },
+          "old": {
+            "integrity": "sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==",
+            "resolved": "https://registry.npmjs.org/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz",
+            "script_free_leaf": true,
+            "tgz_base64": "H4sIAAAAAAAC/+3SsU7DMBSFYT+K5bkNTltl4A0YmOgLmHALhmBHtlOpqnj3JqFSpc4RC/+3HOv4Wndx79ov9y4P/W9WnzkGtTA7ana7OUf3aevmdp77um42W6Wt+gNDLi6N69X/dDbBfYt51CZJiMe4fh3CuhN3MCttjpKyj2G6rStb2anrfCshzy+en/ZT8ya5Tb4v18mXUygfUnyrfZBUdJFc9PV7mR8FAAAAAAAAAAAAAAAAAFjEBb2dd/YAKAAA",
+            "version": "1.0.0"
+          },
+          "package": "renovo-bun-leaf"
+        }
+      ]
+    },
+    "status": 1
+  },
+  "native_binary_sha256": "f03b9b79773fba818c2bb883626b9379f2f5abc2747d7223e1561a47bebee97b",
+  "package_builds": 0,
+  "paired": {
+    "after": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"1.1.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.1.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.1.0.tgz\", {}, \"sha512-YKQipEpgJoLiu6/4ejPF8cXiSAitZkB/5e4czRgCW9xwvnQVrNjc4TE2jdSmDGaxueeJYPv11XHCdWZBdodXqw==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+    "before": "{\n  \"lockfileVersion\": 2,\n  \"configVersion\": 1,\n  \"workspaces\": {\n    \"\": {\n      \"name\": \"renovo-bun-fixture\",\n      \"dependencies\": {\n        \"renovo-bun-leaf\": \"1.0.0\",\n        \"renovo-bun-retained\": \"2.0.0\",\n      },\n    },\n  },\n  \"packages\": {\n    \"renovo-bun-leaf\": [\"renovo-bun-leaf@1.0.0\", \"http://127.0.0.1:18444/renovo-bun-leaf/-/renovo-bun-leaf-1.0.0.tgz\", {}, \"sha512-s6Q4/nff9BuzlBukIn0cZokKBGN0seG7HN+C55mGOf7UmZ0G44pPgkOofIyWmTDIpSmuuk/Qj6qk3+8v5caDiQ==\"],\n\n    \"renovo-bun-retained\": [\"renovo-bun-retained@2.0.0\", \"http://127.0.0.1:18444/renovo-bun-retained/-/renovo-bun-retained-2.0.0.tgz\", {}, \"sha512-5dMRJNdeCp6a1IdBQU09OnuTqcGUpkiVPHeESjCppSc3IAQZBPMO/ZSHDOdlliJDMZWlZpROMs60QBgGU+Iugw==\"],\n  }\n}\n",
+    "config_versions": [
+      1,
+      1
+    ],
+    "frozen_repeat": true,
+    "lock_versions": [
+      2,
+      2
+    ],
+    "new_manifest": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"1.1.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n",
+    "new_origins": [
+      "private-uri",
+      "private-uri"
+    ],
+    "old_manifest": "{\n  \"name\": \"renovo-bun-fixture\",\n  \"version\": \"0.1.0\",\n  \"packageManager\": \"bun@1.5.0\",\n  \"dependencies\": {\n    \"renovo-bun-leaf\": \"1.0.0\",\n    \"renovo-bun-retained\": \"2.0.0\"\n  }\n}\n",
+    "old_origins": [
+      "private-uri",
+      "private-uri"
+    ],
+    "stale_frozen_status": 1
+  },
+  "private_network_mount_pid_preflight": true,
+  "python_sha256": "ffa91f4fb142089dcfe1b2b874ce8641ef1a6f55c2505b8a81ca687ed7b8e796",
+  "requests": [
+    "renovo-bun-leaf",
+    "renovo-bun-retained",
+    "renovo-bun-leaf",
+    "renovo-bun-leaf",
+    "renovo-bun-leaf",
+    "renovo-bun-retained",
+    "renovo-bun-leaf",
+    "renovo-bun-retained"
+  ],
+  "source_archive_sha256": "ad27ca7de655a39872dbc6827bb41cd1bdc321eeeacb6d84861d28908784f7b6"
+}
