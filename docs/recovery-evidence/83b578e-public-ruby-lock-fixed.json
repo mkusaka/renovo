@@ -1,0 +1,1 @@
+{"controlled_groups": 1, "direct": 21, "edges": 122, "edits": 9, "followup_groups": 0, "literals": 9, "locked_groups": 0, "locked_patch_held": 1, "platform_without_spec": 1, "shadow": {"differences": 0, "median_ms": 39.314, "over_budget": false, "peak_rss_kib": 23956, "warnings": 0}, "specs": 89, "unlocked_control_groups": 1, "unversioned": 9}

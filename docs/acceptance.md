@@ -666,3 +666,174 @@ accounted for before any full-policy claim. The full P0–P17 scope
 remains no-go, including general feature parity, exact production
 isolation and representative performance. External human-only
 publication/signing/deployment is excluded rather than performed.
+
+### Fifth continuation: bounded policy, versioning and artifact evidence
+
+The fourth continuation's exact GitHub verification candidate
+`3da816c0241d171aa2363a84689b41e66c67c53b02dadd2b0774f81a85ea9986`
+passed [CI #217](https://github.com/mkusaka/renovo/actions/runs/52981016227)
+with all 1,641 selected Rust tests, 34 recorded skips, 823 Python
+tests and the later native worker and interruption gates. The
+candidate tree exactly matched local
+`365f3edc04f65c1fb4850b99efaf5239be6c34297cd795f62ea4acdb30999fcf`.
+After checking the previous main, common ancestor and ahead/behind
+counts, it was advanced to main by a non-forced fast-forward and read
+back at that exact revision. New main CI, Reference and native
+candidate workflows remain distinct checks.
+
+At the fifth continuation's local reviewed production revision
+`08dd150c` (before independent documentation/oracle/proof additions),
+official Rust 1.101.0 targeted Nextest passed 121/121, with four
+environment-dependent skips, and targeted Clippy denied all warnings.
+The fixed native debug binary has SHA-256
+`46db3c448e215d4265c7a4dd00d84d99f9a6d34c320c01060fb02a9cac6954b9`.
+The initial targeted run caught two failures: a standalone provider
+edit would have accepted different precision, and the new regression
+used the non-major group name for a major update. The new provider
+scope preserves the original standalone guard and restricts an exact
+observed precision increase to reconstruction of a trusted selected
+plan. The corrected regression uses the actual major group and the
+entire target set was rerun, not merely the formerly failing tests.
+
+With that fixed binary and the pinned reference:
+
+- Floating action tags: 22 upstream scenarios, 36 native matching
+  explicit/default profiles, eight intentional whole-plan holds
+  (precision reduction or mixed tag labels). Existing bounded
+  seven-mode and three-mode suites retained 54/104 and 21/42 exact
+  upstream/native decisions. The full versioning module and
+  digest, mutable-tag and timestamp assurance remain separate gates.
+- Gradle name projection: 11 scenarios, two accepted comparisons,
+  nine deliberate incomplete/deprecation holds and 11 raw inventory
+  matches. The new trusted typed release report compared 18 profiles,
+  52 release decisions and seven reviewed eligible releases; twelve
+  profiles remained intentionally incomplete. The Maven/Gradle age
+  regression retained 30 candidate and 40 decoder comparisons across
+  ten scenarios. All differences, writes and external requests in
+  these independent fixtures were zero. Trusted observed response
+  age is enforced, not a proof of real network/cache freshness.
+- Pip reviewed artifact set: four original spelling/canonical
+  extraction declarations, one exact proposal, one stale refusal and
+  one empty replan. The CI wrapper verified official wheel sizes and
+  SHA-256 hashes, bootstrapped disposable Python 3.12 with exact pip
+  26.3 and uv 0.13.15, and ran six inert offline platform downloads
+  with exact hashes plus two rejection controls. Real uv reproduced
+  stale manifest-only lock rejection, generated each independent
+  version with three wheels, and repeated the locked operation.
+  The combined binary accepted review-only planning and withdrawal
+  and held ordinary patch, hidden branch, staging and stale restore.
+  No candidate-package install, build, registry request or publication
+  occurs. The older hashin behavior and artifact completeness of a
+  real release server remain unverified.
+- Ordinary Composer, Python and Helm solver companions now retain
+  read-only observation while holding stale manifest-only writes,
+  including hidden committed inputs. The dedicated target passed 22
+  tests and retained one known environment skip; general solver
+  regeneration is not implied.
+- The fixed best-practices audit uses the original ESLint and Pi
+  policies and actual locked declarations. All 20 public exact-current
+  registry metadata observations were one-version anonymous responses,
+  digest and identity checked; only the normalized source information
+  is in the fixture. The audit independently compares ordered preset
+  applicability, including uncertainty from absent package/target
+  source metadata. Unintegrated PR metadata/commit semantics and
+  source-conditioned rules remain open, as do full ordinary
+  candidate/group/lock/lifecycle reconciliation. The audit does not
+  confer execution authority.
+
+New direct production Gradle Kani harnesses succeeded on release
+conditions (0/139) and full-width calendar safety (0/185, one
+unreachable check). Full symbolic semantic equivalence of the
+calendar conversion timed out; no counterexample was reported, and
+the property has not been proven. Separate abstract Pip hash roster
+and scoped-grant/one-shot lease models succeeded on both old and new
+Z3: 19 models, 204 unsatisfiable counterexample queries and 125
+satisfiable controls per solver. Actual operating-system isolation,
+credential handling, network/TLS and serializer correctness are
+outside the corresponding abstract assumptions.
+
+Keep all four implementation lanes occupied. Finish the complete
+official integration run including every reference and worker gate,
+continue actual locked-version Node policy, Cargo/Bundler ownership,
+remaining original-policy effects and provider capability gaps, and
+preserve the new unresolved calendar proof rather than counting a
+timeout as success. The overall acceptance decision remains no-go.
+
+#### Fifth-continuation complete local engineering gate (hosted/reference pending)
+
+The first full Rust integration at `83b578e3` passed 1,671 of
+1,672 selected tests and exposed one obsolete mixed Cargo/Bundler
+manifest-only patch expectation. The correction requires that ordinary
+patch to fail with exactly the scoped paired-lock diagnostic and no
+stdout, while requiring the real artifact-reviewed branch to contain
+exactly all three reviewed manifest and all three reviewed lock changes
+and preserving the original partial, dirty-index, recovery, idempotent
+and ref-safety trials. The corrected official full run at
+`44435f8eee7ed65c37cb8a923cd89e4f82ae4ab888601b672209d3f6e7926d74`
+passed **1,672/1,672**, retaining 34 documented ignored/environment
+skips. All-target all-feature Clippy denied warnings, fmt and the
+doc-test command passed (zero doctests). Production and test Rust
+source and both lockfiles are unchanged by the subsequent reference
+fixture/diagnostic and evidence-only corrections.
+
+The full Python run also caught two applicability reference-only
+files placed in the installed preview rollout pair directory: eight
+recovery/promotion tests correctly refused the now-unmatched reference
+files. The files were moved, byte for byte, to their own audit corpus,
+preserving the existing strict nine-pair inventory/commitment checks.
+The targeted rollout and applicability checks and the full fixed
+source trace of 144 observations passed. The final system Python
+3.13 suite passed **842/842**, including the Go/Cargo/Bundler/Ruby
+public replay repairs and strictly bounded failure reporting. Official
+dependency review and generated capability ledger verification passed.
+Concrete replay now also exhaustively checked 2,987,160 in-domain
+calendar midnight inputs, rejecting invalid dates and comparing the
+2,932,897 valid dates to an independent calculation; complete symbolic
+date equivalence timed out again and remains unproved. No solver
+timeout or skipped test is counted as a pass.
+
+The exact main's earlier Reference #79 and #80 compare failures were
+reproduced in the Go public corpus and both Git branch replays. The
+corrected fixed-input wave3/wave4/wave5 stages preserve the old native
+plan digests and verify every properly held ordinary operation, actual
+permitted branch, provider audit and exact recovery state. The later
+Ruby control preserves both the nine proposed manifest edits as an
+unlocked positive and the real paired-lock hold on the original
+locked snapshot. The final corrected wave5 public replay passed all
+27 stages; earlier 24/27 and 26/27 red evidence and exact held/allowed
+counts remain in [the recovery ledger](recovery.md).
+
+Reference #80's other actual failure was
+`ecosystem_literal_more_oracle.py`. Local pinned source and exact
+wave4 debug binary returned 54/104 successful comparisons with both
+Node 24.24.0 and the official hosted Node 24.22.3 (archive SHA-256
+`4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb`).
+The exact fifth-continuation optimized binary with Node 24.22.3,
+pnpm 11.29.1, isolated HOME and explicit reviewed reference inputs
+also passed 54/104, and the floating action fixture passed 22/36 plus
+eight deliberate holds. This does not identify the earlier hosted
+failure's cause; the private-output-safe reference driver now reports
+only allowlisted numeric phase/case or stage IDs on failure. Full fresh
+local reference replay is running, and the subsequent exact hosted
+reference must confirm that actual red is resolved.
+
+Official stable Rust 1.101.0 and mold produced a separate path-remapped
+x86-64 release from the corrected production revision. The independently
+checked local package result is:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Debug native executable | `7572c6b9d17152e7b2305d8cb36bc401dfe96026061c069d4d0f3e2e2db6013d` |
+| Optimized native executable | `9bda08bd7f724722353dd4a6b8f8ae9051863b5a6e45cec7bdfd8ad55597f81f` |
+| Native archive | `e7be4ae9caddd1fa65ef65d9ab8b1131769c187e25c8ad0ad6060af239c81c84` |
+| Common SBOM | `1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40` |
+| Group benchmark helper | `6181c13a48e6b16a92102efb3690d73ecc110b9e24eb284b0d3f7f1abfbcdb54` |
+| Actions history helper | `16ba1b9ffd7f85facd4a63375400831f6cc9c7853404c887bedbc41a2501eb3d` |
+| Provider memory helper | `a50ddf819cb1e1dfe0f1ce51475fbd4a43c4739d940deea54b4c55e9af03753e` |
+
+The package check passed. It is an unsigned local preview, not a
+distribution or new external deployment. Do not confuse this fixed
+source check with the previous same-revision hosted x86/AArch64
+receipts. Next continue exact candidate hosted inputs, current
+optimized recovery/paired performance, all open provider, policy,
+artifact, authorization and representative final-product gates.

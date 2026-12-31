@@ -311,3 +311,48 @@ raise SystemExit(public_replay.main())
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailureSummary(unittest.TestCase):
+    def report(self):
+        names = [name for name, _, _ in replay.stages(None, None, None, None, None)]
+        failures = {
+            names[0]: {"exit_code": 1},
+            names[2]: {"driver_error": True},
+            names[-2]: {"timeout_seconds": replay.STAGE_SECONDS},
+            names[-1]: {"signal": 9},
+        }
+        return {"schema": 1, "binary_sha256": "a" * 64, "helper_sha256": "b" * 64,
+                "stages": {name: "failed" if name in failures else "passed" for name in names},
+                "failures": failures, "passed": len(names) - len(failures)}
+
+    def test_fixed_failed_stage_projection(self):
+        report = self.report()
+        self.assertEqual(replay.failure_summary(json.dumps(report).encode()), [
+            "1 public_corpus exit 1", "3 public_custom driver 1",
+            "26 branches_sha256 timeout 600", "27 performance signal 9",
+        ])
+
+    def test_rejects_complete_result_before_printing_any_summary(self):
+        mutations = [
+            lambda r: r.update(private="not allowed"),
+            lambda r: r.update(binary_sha256="private"),
+            lambda r: r.update(passed=True),
+            lambda r: r.update(passed=0),
+            lambda r: r["failures"].update(public_corpus={"exit_code": True}),
+            lambda r: r["failures"].update(public_corpus={"exit_code": 1, "private": "no"}),
+            lambda r: r["failures"].update(private={"exit_code": 2}),
+            lambda r: r["failures"].pop("performance"),
+            lambda r: r["stages"].update(public_corpus="passed"),
+            lambda r: r["failures"].update(branches_sha256={"timeout_seconds": 1}),
+        ]
+        for mutation in mutations:
+            report = self.report()
+            mutation(report)
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                replay.failure_summary(json.dumps(report).encode())
+        valid = json.dumps(self.report()).encode()
+        for raw in [b'{"schema":1,' + valid[1:], valid + b"\nprivate-value",
+                    b" " * (replay.SUMMARY_LIMIT + 1)]:
+            with self.assertRaises(ValueError):
+                replay.failure_summary(raw)

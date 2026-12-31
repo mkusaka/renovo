@@ -35,6 +35,15 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/repository_po
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/abandonment_condition.rs -o "$work/abandonment"
 "$work/abandonment" --exact concrete_abandonment_measurement
 
+# Check exact Gradle channel flags and full-width timestamp ages.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/gradle_condition.rs -o "$work/gradle"
+"$work/gradle" --exact concrete_gradle_projection_conditions
+
+# Independently compare Gregorian conversion on boundary/date combinations.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/gradle_calendar.rs -o "$work/gradle-calendar"
+"$work/gradle-calendar" --exact concrete_gradle_calendar_conversion
+"$work/gradle-calendar" --exact exhaustive_gradle_midnight_dates
+
 # Isolate the real shared budget, destructor and atomic operations without
 # pulling the unrelated JSON, worker and registry dependencies into rustc.
 {

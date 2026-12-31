@@ -123,6 +123,21 @@ report_stage scripts/empty_groups_oracle.py
             self.assertEqual(result.stdout, "empty_groups_oracle.py\n")
             self.assertEqual(result.stderr, good + "\n" if detail == good else "")
 
+    def test_literal_ecosystem_location_is_static_and_allowlisted(self):
+        script = Path(__file__).with_name("verify_reference.sh").read_text()
+        driver = script[script.index("report_stage()"):script.index("compare_stage()")]
+        driver += """
+python3() { printf '%s' "$detail"; return 1; }
+report_stage scripts/ecosystem_literal_more_oracle.py
+"""
+        good = "ecosystem_literal_more_oracle.py: phase 2 case 104"
+        for detail in [good, good + "\nprivate-value", good.replace("literal_more", "literal")]:
+            result = subprocess.run(["bash", "-eu", "-c", driver], env={"detail": detail},
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "ecosystem_literal_more_oracle.py\n")
+            self.assertEqual(result.stderr, good + "\n" if detail == good else "")
+
     def test_collects_independent_mismatches_and_refuses_success(self):
         for failures in [
             "", "shadow.py", "mixed_shadow.py", "manager_schedule_oracle.py", "manager_age_oracle.py",
@@ -163,3 +178,35 @@ report_stage scripts/empty_groups_oracle.py
             with self.subTest(stage=stage):
                 self.assertEqual(result.stdout.splitlines().count(stage), 1)
                 self.assertEqual(result.stderr.count(f"{stage} (exit 7)"), 1)
+
+    def test_public_replay_failure_reports_only_strict_stage_projection(self):
+        import json
+        import sys
+        from public_replay import stages
+        path = Path(__file__).with_name("verify_reference.sh")
+        script = path.read_text()
+        driver = script[script.index("report_stage()"):script.index("compare_stage()")]
+        driver += """
+python3() {
+  if [[ "$1" == -I ]]; then "$actual_python" "$@"; else
+    printf '%s' "$detail"; return 1
+  fi
+}
+report_stage "$public_replay"
+"""
+        names = [name for name, _, _ in stages(None, None, None, None, None)]
+        failures = {"public_corpus": {"exit_code": 1}, "branches_sha256": {"timeout_seconds": 600}}
+        report = {"schema": 1, "binary_sha256": "a" * 64, "helper_sha256": "b" * 64,
+                  "stages": {name: "failed" if name in failures else "passed" for name in names},
+                  "failures": failures, "passed": len(names) - len(failures)}
+        good = json.dumps(report)
+        expected = ("public_replay.py: stage 1 public_corpus exit 1\n"
+                    "public_replay.py: stage 26 branches_sha256 timeout 600\n")
+        for detail in [good, good + "\nprivate-output", json.dumps({**report, "private": "no"}), "private"]:
+            result = subprocess.run(["bash", "-eu", "-c", driver],
+                                    env={"detail": detail, "actual_python": sys.executable,
+                                         "public_replay": str(path.with_name("public_replay.py").resolve())},
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "public_replay.py\n")
+            self.assertEqual(result.stderr, expected if detail == good else "")

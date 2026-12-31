@@ -22,9 +22,11 @@
       "config_accepted": null,
       "extracted": 6,
       "groups": 6,
-      "patched": 6,
-      "warnings": 0
-    }
+      "patched": 1,
+      "warnings": 0,
+      "held": 5
+    },
+    "go_plan_sha256": "054ee840b763c52341487024042d4fc6a7d3bf7600554a701ea2f072a662b2b4"
   },
   "lunox": {
     "files": {
@@ -35,9 +37,11 @@
       "config_accepted": null,
       "extracted": 2,
       "groups": 2,
-      "patched": 2,
-      "warnings": 0
-    }
+      "patched": 0,
+      "warnings": 0,
+      "held": 2
+    },
+    "reviewed_plan_sha256": "e92373f40d36c3c654530c4340b79aa1b4d60f62e11d11010e06d06a617d1258"
   },
   "mcp-shell-server": {
     "files": {
@@ -62,9 +66,11 @@
       "config_accepted": null,
       "extracted": 23,
       "groups": 19,
-      "patched": 19,
-      "warnings": 0
-    }
+      "patched": 1,
+      "warnings": 0,
+      "held": 18
+    },
+    "go_plan_sha256": "baabc844c38f1e5a9928451f715417ae3435f7bcc8a5575f3bdaecafc3affb60"
   },
   "pi-speed-mode": {
     "files": {
@@ -103,9 +109,11 @@
       "config_accepted": null,
       "extracted": 9,
       "groups": 5,
-      "patched": 5,
-      "warnings": 0
-    }
+      "patched": 0,
+      "warnings": 0,
+      "held": 5
+    },
+    "reviewed_plan_sha256": "7051461894bd194e1e49337862c7c1e961d0b1e8be08a921992cedcf4cdc36e3"
   },
   "trending": {
     "files": {
@@ -116,8 +124,10 @@
       "config_accepted": null,
       "extracted": 16,
       "groups": 13,
-      "patched": 13,
-      "warnings": 0
-    }
+      "patched": 1,
+      "warnings": 0,
+      "held": 12
+    },
+    "go_plan_sha256": "0392002bcf807933ecc144aae7329a82aca749c6bddb61901fe497f42cfdc504"
   }
 }

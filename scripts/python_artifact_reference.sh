@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Bootstrap only checksum-fixed official tool wheels; all oracle inputs are inert and offline.
+set -euo pipefail
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+pip_name=pip-26.3-py3-none-any.whl
+uv_name=uv-0.13.15-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+fetch() {
+    local cached=$1 url=$2 name=$3 size=$4 digest=$5
+    if [[ -n $cached ]]; then
+        cp -- "$cached" "$work/$name"
+    else
+        curl -qfsS --proto '=https' --max-time 90 --max-filesize "$size" "$url" -o "$work/$name"
+    fi
+    [[ $(stat -c %s "$work/$name") == "$size" ]]
+    echo "$digest  $work/$name" | sha256sum -c - >/dev/null
+}
+fetch "${RENOVO_PIP_WHEEL:-}" \
+    https://files.pythonhosted.org/packages/07/25/ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/pip-26.3-py3-none-any.whl \
+    "$pip_name" 1950951 f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13
+fetch "${RENOVO_UV_WHEEL:-}" \
+    https://files.pythonhosted.org/packages/3c/02/3b4eb5ec9e7fa1dc7d195a09e46dbc828ba671f728d7fe257ae6ec77c7b5/uv-0.13.15-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl \
+    "$uv_name" 18220893 58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28
+# The uv witness uses Python 3.12 platform wheels. A copied interpreter keeps
+# the private venv even when its caller canonicalizes the executable path.
+python3 -I -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+python3 -m venv --copies --without-pip "$work/venv"
+python="$work/venv/bin/python"
+site=$("$python" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+python3 -I -m zipfile -e "$work/$pip_name" "$site"
+mkdir "$work/home"
+env -i HOME="$work/home" PATH="$PATH" PIP_CONFIG_FILE=/dev/null \
+    "$python" -I -m pip --isolated --disable-pip-version-check --no-cache-dir \
+    install --no-index --no-deps --only-binary=:all: "$work/$uv_name"
+python3 -B scripts/pip_hash_set_oracle.py --pip-python "$python" "$@"
+python3 -B scripts/uv_lock_boundary_oracle.py --uv "$work/venv/bin/uv" --python "$python" "$@"

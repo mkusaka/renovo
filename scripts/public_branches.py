@@ -8,7 +8,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from public_corpus import read_files, probes
+from public_corpus import (GO_ARTIFACT_HOLD, REVIEWED_ARTIFACT_HOLD, checked_toolchain_patch,
+                           expect_refusal, go_group_rows, pinned_plan, probes, read_files,
+                           reviewed_group_rows, reviewed_manifest, toolchain)
 
 
 def require(condition):
@@ -46,7 +48,8 @@ def selected_git(path):
     return binary
 
 
-def trial(binary, files, object_format="sha1", *, contested=False, git_binary=None):
+def trial(binary, files, object_format="sha1", *, contested=False, git_binary=None,
+          go_plan_sha256=None, reviewed_plan_sha256=None, expected_holds=None):
     files = {name: value for name, value in files.items() if name != "renovate.json5"}
     with tempfile.TemporaryDirectory() as home:
         root = Path(home) / "trial"
@@ -113,11 +116,49 @@ def trial(binary, files, object_format="sha1", *, contested=False, git_binary=No
             return json.loads(run(binary, *args, data=json.dumps(snapshot).encode()))
 
         snapshot["releases"] = probes(command("extract"))
-        plan = command("plan")
+        guarded_go = go_plan_sha256 is not None
+        guarded_reviewed = reviewed_plan_sha256 is not None
+        require(not (guarded_go and guarded_reviewed))
+        if guarded_go or guarded_reviewed:
+            require(type(expected_holds) is int and expected_holds > 0)
+            if guarded_go:
+                require(set(files) == {"go.mod", "go.sum"})
+                pin = go_plan_sha256
+            else:
+                reviewed_manifest(files)
+                pin = reviewed_plan_sha256
+            plan = pinned_plan(run(binary, "plan", data=json.dumps(snapshot).encode()), pin)
+        else:
+            require(expected_holds is None)
+            plan = command("plan")
         require(not plan["warnings"])
-        for position, group in enumerate(plan["groups"]):
+        created = held_count = 0
+        for group in plan["groups"]:
             name = group["name"]
+            denial = None
+            if guarded_go:
+                rows = go_group_rows(group)
+                if any(not toolchain(row["dep"]) for row in rows):
+                    denial = GO_ARTIFACT_HOLD
+            elif guarded_reviewed:
+                reviewed_group_rows(group, files)
+                denial = REVIEWED_ARTIFACT_HOLD
+            if denial is not None:
+                before_refs = run("git", "for-each-ref", "--format=%(refname) %(objectname)")
+                for args in (("patch", name), ("branch", name, base)):
+                    denied = subprocess.run((binary, *args), cwd=root, env=env,
+                                            input=json.dumps(snapshot).encode(), capture_output=True, timeout=25)
+                    expect_refusal(denied, denial)
+                    require(run("git", "for-each-ref", "--format=%(refname) %(objectname)") == before_refs)
+                    require(git("rev-parse", "HEAD") == base and index == (root / ".git/index").read_bytes())
+                    require(all((root / path).read_bytes() == value.encode() for path, value in files.items()))
+                    require({str(path.relative_to(root)) for path in root.rglob("*")
+                             if path.is_file() and ".git" not in path.relative_to(root).parts} == set(files))
+                held_count += 1
+                continue
             patch = command("patch", name)
+            if guarded_go:
+                checked_toolchain_patch(patch, files["go.mod"], rows)
             first = command("branch", name, base)
             second = command("branch", name, base)
             tip = first["commit"]
@@ -133,7 +174,7 @@ def trial(binary, files, object_format="sha1", *, contested=False, git_binary=No
                 require(run("git", "show", tip + ":" + file) == value.encode())
             run("git", "update-ref", "-d", ref, base, success=False)
             require(git("rev-parse", ref) == tip)
-            if position == 0:
+            if created == 0:
                 # An independent writer advances the ref to the same tree
                 # with a different parent. Neither retry nor stale rollback
                 # may take ownership of the writer's commit.
@@ -181,12 +222,18 @@ def trial(binary, files, object_format="sha1", *, contested=False, git_binary=No
                 symbolic_retry(name, recovery, stage=(tree, tip))
                 require(git("rev-parse", ref) == tip)
             git("update-ref", "-d", ref, tip)
-            if position == 0:
+            if created == 0:
                 symbolic_retry(name, ref)
+            created += 1
         require(not git("remote") and git("branch", "--format=%(refname)") == "refs/heads/main")
         require(git("rev-parse", "HEAD") == base and index == (root / ".git/index").read_bytes())
         require(all((root / key).read_bytes() == value.encode() for key, value in files.items()))
-        return len(plan["groups"])
+        require(created + held_count == len(plan["groups"]))
+        if guarded_go:
+            require(held_count == expected_holds and created > 0)
+        elif guarded_reviewed:
+            require(held_count == expected_holds and created == 0)
+        return created
 
 
 def main():
@@ -208,7 +255,9 @@ def main():
     for name, case in cases.items():
         try:
             count = trial(binary, read_files(args.root / name, case["files"]), args.object_format,
-                          contested=True, git_binary=args.git_binary)
+                          contested=True, git_binary=args.git_binary,
+                          go_plan_sha256=case.get("go_plan_sha256"), reviewed_plan_sha256=case.get("reviewed_plan_sha256"),
+                          expected_holds=case["expected"].get("held"))
             require(count == case["expected"]["patched"])
             print(name, count, flush=True)
         except subprocess.TimeoutExpired:

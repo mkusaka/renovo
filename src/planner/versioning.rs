@@ -109,6 +109,12 @@ fn npm_pin(raw: &str) -> Option<Version> {
         .then_some(version)
 }
 
+fn action_numeric(raw: &str) -> Option<(Version, usize)> {
+    let (version, precision) = numeric_pin(raw)?;
+    (version.major.max(version.minor).max(version.patch) < 1_u64 << 53)
+        .then_some((version, precision))
+}
+
 impl Versioning {
     /// Only the independently compared canonical literal profile is enabled.
     pub(super) fn literal_ecosystem(self) -> Option<(&'static str, &'static str)> {
@@ -130,7 +136,8 @@ impl Versioning {
     pub(super) fn literal_prefix(self, prefix: &str) -> bool {
         match self {
             Self::Cargo => matches!(prefix, "" | "="),
-            Self::GithubActions | Self::Gomod => prefix == "v",
+            Self::GithubActions => matches!(prefix, "" | "v"),
+            Self::Gomod => prefix == "v",
             _ => prefix.is_empty(),
         }
     }
@@ -147,8 +154,8 @@ impl Versioning {
             | Self::Pep440
             | Self::Maven
             | Self::Gradle
-            | Self::GithubActions
             | Self::Gomod => npm_pin(raw).map(|v| (v, 3)),
+            Self::GithubActions => action_numeric(raw),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
@@ -169,7 +176,15 @@ impl Versioning {
             | Self::Pep440
             | Self::Maven
             | Self::Gradle => npm_pin(raw),
-            Self::GithubActions | Self::Gomod => npm_pin(raw.strip_prefix('v')?),
+            Self::GithubActions => {
+                let value = raw.strip_prefix(prefix)?;
+                if prefix.is_empty() && raw.len() >= 7 && raw.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return None;
+                }
+                action_numeric(value).map(|(version, _)| version)
+            }
+            Self::Gomod => npm_pin(raw.strip_prefix('v')?),
             Self::Exact => None,
             Self::SameMajor => {
                 let raw = match prefix {

@@ -252,7 +252,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | elm | Not classified as a separate mode | Unclassified separate comparator |
 | exact | Present | [literal nonadvancing selection and incomplete catalogs](../scripts/exact_versioning_oracle.py) |
 | git | Not classified as a separate mode | Unclassified separate comparator |
-| github-actions | Present | [canonical stable fully versioned v-prefixed tag](../scripts/ecosystem_literal_more_oracle.py) |
+| github-actions | Present | [canonical stable full/floating GitHub tag, observed fallback only; precision reduction held](../scripts/ecosystem_literal_more_oracle.py) |
 | glasskube | Not classified as a separate mode | Unclassified separate comparator |
 | go-mod-directive | Not classified as a separate mode | Unclassified separate comparator |
 | gomod | Present | [explicit canonical Go module path-compatible tag](../scripts/ecosystem_literal_more_oracle.py) |

@@ -10,7 +10,7 @@ digest, installs its matching Rust toolchain in a private directory,
 copies the selected production and harness sources and prints their
 fingerprints. Pass one or more harness names to share a single toolchain
 installation. Without arguments the script runs `single_permit_restoration`.
-The Reference workflow selects 19 standard harnesses and a separate preallocated two-job proof. They run sequentially with
+The Reference workflow selects 21 standard harnesses and a separate preallocated two-job proof. They run sequentially with
 a ten-minute timeout per harness and stop on the first failure. The script
 cleans its temporary directory on exit. Do not expose deployment credentials
 to this job.
@@ -1658,3 +1658,313 @@ Z3 5.5.0 completed the full 17-model runner: 155 unsatisfiable
 independent obligations and 106 satisfiable controls, in the expected
 per-file order. These add 32 modeled obligations and 13 controls,
 not production-code proof coverage.
+
+### Exact Gradle channel and reviewed timestamp conditions
+
+The [pure production condition](../src/registry/gradle/condition.rs)
+keeps channel eligibility, current deprecation context, observation
+freshness, effective minimum age and individual release age independent.
+The [direct harness](gradle_condition.rs) checks all arbitrary
+Boolean/optional-Boolean flag combinations, all `u64` values for
+freshness and age with widened `u128` reference arithmetic, the no-age
+zero behavior, future/missing timestamp boundaries and monotonic
+observations. Kani 0.69.0 / CBMC 6.11.0 verified the exact imported
+production module without modifying it: 0 of 139 checks failed, one
+harness verified, 2.4439073 seconds, unwind 2. Official Rust 1.101.0
+independently passed all four standalone tests, including 8,034
+concrete combinations in its separate reference-test loop.
+
+The [pure production Gregorian conversion](../src/registry/gradle/calendar.rs)
+checks calendar fields, real month length, epoch bounds and signed
+offsets before returning a value. The [direct calendar
+harness](gradle_calendar.rs) has two separate symbolic targets:
+
+- `gradle_calendar_safety` calls production on arbitrary full-width
+  fields and proves invalid basic bounds are rejected, a returned
+  timestamp is within the maximum observed epoch and no reachable
+  panic, overflow, out-of-bounds access or unwind violation occurs.
+  The exact imported source succeeded on official Kani 0.69.0 /
+  CBMC 6.11.0, unwind 13, 0 of 185 checks failed (one reported
+  unreachable), 7.17433 seconds. The solver reported caller-location/
+  foreign function unsupported constructs, but judged the relevant
+  reachable checks successful.
+- `gradle_calendar_conversion` compares that same implementation to
+  independently widened Gregorian cumulative month/year arithmetic.
+  The initial full-width symbolic attempt reached this harness after
+  the successful safety run, then the shared 50-second wall-clock
+  deadline expired (exit 124). This semantic equivalence is **not
+  symbolically proven**. The unchanged independent Rust harness
+  nevertheless completed all 69,120 concrete date/time/offset
+  combinations, including invalid fields, leap boundaries, years 1970
+  and 9999 and offset extremes. The semantic target remains runnable
+  separately; it is not counted in the successful CI harnesses.
+
+The exact C feature source prefix was tested at
+`bcf480d4f85d5c42a333e9e7273779456c9c2db14905d89fa5bdacfa246fcc7f`
+and remained byte-identical at final
+`6b5014d0e814d01947aaaaecf71419bdf1dc9d61fa09c42307c30b508a749fcc`.
+Hashes:
+
+| Input | SHA-256 |
+|---|---|
+| Gradle condition production | `c95a50bd0a7af624b7a6a6f7519a798950fc87dbddb66a0d1ed5d9dc2fe67a5f` |
+| Gradle condition harness | `46ec50f48660887e504ea88061d4d73f3172d89512ff4ec315b7da8092293721` |
+| Gradle calendar production | `453de170036fb76de53e175fa34e0bbad1da8a572e37275d27d97407d4a09017` |
+| Gradle calendar harness | `eaa484fb39fe2877ab9e0a5e1a0facd46aa780646b08139799aa8085d40e19c2` |
+
+The standalone Kani driver uses the older default Rust edition prelude;
+the condition harness explicitly imports its reference-only conversion
+trait. The calendar target passes scoped `RUSTFLAGS=--edition=2024`
+matching the production crate, rather than injecting imports or editing
+production bytes. This was necessary for exact source compilation.
+The independent provider lane separately passed Ohm targeted 573 tests,
+Clippy and actual typed/flag source observations (52/11 decisions,
+zero differences, nine intentional holds), not proof of external
+registry freshness, transport, parsing, or runtime authorization.
+
+```sh
+bash verification/kani.sh gradle_projection_conditions gradle_calendar_safety
+bash verification/kani.sh gradle_calendar_conversion # currently unproven symbolic target
+```
+
+### Independent Pip canonical identity and ordered artifact roster
+
+The separately opted-in [Pip hash-set
+verifier](../src/lockfile/pip/hash_set.rs) requires exact canonical
+requirements identity, matching old/new ordered artifact identities
+(Python-ABI-platform wheel tag triple or separate sdist identity),
+distinct new digests relative to **all** original and all previous
+accepted next archives, exact selected version progression and no
+change to any unrelated declaration/hash inventory. The
+[requirements parser](../src/lockfile/pip.rs) canonicalizes ASCII
+names by folding case and separator runs; aliases cannot be
+independent declaration or receipt keys. Display spelling is retained
+separately. A returned file map is a read-only proposal.
+
+The [independent Pip roster model](pip_hash_roster.smt2) checks 25
+obligations:
+
+- The single-byte name fold emits only lowercase alphanumeric or a
+  collapsed separator, does not grow the original byte count,
+  preserves already-canonical input bytes and collapses different
+  separator characters identically. Exact normalized-key insertion
+  prevents admitting an alias a second time.
+- Each accepted roster step uses the exact old source hash, the
+  corresponding same identity, fresh next hash and a not-yet-seen
+  identity. An inductive prefix of visited indices excludes skips,
+  additions and omissions in an exact-length traversal of 1–32
+  positions. Duplicate identities and reordering distinct identities
+  cannot pass the same-position check.
+- The global used digest set preserves every prior accepted/original
+  digest; reassignment cannot reuse those values for a next archive.
+  Each single insertion extends membership by exactly its independent
+  identity/digest.
+- A selected update removes its exact pending pin and receipt,
+  changes only its own version/hash inventory, maintains root
+  display/order/hash-count identity and advances to a strictly newer
+  version. All arbitrary other pins remain unchanged.
+
+Nine satisfiable controls cover real uppercase folding, first and
+repeated separator behavior, alias identity, one and 32 member
+successful roster steps, a reordered distinct pair rejected, reuse of
+an existing digest rejected, and a selected update with another
+untouched pin. This model does not prove PEP 503 Rust normalization,
+parser/literal-span acquisition, full tag semantics, semver, wheel
+format, archive cryptography, receipt provenance or execution; all
+those parsed identity and trust boundaries are independent premises.
+The exact production files were separately verified. Official Rust
+targeted 11/11 and Clippy passed; pinned Renovate fixture compared four
+declarations; native exact one, stale hold one and replan empty one;
+Pip 26.3 metadata-only offline seven-wheel fixture checked six
+old/new Linux/Windows/macOS universal-fallback downloads by archive
+SHA, two malformed selected-hash denials, zero install/build/import
+or external index requests. Python 3.12/3.13 each passed two static
+tests, and the separate legacy fixture remained four declarations,
+six verified payloads and two grouped updates.
+
+| Input | SHA-256 |
+|---|---|
+| Pip requirements parser at E final `c7d70a3a2a3c0f80d2a3b805329c66fab9965f73b999cf34a8a374f4f52a3f9a` | `48aedee3e083486a85e63021a8e22834998d009046628708e6f9de9e81f837b8` |
+| Pip hash-set production at same revision | `57586a02afec013e7abff94fe9e3e542e7ecf0dc7b1f3029810a47bde8e200a2` |
+| Pip roster model | `182421d69f12d35e654c28f0b2db01d72a3dbf9e5141712e8c67a14b438cc5c3` |
+
+The full 18-model runner completed on both Z3 4.8.12 and 5.5.0,
+180 unsatisfiable model obligations and 115 satisfiable controls in
+expected order. These are independent formulas, not an increase in
+the number of proven production-code harnesses.
+
+### Independent scoped authorization and observed lease lifetime
+
+The [scope preflight](../src/isolation/scoped.rs) builds the exact
+required datasource/package roster separately for each manager/workspace
+partition. A matching grant additionally binds the repository,
+workspace, manager, independently admitted job path, supported route
+and exact package. Any missing, duplicate, additional or conflicting
+binding fails the preflight before secret resolution. The
+[local pinned source](../src/isolation/scoped/local.rs) consumes one
+persistent marker before admission, takes the saved wall/monotonic
+clock once, checks an at-most-60-second policy and builds the existing
+lease's deadline. The [gateway](../src/isolation.rs) rechecks the same
+deadline after trusted handle resolution; the read proxy consumes its
+local lease before a matched forward attempt, including expiry or
+transport failure. The transport separately checks its receipt time.
+The [paired supervisor](../src/isolation/paired.rs) also discards
+decoded output at its final observed cancellation/deadline check.
+
+The [independent scoped grant model](scoped_grant.smt2) uses a
+structural repository + manager/workspace + datasource/package key
+and checks 24 obligations:
+
+- Exact key consumption and partition invariants, including two jobs
+  with the same package spelling but different datasource or
+  manager/workspace. A successful step never touches another key.
+  Equal per-job roster counts and successful distinct removals
+  establish full selected coverage with no unconsumed required key.
+- An abstract atomic marker is never re-created under the same pin;
+  another pin is untouched. An admission consumes its one-time clock.
+  The whole-group preflight gate makes partial partition success alone
+  insufficient to resolve a handle.
+- An actually issuable wall-relative deadline has positive remaining
+  nanoseconds and strictly increasing issued/expiry time with at most
+  60 seconds total. Fractional wall seconds do not round up an already
+  expired authorization; time spent resolving the existing handle
+  does not renew it.
+- Wrong endpoint does not forward; an accepted exact forward attempt
+  locally consumes the token even when expired or the transport fails.
+  Revoked local tokens cannot forward. A received body at or after its
+  transport lease deadline is not accepted. A cancelled or expired
+  observed paired-supervisor completion cannot return results.
+
+Ten satisfiable controls exercise real authorized scope, separate
+partition of the same package spelling, different pin, partial-group
+denial, timely transport, slow handle resolution, expiry at the forward
+boundary, late response, final cancellation and successful observed
+result. The model assumes the trusted job roster, validated parsed
+identities/routes, atomic marker semantics, accurate monotonic clock
+ordering, distinct actual processes and reported cancellation
+observations. It is not a proof of file durability, OS/clock races,
+the secret store, credential confidentiality, TLS/network policy,
+URL/JSON parsers or arbitrary timing/concurrency after a final
+observation. An already-sent request is not retractable. The transport
+receipt and the supervisor completion are separate time checks; these
+formulas do not claim the full later parser/worker result is always
+returned before the earlier grant expiration.
+
+The four source inputs reviewed at
+`e8949225671493b9778468cf47d5a5017685f50476a6e45b7b1ae3429d487c02`
+(tree independently matched to remote candidate
+`3da816c0241d171aa2363a84689b41e66c67c53b02dadd2b0774f81a85ea9986`)
+and the independent model have these fingerprints:
+
+| Input | SHA-256 |
+|---|---|
+| Root isolation | `ea3963c4d81019ffb4a3a0b84032084db52264febf8e49288d127be07d0c499b` |
+| Scope preflight | `074ca3f5a8a6150cfcf0169234b4132d6f29964f9e5169124cba6d86b4de3ea9` |
+| Pinned local source | `4c2339b9df77cabfe0959c44cce9638ef9a283be924a5d760ef031198282676b` |
+| Paired supervisor | `de1b05fb46057ad19103792187d6d09266b686195b5ae3b53fc93f03ee7e3a74` |
+| Scoped grant model | `77737b89d188e410eae876bbc3d6df0808becd60096982d151463a30b6ff5a81` |
+
+Both the independently selected Z3 4.8.12 and 5.5.0 completed the
+whole 19-model suite, 204 unsatisfiable model obligations and 125
+satisfiable controls in their expected per-model order. Existing
+direct source/unit, rootless/runtime, loopback TLS and publication
+rehearsals remain separately required. No SEC-03/08/09 engineering
+or deployment gate closes merely because this abstract model passes.
+
+### Exact third-continuation hosted proof and coverage observations
+
+At main `e655d34ea7800e1e4cbc9ab065bb2478751e18311cffd92222aaf9b5f588e1d1`,
+[Reference #79](https://github.com/mkusaka/renovo/actions/runs/52980575192)
+completed its
+[verification](https://github.com/mkusaka/renovo/actions/runs/52980575192/job/164038474569),
+[coverage](https://github.com/mkusaka/renovo/actions/runs/52980575192/job/164038474086)
+and
+[fuzz](https://github.com/mkusaka/renovo/actions/runs/52980575192/job/164038474390)
+jobs successfully. The observed verification log showed the then-current
+15 SMT files (123 unsatisfiable obligations and 93 satisfiable controls),
+18 standard/one separately preallocated Kani harnesses successful
+(19 separate 1/1 summaries) and Verus 14 verified, zero errors.
+
+| Coverage dimension | Covered / total | Observed | Floor |
+|---|---:|---:|---:|
+| Lines | 50,295 / 54,240 | 92.73% | 85% |
+| Functions | 4,660 / 4,949 | 94.16% | 85% |
+| Regions | 63,019 / 70,145 | 89.84% | 80% |
+
+The separately required main CI and native preview on the same revision
+were also successful (see [the recovery record](../docs/recovery.md#third-continuation-hosted-native-recovery-at-exact-main)).
+At 14:30 UTC the pinned Reference compare job remained in progress;
+no result is inferred for that step or any later commit. New local
+harnesses/models documented elsewhere are not retroactively included
+in these hosted counts.
+
+#### Calendar semantic partition follow-up
+
+For the same unchanged production `453de170…` calendar, two optional
+semantic targets split the computation at midnight UTC:
+`gradle_calendar_date_equivalence` independently compares the Gregorian
+date and `gradle_calendar_offset_equivalence` independently adjusts the
+date's midnight by the local clock and timezone. Their symbolic
+generators use an arbitrary `u16` year and `u8` other numeric fields
+converted to `u64`. Every basic-valid calendar is representable in
+those widths, and the successful full-width safety harness separately
+proves rejection of every invalid basic field. Thus the partition does
+not exclude a valid calendar; full semantic equivalence would require
+both successful obligations with the proved invalid rejection.
+
+The date target reached CBMC with production source unchanged and
+harness SHA-256
+`a7541cc2a4051f879b27bab411a4b3c38fc001e950b7f15e7971d3ee12dd81e7`,
+but the shared 90-second deadline ended it (exit 124). The following
+offset target did not run because the first target stopped. There was
+no observed counterexample; neither split target is a successful
+symbolic proof. Both are opt-in, outside the 21 successful Reference
+standard harnesses.
+
+A subsequent independent concrete midnight test ran **all** 2,987,160
+calendar triples in the basic-valid 1970–9999 year, 1–12 month, 1–31
+day finite domain. It compared the direct production implementation
+to the independent Gregorian formula and independently required the
+2,932,897 valid midnight values to progress exactly one day each from
+Unix epoch to the final midnight. All passed, including the invalid
+day-of-month combinations. The same official Rust 1.101.0 standalone
+binary also replayed the prior 69,120 arbitrary boundary
+date/time/offset combinations: 2/2 tests passed in 0.72 seconds.
+This is complete concrete midnight-domain enumeration, **not** a
+full symbolic timezone/calendar proof. The extended standalone
+harness SHA-256 is
+`de7fecdc735e55f3bcef3e1c0d018f7278669f809c225ced8658b6d87b3ba9dc`;
+the earlier successful calendar safety function/import was unchanged.
+The new exhaustive test runs in the ordinary direct replay alongside
+the smaller date/time/offset regression.
+
+```sh
+bash verification/kani.sh gradle_calendar_date_equivalence
+bash verification/kani.sh gradle_calendar_offset_equivalence
+# Both optional targets currently lack a successful symbolic result.
+```
+
+### Fourth-continuation hosted proof and coverage observations
+
+The exact main `3da816c0241d171aa2363a84689b41e66c67c53b02dadd2b0774f81a85ea9986`
+[Reference #80 verification](https://github.com/mkusaka/renovo/actions/runs/52982444386/job/164044657590)
+completed successfully: the then-current 17 independent SMT files
+(155 unsatisfiable obligations/106 satisfiable controls), 19 standard
+Kani targets and one separate preallocated target (20 independent
+successful one-target summaries), and Verus 14 verified/zero errors.
+[Coverage](https://github.com/mkusaka/renovo/actions/runs/52982444386/job/164044657562)
+also passed:
+
+| Coverage dimension | Covered / total | Observed | Floor |
+| --- | ---:| ---: | ---: |
+| Lines | 51,378 / 55,471 | 92.62% | 85% |
+| Functions | 4,753 / 5,049 | 94.14% | 85% |
+| Regions | 64,217 / 71,573 | 89.72% | 80% |
+
+[Fuzz](https://github.com/mkusaka/renovo/actions/runs/52982444386/job/164044657611),
+main CI and both native recovery jobs passed, but the separate compare
+job in the same Reference workflow actually failed
+`ecosystem_literal_more_oracle.py` and `public_replay.py`. See the
+[recovery and corrected replay evidence](../docs/recovery.md#preserve-reviewed-gocargobundler-companion-holds-in-the-public-replay).
+The hosted workflow as a whole is not green. Later local proof/model
+additions are not retroactively counted in these observed results.

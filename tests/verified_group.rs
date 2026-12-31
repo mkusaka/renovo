@@ -277,8 +277,18 @@ fn mixed_plan_rejects_partial_candidates_and_recovers_one_exact_tree() {
         );
         let jobs = group["jobs"].as_array().unwrap();
         assert_eq!(jobs.len(), 3);
-        let patch = success(cli(dir, &["patch", "weekly"], Some(snapshot)));
-        assert_eq!(patch.as_object().unwrap().len(), 3);
+        // The read-only plan still describes all three manifests, but a plain
+        // patch must not expose a mixed stale-lock update without its actual
+        // Cargo/Bundler owner lock approvals. The explicit branch transaction
+        // below must still produce the exact six expected files.
+        let patch = cli(dir, &["patch", "weekly"], Some(snapshot));
+        assert_eq!(patch.status.code(), Some(1));
+        assert!(patch.stdout.is_empty());
+        assert_eq!(
+            patch.stderr,
+            b"renovo: Cargo or Bundler lock requires paired verification\n"
+        );
+        let mut expected = serde_json::Map::new();
         for (job, (manager, workspace, file, datasource)) in jobs.iter().zip([
             ("bundler", "api", "api/Gemfile", "rubygems"),
             ("cargo", "cli", "cli/Cargo.toml", "crate"),
@@ -292,14 +302,20 @@ fn mixed_plan_rejects_partial_candidates_and_recovers_one_exact_tree() {
             assert_eq!(dep["datasource"], datasource);
             assert_eq!(dep["file"], file);
             assert_eq!(dep["name"], "demo");
-            assert_eq!(
-                patch[file],
+            expected.insert(
+                file.to_owned(),
                 snapshot["files"][file]
                     .as_str()
                     .unwrap()
                     .replace("1.0.0", "1.1.0")
+                    .into(),
             );
         }
+        assert_eq!(expected.len(), 3);
+        for (path, body) in request["candidates"].as_object().unwrap() {
+            assert!(expected.insert(path.clone(), body.clone()).is_none());
+        }
+        assert_eq!(expected.len(), 6);
 
         // The operator's index and checkout are intentionally different from
         // the immutable snapshot. No transition may replace either version.
@@ -325,6 +341,20 @@ fn mixed_plan_rejects_partial_candidates_and_recovers_one_exact_tree() {
         }
         let created = success(invoke(dir, &request));
         let commit = created["commit"].as_str().unwrap();
+        let changed = git(dir, &["diff", "--name-only", base, commit]);
+        assert_eq!(
+            changed.lines().collect::<std::collections::BTreeSet<_>>(),
+            expected
+                .keys()
+                .map(String::as_str)
+                .collect::<std::collections::BTreeSet<_>>()
+        );
+        for (path, body) in &expected {
+            assert_eq!(
+                git(dir, &["show", &format!("{commit}:{path}")]),
+                body.as_str().unwrap()
+            );
+        }
         let tree = git(dir, &["rev-parse", &format!("{commit}^{{tree}}")]);
         let tree = tree.trim();
         let change =

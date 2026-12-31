@@ -11,6 +11,13 @@ from compare import REVISION, load, require
 from ecosystem_literal_oracle import CASES, PROBE
 from groups_oracle import verify
 
+class ComparisonError(ValueError):
+    def __init__(self, phase, case):
+        super().__init__("bounded literal comparison failed")
+        self.phase = phase
+        self.case = case
+
+
 KINDS = (
     ("cargo", "crate", "cargo", "fixture"),
     ("bundler", "rubygems", "ruby", "fixture"),
@@ -50,17 +57,26 @@ def rows():
 
 
 def capture(root):
-    verify(root)
-    with TemporaryDirectory() as home:
-        result = subprocess.run(
-            ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
-             "--input-type=module", "-e", PROBE], cwd=root,
-            env={"PATH": os.environ["PATH"], "HOME": home, "LOG_LEVEL": "fatal",
-                 "RENOVATE_X_IGNORE_RE2": "true"},
-            input=json.dumps([list(row[:-1]) for row in rows()]).encode(),
-            capture_output=True, check=True, timeout=150)
     expected = [[sorted(row[-1]), int(not row[-2])] for row in rows()]
-    require(len(expected) == 54 and load(result.stdout) == {"rows": expected})
+    try:
+        verify(root)
+        with TemporaryDirectory() as home:
+            result = subprocess.run(
+                ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
+                 "--input-type=module", "-e", PROBE], cwd=root,
+                env={"PATH": os.environ["PATH"], "HOME": home, "LOG_LEVEL": "fatal",
+                     "RENOVATE_X_IGNORE_RE2": "true"},
+                input=json.dumps([list(row[:-1]) for row in rows()]).encode(),
+                capture_output=True, check=True, timeout=150)
+        observed = load(result.stdout)
+        require(len(expected) == 54 and set(observed) == {"rows"}
+                and isinstance(observed["rows"], list)
+                and len(observed["rows"]) == len(expected))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        raise ComparisonError(1, 0) from None
+    for case, (left, right) in enumerate(zip(expected, observed["rows"], strict=True), 1):
+        if left != right:
+            raise ComparisonError(1, case)
     return len(expected)
 
 
@@ -92,21 +108,25 @@ def replay(binary):
         if versioning != "gomod":
             profiles.append(("plan-renovate-defaults", {}))
         for command, config in profiles:
-            snapshot = dict(config=json.dumps(config), files=manifest(versioning, name, current),
-                            releases={datasource + ":" + name: releases})
-            proc = subprocess.run([binary, command], env={}, input=json.dumps(snapshot).encode(),
-                                  capture_output=True, check=True, timeout=30)
-            require(not proc.stderr)
-            report = load(proc.stdout)
-            require(report["dependencies"] == 1 and report["complete"] == bool(releases))
-            updates = [u for group in report["groups"] for job in group["jobs"]
-                       for u in job["updates"]]
-            require(all(u["dep"]["manager"] == manager and u["dep"]["name"] == name and
-                        u["dep"]["current"] == current for u in updates))
-            require(sorted(u["next"] for u in updates) == sorted(expected))
-            require(len(report["warnings"]) == int(not releases))
             count += 1
-    require(count == 104)
+            try:
+                snapshot = dict(config=json.dumps(config), files=manifest(versioning, name, current),
+                                releases={datasource + ":" + name: releases})
+                proc = subprocess.run([binary, command], env={}, input=json.dumps(snapshot).encode(),
+                                      capture_output=True, check=True, timeout=30)
+                require(not proc.stderr)
+                report = load(proc.stdout)
+                require(report["dependencies"] == 1 and report["complete"] == bool(releases))
+                updates = [u for group in report["groups"] for job in group["jobs"]
+                           for u in job["updates"]]
+                require(all(u["dep"]["manager"] == manager and u["dep"]["name"] == name and
+                            u["dep"]["current"] == current for u in updates))
+                require(sorted(u["next"] for u in updates) == sorted(expected))
+                require(len(report["warnings"]) == int(not releases))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                raise ComparisonError(2, count) from None
+    if count != 104:
+        raise ComparisonError(2, 0)
     return count
 
 
@@ -120,6 +140,9 @@ def main():
         if args.binary:
             result["native"] = replay(args.binary.resolve(strict=True))
         print(json.dumps(result))
+    except ComparisonError as error:
+        print(f"ecosystem_literal_more_oracle.py: phase {error.phase} case {error.case}")
+        parser.exit(1, "Additional literal ecosystem versioning comparison failed\n")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(1, "Additional literal ecosystem versioning comparison failed\n")
 

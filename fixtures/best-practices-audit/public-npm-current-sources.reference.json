@@ -1,0 +1,353 @@
+{
+  "rows": [
+    {
+      "byte_count": 5586,
+      "endpoint": "https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/1.11.0",
+      "http_status": 200,
+      "name": "@earendil-works/pi-coding-agent",
+      "observed_at": "2026-12-31T14:22:50+00:00",
+      "raw_sha256": "7903a8108d658d5c42b0b17bc52c6eab24ee1ababb8cc5632527461f59b8ed93",
+      "source_fields": {
+        "homepage": "https://github.com/earendil-works/pi#readme",
+        "repository": {
+          "directory": "packages/coding-agent",
+          "type": "git",
+          "url": "git+https://github.com/earendil-works/pi.git"
+        }
+      },
+      "status": "observed",
+      "version": "1.11.0"
+    },
+    {
+      "byte_count": 2682,
+      "endpoint": "https://registry.npmjs.org/@types%2Feslint/7.2.11",
+      "http_status": 200,
+      "name": "@types/eslint",
+      "observed_at": "2026-12-31T14:22:50+00:00",
+      "raw_sha256": "22378a29d5c9bb048935ba9c759963b7582d34764bfa103b32cd4557eabae2c7",
+      "source_fields": {
+        "repository": {
+          "directory": "types/eslint",
+          "type": "git",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        }
+      },
+      "status": "observed",
+      "version": "7.2.11"
+    },
+    {
+      "byte_count": 2234,
+      "endpoint": "https://registry.npmjs.org/@types%2Festree/0.0.47",
+      "http_status": 200,
+      "name": "@types/estree",
+      "observed_at": "2026-12-31T14:22:50+00:00",
+      "raw_sha256": "f2fea7fd431bef9d01206f2f600c3151b3cc07167aba70b2449cebf5ba87999c",
+      "source_fields": {
+        "repository": {
+          "directory": "types/estree",
+          "type": "git",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        }
+      },
+      "status": "observed",
+      "version": "0.0.47"
+    },
+    {
+      "byte_count": 3519,
+      "endpoint": "https://registry.npmjs.org/@types%2Fnode/26.6.12",
+      "http_status": 200,
+      "name": "@types/node",
+      "observed_at": "2026-12-31T14:22:50+00:00",
+      "raw_sha256": "0d8ecf1a93fd9cdf5a2439ab3f667ba73422e4c13c77ae521f5e1cb5a010a83c",
+      "source_fields": {
+        "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node",
+        "repository": {
+          "directory": "types/node",
+          "type": "git",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        }
+      },
+      "status": "observed",
+      "version": "26.6.12"
+    },
+    {
+      "byte_count": 3826,
+      "endpoint": "https://registry.npmjs.org/@typescript-eslint%2Feslint-plugin/4.25.0",
+      "http_status": 200,
+      "name": "@typescript-eslint/eslint-plugin",
+      "observed_at": "2026-12-31T14:22:54+00:00",
+      "raw_sha256": "f9501d5c5a9c7645231b4c50eda15d9249f846780dd95daa9ece4f204b1799fd",
+      "source_fields": {
+        "homepage": "https://github.com/typescript-eslint/typescript-eslint#readme",
+        "repository": {
+          "directory": "packages/eslint-plugin",
+          "type": "git",
+          "url": "git+https://github.com/typescript-eslint/typescript-eslint.git"
+        }
+      },
+      "status": "observed",
+      "version": "4.25.0"
+    },
+    {
+      "byte_count": 3365,
+      "endpoint": "https://registry.npmjs.org/@typescript-eslint%2Fexperimental-utils/4.25.0",
+      "http_status": 200,
+      "name": "@typescript-eslint/experimental-utils",
+      "observed_at": "2026-12-31T14:22:54+00:00",
+      "raw_sha256": "353b15ff317b2997e2eaaf6d68fd4c017794ddf77c7ff05077bf33b48fce1c6f",
+      "source_fields": {
+        "homepage": "https://github.com/typescript-eslint/typescript-eslint#readme",
+        "repository": {
+          "directory": "packages/experimental-utils",
+          "type": "git",
+          "url": "git+https://github.com/typescript-eslint/typescript-eslint.git"
+        }
+      },
+      "status": "observed",
+      "version": "4.25.0"
+    },
+    {
+      "byte_count": 3426,
+      "endpoint": "https://registry.npmjs.org/@typescript-eslint%2Fparser/4.25.0",
+      "http_status": 200,
+      "name": "@typescript-eslint/parser",
+      "observed_at": "2026-12-31T14:22:54+00:00",
+      "raw_sha256": "6787b7e02e64577a12f443bc27f69d5d9b69a408081d91cee414cfa71b6a1b1a",
+      "source_fields": {
+        "homepage": "https://github.com/typescript-eslint/typescript-eslint#readme",
+        "repository": {
+          "directory": "packages/parser",
+          "type": "git",
+          "url": "git+https://github.com/typescript-eslint/typescript-eslint.git"
+        }
+      },
+      "status": "observed",
+      "version": "4.25.0"
+    },
+    {
+      "byte_count": 2402,
+      "endpoint": "https://registry.npmjs.org/compare-versions/3.6.0",
+      "http_status": 200,
+      "name": "compare-versions",
+      "observed_at": "2026-12-31T14:22:54+00:00",
+      "raw_sha256": "adb5d5eb584847d048f089d73b3888aeefa618aed6ef608425857dd853144342",
+      "source_fields": {
+        "homepage": "https://github.com/omichelsen/compare-versions#readme",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/omichelsen/compare-versions.git"
+        }
+      },
+      "status": "observed",
+      "version": "3.6.0"
+    },
+    {
+      "byte_count": 5387,
+      "endpoint": "https://registry.npmjs.org/eslint/7.27.0",
+      "http_status": 200,
+      "name": "eslint",
+      "observed_at": "2026-12-31T14:22:57+00:00",
+      "raw_sha256": "6831cb7a345e5d48ed74da57592b1359d0d2e2192a78ce595f163a11b06b112b",
+      "source_fields": {
+        "homepage": "https://eslint.org",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/eslint/eslint.git"
+        }
+      },
+      "status": "observed",
+      "version": "7.27.0"
+    },
+    {
+      "byte_count": 2414,
+      "endpoint": "https://registry.npmjs.org/eslint-config-prettier/8.3.0",
+      "http_status": 200,
+      "name": "eslint-config-prettier",
+      "observed_at": "2026-12-31T14:22:57+00:00",
+      "raw_sha256": "8b198ff74ae4cc00a4e94ab8b500089bd4eb9306c6d57824b121e5b5bc2cb625",
+      "source_fields": {
+        "homepage": "https://github.com/prettier/eslint-config-prettier#readme",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/prettier/eslint-config-prettier.git"
+        }
+      },
+      "status": "observed",
+      "version": "8.3.0"
+    },
+    {
+      "byte_count": 3201,
+      "endpoint": "https://registry.npmjs.org/eslint-plugin-prettier/3.4.0",
+      "http_status": 200,
+      "name": "eslint-plugin-prettier",
+      "observed_at": "2026-12-31T14:22:57+00:00",
+      "raw_sha256": "11d6e5416d9591fda5ac34bbfa9aa4822e3b5ac555ebfa697d43c40a0e00d115",
+      "source_fields": {
+        "homepage": "https://github.com/prettier/eslint-plugin-prettier#readme",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/prettier/eslint-plugin-prettier.git"
+        }
+      },
+      "status": "observed",
+      "version": "3.4.0"
+    },
+    {
+      "byte_count": 2283,
+      "endpoint": "https://registry.npmjs.org/husky/6.0.0",
+      "http_status": 200,
+      "name": "husky",
+      "observed_at": "2026-12-31T14:22:57+00:00",
+      "raw_sha256": "f76f44897080a153b3130b606a5211537ae7b7e69ba42afcbfa8c61570d4bc2b",
+      "source_fields": {
+        "homepage": "https://typicode.github.io/husky",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/typicode/husky.git"
+        }
+      },
+      "status": "observed",
+      "version": "6.0.0"
+    },
+    {
+      "byte_count": 3590,
+      "endpoint": "https://registry.npmjs.org/lint-staged/11.0.0",
+      "http_status": 200,
+      "name": "lint-staged",
+      "observed_at": "2026-12-31T14:23:00+00:00",
+      "raw_sha256": "58a38465383db14660eef6a08369c7b2d6720e20e8e7cab73d82ed1ee1be6129",
+      "source_fields": {
+        "homepage": "https://github.com/okonet/lint-staged#readme",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/okonet/lint-staged.git"
+        }
+      },
+      "status": "observed",
+      "version": "11.0.0"
+    },
+    {
+      "byte_count": 3625,
+      "endpoint": "https://registry.npmjs.org/oxfmt/0.81.0",
+      "http_status": 200,
+      "name": "oxfmt",
+      "observed_at": "2026-12-31T14:23:00+00:00",
+      "raw_sha256": "e39f464a2256abe5daafe3ebdc2249c2bae2d8565eaa48e33032ada6464b8d73",
+      "source_fields": {
+        "homepage": "https://oxc.rs/docs/guide/usage/formatter",
+        "repository": {
+          "directory": "npm/oxfmt",
+          "type": "git",
+          "url": "git+https://github.com/oxc-project/oxc"
+        }
+      },
+      "status": "observed",
+      "version": "0.81.0"
+    },
+    {
+      "byte_count": 3643,
+      "endpoint": "https://registry.npmjs.org/oxlint/1.96.0",
+      "http_status": 200,
+      "name": "oxlint",
+      "observed_at": "2026-12-31T14:23:00+00:00",
+      "raw_sha256": "03bd7822b7c473769fc302028aa2893d3787df0ce5906c076a1df5bbbd304c10",
+      "source_fields": {
+        "homepage": "https://oxc.rs/docs/guide/usage/linter",
+        "repository": {
+          "directory": "npm/oxlint",
+          "type": "git",
+          "url": "git+https://github.com/oxc-project/oxc"
+        }
+      },
+      "status": "observed",
+      "version": "1.96.0"
+    },
+    {
+      "byte_count": 2503,
+      "endpoint": "https://registry.npmjs.org/pnpm/12.26.0",
+      "http_status": 200,
+      "name": "pnpm",
+      "observed_at": "2026-12-31T14:23:00+00:00",
+      "raw_sha256": "524104ad5ef1db4112f8c0a3086cbcd0ee2c588cfff167ab9d856d06b7306c78",
+      "source_fields": {
+        "homepage": "https://pnpm.io",
+        "repository": {
+          "directory": "pnpm/npm/pnpm",
+          "type": "git",
+          "url": "https://github.com/pnpm/pnpm"
+        }
+      },
+      "status": "observed",
+      "version": "12.26.0"
+    },
+    {
+      "byte_count": 2689,
+      "endpoint": "https://registry.npmjs.org/prettier/2.3.0",
+      "http_status": 200,
+      "name": "prettier",
+      "observed_at": "2026-12-31T14:23:03+00:00",
+      "raw_sha256": "538e73b66c8981044b98b1b6b7ee67ac70cd91c9aa31ef3a0b6ca1778f4fac6a",
+      "source_fields": {
+        "homepage": "https://prettier.io",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/prettier/prettier.git"
+        }
+      },
+      "status": "observed",
+      "version": "2.3.0"
+    },
+    {
+      "byte_count": 2876,
+      "endpoint": "https://registry.npmjs.org/tslib/2.2.0",
+      "http_status": 200,
+      "name": "tslib",
+      "observed_at": "2026-12-31T14:23:03+00:00",
+      "raw_sha256": "2d73d3a1b17a0fdd98a564036834f23a09cc997941df053f1421c47a8aee1982",
+      "source_fields": {
+        "homepage": "https://www.typescriptlang.org/",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/Microsoft/tslib.git"
+        }
+      },
+      "status": "observed",
+      "version": "2.2.0"
+    },
+    {
+      "byte_count": 5342,
+      "endpoint": "https://registry.npmjs.org/typescript/4.2.4",
+      "http_status": 200,
+      "name": "typescript",
+      "observed_at": "2026-12-31T14:23:03+00:00",
+      "raw_sha256": "d3d81cee345571b38f1b1ab6f28af46bafa51cd11bcbc6730a75c3487b417683",
+      "source_fields": {
+        "homepage": "https://www.typescriptlang.org/",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/Microsoft/TypeScript.git"
+        }
+      },
+      "status": "observed",
+      "version": "4.2.4"
+    },
+    {
+      "byte_count": 5229,
+      "endpoint": "https://registry.npmjs.org/typescript/7.1.2",
+      "http_status": 200,
+      "name": "typescript",
+      "observed_at": "2026-12-31T14:23:03+00:00",
+      "raw_sha256": "263e58e944efd0c1574cd5fde3fee6c2819a162752999d43a4aedf835bdff56a",
+      "source_fields": {
+        "homepage": "https://www.typescriptlang.org/",
+        "repository": {
+          "type": "git",
+          "url": "git+https://github.com/microsoft/TypeScript.git"
+        }
+      },
+      "status": "observed",
+      "version": "7.1.2"
+    }
+  ],
+  "schema": 1
+}

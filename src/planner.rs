@@ -1293,6 +1293,11 @@ fn plan_eligible(
         {
             return Err("unsupported literal ecosystem current-version selector".into());
         }
+        let github_action_literal = matches!(mode, Versioning::GithubActions);
+        let floating_action = github_action_literal
+            && mode
+                .current(raw)
+                .is_some_and(|(_, precision)| precision < 3);
         let cargo_literal = matches!(mode, Versioning::Cargo);
         if cargo_literal {
             // Compatible releases in an existing Cargo lock are not
@@ -1535,12 +1540,10 @@ fn plan_eligible(
             && policies.iter().any(|policy| {
                 policy.range_strategy.is_some()
                     || policy.allowed.is_some()
-                    || (nuget_default && policy.age.0 > 0)
+                    || ((nuget_default || floating_action) && policy.age.0 > 0)
             })
         {
-            return Err(
-                "unsupported literal ecosystem constraints or NuGet release-age policy".into(),
-            );
+            return Err("unsupported literal ecosystem constraints or release-age policy".into());
         }
         let projection = if exact {
             if policies
@@ -1826,6 +1829,13 @@ fn plan_eligible(
                 // The fixture-backed bare NuGet default can match newer
                 // resolved versions without advancing the manifest minimum.
                 false
+            } else if floating_action {
+                // Do not move within the currently floating major/minor
+                // line. A new candidate must represent a different line.
+                next.major > current.major
+                    || (*precision == 2
+                        && next.major == current.major
+                        && next.minor > current.minor)
             } else if cargo_literal && prefix.is_empty() {
                 // A canonical bare Cargo declaration is an implicit caret.
                 // In-range releases can update a lock but not this manifest.
@@ -1899,7 +1909,7 @@ fn plan_eligible(
                 }
             }
             let key = (!latest_only).then(|| (&keys[index], policy.series(KINDS[index], &next)));
-            let observed = if extended || go_commit.is_some() {
+            let observed = if extended || go_commit.is_some() || github_action_literal {
                 raw.as_str()
             } else {
                 ""
@@ -1907,13 +1917,18 @@ fn plan_eligible(
             best.consider(
                 key,
                 (next, candidate_numbers, observed),
-                |(candidate, digits, _), (previous, old_digits, _)| {
+                |(candidate, digits, label), (previous, old_digits, previous_label)| {
                     if rounded {
                         !rounded_image_cmp(candidate, *digits, previous, *old_digits).is_lt()
                     } else if extended {
                         // Renovate uses the last element of a stable sort.
                         // Equal spellings of the current pin were excluded above.
                         image_rank(candidate, *digits) >= image_rank(previous, *old_digits)
+                    } else if github_action_literal {
+                        // For canonically spelled equivalent labels the
+                        // longer observed numeric tag is the stable tie-break.
+                        candidate > previous
+                            || (candidate == previous && label.len() > previous_label.len())
                     } else {
                         candidate > previous
                     }
@@ -2015,6 +2030,19 @@ fn plan_eligible(
                     crate::providers::runner_label(&dep.name, &next)
                 } else if calendar {
                     format!("{}.{:02}", next.major, next.minor)
+                } else if github_action_literal {
+                    // Only return a label that really occurs in the
+                    // reviewed release list. Never reduce the original
+                    // precision if only a less-specific tag is observed.
+                    let mut selected = None;
+                    for level in *precision..=3 {
+                        let label = format_pin(prefix, &next, level, "");
+                        if versions.iter().any(|item| item == &label) {
+                            selected = Some(label);
+                            break;
+                        }
+                    }
+                    selected.ok_or("action tag precision reduction requires explicit review")?
                 } else if extended || promoted.is_some() {
                     observed.to_owned()
                 } else {

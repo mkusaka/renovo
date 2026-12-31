@@ -33,7 +33,9 @@ pub(crate) mod npm_batch;
 pub(crate) mod npm_replacement_preview;
 pub(crate) mod nuget;
 pub(crate) mod package_manager;
+pub(crate) mod reviewed_companions;
 mod runtime;
+pub(crate) mod solver_companions;
 mod sources;
 pub(crate) mod terraform;
 mod text;
@@ -814,7 +816,7 @@ pub(crate) fn image_replacement(current: &str, next: &str) -> Result<Version, St
     Ok(new.version)
 }
 
-fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {
+fn edit_workflow(content: &str, update: &Update, reviewed_plan: bool) -> Result<String, String> {
     let dep = &update.dep;
     if dep.manager != "github-actions"
         || !(workflow(&dep.file) || actions_manifest::matches(&dep.file))
@@ -871,10 +873,16 @@ fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {
         if !action_pin(&update.next) {
             return Err("invalid action replacement".into());
         }
-        if let Some((_, precision @ (1 | 2))) = numeric_pin(old) {
-            if !update.next.starts_with(prefix)
-                || numeric_pin(next).is_none_or(|(_, n)| n != precision)
-            {
+        if let Some((current, precision @ (1 | 2))) = numeric_pin(old) {
+            let (target, count) = numeric_pin(next).ok_or("invalid action replacement")?;
+            let observed_fallback = reviewed_plan
+                && dep.datasource == "github-tags"
+                && count > precision
+                && (target.major > current.major
+                    || (precision == 2
+                        && target.major == current.major
+                        && target.minor > current.minor));
+            if !update.next.starts_with(prefix) || (count != precision && !observed_fallback) {
                 return Err("action pin precision changed".into());
             }
         } else if Version::parse(next).is_err() {
@@ -1226,10 +1234,18 @@ pub fn extract_in_snapshot(file: &str, files: &Snapshot) -> Result<Vec<Dependenc
 
 /// Keep the original range operator and replace only the selected literal.
 pub fn edit(content: &str, update: &Update) -> Result<String, String> {
-    edit_scoped(content, update, false)
+    edit_scoped(content, update, false, false)
 }
 
-pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<String, String> {
+// Precision fallback is permitted only during reconstruction of a trusted
+// selected plan. A standalone provider edit keeps the legacy precision
+// restriction and does not imply that a less-specific ref was unavailable.
+pub(crate) fn edit_scoped(
+    content: &str,
+    update: &Update,
+    bun: bool,
+    reviewed_plan: bool,
+) -> Result<String, String> {
     let dep = &update.dep;
     if dep.datasource == "github-runners"
         || (dep.manager == "github-actions"
@@ -1238,7 +1254,7 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
                 "github-tags" | "docker" | "npm" | "github-releases"
             ))
     {
-        return edit_workflow(content, update);
+        return edit_workflow(content, update, reviewed_plan);
     }
     let mut hits = locate(&dep.file, content)?;
     if bun {

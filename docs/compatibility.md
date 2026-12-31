@@ -363,3 +363,20 @@ qualifier grammars, and partially known catalog labels are refused rather
 than discarded. These canonical slices are not full implementations of the
 seven upstream versioning modules, and no new artifact or publication
 authority is implied.
+
+For the separate GitHub Actions versioning profile, canonical numeric
+floating action refs now compare within their existing major/minor
+line and select a changed line only when its literal tag exists in the
+approved catalog. A fallback from a major to a more precise observed
+minor or full tag (or from a minor to an observed full tag) is acceptable.
+Equal numerical labels retain the stable observed precision tie-break;
+a tag is never synthesized from an unobserved release. The raw default
+projection uses the same bounded selection. An upstream precision
+reduction, mixed-prefix catalog, ambiguous all-numeric object identifier,
+or a floating release-age policy remains explicitly held rather than
+broadening an existing pin or approximating the timestamp of a re-tagged
+floating alias. Other action inputs and digest-pinned references keep their
+existing separately verified precision and metadata rules. Standalone provider edits
+retain their existing matching-precision guard; fallback is accepted only
+when the trusted plan selects an observed more-specific ref, and its exact
+manifest transformation is independently reconstructed.

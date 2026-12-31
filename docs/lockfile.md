@@ -1199,6 +1199,59 @@ Pass `--root PINNED_SOURCE` to recapture the pinned Renovate extraction.
 Upstream delegates hash regeneration to hashin. This check invokes no
 installer and makes no claim about hashin output.
 
+#### Same-identity multi-platform hashed requirements preview
+
+`inspect-pip-hash-set` and `verify-pip-hash-set GROUP BASE_SHA` opt into a
+separate **read-only** scope. There is no corresponding branch or staging
+command. The original `inspect-pip-hashes`, `verify-pip-hashes` and
+`branch-pip-hashes` retain the stricter canonical spelling and one/two
+artifact family contract described above.
+
+The new inspection admits PEP 503 ASCII display names and collapses runs of
+`-`, `_` and `.` for canonical package identity; the original spelling stays
+in the source and in `declarations`. Canonical aliases may not coexist.
+Ordinary dependency planning uses the canonical identity. Strict stable
+three-part `==` versions, one requirements file and exact continuation layout
+remain required; inline hashes, extras, markers, includes, PEP 440
+postrelease grammar and unpinned rows are not admitted. Each pin may contain
+1–32 distinct SHA-256 rows. The whole source is limited to 1 MiB, the review
+input to 16 MiB, the aggregate encoded receipt bytes to 12 MiB and each
+archive to 8 MiB decoded.
+
+Use `request` in [the synthetic fixture](../tests/support/pip_hash_set.json)
+with `schema: 1`. The supervisor approves the exact revision, complete source
+and expected result digests, update group, and complete ordered old/new
+artifact arrays for each updated canonical package. Each file requires
+filename, SHA-256, non-yanked assertion and base64 bytes. Distinct wheel
+identities consist of the exact Python/ABI/platform triple (dot-separated
+literal tags allowed) without a build suffix, or one canonical `.tar.gz`
+source distribution. The old and new ordered identities must be identical;
+missing, added, reordered, duplicate or renamed identities are held. Rust
+checks canonical filenames, archive headers, approved digests, all prior
+hash rows and unique new hashes, but does not unpack package metadata or
+authenticate a release server's artifact inventory. The supervisor owns
+provenance, completeness and dependency/target-environment compatibility.
+Every non-target declaration and hash, original display spelling, comments
+and layout remains unchanged; the exact result must match the approved
+replacement digest. General platform tag selection, graph resolution,
+hashin behavior and artifact publication remain outside this preview.
+
+Run `python3 -B scripts/pip_hash_set_oracle.py --binary target/debug/renovo`
+against the frozen fixture. Add `--root PINNED_SOURCE` to independently
+recapture the fixed Renovate extraction (display and canonical names). Add
+`--pip-python /trusted/python` for a Python with pip 26.3 to independently
+compare offline download hash acceptance and platform selection. This runs
+only seven inert metadata-only wheels in disposable local directories with
+`--no-index --no-deps --only-binary=:all: --require-hashes`, no installation,
+build, Python package import or worker. It does not reproduce the upstream
+hashin invocation or prove completeness of a real package's wheel registry. The reference workflow checks this pinned-source comparison as well as the
+actual Pip and uv tools bootstrapped by
+`bash scripts/python_artifact_reference.sh --binary target/release/renovo`.
+The bootstrap verifies exact public wheel sizes and SHA-256 digests for
+pip 26.3 and uv 0.13.15 before loading either; only those tools are installed
+into a disposable Python 3.12 venv. The artifact comparisons remain offline
+and use inert wheel metadata only.
+
 ### Gradle catalog verification
 
 `verify-gradle GROUP BASE_SHA` reads a supervisor-approved transaction on stdin
@@ -1913,3 +1966,118 @@ graph and provider matrix regressions remain separate from actual
 registry or production-write authorization. Arbitrary custom lock
 locations, general legacy candidate-stage provenance and unsupported
 provider resolution remain separate open cases.
+
+#### Unmodeled Composer, Python and Helm solver companions
+
+Ordinary direct edits of `composer.lock`, `Pipfile.lock`, `poetry.lock`,
+`pyproject.lock`, `pdm.lock`, `uv.lock`, `pixi.lock`, `Chart.lock` and
+`requirements.lock` are held. Custom extraction can still observe these
+files. Case variants and trailing dot/space basename aliases are treated
+conservatively. No current explicit artifact verifier authorizes these lock
+formats; the generic stage and restore paths reject direct artifact edits too.
+Existing explicit verified npm/Cargo/Bundler/Go/Gradle paths retain their
+separate receipt contracts. Local withdrawal remains available.
+
+A read-only ordinary manifest plan remains available; it does **not** show
+that the edited dependencies are consistent with a lock. Ordinary patch and
+branch creation refuse manifest-only writes when the supplied snapshot or
+actual committed base contains a related unmodeled artifact:
+
+- `composer.json` and `composer.lock`, `Pipfile` and `Pipfile.lock`, and
+  `Chart.yaml`/`Chart.yml` and `Chart.lock` use sibling ownership.
+- `pyproject.toml` uses sibling `poetry.lock`, legacy `pyproject.lock`,
+  `pdm.lock` and `pixi.lock`. A `pixi.toml` uses sibling `pixi.lock`.
+- `uv.lock` also protects descendant `pyproject.toml` files. The pinned uv
+  processor searches sibling or parent locks; until workspace membership is
+  independently modeled, this conservatively holds possible ownership.
+- Legacy `requirements.yaml`/`requirements.yml` with sibling
+  `requirements.lock` is held as an intentional artifact-preservation
+  boundary. The pinned Helm v2 manager itself has no lock artifact updater,
+  so this stricter safety decision is not an equivalence claim.
+
+Unrelated sibling directories and a descendant lock beneath an unrelated
+ancestor manifest do not trigger these checks. Git directory ownership uses
+exact directory boundaries, not string-prefix collisions, and the committed
+base is always checked independently of the caller's snapshot or worktree.
+Generic `stage-check` and `restore-local` enforce the same ownership rule;
+old stale candidates can be withdrawn without attempting to regenerate them.
+These guards do not implement lock solving, chart-archive regeneration,
+registry provenance or independently reviewed remote publishing.
+
+An earlier fixed native candidate accepted all six synthetic manifest-only
+changes (`composer.json`, uv and Poetry `pyproject.toml`, `Pipfile`,
+`Chart.yaml`, legacy `requirements.yaml`) even with corresponding committed
+locks; ordinary patch, hidden-snapshot branch, generic stage and restore
+all accepted. The regression tests now cover additional PDM/Pixi/legacy
+Poetry and ancestor uv locks, direct custom edits, hidden committed markers,
+withdrawal and unrelated-directory positive controls.
+
+For a real offline uv boundary comparison, run
+`python3 -B scripts/uv_lock_boundary_oracle.py --uv /trusted/uv --python /trusted/python --binary target/debug/renovo`
+with uv 0.13.15 and the fixed metadata-only wheel fixture from the preceding
+Pip hash-set preview. The script locks a two-record local project, keeps three
+wheel records for each version, and checks `uv lock --locked` before and
+after a deliberate manifest-only change. That stale lock is rejected without
+changing its bytes; a real offline `uv lock` then updates the pinned package
+from 1.0.0 to 1.1.0 and repeats byte-identically. Only local `--find-links`
+metadata is read, with `--offline --no-index --no-build --no-managed-python`
+and automatic Python downloads disabled. No environment/package is installed,
+no package source is executed, and this local lock omits wheel hash fields.
+The result is therefore not evidence of actual PyPI registry hashes, general
+uv solver parity or a branch authority for uv artifacts.
+
+#### Reviewed Cargo and Bundler companion ownership
+
+An ordinary `patch` or `branch` invocation without independent artifact
+review must not leave an existing Cargo/Bundler lock stale. Read-only `plan`
+remains available for dependency discovery; the internal manifest
+reconstructor also remains a pure transformation, so existing
+`branch-locked`, `verify-cargo-update`, scoped graph and workspace review
+paths can first construct and then authenticate their complete proposals.
+The new guard only adds the ordinary CLI authorization check and an
+independent immutable-base ownership check.
+
+For `Cargo.toml`, the nearest sibling or ancestor `Cargo.lock` is the
+owner, matching the pinned manager's local sibling-or-parent lookup. For a
+`Gemfile`, its exact sibling `Gemfile.lock` takes precedence; if missing,
+the pinned Bundler manager specifically falls back to root `Gemfile.lock`,
+not an arbitrary intermediate ancestor. Unrelated sibling/descendant paths
+and directory-prefix collisions are kept separate. Existing
+`gems.rb`/`gems.locked` alternative ownership is not claimed by the pinned
+Bundler manifest manager; the generic direct lock-name hold remains.
+Case or trailing-dot aliases that make an owner ambiguous are held.
+
+Git checks the unchanged committed tree, even when the submitted snapshot
+or current working directory omits the owner. A checked local proposal may
+include the actual corresponding lock in its change set; adding a different
+ancestor lock cannot substitute for the nearest one. The ownership check
+uses the existing bounded companion-tree inventory, with no second full
+walk. Existing explicit local verified Cargo/Bundler pairs still succeed.
+Generic stage and restore now hold manifest-only candidates with a known
+owner; a withdrawn candidate can still be recovered without regenerating it.
+Presence of a matching modified lock in a Git diff alone does **not**
+authenticate release receipts or validate the lock graph. If a separately
+reviewed proposal has an unchanged lock absent from the Git diff, generic
+staging cannot prove that review and remains held; a future receipt-bound
+staging path is a separate requirement.
+
+An earlier fixed native candidate accepted ordinary `patch`, hidden-lock
+`branch`, generic `stage-check` and `restore-local` for six synthetic cases
+(root/sibling and both nested Cargo ancestor forms, root, nested root-fallback
+and nested sibling Bundler). The tests preserve an independent plan, hold
+those stale writes, preserve unrelated-directory positives, preserve explicit
+checked Cargo/Bundler sibling proposals and reject a substitute non-owner
+ancestor lock. Bundler runtime is not present in the verification environment;
+its evidence is the pinned source owner rule and existing checked synthetic
+lock pair, not a fresh Bundler solver comparison.
+
+Run `python3 -B scripts/cargo_lock_boundary_oracle.py --cargo /trusted/cargo --binary target/debug/renovo`
+for the offline Cargo comparison. Official Cargo 1.101.0 uses a disposable
+local directory source containing two empty synthetic crate versions and
+checksum metadata. `cargo generate-lockfile --offline` and
+`cargo metadata --offline --locked` establish the old lock, reject a stale
+manifest-only change without mutating the lock, generate the new lock and
+repeat the bytes. With the native binary the same actual generated bytes
+are provided as the independently reviewed candidate, rather than using a
+handwritten lock. No compile/build, package code execution, external
+registry, user repository or production publication is involved.

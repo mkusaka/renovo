@@ -38,6 +38,8 @@ for harness in "$@"; do
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
+        gradle_projection_conditions) source_file=gradle_condition.rs ;;
+        gradle_calendar_safety|gradle_calendar_conversion|gradle_calendar_date_equivalence|gradle_calendar_offset_equivalence) source_file=gradle_calendar.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;
         held_triple_restoration) source_file=held_triple.rs ;;
         refund_accounting) source_file=refund.rs ;;
@@ -77,6 +79,12 @@ for harness in "$@"; do
             sha256sum "project/$counter" ;;
         abandonment_condition.rs)
             counter=src/planner/operations/abandonment/condition.rs
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        gradle_condition.rs|gradle_calendar.rs)
+            counter="src/registry/gradle/${source_file#gradle_}"
             mkdir -p "project/$(dirname "$counter")"
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
@@ -151,6 +159,12 @@ for harness in "$@"; do
         options=(--unwind 2)
         echo 'Preallocated FIFO, combined case, unwind 2'
     fi
-    timeout --kill-after=5s 600s kani-driver "verification/$source_file" \
+    # The standalone driver otherwise uses the old edition prelude.
+    # The production Gradle calendar relies on 2024's TryFrom prelude.
+    environment=()
+    if [[ "$source_file" == gradle_calendar.rs ]]; then
+        environment=(env RUSTFLAGS=--edition=2024)
+    fi
+    timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \
         --harness "$harness" --exact --output-format terse "${options[@]}"
 done

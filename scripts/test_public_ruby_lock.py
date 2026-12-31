@@ -162,26 +162,38 @@ class RubyLockCoverage(unittest.TestCase):
         updates = [dict(dep=d, next=n) for d, n in zip(extracted, ("~> 2.0", "~> 1.4.0", ">= 2.2.3"))]
         job = dict(workspace=".", manager="bundler", updates=updates)
         plan = {**blank, "groups": [dict(name="ruby-trial", jobs=[job])]}
-        actual = [extracted, blank, plan, {"Gemfile": UPDATED}, blank]
+        held = subprocess.CompletedProcess([], 1, b"", ruby.REVIEWED_ARTIFACT_HOLD)
+        actual = [extracted, blank, plan, held, plan, {"Gemfile": UPDATED}, blank]
 
         def run(outputs):
-            responses = [subprocess.CompletedProcess([], 0, json.dumps(row).encode(), b"") for row in outputs]
+            responses = [row if isinstance(row, subprocess.CompletedProcess) else
+                         subprocess.CompletedProcess([], 0, json.dumps(row).encode(), b"") for row in outputs]
             with patch.object(subprocess, "run", side_effect=responses) as cli:
                 report = ruby.trial("renovo", FILES, literals)
                 calls = cli.call_args_list
-                self.assertEqual([call.args[0][1] for call in calls], ["extract", "plan", "plan", "patch", "plan"])
+                self.assertEqual([call.args[0][1] for call in calls],
+                                 ["extract", "plan", "plan", "patch", "plan", "patch", "plan"])
                 self.assertTrue(all(call.kwargs["env"] == {} for call in calls))
                 first = json.loads(calls[1].kwargs["input"])
                 self.assertEqual(first["config"], "{}")
                 self.assertEqual(first["releases"], {"rubygems:alpha": ["1.9.0"], "rubygems:beta": ["1.3.5"],
                                                      "rubygems:gamma": ["2.2.3"]})
-                self.assertEqual(json.loads(calls[4].kwargs["input"])["files"], {**FILES, "Gemfile": UPDATED})
+                self.assertEqual(json.loads(calls[3].kwargs["input"])["files"], FILES)
+                self.assertEqual(json.loads(calls[4].kwargs["input"])["files"], {"Gemfile": MANIFEST})
+                self.assertEqual(json.loads(calls[5].kwargs["input"])["files"], {"Gemfile": MANIFEST})
+                self.assertEqual(json.loads(calls[6].kwargs["input"])["files"], {**FILES, "Gemfile": UPDATED})
                 return report
 
-        self.assertEqual(run(actual), dict(locked_groups=0, controlled_groups=1, edits=3, followup_groups=0))
-        for index, replacement in enumerate([extracted[:2], plan, blank, {"Gemfile": UPDATED + "\n"}, plan]):
+        self.assertEqual(run(actual), dict(locked_groups=0, controlled_groups=1, locked_patch_held=1,
+                                           unlocked_control_groups=1, edits=3, followup_groups=0))
+        for index, replacement in enumerate([extracted[:2], plan, blank, {"Gemfile": UPDATED}, blank,
+                                              {"Gemfile": UPDATED + "\n"}, plan]):
             with self.subTest(index=index), self.assertRaises(ValueError):
                 run(actual[:index] + [replacement] + actual[index + 1:])
+        for denied in [subprocess.CompletedProcess([], 1, b"", b"unexpected"),
+                       subprocess.CompletedProcess([], 1, b"{}", ruby.REVIEWED_ARTIFACT_HOLD)]:
+            with self.assertRaises(ValueError):
+                run(actual[:3] + [denied] + actual[4:])
 
     def test_snapshot_rejects_tampering_and_symlinks_before_invocation(self):
         with tempfile.TemporaryDirectory() as tmp:

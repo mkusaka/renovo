@@ -88,9 +88,27 @@ report_stage() {
     status=$?
     # Reconstruct an allowlisted numeric location. Never forward a failed
     # tool's output, even if the first line looks like a valid diagnostic.
-    if [[ $output =~ ^(dockerfile_oracle|terraform_types_oracle|empty_groups_oracle)\.py:\ phase\ ([0-9]{1,3})\ case\ ([0-9]{1,3})$ ]] &&
+    if [[ $output =~ ^(dockerfile_oracle|terraform_types_oracle|empty_groups_oracle|ecosystem_literal_more_oracle)\.py:\ phase\ ([0-9]{1,3})\ case\ ([0-9]{1,3})$ ]] &&
        [[ ${script##*/} == "${BASH_REMATCH[1]}.py" ]]; then
       printf '%s: phase %s case %s\n' "${script##*/}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" >&2
+    fi
+    # public_replay emits a bounded machine-readable result even when one
+    # substage fails. Ask its trusted strict parser to reconstruct only
+    # known stage IDs and numeric exit/signal/timeout classifications.
+    if [[ ${script##*/} == public_replay.py && $status == 1 && ${#output} -le 32768 ]]; then
+      local summary line
+      local -a safe_replay=()
+      if summary=$(python3 -I -B "$script" --failure-summary <<<"$output" 2>/dev/null); then
+        while IFS= read -r line; do
+          if [[ $line =~ ^([1-9][0-9]{0,2})\ ([a-z0-9_]{1,32})\ (exit|signal|timeout|driver)\ ([1-9][0-9]{0,2})$ ]]; then
+            safe_replay+=("public_replay.py: stage ${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]} ${BASH_REMATCH[4]}")
+          else
+            safe_replay=()
+            break
+          fi
+        done <<<"$summary"
+        for line in "${safe_replay[@]}"; do printf '%s\n' "$line" >&2; done
+      fi
     fi
     printf '%s\n' "${script##*/}"
     return "$status"
@@ -113,6 +131,7 @@ compare_stage scripts/exact_versioning_oracle.py "$work" --binary "$binary"
 compare_stage scripts/same_major_oracle.py "$work" --binary "$binary"
 compare_stage scripts/ecosystem_literal_oracle.py "$work" --binary "$binary"
 compare_stage scripts/ecosystem_literal_more_oracle.py "$work" --binary "$binary"
+compare_stage scripts/github_actions_floating_oracle.py "$work" --binary "$binary"
 compare_stage scripts/cargo_inheritance_oracle.py "$work" --binary "$binary"
 compare_stage scripts/cargo_types_oracle.py "$work" --binary "$binary"
 compare_stage scripts/json_types_oracle.py "$work" --binary "$binary"
@@ -171,8 +190,11 @@ compare_stage scripts/npm_replacement_preview_oracle.py "$work" --binary "$binar
 compare_stage scripts/recursive_oracle.py "$work" --binary "$binary"
 compare_stage scripts/matcher_oracle.py "$work" --binary "$binary"
 compare_stage scripts/pip_hash_oracle.py --root "$work" --binary "$binary"
+compare_stage scripts/pip_hash_set_oracle.py --root "$work" --binary "$binary"
 compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary"
 compare_stage scripts/maven_gradle_age_oracle.py "$work" --binary "$binary"
+compare_stage scripts/gradle_release_flags_oracle.py "$work" --binary "$binary"
+compare_stage scripts/gradle_review_oracle.py "$work" --binary "$binary"
 compare_stage scripts/npm_graph_oracle.py --root "$work" --binary "$binary"
 compare_stage scripts/preset_overrides_oracle.py "$work" --binary "$binary"
 compare_stage scripts/npm_bump_oracle.py "$work" --binary "$binary"
@@ -195,6 +217,7 @@ if [[ -n ${3:-} ]]; then
     --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608 --observe-overlap-if-available
   compare_stage scripts/manager_schedule_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/manager_age_oracle.py "$work" "$work/public/corpus" --binary "$binary"
+  compare_stage scripts/best_practices_applicability.py "$work" "$work/public/corpus" --check-reference
   compare_stage scripts/pr_limits_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/best_practices_oracle.py "$work" --binary "$binary" --public "$work/public/corpus"
   compare_stage scripts/public_migration_inventory.py "$work/public" --root "$work" --binary "$binary"

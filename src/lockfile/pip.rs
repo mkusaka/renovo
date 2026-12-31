@@ -1,5 +1,7 @@
 //! Offline, paired replacement of Python requirements and complete hash rows.
 //! No interpreter, package manager, artifact download or unpacking.
+pub mod hash_set;
+
 use super::review;
 use crate::{Dependency, Group, planner};
 use semver::Version;
@@ -7,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     io::Read,
     ops::Range,
@@ -44,11 +47,56 @@ fn stable(raw: &str) -> Option<Version> {
 
 struct Pin {
     dep: Dependency,
+    display: Range<usize>,
     literal: Range<usize>,
     hashes: Vec<Range<usize>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Legacy,
+    HashSet,
+}
+
+// PEP 503 canonical identity for the separately opted-in hash-set mode.
+// The original strict verifier continues to require the exact canonical spelling.
+fn canonical_name(raw: &str) -> Option<Cow<'_, str>> {
+    if raw.len() > 128
+        || !raw.as_bytes().first()?.is_ascii_alphanumeric()
+        || !raw.as_bytes().last()?.is_ascii_alphanumeric()
+    {
+        return None;
+    }
+    // Borrow the already-canonical common case, keeping legacy behavior
+    // and avoiding an extra allocation for the duplicate-key check.
+    if raw.split('-').all(|component| {
+        !component.is_empty()
+            && component
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    }) {
+        return Some(Cow::Borrowed(raw));
+    }
+    let mut name = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() {
+            name.push(byte.to_ascii_lowercase() as char);
+        } else if b"-_.".contains(&byte) {
+            if !name.ends_with('-') {
+                name.push('-');
+            }
+        } else {
+            return None;
+        }
+    }
+    Some(Cow::Owned(name))
+}
+
 fn parse(file: &str, source: &str) -> Option<Vec<Pin>> {
+    parse_for(file, source, Scope::Legacy)
+}
+
+fn parse_for(file: &str, source: &str, scope: Scope) -> Option<Vec<Pin>> {
     let basename = file.rsplit('/').next()?;
     if !crate::git::valid_path(file)
         || file.len() > 256
@@ -87,23 +135,24 @@ fn parse(file: &str, source: &str) -> Option<Vec<Pin>> {
         stable(current)?;
         // One canonical PEP 503 name. Aliases differing in case, separator
         // runs or underscores are not separate approval identities.
-        if pins.len() >= 4096
-            || name.len() > 128
-            || !name.split('-').all(|s| {
-                !s.is_empty()
-                    && s.bytes()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-            })
-            || !names.insert(name)
-        {
+        let canonical = canonical_name(name)?;
+        if pins.len() >= 4096 || (scope == Scope::Legacy && canonical.as_ref() != name) {
             return None;
         }
+        let package = canonical.as_ref().to_owned();
+        if !names.insert(canonical) {
+            return None;
+        }
+        let hash_limit = match scope {
+            Scope::Legacy => 2,
+            Scope::HashSet => hash_set::MAX_HASHES,
+        };
         let mut hashes = Vec::new();
         loop {
             let line = lines.next()?;
             let raw = line.strip_prefix("    --hash=sha256:")?;
             let value = raw.strip_suffix(" \\").unwrap_or(raw);
-            if hashes.len() >= 2 || !digest(value) || !seen.insert(value) {
+            if hashes.len() >= hash_limit || !digest(value) || !seen.insert(value) {
                 return None;
             }
             let pos = offset + line.len() - raw.len();
@@ -116,12 +165,13 @@ fn parse(file: &str, source: &str) -> Option<Vec<Pin>> {
         let dep = Dependency {
             manager: "pip_requirements".into(),
             datasource: "pypi".into(),
-            name: name.into(),
+            name: package,
             current: current.into(),
             file: file.into(),
         };
         pins.push(Pin {
             dep,
+            display: start..start + name.len(),
             literal: start + name.len() + 2..start + header.len(),
             hashes,
         });

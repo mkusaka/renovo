@@ -2571,3 +2571,35 @@ The local tests do not provide production authorization.
   Four execution lanes immediately continue with typed Gradle,
   reviewed hash-set Pip, observed floating Actions labels and
   explicit companion/write-boundary review; no acceptance gate closes.
+
+- 2026-12-31/2027-01-01 JST: Fourth verification branch #217 passed
+  1,641 selected Rust tests, 823 Python tests and the later hosted
+  isolation/worker/recovery steps; exact non-forced main fast-forward
+  to 3da816c completed with read-back. Fifth continuation integrated
+  source-bound Gradle release qualification, Pip hash-set and real
+  uv boundary, ordinary solver companions, and actual floating Action
+  tag choices. Corrected targeted integration 121/121, four retained
+  skips, Clippy denied warnings; fixed source/native comparison
+  suites all matched inside their declared limits (see acceptance).
+  The 20 public exact-current npm observations and complete preset
+  applicability trace make the remaining original policy gaps
+  explicit. Two direct Gradle Kani properties succeeded; the complete
+  semantic equivalence property timed out and remains open. Continue
+  all four lanes while new main workflows and full fifth integration
+  checks remain pending. No overall completion claim.
+
+- 2027-01-01 JST: Corrected fifth continuation complete official local
+  Nextest 1,672/1,672, 34 documented skips; all-target Clippy, fmt,
+  doc-test and concrete replay passed. Full system Python 842/842,
+  official dependency/capability inventory and path-remapped local
+  package verification succeeded. The strengthened artifact boundaries
+  exposed outdated mixed and public manifest-only expectations plus
+  two misplaced audit-only corpus files; the tests now assert both
+  the exact holds and the retained verified positive operations, not
+  a weaker gate. Repaired final public replay 27/27 passed, prior
+  red evidence preserved. Exact optimized reference 54/104 and
+  floating labels 22/36+8 holds passed with hosted Node and fixed pnpm.
+  The older hosted literal comparison failure is still unexplained;
+  numeric-only diagnostics are in place and the full pinned fresh
+  reference run is active. See [acceptance](acceptance.md), keep four
+  implementation lanes and the overall no-go decision.

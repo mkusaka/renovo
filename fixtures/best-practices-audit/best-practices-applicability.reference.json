@@ -1,0 +1,5329 @@
+{
+  "projects": {
+    "eslint-plugin-with-tsc-error": {
+      "actual_dependencies": 17,
+      "baseline_conditional_rules": 464,
+      "baseline_matched_rules": 10,
+      "catalog_sha256": "f2fecc2b3601c8bd9bfd5e1f73036742fe2448d4644be8bf5a7abb797c65daa2",
+      "conditional_effect_classes": {
+        "bounded_candidate_components": [
+          "groupName"
+        ],
+        "separate_or_readonly_components": [],
+        "unmodeled_effect_keys": [
+          "prBodyDefinitions",
+          "semanticCommitType"
+        ]
+      },
+      "conditional_effects": {
+        "groupName": 19562,
+        "prBodyDefinitions": 42,
+        "semanticCommitType": 188
+      },
+      "conditional_reasons": {
+        "matchJsonata": 188,
+        "matchSourceUrls": 19604
+      },
+      "conditional_rule_indices": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177,
+        178,
+        179,
+        180,
+        181,
+        182,
+        183,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190,
+        191,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        224,
+        225,
+        226,
+        227,
+        228,
+        229,
+        230,
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250,
+        251,
+        252,
+        253,
+        254,
+        255,
+        256,
+        257,
+        258,
+        259,
+        260,
+        261,
+        262,
+        263,
+        264,
+        265,
+        266,
+        267,
+        268,
+        269,
+        270,
+        271,
+        272,
+        273,
+        274,
+        275,
+        276,
+        277,
+        278,
+        279,
+        280,
+        281,
+        282,
+        283,
+        284,
+        285,
+        286,
+        287,
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297,
+        298,
+        299,
+        300,
+        301,
+        302,
+        303,
+        304,
+        305,
+        306,
+        307,
+        308,
+        309,
+        310,
+        311,
+        312,
+        313,
+        314,
+        315,
+        316,
+        317,
+        318,
+        319,
+        320,
+        321,
+        322,
+        323,
+        324,
+        325,
+        326,
+        327,
+        328,
+        329,
+        330,
+        331,
+        332,
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        339,
+        340,
+        341,
+        342,
+        343,
+        344,
+        345,
+        346,
+        347,
+        348,
+        349,
+        350,
+        351,
+        352,
+        353,
+        354,
+        355,
+        356,
+        357,
+        358,
+        359,
+        360,
+        361,
+        362,
+        363,
+        364,
+        365,
+        366,
+        367,
+        368,
+        369,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        378,
+        379,
+        380,
+        381,
+        382,
+        383,
+        384,
+        385,
+        386,
+        387,
+        388,
+        389,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        396,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        407,
+        408,
+        409,
+        410,
+        411,
+        412,
+        413,
+        414,
+        415,
+        416,
+        417,
+        418,
+        419,
+        420,
+        421,
+        422,
+        423,
+        424,
+        425,
+        426,
+        427,
+        428,
+        429,
+        430,
+        431,
+        432,
+        433,
+        434,
+        435,
+        436,
+        437,
+        438,
+        439,
+        440,
+        441,
+        442,
+        443,
+        444,
+        445,
+        446,
+        447,
+        448,
+        449,
+        450,
+        451,
+        452,
+        453,
+        454,
+        455,
+        456,
+        457,
+        458,
+        459,
+        460,
+        461,
+        462,
+        463,
+        464,
+        465,
+        466,
+        467,
+        468,
+        469,
+        470,
+        471,
+        472,
+        473,
+        474,
+        496,
+        513,
+        514,
+        522,
+        777
+      ],
+      "conditional_rules": 464,
+      "conditional_selectors": {
+        "matchDatasources": 104,
+        "matchJsonata": 188,
+        "matchSourceUrls": 19604,
+        "matchUpdateTypes": 19292
+      },
+      "custom_manager_count": 4,
+      "custom_managers": [
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "**/{j,t}sconfig.json",
+            "**/{j,t}sconfig.*.json"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "**/{j,t}sconfig.json",
+            "**/{j,t}sconfig.*.json"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "/(^|/)\\.php-version$/"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+            "/(^|/)action\\.ya?ml$/"
+          ],
+          "type": "jsonata",
+          "unsupported_extractor": false
+        }
+      ],
+      "dependencies": [
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^4.25.0",
+            "datasource": "npm",
+            "dep_type": "dependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@typescript-eslint/experimental-utils",
+              "observed_at": "2026-12-31T14:22:54+00:00",
+              "raw_sha256": "353b15ff317b2997e2eaaf6d68fd4c017794ddf77c7ff05077bf33b48fce1c6f",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "packages/experimental-utils",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/typescript-eslint/typescript-eslint",
+              "version": "4.25.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "4.25.0",
+            "manager": "npm",
+            "name": "@typescript-eslint/experimental-utils",
+            "package": "@typescript-eslint/experimental-utils",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.25.1",
+                "range_strategy": "bump",
+                "target": "4.25.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.26.0",
+                "range_strategy": "bump",
+                "target": "4.26.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "bump",
+                "target": "5.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.25.1",
+                "range_strategy": "bump",
+                "target": "4.25.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.26.0",
+                "range_strategy": "bump",
+                "target": "4.26.0"
+              }
+            },
+            {
+              "effective_group": "typescript-eslint monorepo",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "bump",
+                "target": "5.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            1,
+            431,
+            552,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^3.6.0",
+            "datasource": "npm",
+            "dep_type": "dependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "compare-versions",
+              "observed_at": "2026-12-31T14:22:54+00:00",
+              "raw_sha256": "adb5d5eb584847d048f089d73b3888aeefa618aed6ef608425857dd853144342",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/omichelsen/compare-versions",
+              "version": "3.6.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "3.6.0",
+            "manager": "npm",
+            "name": "compare-versions",
+            "package": "compare-versions",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.6.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^3.6.1",
+                "range_strategy": "bump",
+                "target": "3.6.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.6.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^3.7.0",
+                "range_strategy": "bump",
+                "target": "3.7.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "3.6.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^4.0.0",
+                "range_strategy": "bump",
+                "target": "4.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.6.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^3.6.1",
+                "range_strategy": "bump",
+                "target": "3.6.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.6.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^3.7.0",
+                "range_strategy": "bump",
+                "target": "3.7.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "3.6.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^4.0.0",
+                "range_strategy": "bump",
+                "target": "4.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            1,
+            552,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^2.2.0",
+            "datasource": "npm",
+            "dep_type": "dependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "tslib",
+              "observed_at": "2026-12-31T14:23:03+00:00",
+              "raw_sha256": "2d73d3a1b17a0fdd98a564036834f23a09cc997941df053f1421c47a8aee1982",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/Microsoft/tslib",
+              "version": "2.2.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "2.2.0",
+            "manager": "npm",
+            "name": "tslib",
+            "package": "tslib",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.2.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^2.2.1",
+                "range_strategy": "bump",
+                "target": "2.2.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.2.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^2.3.0",
+                "range_strategy": "bump",
+                "target": "2.3.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "2.2.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^3.0.0",
+                "range_strategy": "bump",
+                "target": "3.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.2.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^2.2.1",
+                "range_strategy": "bump",
+                "target": "2.2.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.2.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^2.3.0",
+                "range_strategy": "bump",
+                "target": "2.3.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "2.2.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^3.0.0",
+                "range_strategy": "bump",
+                "target": "3.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            1,
+            552,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^7.2.11",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@types/eslint",
+              "observed_at": "2026-12-31T14:22:50+00:00",
+              "raw_sha256": "22378a29d5c9bb048935ba9c759963b7582d34764bfa103b32cd4557eabae2c7",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "types/eslint",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+              "version": "7.2.11"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "7.2.11",
+            "manager": "npm",
+            "name": "@types/eslint",
+            "package": "@types/eslint",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "7.2.11",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^7.2.11",
+                "range_strategy": "pin",
+                "target": "7.2.12"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "7.2.11",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^7.3.0",
+                "range_strategy": "pin",
+                "target": "7.3.0"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "7.2.11",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^8.0.0",
+                "range_strategy": "pin",
+                "target": "8.0.0"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "7.2.11",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^7.2.11",
+                "range_strategy": "pin",
+                "target": "7.2.12"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "7.2.11",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^7.3.0",
+                "range_strategy": "pin",
+                "target": "7.3.0"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "7.2.11",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^8.0.0",
+                "range_strategy": "pin",
+                "target": "8.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            783,
+            786,
+            791,
+            792
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^0.0.47",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@types/estree",
+              "observed_at": "2026-12-31T14:22:50+00:00",
+              "raw_sha256": "f2fea7fd431bef9d01206f2f600c3151b3cc07167aba70b2449cebf5ba87999c",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "types/estree",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+              "version": "0.0.47"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "0.0.47",
+            "manager": "npm",
+            "name": "@types/estree",
+            "package": "@types/estree",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "0.0.47",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^0.0.48",
+                "range_strategy": "pin",
+                "target": "0.0.48"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "0.0.47",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^0.1.0",
+                "range_strategy": "pin",
+                "target": "0.1.0"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "0.0.47",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^1.0.0",
+                "range_strategy": "pin",
+                "target": "1.0.0"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "0.0.47",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^0.0.48",
+                "range_strategy": "pin",
+                "target": "0.0.48"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "0.0.47",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^0.1.0",
+                "range_strategy": "pin",
+                "target": "0.1.0"
+              }
+            },
+            {
+              "effective_group": "definitelyTyped",
+              "effective_versioning": "npm",
+              "observed_current": "0.0.47",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^1.0.0",
+                "range_strategy": "pin",
+                "target": "1.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            783,
+            786,
+            791,
+            792
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^4.25.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@typescript-eslint/eslint-plugin",
+              "observed_at": "2026-12-31T14:22:54+00:00",
+              "raw_sha256": "f9501d5c5a9c7645231b4c50eda15d9249f846780dd95daa9ece4f204b1799fd",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "packages/eslint-plugin",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/typescript-eslint/typescript-eslint",
+              "version": "4.25.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "4.25.0",
+            "manager": "npm",
+            "name": "@typescript-eslint/eslint-plugin",
+            "package": "@typescript-eslint/eslint-plugin",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.25.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.26.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "pin",
+                "target": "5.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.25.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.26.0"
+              }
+            },
+            {
+              "effective_group": "typescript-eslint monorepo",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "pin",
+                "target": "5.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            431,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^4.25.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@typescript-eslint/parser",
+              "observed_at": "2026-12-31T14:22:54+00:00",
+              "raw_sha256": "6787b7e02e64577a12f443bc27f69d5d9b69a408081d91cee414cfa71b6a1b1a",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "packages/parser",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/typescript-eslint/typescript-eslint",
+              "version": "4.25.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "4.25.0",
+            "manager": "npm",
+            "name": "@typescript-eslint/parser",
+            "package": "@typescript-eslint/parser",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.25.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.26.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "pin",
+                "target": "5.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.25.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.25.0",
+                "range_strategy": "pin",
+                "target": "4.26.0"
+              }
+            },
+            {
+              "effective_group": "typescript-eslint monorepo",
+              "effective_versioning": "npm",
+              "observed_current": "4.25.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "pin",
+                "target": "5.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            431,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^7.27.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "eslint",
+              "observed_at": "2026-12-31T14:22:57+00:00",
+              "raw_sha256": "6831cb7a345e5d48ed74da57592b1359d0d2e2192a78ce595f163a11b06b112b",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/eslint/eslint",
+              "version": "7.27.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "7.27.0",
+            "manager": "npm",
+            "name": "eslint",
+            "package": "eslint",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.27.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^7.27.0",
+                "range_strategy": "pin",
+                "target": "7.27.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.27.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^7.27.0",
+                "range_strategy": "pin",
+                "target": "7.28.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "7.27.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^8.0.0",
+                "range_strategy": "pin",
+                "target": "8.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.27.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^7.27.0",
+                "range_strategy": "pin",
+                "target": "7.27.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.27.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^7.27.0",
+                "range_strategy": "pin",
+                "target": "7.28.0"
+              }
+            },
+            {
+              "effective_group": "eslint monorepo",
+              "effective_versioning": "npm",
+              "observed_current": "7.27.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^8.0.0",
+                "range_strategy": "pin",
+                "target": "8.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            154,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^8.3.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "eslint-config-prettier",
+              "observed_at": "2026-12-31T14:22:57+00:00",
+              "raw_sha256": "8b198ff74ae4cc00a4e94ab8b500089bd4eb9306c6d57824b121e5b5bc2cb625",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/prettier/eslint-config-prettier",
+              "version": "8.3.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "8.3.0",
+            "manager": "npm",
+            "name": "eslint-config-prettier",
+            "package": "eslint-config-prettier",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "8.3.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^8.3.0",
+                "range_strategy": "pin",
+                "target": "8.3.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "8.3.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^8.3.0",
+                "range_strategy": "pin",
+                "target": "8.4.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "8.3.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^9.0.0",
+                "range_strategy": "pin",
+                "target": "9.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "8.3.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^8.3.0",
+                "range_strategy": "pin",
+                "target": "8.3.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "8.3.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^8.3.0",
+                "range_strategy": "pin",
+                "target": "8.4.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "8.3.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^9.0.0",
+                "range_strategy": "pin",
+                "target": "9.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^3.4.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "eslint-plugin-prettier",
+              "observed_at": "2026-12-31T14:22:57+00:00",
+              "raw_sha256": "11d6e5416d9591fda5ac34bbfa9aa4822e3b5ac555ebfa697d43c40a0e00d115",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/prettier/eslint-plugin-prettier",
+              "version": "3.4.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "3.4.0",
+            "manager": "npm",
+            "name": "eslint-plugin-prettier",
+            "package": "eslint-plugin-prettier",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.4.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^3.4.0",
+                "range_strategy": "pin",
+                "target": "3.4.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.4.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^3.4.0",
+                "range_strategy": "pin",
+                "target": "3.5.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "3.4.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^4.0.0",
+                "range_strategy": "pin",
+                "target": "4.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.4.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^3.4.0",
+                "range_strategy": "pin",
+                "target": "3.4.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "3.4.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^3.4.0",
+                "range_strategy": "pin",
+                "target": "3.5.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "3.4.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^4.0.0",
+                "range_strategy": "pin",
+                "target": "4.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^6.0.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "husky",
+              "observed_at": "2026-12-31T14:22:57+00:00",
+              "raw_sha256": "f76f44897080a153b3130b606a5211537ae7b7e69ba42afcbfa8c61570d4bc2b",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/typicode/husky",
+              "version": "6.0.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "6.0.0",
+            "manager": "npm",
+            "name": "husky",
+            "package": "husky",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "6.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^6.0.0",
+                "range_strategy": "pin",
+                "target": "6.0.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "6.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^6.0.0",
+                "range_strategy": "pin",
+                "target": "6.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "6.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^7.0.0",
+                "range_strategy": "pin",
+                "target": "7.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "6.0.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^6.0.0",
+                "range_strategy": "pin",
+                "target": "6.0.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "6.0.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^6.0.0",
+                "range_strategy": "pin",
+                "target": "6.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "6.0.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^7.0.0",
+                "range_strategy": "pin",
+                "target": "7.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^11.0.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "lint-staged",
+              "observed_at": "2026-12-31T14:23:00+00:00",
+              "raw_sha256": "58a38465383db14660eef6a08369c7b2d6720e20e8e7cab73d82ed1ee1be6129",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/okonet/lint-staged",
+              "version": "11.0.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "11.0.0",
+            "manager": "npm",
+            "name": "lint-staged",
+            "package": "lint-staged",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "11.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^11.0.0",
+                "range_strategy": "pin",
+                "target": "11.0.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "11.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^11.0.0",
+                "range_strategy": "pin",
+                "target": "11.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "11.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^12.0.0",
+                "range_strategy": "pin",
+                "target": "12.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "11.0.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^11.0.0",
+                "range_strategy": "pin",
+                "target": "11.0.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "11.0.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^11.0.0",
+                "range_strategy": "pin",
+                "target": "11.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "11.0.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^12.0.0",
+                "range_strategy": "pin",
+                "target": "12.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^2.3.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "prettier",
+              "observed_at": "2026-12-31T14:23:03+00:00",
+              "raw_sha256": "538e73b66c8981044b98b1b6b7ee67ac70cd91c9aa31ef3a0b6ca1778f4fac6a",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/prettier/prettier",
+              "version": "2.3.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "2.3.0",
+            "manager": "npm",
+            "name": "prettier",
+            "package": "prettier",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.3.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^2.3.0",
+                "range_strategy": "pin",
+                "target": "2.3.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.3.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^2.3.0",
+                "range_strategy": "pin",
+                "target": "2.4.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "2.3.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^3.0.0",
+                "range_strategy": "pin",
+                "target": "3.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.3.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^2.3.0",
+                "range_strategy": "pin",
+                "target": "2.3.1"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "2.3.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^2.3.0",
+                "range_strategy": "pin",
+                "target": "2.4.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "2.3.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^3.0.0",
+                "range_strategy": "pin",
+                "target": "3.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^4.2.4",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "typescript",
+              "observed_at": "2026-12-31T14:23:03+00:00",
+              "raw_sha256": "d3d81cee345571b38f1b1ab6f28af46bafa51cd11bcbc6730a75c3487b417683",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/Microsoft/TypeScript",
+              "version": "4.2.4"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "4.2.4",
+            "manager": "npm",
+            "name": "typescript",
+            "package": "typescript",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "groupSlug",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.2.4",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.2.4",
+                "range_strategy": "pin",
+                "target": "4.2.5"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.2.4",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.3.0",
+                "range_strategy": "pin",
+                "target": "4.3.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "4.2.4",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "pin",
+                "target": "5.0.0"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.2.4",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^4.2.4",
+                "range_strategy": "pin",
+                "target": "4.2.5"
+              }
+            },
+            {
+              "effective_group": "all non-major dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "4.2.4",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^4.3.0",
+                "range_strategy": "pin",
+                "target": "4.3.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "4.2.4",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^5.0.0",
+                "range_strategy": "pin",
+                "target": "5.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            791
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "*",
+            "datasource": "npm",
+            "dep_type": "peerDependencies",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": null,
+            "manager": "npm",
+            "name": "@typescript-eslint/parser",
+            "package": "@typescript-eslint/parser",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": null,
+              "effective_versioning": null,
+              "observed_current": null,
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": null,
+                "new_value": null,
+                "range_strategy": null,
+                "target": null
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 4,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            5,
+            782,
+            786
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "*",
+            "datasource": "npm",
+            "dep_type": "peerDependencies",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": null,
+            "manager": "npm",
+            "name": "eslint",
+            "package": "eslint",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": null,
+              "effective_versioning": null,
+              "observed_current": null,
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": null,
+                "new_value": null,
+                "range_strategy": null,
+                "target": null
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 4,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            5,
+            782,
+            786
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "*",
+            "datasource": "npm",
+            "dep_type": "peerDependencies",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": null,
+            "manager": "npm",
+            "name": "typescript",
+            "package": "typescript",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": null,
+              "effective_versioning": null,
+              "observed_current": null,
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": null,
+                "new_value": null,
+                "range_strategy": null,
+                "target": null
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 4,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            5,
+            782,
+            786
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        }
+      ],
+      "exact_current_source_conditional_rule_indices": [
+        15
+      ],
+      "exact_current_source_conditional_rules": 1,
+      "exact_current_source_matched_rule_indices": [
+        0,
+        1,
+        154,
+        431,
+        552,
+        781,
+        782,
+        783,
+        786,
+        791,
+        792
+      ],
+      "exact_current_source_matched_rules": 11,
+      "exact_source_statuses": {
+        "observed_present": 14
+      },
+      "full_config_supported": false,
+      "matched_effect_classes": {
+        "bounded_candidate_components": [
+          "groupName",
+          "groupSlug",
+          "minimumReleaseAge",
+          "rangeStrategy"
+        ],
+        "separate_or_readonly_components": [
+          "abandonmentThreshold",
+          "internalChecksFilter"
+        ],
+        "unmodeled_effect_keys": [
+          "prBodyColumns",
+          "semanticCommitType"
+        ]
+      },
+      "matched_effects": {
+        "abandonmentThreshold": 214,
+        "groupName": 94,
+        "groupSlug": 56,
+        "internalChecksFilter": 188,
+        "minimumReleaseAge": 188,
+        "prBodyColumns": 84,
+        "rangeStrategy": 143,
+        "semanticCommitType": 233
+      },
+      "matched_rule_indices": [
+        0,
+        1,
+        5,
+        154,
+        431,
+        552,
+        781,
+        782,
+        783,
+        786,
+        791,
+        792
+      ],
+      "matched_rules": 12,
+      "matched_selectors": {
+        "matchDatasources": 298,
+        "matchDepTypes": 188,
+        "matchManagers": 6,
+        "matchPackageNames": 484,
+        "matchSourceUrls": 12,
+        "matchUpdateTypes": 152
+      },
+      "native_plan_complete": false,
+      "root_effect_classes": {
+        "bounded_candidate_components": [
+          "ignorePaths",
+          "minimumReleaseAge",
+          "nuget.ignorePaths",
+          "rangeStrategy"
+        ],
+        "separate_or_readonly_components": [
+          "commitBodyTable",
+          "configMigration",
+          "customManagers",
+          "dependencyDashboard",
+          "lockFileMaintenance",
+          "npm.minimumReleaseAgePackageManager",
+          "postUpdateOptions",
+          "prConcurrentLimit",
+          "prHourlyLimit"
+        ],
+        "unmodeled_effect_keys": []
+      },
+      "root_effect_values": {
+        "commitBodyTable": true,
+        "configMigration": true,
+        "dependencyDashboard": {
+          "enabled": true
+        },
+        "ignorePaths": [
+          "**/node_modules/**",
+          "**/bower_components/**",
+          "**/vendor/**",
+          "**/examples/**",
+          "**/__tests__/**",
+          "**/test/**",
+          "**/tests/**",
+          "**/__fixtures__/**",
+          "**/.mise/locks/**",
+          "**/.config/mise/locks/**"
+        ],
+        "lockFileMaintenance": {
+          "description": [
+            "Weekly schedule on early Monday mornings (before 4 AM)."
+          ],
+          "enabled": true,
+          "schedule": [
+            "* 0-3 * * 1"
+          ]
+        },
+        "minimumReleaseAge": "7days",
+        "npm": {
+          "minimumReleaseAgePackageManager": "3 days"
+        },
+        "nuget": {
+          "ignorePaths": [
+            "**/node_modules/**",
+            "**/bower_components/**",
+            "**/vendor/**",
+            "**/examples/**",
+            "**/__fixtures__/**",
+            "**/.mise/locks/**",
+            "**/.config/mise/locks/**"
+          ]
+        },
+        "postUpdateOptions": [
+          "yarnDedupeHighest"
+        ],
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0,
+        "rangeStrategy": "bump"
+      },
+      "root_keys": [
+        "commitBodyTable",
+        "configMigration",
+        "customManagers",
+        "dependencyDashboard",
+        "description",
+        "ignorePaths",
+        "lockFileMaintenance",
+        "minimumReleaseAge",
+        "npm",
+        "nuget",
+        "packageRules",
+        "postUpdateOptions",
+        "prConcurrentLimit",
+        "prHourlyLimit",
+        "rangeStrategy"
+      ],
+      "rules": 793,
+      "synthetic_update_variants": 84,
+      "unprobed_update_type_selectors": [
+        "bump",
+        "digest",
+        "lockFileMaintenance",
+        "lockfileUpdate",
+        "pin",
+        "replacement",
+        "rollback"
+      ],
+      "variants_including_unresolved": 87
+    },
+    "pi-speed-mode": {
+      "actual_dependencies": 13,
+      "baseline_conditional_rules": 464,
+      "baseline_matched_rules": 15,
+      "catalog_sha256": "100a31d17da03eedd653785bb89e504c3b02375c1358403d0ff0415aa292e0f9",
+      "conditional_effect_classes": {
+        "bounded_candidate_components": [
+          "groupName"
+        ],
+        "separate_or_readonly_components": [],
+        "unmodeled_effect_keys": [
+          "prBodyDefinitions",
+          "semanticCommitType"
+        ]
+      },
+      "conditional_effects": {
+        "groupName": 13939,
+        "prBodyDefinitions": 27,
+        "semanticCommitType": 133
+      },
+      "conditional_reasons": {
+        "matchJsonata": 133,
+        "matchSourceUrls": 13966
+      },
+      "conditional_rule_indices": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177,
+        178,
+        179,
+        180,
+        181,
+        182,
+        183,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190,
+        191,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        224,
+        225,
+        226,
+        227,
+        228,
+        229,
+        230,
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250,
+        251,
+        252,
+        253,
+        254,
+        255,
+        256,
+        257,
+        258,
+        259,
+        260,
+        261,
+        262,
+        263,
+        264,
+        265,
+        266,
+        267,
+        268,
+        269,
+        270,
+        271,
+        272,
+        273,
+        274,
+        275,
+        276,
+        277,
+        278,
+        279,
+        280,
+        281,
+        282,
+        283,
+        284,
+        285,
+        286,
+        287,
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297,
+        298,
+        299,
+        300,
+        301,
+        302,
+        303,
+        304,
+        305,
+        306,
+        307,
+        308,
+        309,
+        310,
+        311,
+        312,
+        313,
+        314,
+        315,
+        316,
+        317,
+        318,
+        319,
+        320,
+        321,
+        322,
+        323,
+        324,
+        325,
+        326,
+        327,
+        328,
+        329,
+        330,
+        331,
+        332,
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        339,
+        340,
+        341,
+        342,
+        343,
+        344,
+        345,
+        346,
+        347,
+        348,
+        349,
+        350,
+        351,
+        352,
+        353,
+        354,
+        355,
+        356,
+        357,
+        358,
+        359,
+        360,
+        361,
+        362,
+        363,
+        364,
+        365,
+        366,
+        367,
+        368,
+        369,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        378,
+        379,
+        380,
+        381,
+        382,
+        383,
+        384,
+        385,
+        386,
+        387,
+        388,
+        389,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        396,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        407,
+        408,
+        409,
+        410,
+        411,
+        412,
+        413,
+        414,
+        415,
+        416,
+        417,
+        418,
+        419,
+        420,
+        421,
+        422,
+        423,
+        424,
+        425,
+        426,
+        427,
+        428,
+        429,
+        430,
+        431,
+        432,
+        433,
+        434,
+        435,
+        436,
+        437,
+        438,
+        439,
+        440,
+        441,
+        442,
+        443,
+        444,
+        445,
+        446,
+        447,
+        448,
+        449,
+        450,
+        451,
+        452,
+        453,
+        454,
+        455,
+        456,
+        457,
+        458,
+        459,
+        460,
+        461,
+        462,
+        463,
+        464,
+        465,
+        466,
+        467,
+        468,
+        469,
+        470,
+        471,
+        472,
+        473,
+        474,
+        496,
+        513,
+        514,
+        522,
+        777
+      ],
+      "conditional_rules": 464,
+      "conditional_selectors": {
+        "matchDatasources": 44,
+        "matchJsonata": 133,
+        "matchSourceUrls": 13966,
+        "matchUpdateTypes": 13776
+      },
+      "custom_manager_count": 5,
+      "custom_managers": [
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "**/{j,t}sconfig.json",
+            "**/{j,t}sconfig.*.json"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "**/{j,t}sconfig.json",
+            "**/{j,t}sconfig.*.json"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [],
+          "patterns": [
+            "/(^|/)\\.php-version$/"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [
+            ".github/workflows/ci.yml"
+          ],
+          "patterns": [
+            "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+            "/(^|/)action\\.ya?ml$/"
+          ],
+          "type": "jsonata",
+          "unsupported_extractor": false
+        },
+        {
+          "extracted": 0,
+          "matched_files": [
+            ".github/workflows/ci.yml"
+          ],
+          "patterns": [
+            "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+            "/(^|/)action\\.ya?ml$/"
+          ],
+          "type": "regex",
+          "unsupported_extractor": false
+        }
+      ],
+      "dependencies": [
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^1.8.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@earendil-works/pi-coding-agent",
+              "observed_at": "2026-12-31T14:22:50+00:00",
+              "raw_sha256": "7903a8108d658d5c42b0b17bc52c6eab24ee1ababb8cc5632527461f59b8ed93",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "packages/coding-agent",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/earendil-works/pi",
+              "version": "1.11.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "1.11.0",
+            "manager": "npm",
+            "name": "@earendil-works/pi-coding-agent",
+            "package": "@earendil-works/pi-coding-agent",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.11.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^1.11.0",
+                "range_strategy": "pin",
+                "target": "1.11.1"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.11.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^1.11.0",
+                "range_strategy": "pin",
+                "target": "1.12.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "1.11.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^2.0.0",
+                "range_strategy": "pin",
+                "target": "2.0.0"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.11.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^1.11.0",
+                "range_strategy": "pin",
+                "target": "1.11.1"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.11.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^1.11.0",
+                "range_strategy": "pin",
+                "target": "1.12.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "1.11.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^2.0.0",
+                "range_strategy": "pin",
+                "target": "2.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            792,
+            795
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^26.6.11",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "@types/node",
+              "observed_at": "2026-12-31T14:22:50+00:00",
+              "raw_sha256": "0d8ecf1a93fd9cdf5a2439ab3f667ba73422e4c13c77ae521f5e1cb5a010a83c",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "types/node",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+              "version": "26.6.12"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "26.6.12",
+            "manager": "npm",
+            "name": "@types/node",
+            "package": "@types/node",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "node",
+              "observed_current": "26.6.12",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^26.6.12",
+                "range_strategy": "pin",
+                "target": "26.6.13"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "node",
+              "observed_current": "26.6.12",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^26.7.0",
+                "range_strategy": "pin",
+                "target": "26.7.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "node",
+              "observed_current": "26.6.12",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^27.0.0",
+                "range_strategy": "pin",
+                "target": "27.0.0"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "node",
+              "observed_current": "26.6.12",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^26.6.12",
+                "range_strategy": "pin",
+                "target": "26.6.13"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "node",
+              "observed_current": "26.6.12",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^26.7.0",
+                "range_strategy": "pin",
+                "target": "26.7.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "node",
+              "observed_current": "26.6.12",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^27.0.0",
+                "range_strategy": "pin",
+                "target": "27.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            730,
+            781,
+            782,
+            783,
+            786,
+            792,
+            795
+          ],
+          "pre_versioning": "node",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "internalChecksFilter",
+            "versioning"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "0.81.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "oxfmt",
+              "observed_at": "2026-12-31T14:23:00+00:00",
+              "raw_sha256": "e39f464a2256abe5daafe3ebdc2249c2bae2d8565eaa48e33032ada6464b8d73",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "npm/oxfmt",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/oxc-project/oxc",
+              "version": "0.81.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "0.81.0",
+            "manager": "npm",
+            "name": "oxfmt",
+            "package": "oxfmt",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "0.81.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "0.81.1",
+                "range_strategy": "pin",
+                "target": "0.81.1"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "0.81.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "0.82.0",
+                "range_strategy": "pin",
+                "target": "0.82.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "0.81.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "1.0.0",
+                "range_strategy": "pin",
+                "target": "1.0.0"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "0.81.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "0.81.1",
+                "range_strategy": "pin",
+                "target": "0.81.1"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "0.81.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "0.82.0",
+                "range_strategy": "pin",
+                "target": "0.82.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "0.81.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "1.0.0",
+                "range_strategy": "pin",
+                "target": "1.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            792,
+            795
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "1.96.0",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "oxlint",
+              "observed_at": "2026-12-31T14:23:00+00:00",
+              "raw_sha256": "03bd7822b7c473769fc302028aa2893d3787df0ce5906c076a1df5bbbd304c10",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "npm/oxlint",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/oxc-project/oxc",
+              "version": "1.96.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "1.96.0",
+            "manager": "npm",
+            "name": "oxlint",
+            "package": "oxlint",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.96.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "1.96.1",
+                "range_strategy": "pin",
+                "target": "1.96.1"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.96.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "1.97.0",
+                "range_strategy": "pin",
+                "target": "1.97.0"
+              }
+            },
+            {
+              "effective_group": "oxlint monorepo",
+              "effective_versioning": "npm",
+              "observed_current": "1.96.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "2.0.0",
+                "range_strategy": "pin",
+                "target": "2.0.0"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.96.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "1.96.1",
+                "range_strategy": "pin",
+                "target": "1.96.1"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "1.96.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "1.97.0",
+                "range_strategy": "pin",
+                "target": "1.97.0"
+              }
+            },
+            {
+              "effective_group": "oxlint monorepo",
+              "effective_versioning": "npm",
+              "observed_current": "1.96.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "2.0.0",
+                "range_strategy": "pin",
+                "target": "2.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            486,
+            552,
+            781,
+            782,
+            786,
+            792,
+            795
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "^7.0.2",
+            "datasource": "npm",
+            "dep_type": "devDependencies",
+            "exact_current_basis": "locked_version",
+            "exact_version_source": {
+              "name": "typescript",
+              "observed_at": "2026-12-31T14:23:03+00:00",
+              "raw_sha256": "263e58e944efd0c1574cd5fde3fee6c2819a162752999d43a4aedf835bdff56a",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": null,
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/microsoft/TypeScript",
+              "version": "7.1.2"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": "7.1.2",
+            "manager": "npm",
+            "name": "typescript",
+            "package": "typescript",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge",
+            "rangeStrategy"
+          ],
+          "candidates": [
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.1.2",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^7.1.2",
+                "range_strategy": "pin",
+                "target": "7.1.3"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.1.2",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^7.2.0",
+                "range_strategy": "pin",
+                "target": "7.2.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "7.1.2",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^8.0.0",
+                "range_strategy": "pin",
+                "target": "8.0.0"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.1.2",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "^7.1.2",
+                "range_strategy": "pin",
+                "target": "7.1.3"
+              }
+            },
+            {
+              "effective_group": "npm non-major development dependencies",
+              "effective_versioning": "npm",
+              "observed_current": "7.1.2",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "^7.2.0",
+                "range_strategy": "pin",
+                "target": "7.2.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "7.1.2",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "^8.0.0",
+                "range_strategy": "pin",
+                "target": "8.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            781,
+            782,
+            786,
+            792,
+            795
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "*",
+            "datasource": "npm",
+            "dep_type": "peerDependencies",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": null,
+            "manager": "npm",
+            "name": "@earendil-works/pi-coding-agent",
+            "package": "@earendil-works/pi-coding-agent",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": null,
+              "effective_versioning": null,
+              "observed_current": null,
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": null,
+                "new_value": null,
+                "range_strategy": null,
+                "target": null
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 4,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            5,
+            782,
+            786
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchPackageNames"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": ">=22.18.0",
+            "datasource": "node-version",
+            "dep_type": "engines",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": null,
+            "manager": "npm",
+            "name": "node",
+            "package": "node",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [],
+          "candidates": [
+            {
+              "effective_group": null,
+              "effective_versioning": null,
+              "observed_current": null,
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": null,
+                "new_value": null,
+                "range_strategy": null,
+                "target": null
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 3,
+          "conditional_selector_keys": [
+            "matchJsonata",
+            "matchSourceUrls"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            495,
+            782
+          ],
+          "pre_versioning": "node",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold"
+          ],
+          "unmodeled_effect_keys": [
+            "commitMessageTopic",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": null,
+            "current_value": "12.26.0",
+            "datasource": "npm",
+            "dep_type": "packageManager",
+            "exact_current_basis": "literal_declaration",
+            "exact_version_source": {
+              "name": "pnpm",
+              "observed_at": "2026-12-31T14:23:00+00:00",
+              "raw_sha256": "524104ad5ef1db4112f8c0a3086cbcd0ee2c588cfff167ab9d856d06b7306c78",
+              "scope": "exact_current_version_only_not_packument_or_target",
+              "source_directory": "pnpm/npm/pnpm",
+              "source_metadata_status": "observed_present",
+              "source_url": "https://github.com/pnpm/pnpm",
+              "version": "12.26.0"
+            },
+            "extract_skip": null,
+            "file": "package.json",
+            "locked_version": null,
+            "manager": "npm",
+            "name": "pnpm",
+            "package": "pnpm",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "12.26.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "12.26.1",
+                "range_strategy": "update-lockfile",
+                "target": "12.26.1"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "12.26.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "12.27.0",
+                "range_strategy": "update-lockfile",
+                "target": "12.27.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "12.26.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "13.0.0",
+                "range_strategy": "update-lockfile",
+                "target": "13.0.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "12.26.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "12.26.1",
+                "range_strategy": "update-lockfile",
+                "target": "12.26.1"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "12.26.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "12.27.0",
+                "range_strategy": "update-lockfile",
+                "target": "12.27.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "npm",
+              "observed_current": "12.26.0",
+              "source_known_in_context": true,
+              "source_profile": "npm_exact_current_metadata",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "13.0.0",
+                "range_strategy": "update-lockfile",
+                "target": "13.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 464,
+          "conditional_selector_keys": [
+            "matchDatasources",
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            552,
+            782,
+            786,
+            795
+          ],
+          "pre_versioning": "npm",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "internalChecksFilter"
+          ],
+          "unmodeled_effect_keys": [
+            "prBodyColumns",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+            "current_value": "v7.0.1",
+            "datasource": "github-tags",
+            "dep_type": "action",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": ".github/workflows/ci.yml",
+            "locked_version": null,
+            "manager": "github-actions",
+            "name": "actions/checkout",
+            "package": "actions/checkout",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "v7.0.2",
+                "range_strategy": "replace",
+                "target": "v7.0.2"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "v7.1.0",
+                "range_strategy": "replace",
+                "target": "v7.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "v8.0.0",
+                "range_strategy": "replace",
+                "target": "v8.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "digest",
+                "new_value": "v7.0.1",
+                "range_strategy": null,
+                "target": "v7.0.1"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "v7.0.2",
+                "range_strategy": "replace",
+                "target": "v7.0.2"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "v7.1.0",
+                "range_strategy": "replace",
+                "target": "v7.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "v8.0.0",
+                "range_strategy": "replace",
+                "target": "v8.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.1",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "digest",
+                "new_value": "v7.0.1",
+                "range_strategy": null,
+                "target": "v7.0.1"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 463,
+          "conditional_selector_keys": [
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            771,
+            780,
+            782,
+            793
+          ],
+          "pre_versioning": "github-actions",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "pinDigests"
+          ],
+          "unmodeled_effect_keys": [
+            "changelogUrl",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": "0977fd99725f1db4007ccb2928dbb4e90d06cc86",
+            "current_value": "v6.0.10",
+            "datasource": "github-tags",
+            "dep_type": "action",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": ".github/workflows/ci.yml",
+            "locked_version": null,
+            "manager": "github-actions",
+            "name": "pnpm/action-setup",
+            "package": "pnpm/action-setup",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "v6.0.11",
+                "range_strategy": "replace",
+                "target": "v6.0.11"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "v6.1.0",
+                "range_strategy": "replace",
+                "target": "v6.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "v7.0.0",
+                "range_strategy": "replace",
+                "target": "v7.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "digest",
+                "new_value": "v6.0.10",
+                "range_strategy": null,
+                "target": "v6.0.10"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "v6.0.11",
+                "range_strategy": "replace",
+                "target": "v6.0.11"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "v6.1.0",
+                "range_strategy": "replace",
+                "target": "v6.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "v7.0.0",
+                "range_strategy": "replace",
+                "target": "v7.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v6.0.10",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "digest",
+                "new_value": "v6.0.10",
+                "range_strategy": null,
+                "target": "v6.0.10"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 463,
+          "conditional_selector_keys": [
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            771,
+            780,
+            782,
+            793
+          ],
+          "pre_versioning": "github-actions",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "pinDigests"
+          ],
+          "unmodeled_effect_keys": [
+            "changelogUrl",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [
+            "matchDatasources",
+            "matchDepTypes",
+            "matchManagers",
+            "matchPackageNames",
+            "matchUpdateTypes"
+          ],
+          "actual": {
+            "current_digest": "820762786026740c76f36085b0efc47a31fe5020",
+            "current_value": "v7.0.0",
+            "datasource": "github-tags",
+            "dep_type": "action",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": null,
+            "file": ".github/workflows/ci.yml",
+            "locked_version": null,
+            "manager": "github-actions",
+            "name": "actions/setup-node",
+            "package": "actions/setup-node",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [
+            "groupName",
+            "minimumReleaseAge"
+          ],
+          "candidates": [
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "v7.0.1",
+                "range_strategy": "replace",
+                "target": "v7.0.1"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "v7.1.0",
+                "range_strategy": "replace",
+                "target": "v7.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "v8.0.0",
+                "range_strategy": "replace",
+                "target": "v8.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": false,
+              "source_profile": "source_unobserved",
+              "synthetic": {
+                "kind": "digest",
+                "new_value": "v7.0.0",
+                "range_strategy": null,
+                "target": "v7.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "patch",
+                "new_value": "v7.0.1",
+                "range_strategy": "replace",
+                "target": "v7.0.1"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "minor",
+                "new_value": "v7.1.0",
+                "range_strategy": "replace",
+                "target": "v7.1.0"
+              }
+            },
+            {
+              "effective_group": null,
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "major",
+                "new_value": "v8.0.0",
+                "range_strategy": "replace",
+                "target": "v8.0.0"
+              }
+            },
+            {
+              "effective_group": "github-actions non-major updates",
+              "effective_versioning": "github-actions",
+              "observed_current": "v7.0.0",
+              "source_known_in_context": true,
+              "source_profile": "github_identity_derived",
+              "synthetic": {
+                "kind": "digest",
+                "new_value": "v7.0.0",
+                "range_strategy": null,
+                "target": "v7.0.0"
+              }
+            }
+          ],
+          "conditional_effects": [
+            "groupName",
+            "prBodyDefinitions",
+            "semanticCommitType"
+          ],
+          "conditional_rule_count": 463,
+          "conditional_selector_keys": [
+            "matchJsonata",
+            "matchSourceUrls",
+            "matchUpdateTypes"
+          ],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [
+            0,
+            771,
+            780,
+            782,
+            793
+          ],
+          "pre_versioning": "github-actions",
+          "separate_or_readonly_components": [
+            "abandonmentThreshold",
+            "automerge",
+            "automergeType",
+            "pinDigests"
+          ],
+          "unmodeled_effect_keys": [
+            "changelogUrl",
+            "semanticCommitType"
+          ],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [],
+          "actual": {
+            "current_digest": null,
+            "current_value": "latest",
+            "datasource": "github-runners",
+            "dep_type": "github-runner",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": "invalid-version",
+            "file": ".github/workflows/ci.yml",
+            "locked_version": null,
+            "manager": "github-actions",
+            "name": "ubuntu",
+            "package": "ubuntu",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [],
+          "candidates": [],
+          "conditional_effects": [],
+          "conditional_rule_count": 0,
+          "conditional_selector_keys": [],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [],
+          "pre_versioning": null,
+          "separate_or_readonly_components": [],
+          "unmodeled_effect_keys": [],
+          "unmodeled_selector_keys": []
+        },
+        {
+          "active_selector_keys": [],
+          "actual": {
+            "current_digest": null,
+            "current_value": null,
+            "datasource": "github-releases",
+            "dep_type": "uses-with",
+            "exact_current_basis": null,
+            "exact_version_source": null,
+            "extract_skip": "unspecified-version",
+            "file": ".github/workflows/ci.yml",
+            "locked_version": null,
+            "manager": "github-actions",
+            "name": "node",
+            "package": "actions/node-versions",
+            "source_observation": null
+          },
+          "bounded_candidate_components": [],
+          "candidates": [],
+          "conditional_effects": [],
+          "conditional_rule_count": 0,
+          "conditional_selector_keys": [],
+          "integrated_native_candidate_complete": false,
+          "matched_rule_indices": [],
+          "pre_versioning": null,
+          "separate_or_readonly_components": [],
+          "unmodeled_effect_keys": [],
+          "unmodeled_selector_keys": []
+        }
+      ],
+      "exact_current_source_conditional_rule_indices": [
+        15
+      ],
+      "exact_current_source_conditional_rules": 1,
+      "exact_current_source_matched_rule_indices": [
+        0,
+        486,
+        552,
+        730,
+        781,
+        782,
+        783,
+        786,
+        792,
+        795
+      ],
+      "exact_current_source_matched_rules": 10,
+      "exact_source_statuses": {
+        "observed_present": 6
+      },
+      "full_config_supported": false,
+      "matched_effect_classes": {
+        "bounded_candidate_components": [
+          "groupName",
+          "minimumReleaseAge",
+          "rangeStrategy"
+        ],
+        "separate_or_readonly_components": [
+          "abandonmentThreshold",
+          "automerge",
+          "automergeType",
+          "internalChecksFilter",
+          "pinDigests",
+          "versioning"
+        ],
+        "unmodeled_effect_keys": [
+          "changelogUrl",
+          "commitMessageTopic",
+          "prBodyColumns",
+          "semanticCommitType"
+        ]
+      },
+      "matched_effects": {
+        "abandonmentThreshold": 146,
+        "automerge": 38,
+        "automergeType": 38,
+        "changelogUrl": 6,
+        "commitMessageTopic": 2,
+        "groupName": 44,
+        "internalChecksFilter": 80,
+        "minimumReleaseAge": 154,
+        "pinDigests": 51,
+        "prBodyColumns": 36,
+        "rangeStrategy": 65,
+        "semanticCommitType": 135,
+        "versioning": 13
+      },
+      "matched_rule_indices": [
+        0,
+        5,
+        486,
+        495,
+        552,
+        730,
+        771,
+        780,
+        781,
+        782,
+        783,
+        786,
+        792,
+        793,
+        795
+      ],
+      "matched_rules": 15,
+      "matched_selectors": {
+        "matchDatasources": 173,
+        "matchDepTypes": 138,
+        "matchManagers": 53,
+        "matchPackageNames": 300,
+        "matchUpdateTypes": 122
+      },
+      "native_plan_complete": false,
+      "root_effect_classes": {
+        "bounded_candidate_components": [
+          "ignorePaths",
+          "minimumReleaseAge",
+          "nuget.ignorePaths"
+        ],
+        "separate_or_readonly_components": [
+          "automerge",
+          "configMigration",
+          "customManagers",
+          "dependencyDashboard",
+          "lockFileMaintenance",
+          "npm.minimumReleaseAgePackageManager",
+          "platformAutomerge"
+        ],
+        "unmodeled_effect_keys": []
+      },
+      "root_effect_values": {
+        "automerge": true,
+        "configMigration": true,
+        "dependencyDashboard": {
+          "enabled": true
+        },
+        "ignorePaths": [
+          "**/node_modules/**",
+          "**/bower_components/**",
+          "**/vendor/**",
+          "**/examples/**",
+          "**/__tests__/**",
+          "**/test/**",
+          "**/tests/**",
+          "**/__fixtures__/**",
+          "**/.mise/locks/**",
+          "**/.config/mise/locks/**"
+        ],
+        "lockFileMaintenance": {
+          "description": [
+            "Weekly schedule on early Monday mornings (before 4 AM)."
+          ],
+          "enabled": true,
+          "schedule": [
+            "* 0-3 * * 1"
+          ]
+        },
+        "minimumReleaseAge": "7 days",
+        "npm": {
+          "minimumReleaseAgePackageManager": "3 days"
+        },
+        "nuget": {
+          "ignorePaths": [
+            "**/node_modules/**",
+            "**/bower_components/**",
+            "**/vendor/**",
+            "**/examples/**",
+            "**/__fixtures__/**",
+            "**/.mise/locks/**",
+            "**/.config/mise/locks/**"
+          ]
+        },
+        "platformAutomerge": false
+      },
+      "root_keys": [
+        "$schema",
+        "automerge",
+        "configMigration",
+        "customManagers",
+        "dependencyDashboard",
+        "description",
+        "ignorePaths",
+        "lockFileMaintenance",
+        "minimumReleaseAge",
+        "npm",
+        "nuget",
+        "packageRules",
+        "platformAutomerge"
+      ],
+      "rules": 796,
+      "synthetic_update_variants": 60,
+      "unprobed_update_type_selectors": [
+        "bump",
+        "lockFileMaintenance",
+        "lockfileUpdate",
+        "pin",
+        "pinDigest",
+        "replacement",
+        "rollback"
+      ],
+      "variants_including_unresolved": 62
+    }
+  },
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114"
+}

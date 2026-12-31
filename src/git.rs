@@ -3,6 +3,7 @@ mod go_companion;
 mod gradle_companion;
 mod nuget;
 mod pnpm_workspace;
+mod solver_companions;
 mod terraform;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
@@ -122,6 +123,7 @@ fn create_checked_branch(
     go_companion::check(patch.revision(), changes)?;
     terraform::check(patch.revision(), changes)?;
     gradle_companion::check_local(patch.revision(), changes)?;
+    solver_companions::check(patch.revision(), changes.keys().map(String::as_str))?;
     create_tree_branch(
         patch.revision(),
         patch.files(),
@@ -563,6 +565,7 @@ pub(crate) fn approved_entries(
     }
     check_staged_locks(base, paths.iter().map(String::as_str))?;
     gradle_companion::check_staged(base, paths.iter().map(String::as_str))?;
+    solver_companions::check(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     nuget::check(base, &files)?;
     go_companion::check(base, &files)?;
@@ -934,6 +937,7 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
         let paths = text.split('\0').skip(1).step_by(2);
         check_staged_locks(base, paths.clone())?;
         gradle_companion::check_staged(base, paths.clone())?;
+        solver_companions::check(base, paths.clone())?;
         go_companion::restore(&index, base, commit, paths.clone())?;
         nuget::restore(&index, base, commit, paths.clone())?;
         terraform::restore(&index, base, commit, paths)?;

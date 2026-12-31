@@ -6,7 +6,8 @@ identities, transitive constraints, reachability and selected numeric versions
 independently of Renovo. Bundler tool edges use the recorded tool version.
 This is neither a Ruby parser nor an independent solver for dependency resolution,
 artifact checksums, installation or the availability of synthetic releases.
-The controlled patch changes only Gemfile. Never publish it as a lock update.
+The controlled unlocked patch changes only Gemfile. The same locked proposal
+must be held; never publish it or treat it as a lock update.
 """
 import argparse
 import json
@@ -19,7 +20,7 @@ import tempfile
 import time
 
 from compare import require
-from public_corpus import read_files
+from public_corpus import REVIEWED_ARTIFACT_HOLD, expect_refusal, read_files
 
 INVENTORY = Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json"
 PROJECT = "sentry-ruby-issue-repro"
@@ -158,10 +159,13 @@ def trial(binary, files, literals):
         "releases": {"rubygems:" + name: [item[2]] for name, item in literals.items()},
     }
     with tempfile.TemporaryDirectory() as work:
+        def invoke(*args):
+            return subprocess.run([binary, *args], input=json.dumps(snapshot).encode(),
+                                  cwd=work, env={}, timeout=30, capture_output=True)
+
         def run(*args):
-            proc = subprocess.run([binary, *args], input=json.dumps(snapshot).encode(),
-                                  cwd=work, env={}, timeout=30, capture_output=True, check=True)
-            require(not proc.stderr)
+            proc = invoke(*args)
+            require(proc.returncode == 0 and not proc.stderr)
             return json.loads(proc.stdout)
 
         extracted = run("extract")
@@ -182,11 +186,30 @@ def trial(binary, files, literals):
         require(group["name"] == "ruby-trial" and job["workspace"] == "." and job["manager"] == "bundler")
         require(len(job["updates"]) == len(expected) and all(u["dep"] in extracted for u in job["updates"]))
         require({u["dep"]["name"]: u["next"] for u in job["updates"]} == expected)
+        # The actual reviewed snapshot contains Gemfile.lock. The synthetic
+        # release catalog is not an independently regenerated lock, so the
+        # ordinary patch must be denied without output. Keep the exact
+        # original plan and independently computed expected Gemfile bytes.
+        expect_refusal(invoke("patch", group["name"]), REVIEWED_ARTIFACT_HOLD)
+        # A separate in-memory *unlocked* manifest control exercises the
+        # editor and its bytes, never a paired publication path. Requiring
+        # the same plan prevents changing the selected release or grouping.
+        snapshot["files"] = {"Gemfile": files["Gemfile"]}
+        require(run("plan") == report)
         require(run("patch", group["name"]) == {"Gemfile": text})
+        # Replanning the synthetic changed manifest is read-only. The
+        # original lock must still be rejected by independent graph evidence.
         snapshot["files"] = {**files, "Gemfile": text}
+        try:
+            evidence(snapshot["files"])
+        except ValueError:
+            pass
+        else:
+            raise ValueError("synthetic Gemfile unexpectedly matches original lock")
         again = run("plan")
         require(again["dependencies"] == len(literals) and not again["warnings"] and not again["groups"])
-        return dict(locked_groups=0, controlled_groups=1, edits=len(expected), followup_groups=0)
+        return dict(locked_groups=0, controlled_groups=1, locked_patch_held=1,
+                    unlocked_control_groups=1, edits=len(expected), followup_groups=0)
 
 
 def stale_edges(lock):

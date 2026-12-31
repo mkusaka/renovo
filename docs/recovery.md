@@ -509,3 +509,250 @@ interrupted package recovery for these reviewed unsigned local previews
 on this shared host. They do not establish signing, a production service
 restart, real deployment filesystem power-loss durability, other
 architectures or correctness of a later source revision.
+
+### Third-continuation hosted native recovery at exact main
+
+At `e655d34ea7800e1e4cbc9ab065bb2478751e18311cffd92222aaf9b5f588e1d1`,
+[CI #216](https://github.com/mkusaka/renovo/actions/runs/52980575307)
+completed both the
+[Ubuntu test job](https://github.com/mkusaka/renovo/actions/runs/52980575307/job/164038474754)
+and
+[SCM observation job](https://github.com/mkusaka/renovo/actions/runs/52980575307/job/164038475299)
+successfully: 1,617 Nextest tests passed, 34 skipped, 809 Python tests
+passed, package recovery, rootless/networkless/paired and independent
+offline package workers passed. The test job's separate archive and
+executable SHA-256 were
+`656d9fd32b8ee83dbf136c4e2fa32824960e9550e3ddd9948f2e8a60ca045058`
+and `fd36be2bcd150dc0950b066d19cb1766fdcc331b1ca4a62fee98d8e4b6e7974a`.
+Its actual interruption exit 72, wrong-pin refusal, restore, no
+second rename and unchanged source were observed in the runner output.
+
+[Native preview #75](https://github.com/mkusaka/renovo/actions/runs/52980575199)
+at the exact same revision completed both Ubuntu 24.04 architecture
+jobs, including the real interrupted native package replacement step:
+
+| Input | [x86-64](https://github.com/mkusaka/renovo/actions/runs/52980575199/job/164038474347) | [AArch64](https://github.com/mkusaka/renovo/actions/runs/52980575199/job/164038474999) |
+| --- | --- | --- |
+| Archive SHA-256 | `c4e74db899741adc60089c364a5fa123d2ab3133f739c625601007f085fb2537` | `de2d40fe527f58adcf1f100b9704a67bf30f52535ab9e81405cf4d3e861a2265` |
+| Executable SHA-256 | `fefb28b9635eccadc59d150699642c15f0b03d8e71a070dff4890548bd4e74a4` | `2d10284349b2685e627779b125a967d1dd1c9913eb460b6dab698e599da3d21b` |
+| Nextest pass/skip | 1,617 / 34 | 1,617 / 34 |
+| Python tests passed | 809 | 809 |
+| GLIBC maximum / DT_RELR required | 2.39 / false | 2.39 / false |
+| Interrupted exit / rejected wrong pin / restored | 72 / true / true | 72 / true / true |
+| Retried rename / source unchanged | false / true | false / true |
+
+Both native receipts shared SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`
+and the recovered mixed plan SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+Artifact upload, manual review, external signing and promotion jobs
+were skipped on that push; success here is actual unsigned native
+recovery evidence, not release authorization, a new live deployment
+or a general proof of power-loss durability.
+
+#### Fourth-continuation branch verification
+
+The [CI #217](https://github.com/mkusaka/renovo/actions/runs/52981016227)
+at `3da816c0241d171aa2363a84689b41e66c67c53b02dadd2b0774f81a85ea9986`
+completed its [test job](https://github.com/mkusaka/renovo/actions/runs/52981016227/job/164039915896)
+successfully: Nextest 1,641 passed/34 skipped, all 823 Python tests,
+mutation, shadow, scale, fuzz check, loopback TLS, paired process,
+rootless OCI/networkless isolation and offline npm/Cargo/Bundler workers
+passed. The actual packager-interruption result in that job was exit 72,
+wrong pin refused, original restored, idempotent retry with no rename,
+source unchanged. Its archive SHA-256 was
+`bfe4bd43b408376d5e4d827f0dd38203f1720e8e2c422247ade0e51d52521ab7`
+and its binary SHA-256 was
+`2e3bad4ba69f2ea8ca744b08164bd0d51636dacd1f17a24dac2791d691620365`.
+The shared SBOM and exact mixed-report hashes matched the prior
+revision's native recovery above. Branch-only SCM observation was
+skipped; it is not a main SCM observation result. Main fast-forwarded
+to the exact candidate, and the newly scheduled main
+[CI #218](https://github.com/mkusaka/renovo/actions/runs/52982444425),
+[Reference #80](https://github.com/mkusaka/renovo/actions/runs/52982444386)
+and [native preview #76](https://github.com/mkusaka/renovo/actions/runs/52982444426)
+were still running at the 14:33 UTC observation.
+
+### Fourth-continuation hosted native recovery and remaining comparison failures
+
+At main `3da816c0241d171aa2363a84689b41e66c67c53b02dadd2b0774f81a85ea9986`,
+[CI #218](https://github.com/mkusaka/renovo/actions/runs/52982444425)
+and [native preview #76](https://github.com/mkusaka/renovo/actions/runs/52982444426)
+succeeded. Both separate Ubuntu 24.04 native jobs completed 1,641
+Nextest tests (34 skipped), 823 Python tests, actual native package
+verification and the interrupted replacement rehearsal.
+
+| Input | [x86-64](https://github.com/mkusaka/renovo/actions/runs/52982444426/job/164044657431) | [AArch64](https://github.com/mkusaka/renovo/actions/runs/52982444426/job/164044658143) |
+| --- | --- | --- |
+| Archive SHA-256 | `5996ba8e3653299eaaad1c23ce20e8ea77b5516b367586d8e140d952d89f536a` | `c15855e3dff94c0fc9adcbdfe15670f9a1277d55daa1e9d72f534fe33f77be6e` |
+| Executable SHA-256 | `2c69855ab43125c69e6f09a4d79226ede09619ce6b7b9f26d93f64fdabec0475` | `df49288b41bfe50d20e034a81ee57ca33c4c25896cfd1943633a504f62109bfd` |
+| GLIBC maximum / DT_RELR required | 2.39 / false | 2.39 / false |
+| Interrupted exit / wrong pin refused / restored | 72 / true / true | 72 / true / true |
+| Retried rename / source unchanged | false / true | false / true |
+
+Both native jobs reported the common exact SBOM
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`
+and recovered exact mixed report
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+Signing/review/attestation jobs were skipped; these are unsigned
+native recovery observations, not successful signature or external
+deployment.
+
+The same commit's
+[Reference #80 compare](https://github.com/mkusaka/renovo/actions/runs/52982444386/job/164044657165)
+actually failed two independent stages:
+`ecosystem_literal_more_oracle.py` and `public_replay.py`.
+The local fixed-reference comparison of the first stage reproduced
+54 upstream and 104 native successful observations, but its hosted
+failure remains distinct and must be diagnosed, not relabeled as
+queued or passed. The runner used Node 24.22.3 and pnpm 11.29.1,
+different from the local Node 24.24.0. The earlier exact main
+`e655d34…` [Reference #79 compare](https://github.com/mkusaka/renovo/actions/runs/52980575192/job/164038474630)
+likewise actually failed `public_replay.py`. The other reference
+jobs were green, not the whole workflow.
+
+### Preserve reviewed Go/Cargo/Bundler companion holds in the public replay
+
+The previously frozen public corpus expected ordinary manifest-only
+edits even for projects with a real tracked companion lock. Once the
+production Go guard was strengthened, a reproduced local e655 replay
+passed 24 out of 27 stages: `public_corpus` and both Git SHA-1/SHA-256
+`public_branches` stages failed. The independent exact archived
+e655 scripts, Rust-equivalent wave3 executable
+`0a11d7d8ee5b276ce21172dcc8c2ca9c80f56c04cc788c63ce661b803e668b88`,
+pinned public corpus and prior independently identified Actions helper
+`b50c109ca580c53ce29d4b95c718e5c0758e06972ec9a66fad80cb726f7ad5ba`
+produced the [redacted local stage outcome](recovery-evidence/e655d34-public-replay-failed.json).
+This was a local reproduction, not reconstruction of the hosted
+failure's suppressed details. All other 24 stages succeeded there.
+
+The correction retains **exact** old plans and the strengthened
+production guard; no Rust production code is changed by this repair.
+Three Go fixtures retain their previous native plan bytes across the
+independently pinned pre-guard reference executable and both wave3/4
+native builds:
+
+| Fixed public project | Dependencies / groups | Exact original plan SHA-256 | Now-held / allowed ordinary patch |
+| --- | --- | --- | --- |
+| gtok | 6 / 6 | `054ee840b763c52341487024042d4fc6a7d3bf7600554a701ea2f072a662b2b4` | 5 / 1 |
+| modi | 23 / 19 | `baabc844c38f1e5a9928451f715417ae3435f7bcc8a5575f3bdaecafc3affb60` | 18 / 1 |
+| trending | 16 / 13 | `0392002bcf807933ecc144aae7329a82aca749c6bddb61901fe497f42cfdc504` | 12 / 1 |
+
+Every held group must return the exact artifact verification diagnostic,
+exit 1 and zero stdout for both native patch and branch. The corrected
+branch script observes refs, HEAD, physical index, worktree bytes and
+absence of added files after each refusal, not merely refusal status.
+Each positive toolchain patch must change precisely the single reviewed
+`go` or `toolchain go` version literal and no companion bytes.
+Full unfiltered provider comparison remains refused in the held Go
+scope, while the separately restricted, same complete manifest and
+sum inventory (non-toolchain releases set to their exact current
+values) independently compares all original extraction and exactly
+one permitted peer toolchain edit in each project. Recovery, stale
+retry, stage check, contested withdraw/restore and symbolic-ref cases
+are still exercised on the first actually applicable branch.
+
+Source repair
+`7aee93f843988f08af186ef7202a67ab19db629fc46bab31c9cc9fc559ced896`
+passed all nine corpus projects and both nine-project SHA-1/SHA-256
+branch runs on **each** fixed wave3 and wave4 executable (six actual
+commands, all exit 0, trusted Git 2.56.1 for the four branch commands).
+Each wave3/4 corpus preserved its 81 groups, with 35 deliberate Go
+module holds and 46 real allowed groups including three toolchain
+positives. The old permissive baseline executable was deliberately
+rejected on all three Go fixtures. The corrected public corpus/branch
+Python suites passed five and eleven tests, respectively, including
+negative controls for unexpected plan digest, generic provider failure,
+nonempty/wrong held output, ref/index/file mutation and modified
+toolchain bytes. The same exact archived repair and fixed wave4 debug
+binary SHA-256
+`07d9ecfccb9c5cbf0a8bce2479f3c010d37e5250dde7865e0725e2172ad5f67d`
+with the preserved older Actions helper completed **all 27 public
+replay stages** successfully (the
+[redacted run result](recovery-evidence/3da816c-public-replay-fixed.json)).
+This is local fixed-input evidence; the helper's later exact production
+build and the hosted workflows remain distinct.
+
+The subsequent production Cargo/Bundler counterpart guard requires a
+separate expectation update only on a revision where that guard
+exists. Independently pinned native wave4 and wave5 plans were again
+byte-identical for both reviewed fixtures:
+
+| Fixed project | Dependencies / groups | Unchanged plan SHA-256 | Wave5 ordinary hold / allowed |
+| --- | --- | --- | --- |
+| lunox | 2 / 2 | `e92373f40d36c3c654530c4340b79aa1b4d60f62e11d11010e06d06a617d1258` | 2 / 0 |
+| sentry-ruby-issue-repro | 9 / 5 | `7051461894bd194e1e49337862c7c1e961d0b1e8be08a921992cedcf4cdc36e3` | 5 / 0 |
+
+The positive independent read-only provider audit for these two
+projects still compares every original dependency, two/five groups
+and two/five intermediate manifest edits; this is not permission to
+publish a stale lock. All seven ordinary patch and branch calls must
+instead return the exact paired verification hold and leave the
+complete local state unchanged. The five-file follow-up
+`cbd026dcc926c5a8fa87e7643133755cb0fd7ebb7d94db8499255b57a3e558b4`
+passed all nine public corpus projects and both nine-project branch
+replays (SHA-1/SHA-256, Git 2.56.1) on the exact retained
+wave5 production binary
+`7572c6b9d17152e7b2305d8cb36bc401dfe96026061c069d4d0f3e2e2db6013d`.
+The same 81 groups now contain 42 reviewed artifact holds and 39
+ordinary allowed groups; independent paired artifact routes retain
+their separate positive tests. All six and twelve targeted Python
+corpus/branch tests passed, including guards against inaccurate
+read-only peer counts or a branch attempt changing protected state.
+
+The same retained wave5 production executable with the corrected
+corpus/branch driver overlays initially completed
+[26 of 27 replay stages](recovery-evidence/83b578e-public-replay-before-ruby-fix.json).
+The single additional failure, `public_ruby_lock`, also expected a
+manifest-only controlled patch while the tracked Gemfile.lock existed.
+Its independent historical graph and mutation checks must not be
+weakened.
+
+The follow-up
+`fcc52c48fe0cc9ee3b1c3b6d4ad4af4aa7e90422b204e784b1b60c878ec9da01`
+preserves the complete historical locked snapshot and every independent
+Ruby count. The locked ordinary patch must be denied with the exact
+paired verification hold; a **separate in-memory unlocked** manifest
+control must produce the same plan and exact independently derived
+Gemfile bytes. The original locked envelope is separately rejected as
+stale by graph evidence after the synthetic manifest change, and the
+follow-up is a read-only replan, not a publication. No paired verified
+branch or production guard was weakened. The
+[actual direct corrected Ruby result](recovery-evidence/83b578e-public-ruby-lock-fixed.json)
+on the same exact wave5 executable and pinned upstream contained:
+21 direct dependencies, 89 specs, all 122 stale edges rejected,
+nine literals and independently checked manifest edits, initial locked
+groups zero, controlled plan/locked hold/unlocked control each one,
+follow-up groups zero, and actual reference shadow differences zero,
+warnings zero, over-budget false (median 39.314 ms, RSS 23,956 KiB).
+All nine Ruby Python regression tests passed with explicit negative
+controls for a permissive locked patch or changed unlocked plan/bytes.
+The separately required paired reviewed Cargo/Bundler branch routes
+retain their own native executable verification.
+
+A reference-wrapper diagnostic correction
+`eee9be7eb6b36f0510682ac1cdc4653e0a58602e5b7679ae37cc3af8e0277f74`
+reconstructs only the fixed replay's stage ordinal/name and numeric
+exit/signal/timeout classification after strictly validating the entire
+bounded JSON (unique keys, exact roster, known status and failure
+types). It does not emit any failed subprocess output or private
+command details. Both Python replay (14 tests) and Reference driver
+(8 tests) passed, including malformed/duplicate/unrecognized JSON
+and injected extra-output controls. The actual prior e655 redacted
+result reconstructs only public_corpus stage 1 exit 1 and branch
+stages 25/26 exit 1. Failure still fails the reference gate.
+
+The final corrected wave5 public replay then completed **27 / 27
+stages successfully**, empty failure map and exit 0, using exact fixed
+production binary `7572c6b9…`, pinned reference/corpus and source
+`83b578e3` with the reviewed public fixture/Ruby/diagnostic overlays
+`7aee93f8`, `cbd026dc`, `eee9be7e`, `fcc52c48`. All public corpus,
+Ruby, Git SHA-1/SHA-256 branch, and performance stages passed in a
+single invocation. The older independently identified helper
+`b50c109c…` was used unchanged and is explicitly not a newly rebuilt
+wave5 Actions helper. The [final local result](recovery-evidence/83b578e-public-replay-final.json)
+has SHA-256
+`999d00bd370d9ca98e4aafd73df0cc435e4267e6a1d7103759f9c521c689f6d0`.
+The exact latest integrated/hosted reference run, independent
+same-source helper build and the separate hosted more-ecosystem
+comparison failure still require their own evidence.

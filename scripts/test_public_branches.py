@@ -263,3 +263,113 @@ class ContestedMove(unittest.TestCase):
                 self.assertEqual(run.call_count, 4)
         with patch.object(branches.subprocess, "run", return_value=lost), self.assertRaises(ValueError):
             move()
+
+
+class GuardedGoRefusal(unittest.TestCase):
+    def test_held_go_requires_exact_refusal_and_no_git_or_file_mutation(self):
+        import hashlib
+        files = {"go.mod": "module demo\n\ntoolchain go1.25.0\n", "go.sum": "fixture\n"}
+        module = dict(file="go.mod", manager="gomod", datasource="go", name="demo", current="v1.2.3")
+        tool = dict(file="go.mod", manager="gomod", datasource="golang-version", name="go", current="1.25.0")
+
+        def group(name, dep, target):
+            return {"name": name, "checked_files": ["go.mod"], "jobs": [{
+                "manager": "gomod", "workspace": ".", "updates": [{"dep": dep, "next": target}],
+            }]}
+
+        plan = {"warnings": [], "groups": [group("held", module, "v1.2.4"), group("safe", tool, "1.25.1")]}
+        digest = hashlib.sha256(json.dumps(plan).encode()).hexdigest()
+
+        class ReachedPositive(Exception):
+            pass
+
+        for fault in [None, "plan-drift", "patch-success", "patch-output", "branch-reason",
+                      "branch-ref-write", "branch-file-write", "branch-new-file"]:
+            with self.subTest(fault=fault):
+                calls = []
+
+                def dispatch(argv, **options):
+                    if argv[0] == "git":
+                        return RUN(argv, **options)
+                    self.assertEqual(argv[0], CLI)
+                    args = argv[1:]
+                    calls.append(tuple(args))
+                    if args[0] == "extract":
+                        return subprocess.CompletedProcess(argv, 0, json.dumps([module, tool]).encode())
+                    if args[0] == "plan":
+                        return subprocess.CompletedProcess(argv, 0,
+                            json.dumps({**plan, "extra": 1} if fault == "plan-drift" else plan).encode())
+                    if args[:2] == ("patch", "safe"):
+                        raise ReachedPositive()
+                    self.assertEqual(args[1], "held")
+                    if args[0] == "patch" and fault == "patch-success":
+                        return subprocess.CompletedProcess(argv, 0, b"{}")
+                    if args[0] == "patch" and fault == "patch-output":
+                        return subprocess.CompletedProcess(argv, 1, b"{}", branches.GO_ARTIFACT_HOLD)
+                    if args[0] == "branch":
+                        root = options["cwd"]
+                        if fault == "branch-reason":
+                            return subprocess.CompletedProcess(argv, 1, b"", b"unexpected\n")
+                        if fault == "branch-ref-write":
+                            RUN(["git", "update-ref", "refs/heads/unexpected", args[2]], cwd=root,
+                                env=options["env"], check=True, capture_output=True)
+                        if fault == "branch-file-write":
+                            (root / "go.sum").write_text("changed")
+                        if fault == "branch-new-file":
+                            (root / "unexpected").write_text("changed")
+                    return subprocess.CompletedProcess(argv, 1, b"", branches.GO_ARTIFACT_HOLD)
+
+                expected = ReachedPositive if fault is None else ValueError
+                with patch.object(branches.subprocess, "run", side_effect=dispatch), self.assertRaises(expected):
+                    branches.trial(CLI, files, go_plan_sha256=digest, expected_holds=1)
+                if fault is None:
+                    self.assertEqual([call[0:2] for call in calls[-3:]],
+                                     [("patch", "held"), ("branch", "held"), ("patch", "safe")])
+
+    def test_reviewed_companion_holds_every_ordinary_branch_and_keeps_refs(self):
+        import hashlib
+        for manifest, lock, manager, datasource in [
+                ("Cargo.toml", "Cargo.lock", "cargo", "crate"),
+                ("Gemfile", "Gemfile.lock", "bundler", "rubygems")]:
+            files = {manifest: "fixture", lock: "lock fixture"}
+            dep = dict(file=manifest, manager=manager, datasource=datasource, name="demo", current="1.2.3")
+            plan = {"warnings": [], "groups": [{
+                "name": "held", "checked_files": [manifest], "jobs": [{
+                    "manager": manager, "workspace": ".", "updates": [{"dep": dep, "next": "1.2.4"}],
+                }],
+            }]}
+            digest = hashlib.sha256(json.dumps(plan).encode()).hexdigest()
+            for fault in [None, "patch-success", "branch-ref-write", "branch-file-write", "wrong-count"]:
+                with self.subTest(manager=manager, fault=fault):
+                    calls = []
+
+                    def dispatch(argv, **options):
+                        if argv[0] == "git":
+                            return RUN(argv, **options)
+                        self.assertEqual(argv[0], CLI)
+                        args = argv[1:]
+                        calls.append(args[0])
+                        if args[0] in ("extract", "plan"):
+                            payload = [dep] if args[0] == "extract" else plan
+                            return subprocess.CompletedProcess(argv, 0, json.dumps(payload).encode())
+                        self.assertEqual(args[1], "held")
+                        if args[0] == "patch" and fault == "patch-success":
+                            return subprocess.CompletedProcess(argv, 0, b"{}")
+                        if args[0] == "branch":
+                            root = options["cwd"]
+                            if fault == "branch-ref-write":
+                                RUN(["git", "update-ref", "refs/heads/unexpected", args[2]], cwd=root,
+                                    env=options["env"], check=True, capture_output=True)
+                            if fault == "branch-file-write":
+                                (root / lock).write_text("changed")
+                        return subprocess.CompletedProcess(argv, 1, b"", branches.REVIEWED_ARTIFACT_HOLD)
+
+                    with patch.object(branches.subprocess, "run", side_effect=dispatch):
+                        if fault is None:
+                            self.assertEqual(branches.trial(CLI, files, reviewed_plan_sha256=digest,
+                                                           expected_holds=1), 0)
+                            self.assertEqual(calls, ["extract", "plan", "patch", "branch"])
+                        else:
+                            with self.assertRaises(ValueError):
+                                branches.trial(CLI, files, reviewed_plan_sha256=digest,
+                                              expected_holds=2 if fault == "wrong-count" else 1)

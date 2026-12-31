@@ -2,6 +2,8 @@
 mod buildpacks;
 mod cocoapods;
 mod galaxy;
+mod gradle;
+pub use gradle::review as gradle_review;
 mod helm;
 mod identity;
 mod metadata;
@@ -33,7 +35,9 @@ pub fn releases_for(datasource: &str, package: &str, body: &[u8]) -> Result<Vec<
 
 /// Preserve the order needed by the Docker planner. Repeated tags keep
 /// their final position because equal-ranked spellings select the last
-/// eligible observation. Other sources retain their inventory behavior.
+/// eligible observation. Gradle excludes snapshot/nightly channels and
+/// rejects a broken release requiring absent deprecation context. Other
+/// sources retain their inventory behavior.
 pub fn planning_releases_for(
     datasource: &str,
     package: &str,
@@ -867,6 +871,7 @@ fn parse(
             }
         }
         "docker" => return docker_releases(&data, mode),
+        "gradle-version" if mode == Mode::Planning => return gradle::planning_names(&data),
         "github-tags" | "gitlab-tags" | "gitea-tags" | "forgejo-tags" | "rubygems" | "crate"
         | "node-version" | "golang-version" | "gradle-version" => {
             let (rows, field) = match datasource {

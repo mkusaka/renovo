@@ -102,8 +102,18 @@ fn run() -> Result<(), String> {
         check_sandbox_launcher()?;
         return supervised(mode, std::path::Path::new(&args[1]));
     }
+    if command == Some("inspect-gradle-version-metadata") && args.len() == 1 {
+        let error = "invalid reviewed Gradle metadata";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&renovo::registry::gradle_review::inspect(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-pip-hashes") && args.len() == 1 {
         return output(&renovo::lockfile::pip::inspect(io::stdin().lock())?);
+    }
+    if command == Some("inspect-pip-hash-set") && args.len() == 1 {
+        return output(&renovo::lockfile::pip::hash_set::inspect(
+            io::stdin().lock(),
+        )?);
     }
     if command == Some("verify-cargo-graph") && args.len() == 1 {
         return output(&renovo::lockfile::cargo::graph::read_report(
@@ -386,6 +396,7 @@ fn run() -> Result<(), String> {
                     | "verify-gradle"
                     | "branch-gradle"
                     | "verify-pip-hashes"
+                    | "verify-pip-hash-set"
                     | "branch-pip-hashes"
                     | "branch-cargo-update"
                     | "verify-cargo-update"
@@ -441,6 +452,9 @@ fn run() -> Result<(), String> {
                 name,
                 base,
                 command == Some("branch-gradle"),
+            )?),
+            Some("verify-pip-hash-set") => output(&renovo::lockfile::pip::hash_set::verify(
+                &bytes, name, base,
             )?),
             Some("verify-pip-hashes" | "branch-pip-hashes") => {
                 output(&renovo::publish::pip_hashes(
@@ -1034,6 +1048,9 @@ fn run() -> Result<(), String> {
             .iter()
             .find(|g| args[1].to_str() == Some(g.name.as_str()))
             .ok_or("unknown group")?;
+        if artifacts.is_none() {
+            renovo::publish::check_unpaired_solver_companions(group, &input.files)?;
+        }
         let staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
         if command == Some("patch") {
             return output(&staged);

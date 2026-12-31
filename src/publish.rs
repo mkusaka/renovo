@@ -74,6 +74,7 @@ fn ordinary_solver_artifact(file: &str) -> bool {
         .unwrap_or_default()
         .trim_end_matches(['.', ' ']);
     LOCKS.iter().any(|lock| name.eq_ignore_ascii_case(lock))
+        || providers::solver_companions::artifact(file)
 }
 
 fn check_path(file: &str) -> Result<(), String> {
@@ -119,8 +120,12 @@ fn transform(
         }
         custom.edit(current, update)?
     } else {
-        let native =
-            providers::edit_scoped(current, update, providers::bun_scope(&dep.file, files))?;
+        let native = providers::edit_scoped(
+            current,
+            update,
+            providers::bun_scope(&dep.file, files),
+            true,
+        )?;
         observe(current, update, &native)?;
         native
     };
@@ -128,6 +133,13 @@ fn transform(
         return Err("empty manifest edit".into());
     }
     Ok(changed)
+}
+
+/// The plain patch and branch CLI has no independent Cargo/Bundler lock
+/// review. Internal reconstructors remain pure transformations so explicit
+/// paired lock paths can produce and then verify their manifest proposals.
+pub fn check_unpaired_solver_companions(group: &Group, files: &Files) -> Result<(), String> {
+    providers::reviewed_companions::ordinary(group, files)
 }
 
 /// Dry runs need the paths and evidence that every edit succeeds. The
@@ -190,6 +202,7 @@ pub(crate) fn reconstruct_observed(
     providers::nuget::check(group, files)?;
     providers::go_companion::check(group, files)?;
     crate::lockfile::gradle::guard::ordinary(group, files)?;
+    providers::solver_companions::check(group, files)?;
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for update in &group.updates {

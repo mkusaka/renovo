@@ -1,0 +1,602 @@
+//! Ordinary manifests and custom lock edits must not publish stale unmodeled artifacts.
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Output, Stdio},
+};
+
+const HOLD: &[u8] = b"renovo: solver companion artifact requires paired verification\n";
+const DIRECT: &[u8] = b"renovo: lock artifact requires paired verification\n";
+const LAYOUT: &[u8] = b"renovo: unsupported project layout\n";
+const STAGE: &[u8] = b"renovo: remote state differs from approval\n";
+
+fn write(root: &Path, path: &str, source: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, source).unwrap();
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgSign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+fn cli(root: &Path, args: &[&str], value: Option<&Value>) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|value| ("LLVM_PROFILE_FILE", value)))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if let Some(value) = value {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(value).unwrap())
+            .unwrap();
+    } else {
+        drop(child.stdin.take());
+    }
+    child.wait_with_output().unwrap()
+}
+
+fn ok(output: Output) -> Value {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn hold(output: Output, diagnostic: &[u8]) {
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stderr, diagnostic);
+    assert!(output.stdout.is_empty());
+}
+
+fn init(root: &Path, object: &str) -> String {
+    git(
+        root,
+        &[
+            "init",
+            "-q",
+            "-b",
+            "main",
+            &format!("--object-format={object}"),
+        ],
+    );
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "base"]);
+    git(root, &["rev-parse", "HEAD"])
+}
+
+fn stage_restore(root: &Path, base: &str, path: &str, replacement: &str, diagnostic: &[u8]) {
+    write(root, path, replacement);
+    git(root, &["add", path]);
+    let tree = git(root, &["write-tree"]);
+    let commit = git(
+        root,
+        &["commit-tree", &tree, "-p", base, "-m", "unreviewed fixture"],
+    );
+    let candidate = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    git(root, &["update-ref", &candidate, &commit]);
+    hold(
+        cli(root, &["stage-check", base, &tree, &commit], None),
+        STAGE,
+    );
+    assert!(
+        cli(root, &["withdraw-local", base, &tree, &commit], None)
+            .status
+            .success()
+    );
+    hold(
+        cli(root, &["restore-local", base, &tree, &commit], None),
+        diagnostic,
+    );
+    assert_eq!(git(root, &["rev-parse", &recovery]), commit);
+    assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
+}
+
+fn sample(path: &str, contents: &str, key: &str) -> Value {
+    json!({"files":{(path):contents},"config":"{groupName:'weekly'}","releases":{(key):["1.4.5"]}})
+}
+
+const COMPOSER: &str = "{\"require\":{\"org/widget\":\"^1.2.3\"}}\n";
+const PYTHON: &str = "[project]\ndependencies=['bar==1.2.3']\n";
+const POETRY: &str = "[tool.poetry.dependencies]\nwidget='^1.2.3'\n";
+const PIPENV: &str = "[packages]\nabc='==1.2.3'\n";
+const PIXI: &str = "[dependencies]\nwidget='==1.2.3'\n";
+const HELM: &str = "dependencies:\n- name: sample\n  version: 1.2.3\n";
+
+#[test]
+fn companion_locks_are_readable_but_prevent_stale_ordinary_writes_even_when_omitted() {
+    for (object, path, source, release, marker) in [
+        (
+            "sha1",
+            "composer.json",
+            COMPOSER,
+            "packagist:org/widget",
+            "composer.lock",
+        ),
+        (
+            "sha256",
+            "python/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "uv.lock",
+        ),
+        (
+            "sha1",
+            "py/member/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "py/uv.lock",
+        ),
+        (
+            "sha256",
+            "poetry/pyproject.toml",
+            POETRY,
+            "pypi:widget",
+            "poetry/poetry.lock",
+        ),
+        (
+            "sha1",
+            "poetry/pyproject.toml",
+            POETRY,
+            "pypi:widget",
+            "poetry/pyproject.lock",
+        ),
+        (
+            "sha256",
+            "python/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "python/pdm.lock",
+        ),
+        (
+            "sha1",
+            "python/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "python/pixi.lock",
+        ),
+        ("sha256", "Pipfile", PIPENV, "pypi:abc", "Pipfile.lock"),
+        ("sha1", "pixi.toml", PIXI, "conda:widget", "pixi.lock"),
+        (
+            "sha256",
+            "charts/app/Chart.yaml",
+            HELM,
+            "helm:sample",
+            "charts/app/Chart.lock",
+        ),
+        (
+            "sha1",
+            "legacy/requirements.yaml",
+            HELM,
+            "helm:sample",
+            "legacy/requirements.lock",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, "{}\n");
+        let base = init(root, object);
+        let omitted = sample(path, source, release);
+        let mut complete = omitted.clone();
+        complete["files"][marker] = "{}\n".into();
+        let plan = ok(cli(root, &["plan"], Some(&complete)));
+        assert_eq!(plan["groups"].as_array().unwrap().len(), 1, "{path}");
+        hold(cli(root, &["patch", "weekly"], Some(&complete)), HOLD);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&complete)),
+            HOLD,
+        );
+        // Remove the marker from the working directory and the caller's
+        // snapshot. It still exists in the independently committed base.
+        fs::remove_file(root.join(marker)).unwrap();
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&omitted)),
+            LAYOUT,
+        );
+        assert!(!git(root, &["show-ref"]).contains("refs/heads/renovo/"));
+        stage_restore(root, &base, path, &source.replace("1.2.3", "1.4.5"), LAYOUT);
+    }
+}
+
+#[test]
+fn unrelated_or_descendant_locks_do_not_block_supported_independent_edits() {
+    for (path, source, release, marker) in [
+        (
+            "apps/a/composer.json",
+            COMPOSER,
+            "packagist:org/widget",
+            "apps/b/composer.lock",
+        ),
+        (
+            "apps/a/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "apps/a-old/uv.lock",
+        ),
+        (
+            "apps/a/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "apps/a/sub/uv.lock",
+        ),
+        (
+            "apps/a/pyproject.toml",
+            PYTHON,
+            "pypi:bar",
+            "apps/poetry.lock",
+        ),
+        ("apps/a/Pipfile", PIPENV, "pypi:abc", "apps/b/Pipfile.lock"),
+        (
+            "charts/a/Chart.yaml",
+            HELM,
+            "helm:sample",
+            "charts/b/Chart.lock",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, "{}\n");
+        let base = init(root, "sha1");
+        let mut input = sample(path, source, release);
+        input["files"][marker] = "{}\n".into();
+        assert!(
+            cli(root, &["patch", "weekly"], Some(&input))
+                .status
+                .success(),
+            "{path} {marker}"
+        );
+        let branch = ok(cli(root, &["branch", "weekly", &base], Some(&input)));
+        let commit = branch["commit"].as_str().unwrap();
+        let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        assert!(
+            cli(root, &["stage-check", &base, &tree, commit], None)
+                .status
+                .success()
+        );
+    }
+}
+
+fn custom(path: &str) -> Value {
+    let config = json!({"customManagers":[{"customType":"regex",
+        "managerFilePatterns":["/(?:composer\\.lock|pipfile\\.lock|poetry\\.lock|pyproject\\.lock|pdm\\.lock|uv\\.lock|pixi\\.lock|chart\\.lock|requirements\\.lock)[. ]*$/i"],
+        "matchStrings":["version=(?<currentValue>[0-9.]+)"],"depNameTemplate":"fixture/alpha",
+        "datasourceTemplate":"github-tags","versioningTemplate":"semver"}],
+        "packageRules":[{"matchManagers":["custom.regex"],"groupName":"weekly"}]});
+    json!({"files":{(path):"version=1.2.3\n"},"config":config.to_string(),"releases":{"github-tags:fixture/alpha":["1.4.5"]}})
+}
+
+#[test]
+fn direct_custom_lock_edits_keep_extraction_but_not_ordinary_authority() {
+    let paths = [
+        "composer.lock",
+        "Pipfile.lock",
+        "poetry.lock",
+        "nested/pyproject.lock",
+        "nested/pdm.lock",
+        "uv.lock",
+        "pixi.lock",
+        "chart/Chart.lock",
+        "legacy/requirements.lock",
+        "nested/case/pdm.LOCK",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for path in paths {
+        write(root, path, "version=1.2.3\n");
+    }
+    let base = init(root, "sha1");
+    for path in paths {
+        let input = custom(path);
+        assert_eq!(
+            ok(cli(root, &["extract"], Some(&input)))
+                .as_array()
+                .unwrap()
+                .len(),
+            1,
+            "{path}"
+        );
+        hold(cli(root, &["plan"], Some(&input)), DIRECT);
+        hold(cli(root, &["patch", "weekly"], Some(&input)), DIRECT);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&input)),
+            DIRECT,
+        );
+    }
+    assert!(git(root, &["status", "--porcelain"]).is_empty());
+    for path in ["nested/pdm.lock", "chart/Chart.lock", "composer.lock"] {
+        stage_restore(root, &base, path, "version=1.4.5\n", DIRECT);
+        // Disposable fixture only: restore its index/worktree for the next case.
+        git(root, &["reset", "--hard", &base]);
+    }
+}
+
+const REVIEWED_HOLD: &[u8] = b"renovo: Cargo or Bundler lock requires paired verification\n";
+const CARGO: &str = "[dependencies]\nwidget = \"1.2.3\"\n";
+const BUNDLE: &str = "gem 'rack', '~> 1.2.3'\n";
+
+fn reviewed_sample(path: &str, source: &str, release: &str) -> Value {
+    let mut value = sample(path, source, release);
+    value["config"] =
+        "{groupName:'weekly',packageRules:[{matchManagers:['bundler'],rangeStrategy:'bump'}]}"
+            .into();
+    value
+}
+
+#[test]
+fn cargo_and_bundler_ordinary_writes_hold_the_actual_owner_without_disabling_plan() {
+    for (object, path, source, release, marker) in [
+        ("sha1", "Cargo.toml", CARGO, "crate:widget", "Cargo.lock"),
+        (
+            "sha256",
+            "app/member/Cargo.toml",
+            CARGO,
+            "crate:widget",
+            "Cargo.lock",
+        ),
+        (
+            "sha1",
+            "app/member/Cargo.toml",
+            CARGO,
+            "crate:widget",
+            "app/Cargo.lock",
+        ),
+        ("sha256", "Gemfile", BUNDLE, "rubygems:rack", "Gemfile.lock"),
+        (
+            "sha1",
+            "app/Gemfile",
+            BUNDLE,
+            "rubygems:rack",
+            "Gemfile.lock",
+        ),
+        (
+            "sha256",
+            "app/Gemfile",
+            BUNDLE,
+            "rubygems:rack",
+            "app/Gemfile.lock",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, "# reviewed fixture lock\n");
+        let base = init(root, object);
+        let omitted = reviewed_sample(path, source, release);
+        let mut complete = omitted.clone();
+        complete["files"][marker] = "# reviewed fixture lock\n".into();
+        let plan = ok(cli(root, &["plan"], Some(&complete)));
+        assert_eq!(plan["groups"].as_array().unwrap().len(), 1);
+        hold(
+            cli(root, &["patch", "weekly"], Some(&complete)),
+            REVIEWED_HOLD,
+        );
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&complete)),
+            REVIEWED_HOLD,
+        );
+        // Git checks the actual committed owner, even when the independent
+        // caller and current worktree omit the old lock.
+        fs::remove_file(root.join(marker)).unwrap();
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&omitted)),
+            REVIEWED_HOLD,
+        );
+        stage_restore(
+            root,
+            &base,
+            path,
+            &source.replace("1.2.3", "1.4.5"),
+            REVIEWED_HOLD,
+        );
+    }
+}
+
+#[test]
+fn unrelated_cargo_locks_and_non_root_bundler_ancestors_do_not_block_independent_edits() {
+    for (path, source, release, marker) in [
+        (
+            "a/member/Cargo.toml",
+            CARGO,
+            "crate:widget",
+            "a/member-old/Cargo.lock",
+        ),
+        (
+            "a/member/Cargo.toml",
+            CARGO,
+            "crate:widget",
+            "a/member/sub/Cargo.lock",
+        ),
+        (
+            "ruby/app/Gemfile",
+            BUNDLE,
+            "rubygems:rack",
+            "ruby/Gemfile.lock",
+        ),
+        (
+            "ruby/app/Gemfile",
+            BUNDLE,
+            "rubygems:rack",
+            "ruby/app-old/Gemfile.lock",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, "# unrelated fixture lock\n");
+        let base = init(root, "sha1");
+        let mut input = reviewed_sample(path, source, release);
+        input["files"][marker] = "# unrelated fixture lock\n".into();
+        assert!(
+            cli(root, &["patch", "weekly"], Some(&input))
+                .status
+                .success()
+        );
+        let branch = ok(cli(root, &["branch", "weekly", &base], Some(&input)));
+        let commit = branch["commit"].as_str().unwrap();
+        let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        assert!(
+            cli(root, &["stage-check", &base, &tree, commit], None)
+                .status
+                .success()
+        );
+    }
+}
+
+fn cargo_lock(version: &str, checksum: &str) -> String {
+    format!(
+        r#"version = 4
+
+[[package]]
+name = "demo"
+version = "{version}"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "{checksum}"
+
+[[package]]
+name = "probe"
+version = "0.1.0"
+dependencies = [
+ "demo",
+]
+"#
+    )
+}
+
+fn bundle_lock(version: &str, checksum: &str) -> String {
+    format!(
+        "GEM\n  remote: https://rubygems.org/\n  specs:\n    demo ({version})\n    extra (2.0.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  demo (= {version})\n  extra (= 2.0.0)\n\nCHECKSUMS\n  demo ({version}) sha256={checksum}\n  extra (2.0.0) sha256={}\n\nBUNDLED WITH\n   2.6.1\n",
+        "c".repeat(64)
+    )
+}
+
+#[test]
+fn independently_reviewed_sibling_cargo_and_bundler_pairs_keep_local_and_stage_contract() {
+    let cargo_manifest = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\ndemo = \"1.0.0\"\n";
+    let bundle_manifest =
+        "source 'https://rubygems.org'\n\ngem 'demo', '1.0.0'\ngem \"extra\", \"2.0.0\"\n";
+    let old_checksum = "a".repeat(64);
+    let new_checksum = "b".repeat(64);
+    for (manager, manifest, source, root_lock, sibling, old, new, releases) in [
+        (
+            "cargo",
+            "app/Cargo.toml",
+            cargo_manifest,
+            "Cargo.lock",
+            "app/Cargo.lock",
+            cargo_lock("1.0.0", &old_checksum),
+            cargo_lock("1.1.0", &new_checksum),
+            json!({"crate:demo":["1.1.0"]}),
+        ),
+        (
+            "bundler",
+            "app/Gemfile",
+            bundle_manifest,
+            "Gemfile.lock",
+            "app/Gemfile.lock",
+            bundle_lock("1.0.0", &old_checksum),
+            bundle_lock("1.1.0", &new_checksum),
+            json!({"rubygems:demo":["1.1.0"],"rubygems:extra":["2.0.0"]}),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, manifest, source);
+        write(root, sibling, &old);
+        // Nearest sibling wins over an actual other ancestor/fallback lock.
+        write(root, root_lock, "# separate ancestor fixture\n");
+        let base = init(root, "sha1");
+        let input = json!({"snapshot":{"revision":base,"config":"{groupName:'weekly'}","files":{(manifest):source,(sibling):old},"releases":releases},
+             "candidates":{(sibling):new},"trusted":[{"manager":manager,"file":manifest,"package":"demo","version":"1.1.0","checksum":new_checksum}]});
+        let branch = ok(cli(root, &["branch-locked", "weekly", &base], Some(&input)));
+        let commit = branch["commit"].as_str().unwrap();
+        let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        assert_eq!(
+            git(root, &["show", &format!("{commit}:{manifest}")]),
+            source.replace("1.0.0", "1.1.0").trim()
+        );
+        assert_eq!(
+            git(root, &["show", &format!("{commit}:{sibling}")]),
+            new.trim()
+        );
+        assert_eq!(
+            git(root, &["show", &format!("{commit}:{root_lock}")]),
+            "# separate ancestor fixture"
+        );
+        assert!(
+            cli(root, &["stage-check", &base, &tree, commit], None)
+                .status
+                .success()
+        );
+        assert!(
+            cli(root, &["withdraw-local", &base, &tree, commit], None)
+                .status
+                .success()
+        );
+        assert!(
+            cli(root, &["restore-local", &base, &tree, commit], None)
+                .status
+                .success()
+        );
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
+    }
+}
+
+#[test]
+fn changing_a_non_owner_ancestor_lock_cannot_substitute_for_the_nearest_cargo_pair() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "app/Cargo.toml", CARGO);
+    write(root, "app/Cargo.lock", "# nearest owner\n");
+    write(root, "Cargo.lock", "# unrelated ancestor\n");
+    let base = init(root, "sha1");
+    // Construct only a disposable stale Git candidate with a root lock
+    // edit and the member manifest edit, intentionally omitting its owner.
+    write(root, "Cargo.lock", "# wrong changed lock\n");
+    git(root, &["add", "Cargo.lock"]);
+    stage_restore(
+        root,
+        &base,
+        "app/Cargo.toml",
+        &CARGO.replace("1.2.3", "1.4.5"),
+        REVIEWED_HOLD,
+    );
+}

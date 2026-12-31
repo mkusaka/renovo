@@ -51,6 +51,8 @@ REQUIRED_STEPS = {
         "Compare reviewed npm lock-only artifacts with fixed npm",
         "Compare reviewed Go leaf checksums with the fixed Go SDK",
         "Compare reviewed Terraform mirror locks with the fixed Terraform CLI",
+        "Compare reviewed Pip and uv artifacts with fixed offline tools",
+        "Compare reviewed Cargo owner locks with the official offline toolchain",
         "Measure accepted and rejected provider inventories",
         "Rehearse private workers and lost publication responses with synthetic tools",
         "Run cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored",

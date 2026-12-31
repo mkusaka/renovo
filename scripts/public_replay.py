@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -143,7 +144,67 @@ def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None, int
                     stages=results, failures=failures, passed=sum(v == "passed" for v in results.values()))
 
 
+SUMMARY_LIMIT = 32 * 1024
+
+
+def failure_summary(raw):
+    """Parse only the bounded fixed replay result; never relay failed logs."""
+    if len(raw) > SUMMARY_LIMIT:
+        raise ValueError("oversized replay result")
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate replay key")
+        return result
+
+    report = json.loads(raw, object_pairs_hook=unique)
+    if (not isinstance(report, dict)
+            or set(report) != {"schema", "binary_sha256", "helper_sha256", "stages", "failures", "passed"}
+            or type(report["schema"]) is not int or report["schema"] != 1
+            or not all(isinstance(report[k], str) and re.fullmatch(r"[0-9a-f]{64}", report[k])
+                       for k in ("binary_sha256", "helper_sha256"))):
+        raise ValueError("invalid replay result")
+    names = [name for name, _, _ in stages(None, None, None, None, None)]
+    observed, failures = report["stages"], report["failures"]
+    if (not isinstance(observed, dict) or set(observed) != set(names)
+            or any(value not in ("passed", "failed") for value in observed.values())
+            or not isinstance(failures, dict) or not failures
+            or set(failures) != {name for name in names if observed[name] == "failed"}
+            or type(report["passed"]) is not int or report["passed"] != len(names) - len(failures)):
+        raise ValueError("invalid replay stages")
+    summary = []
+    for index, name in enumerate(names, 1):
+        if name not in failures:
+            continue
+        detail = failures[name]
+        if not isinstance(detail, dict) or len(detail) != 1:
+            raise ValueError("invalid replay failure")
+        kind, value = next(iter(detail.items()))
+        if kind == "driver_error" and value is True:
+            label, value = "driver", 1
+        elif type(value) is int and kind == "exit_code" and 1 <= value <= 255:
+            label = "exit"
+        elif type(value) is int and kind == "signal" and 1 <= value <= 127:
+            label = "signal"
+        elif type(value) is int and kind == "timeout_seconds" and value == STAGE_SECONDS:
+            label = "timeout"
+        else:
+            raise ValueError("invalid replay failure code")
+        summary.append(f"{index} {name} {label} {value}")
+    return summary
+
+
 def main():
+    # Used only by the trusted Reference wrapper on a failing stage.
+    # Validate the complete result before emitting any reconstructed field.
+    if sys.argv[1:] == ["--failure-summary"]:
+        try:
+            lines = failure_summary(sys.stdin.buffer.read(SUMMARY_LIMIT + 1))
+        except (OSError, ValueError, TypeError):
+            return 2
+        print("\n".join(lines))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("binary", "actions-helper", "corpus", "npm-corpus", "renovate-root"):
         parser.add_argument("--" + option, type=Path, required=True)

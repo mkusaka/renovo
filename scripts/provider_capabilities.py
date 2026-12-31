@@ -73,7 +73,7 @@ VERSION_TESTS = {
     "pep440": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable pip equality literal"),
     "maven": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable Maven coordinate version"),
     "gradle": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable Gradle Maven coordinate version"),
-    "github-actions": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable fully versioned v-prefixed tag"),
+    "github-actions": ("scripts/ecosystem_literal_more_oracle.py", "canonical stable full/floating GitHub tag, observed fallback only; precision reduction held"),
     "gomod": ("scripts/ecosystem_literal_more_oracle.py", "explicit canonical Go module path-compatible tag"),
     "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
     "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
