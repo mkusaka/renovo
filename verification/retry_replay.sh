@@ -77,6 +77,8 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_pac
 "$work/composite-package-manager-selection" --exact concrete_composite_package_manager_selection
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/ordinary_membership_conditions.rs -o "$work/ordinary-membership"
 "$work/ordinary-membership" --exact independent_two_member_truth_table
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/npm_literal_spans.rs -o "$work/npm-literal-spans"
+"$work/npm-literal-spans" --exact concrete_every_fixed_utf8_span_pair
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_peer_engine_current.rs -o "$work/composite-peer-engine-current"
 "$work/composite-peer-engine-current" --exact concrete_composite_peer_engine_current
 

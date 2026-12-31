@@ -3148,3 +3148,44 @@ preserve all exact output. Independent ordinary-membership
 mathematical model, native source fixtures, lookup/emitted age
 distinction and SCM/authority are separate; these results are not
 complete actual program-wide proofs.
+
+### Direct literal-preview span bounds and finite UTF-8 reconstruction
+
+Actual independently native-fixed C literal preview source eee9888
+and final evidence commit
+`77c3a35f7044b892746742a249c57e9eb564f36649a0f3482624482702b089d0`
+passed 611 Rust tests +13 documented skips, Clippy, source/native
+68 previews and153 literal edits,20 exact original-byte comparisons
+and4 negative controls, no observed differences. Exact production
+`src/providers/npm_literal_preview/splice.rs` SHA-256
+`8d0c17db2c4a53a5a2d5abe8d1122da79960f36bb9ec7b06aa1bbe551d766a45`.
+The directly included [harness](npm_literal_spans.rs), identical
+tested bytes under the local draft filename, SHA
+`e4272908db6a05a7ed7520b9158562d9a046199ba725f86c3b4d9e6d100e3577`.
+
+Actual pinned Kani0.69.0/CBMC6.11.0
+`npm_literal_splice_checked_span_bounds`, unwind2, arbitrary
+full-width usize offset/start/end/len, **0/55 failed**, rc0,
+solver2.4017947s. The source predicate is equivalent to successful
+nonnegative checked differences with strict nonempty width; when
+accepted, each segment's checked addition recovers the exact
+boundary and partition sum. This is a direct source proof of span
+arithmetic, not UTF-8 parsing or arbitrary reconstruction.
+
+Official Rust standalone actual **2/2** includes the source
+regression and all 14,641 ordered/unordered two-span endpoint
+assignments in one fixed nine-byte UTF-8 text, including invalid
+out-of-range and split-codepoint endpoints, against independent
+byte-slice reconstruction that also validates every segment.
+The same test exercises81 extreme usize boundary tuples. This is
+exhaustive only for that concrete finite string and range roster,
+not arbitrary-length string parsing, source literal provenance,
+AST/registry eligibility or write/publication authority. CI now
+runs the successful named Kani proof and finite concrete replay.
+
+[Exact Kani log](evidence/npm-literal-spans-kani.log.gz) SHA
+`8ec320164a51c5ccd155b08f018875a3739f1aa1710c78abfb139eae8ceeb4a5`
+and [concrete log](evidence/npm-literal-spans-concrete.log.gz) SHA
+`a5d350acc0dd88d949c23d4373f088766c6c3a00209acf93d1502149d7125a9f`
+are original decompressed bytes. No unexecuted Gradle clock/offset
+target claimed.

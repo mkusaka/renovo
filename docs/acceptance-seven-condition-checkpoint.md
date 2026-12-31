@@ -210,3 +210,41 @@ concrete successful. Whole map/string proof still timed out and remains
 unproved. These are not latest hosted passes. The source/fixture test
 modules for integrated uv/GitLab also passed 7/7 after providing their
 normal disposable temporary filesystem; no registry or component ran.
+
+### Subsequent actual priority and compatibility checks (19:24 UTC)
+
+The exact urgent Node pending-lock guard completed independent official
+769/769 Rust tests plus 14 documented skips, targeted all-feature Clippy,
+fmt/diff, and the same eight source/committed-owner synthetic reproductions.
+Stage and generic recovery now hold the unchanged lock candidates; local
+manifest-only patch/branch and withdrawal remain available. Regular
+same-mode content modification is checked in recovery for both same-dir
+known pairs and the existing root-shared workspace scope, with six
+deletion/symlink/mode-change controls and preserved normal paired/mixed
+and workspace routes. No actual user environment was written or inspected
+for existing pending candidates. A pending candidate left inert requires
+no action; reviewed artifact regeneration is needed before it can stage.
+This is structural coverage, not a semantic verification of arbitrary
+lock contents or remote authority. The exact urgent eight-file candidate
+9b41a416… was created from main436ac943… and its branch read back at
+19:21:25 UTC; hosted exact candidate gate is still separate.
+
+The optional existing workspace scale benchmark's prior stale
+manifest-only success expectation is intentionally superseded. Actual
+small SHA-1 and SHA-256 unowned/held/paired cases all reproduced correct
+distinct outcomes, without quiet timing claims. Existing historical
+measurements remain historical, not equivalent to the new held outcome.
+
+Native GitLab component partial-version review completed actual source
+25 profiles /26 proposals, native15 admitted/22 exact previews, 10 scope
+holds and 34 negative/3 freshness-age controls; official618/618 +13
+and Clippy passed. The separately classified reviewed projection raises
+the current generated versioning denominator to 21 explicit automatic
+modes, nine narrow reviewed projections and 28 unclassified of 58 pinned.
+No automatic general GitLab CI, actual registry or component execution
+is authorized. C exact opt-in ordinary literal previews passed 68
+branches/153 retained edits, 20 legacy byte controls, four negatives,
+official611/611 +13 and Clippy; direct actual Kani span bounds0/55 and
+concrete 14,641 fixed UTF-8 pairs/81 width extremes succeeded. Joint
+all-source native branch composition remains under exact actual gate.
+All acceptance rows remain Open.

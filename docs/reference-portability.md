@@ -387,3 +387,20 @@ with actual packaged recovery. Signed/deployed release not inferred.
 
 [Exact selected hosted rows](recovery-evidence/repaired-chain-hosted-gates.json)
 preserve all results source-bound, not transferred to later commits.
+
+Older release catalog exact a7a140c8
+[Reference #105](https://github.com/mkusaka/renovo/actions/runs/53021058710)
+actually completed all compare/verify/coverage/fuzz successfully
+after two further main updates. Public 27/27 and failures={},
+optimized binary e680f2f6… / helper af6eddf3… (full identities
+in raw). Actual 26 models 360/200, 34 successful Kani, Verus14/0,
+Miri3x3; coverage87.83/89.29/85.83% and bounded fuzz
+391988/1316781/442514 iterations ×91s. Conan exact c8115d60 also
+[native #99](https://github.com/mkusaka/renovo/actions/runs/53023411435)
+both actual architecture gates successful, each1793 Rust +34 documented
+skips/873 Python, actual interrupted package recovery, wrong pin
+refusal, restored, unchanged source, no retry rename. Protected
+attest/review/verify/pair conditionally skipped. No actual deployment
+or signature asserted.
+
+[Exact retained selected rows](recovery-evidence/repaired-chain-hosted-gates.json).

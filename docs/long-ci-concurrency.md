@@ -417,3 +417,29 @@ digests and actual gate outcomes appear in the linked JSON.
 Conan and grouped evidence main FFs occurred19:13:37.372 and
 19:13:41.910 UTC. Long queues and scheduler state remain
 separate from measured active-log spans; no billing inferred.
+
+### Further retained catalog Reference and Conan architecture gate
+
+After a7a release-catalog main readback18:56:56.644 UTC, its
+Reference #105 was active while Conan and grouped 436a main
+normal FFs occurred19:13:37.372 and 19:13:41.910 UTC. Conan
+Reference #106 was cancelled while pending; grouped Reference
+#107 was observed pending then separately started and all four
+actual jobs assigned. Older a7a Reference all four completed
+successfully, compare last log19:21:30.263 UTC. Conan native #99
+was retained and both architectures succeeded.
+
+Selected actual job first/last log UTC:
+
+| Job | First log UTC | Last log UTC | Active log span (s) |
+|---|---|---|---:|
+| 105 reference-compare 164179663251 | 19:08:52.743 | 19:21:30.262 | 757.519 |
+| 105 reference-verify 164179663352 | 19:08:53.375 | 19:13:19.953 | 266.578 |
+| 105 reference-coverage 164179662792 | 19:08:52.400 | 19:13:23.181 | 270.781 |
+| 105 reference-fuzz 164179663400 | 19:08:52.621 | 19:17:34.833 | 522.213 |
+| 99 native-x64 164181923261 | 19:13:52.839 | 19:21:07.593 | 434.753 |
+| 99 native-arm 164181923864 | 19:14:35.312 | 19:22:04.942 | 449.630 |
+
+Actual completed work on older exact inputs is retained. Timing is
+first/last-log proxy only, not billed or controlled cross-version cost.
+[Raw outcome/digests](recovery-evidence/repaired-chain-hosted-gates.json).
