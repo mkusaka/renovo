@@ -12,8 +12,8 @@ The eight-manifest and uneven cases also improved in every pair. This
 does **not** hold across all shapes. With 32 files the median was lower
 but the maximum increased to 115.333 ms, and total CPU was nearly
 unchanged. The four-update case had a higher median (3.674 to 4.601 ms)
-and higher total CPU. Those cases warrant separate follow-up. No samples
-were dropped.
+and higher total CPU. These two observations motivated the separate run below.
+No samples were dropped.
 
 Each paired metric lists **before/after** (B/A) for the same offline
 `patch weekly` input. The ratio is the before median divided by the
@@ -34,6 +34,41 @@ independently constructed manifest bytes. [Raw paired observations](benchmark-ev
 
 The no-op launcher high-water mark was 20,556 KiB. The child peaks
 sit close to that floor; the table does not establish a memory saving.
+
+## Twenty-pair repeat, same artifacts
+
+The repeat kept all six shapes and both read-only binary copies. The
+driver, inputs, full plan hashes and full patch hashes matched the initial
+run. This adds 12 plan outputs and 252 patch outputs. They are separate
+observations, not a replacement for the first eight pairs. Run the same
+patch command below with `--rounds 20`. Each shape again has one first
+pair and now 20 repeated pairs; p95 is the 19th of 20 sorted times.
+The no-op launcher peak was 20,560 KiB.
+[Raw repeat](benchmark-evidence/npm-multifile-patch-followup.json.gz)
+and [cross-run checks](benchmark-evidence/npm-multifile-patch-followup-evidence.json).
+
+| Shape | First ms, B/A | p50 ms, B/A | p95 ms, B/A | CPU ms total, B/A | RSS peak KiB, B/A | p50 B/A | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 × 512 | 10.279/19.898 | 8.727/11.577 | 18.067/21.792 | 204.427/222.214 | 20816/20816 | 0.75× | 6/20 |
+| 2 × 256 | 189.031/8.171 | 136.647/8.267 | 166.759/13.705 | 2779.065/179.336 | 20944/20944 | 16.53× | 20/20 |
+| 8 × 64 | 40.104/7.291 | 39.313/7.615 | 58.325/10.011 | 868.916/151.055 | 20944/20944 | 5.16× | 20/20 |
+| 32 × 16 | 26.857/7.656 | 17.494/8.099 | 24.948/12.303 | 362.647/162.347 | 20944/20944 | 2.16× | 20/20 |
+| 1+255+255+1 | 128.934/11.440 | 138.293/7.005 | 182.978/15.470 | 2813.292/198.280 | 21072/21072 | 19.74× | 20/20 |
+| 1+2+1 | 3.564/5.245 | 3.708/4.676 | 10.010/13.087 | 106.939/103.660 | 21072/21072 | 0.79× | 7/20 |
+
+All 80 repeated pairs for 512 updates across **multiple** files favored
+the candidate, including 32 × 16. That shape's higher initial maximum
+and nearly unchanged total CPU did not repeat. The small case still had
+a higher patch median and won only 7/20 pairs despite lower total CPU.
+The one-file control was slower in 14/20 pairs and took 8.7% more total
+CPU, unlike its even split and nearly flat CPU in the first recording.
+
+For the one-file and small cases the median **within-pair** wall changes
+(after minus before) were +0.593 ms and +0.182 ms, respectively. These
+are different statistics from subtracting the two per-build medians.
+The experiment supports a gain for the large multi-file cases only; it
+does not identify the cause of either unfavorable comparison or establish
+a no-regression bound for either control.
 
 ## Implementation and validation
 
@@ -92,9 +127,8 @@ serialized plan equality, independently expected complete file bytes for
 every patch, and exact serialized patch equality across all repetitions.
 The one-file shape exercises the pre-existing one-manifest fast path.
 The uneven shape includes a singleton at each end. Compare the builds
-**within** each row: even
-with 512 updates the number of unique package names and the catalog size
-vary across shapes.
+**within** each row: even with 512 updates the number of unique package
+names and the catalog size vary across shapes.
 
 | Updates per manifest | Snapshot bytes | Source manifest bytes | Alias updates |
 | --- | ---: | ---: | ---: |

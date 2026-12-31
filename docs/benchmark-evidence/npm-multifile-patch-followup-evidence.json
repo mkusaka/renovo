@@ -1,0 +1,27 @@
+{
+  "after_source": "793b9efa5124118f92e77ca1066a9d14469591adca9e5d756452f53f95fcbbf9",
+  "archive": {
+    "gzip_bytes": 6028,
+    "gzip_sha256": "f17d60d06b288f37db7fcf15a9e59da7712661fc5fb3733c979b024af3371693",
+    "path": "npm-multifile-patch-followup.json.gz",
+    "raw_bytes": 106181,
+    "raw_sha256": "8b2920be120d4dee318d9c8baee108d714010cca2570f629fae9478f62b363fb"
+  },
+  "before_source": "2de7f553fc4a44432563c6cd8ca38e213b2e1dc4546db38fe6743505cbf7c725",
+  "binary_sha256": {
+    "after": "74f853ec1e266ce6a8ff998c18ada900c3c929ec6745807c31679468f0c8dd4d",
+    "before": "b5e3f14c930a5838dbf6bde44619295e6424d64c4e9de95796aea01920c9f3da"
+  },
+  "patch_observations": 252,
+  "plan_observations": 12,
+  "primary_manifest": "npm-multifile-patch-evidence.json",
+  "primary_manifest_sha256": "db0a1bfe949259a133537bd6cb788093dc46acb0e2b8edecb02b6a5ba8f44177",
+  "repeated_pairs_per_shape": 20,
+  "schema": 1,
+  "scope": "offline_multipart_npm_patch",
+  "timings_utc": {
+    "end": "2026-12-31T21:29:43Z",
+    "start": "2026-12-31T21:29:33Z"
+  },
+  "verified_all_prior_input_plan_and_patch_hashes": true
+}
