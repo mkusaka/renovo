@@ -129,3 +129,31 @@ PYTHONPATH=scripts python3 -B -m unittest -v test_rehearse_public_restart
 This restarts individual planner processes in disposable storage. It
 does not restart a service supervisor, replay production traffic, sign
 an archive or authorize deployment.
+
+## Disk write failures
+
+The Linux tests set `RLIMIT_FSIZE` in a child process to trigger a real
+`EFBIG` during activation staging and archive creation. Activation keeps
+the previous selection and cleans its staging files in both unnamed and
+named staging modes. A retry without the limit installs the candidate,
+and a rollback restores the previous selection. Packaging preserves the
+prior `renovo.tar.gz` and `SHA256SUMS` byte for byte and removes its
+temporary directory when archive creation fails.
+
+A separate fault-injection test returns `ENOSPC` from activation's unnamed
+staging open. The error propagates without falling back to named staging.
+This test simulates the error without filling a filesystem.
+
+Run both suites from the repository root.
+
+```sh
+PYTHONPATH=scripts python3 -B -m unittest test_activation_interruption test_package
+```
+
+The packaging test fails before replacement. The packager replaces the
+archive and manifest with separate renames. A failure between them can
+leave a mismatched pair. After a failed packaging run, verify the archive
+against its manifest before using either file. Recover a mismatched pair
+from an independently verified copy, or regenerate both from the reviewed
+release build and verify the result. For a signed preview retain the
+original authenticated archive and its matching manifest.

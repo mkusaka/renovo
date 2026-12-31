@@ -1,7 +1,11 @@
 import io
 import json
 from pathlib import Path
+import random
+import subprocess
+import sys
 import tarfile
+import tomllib
 import unittest
 from package import assemble, inventory
 
@@ -57,6 +61,42 @@ class Package(unittest.TestCase):
                 write_archive(io.BytesIO(), Bounded(payload), size, self.lock, b"license", b"readme")
         write_archive(io.BytesIO(), Bounded(payload), len(payload), self.lock, b"license", b"readme")
 
+    @unittest.skipUnless(sys.platform == "linux", "requires Linux file-size limits")
+    def test_archive_write_limit_preserves_previous_pair(self):
+        from tempfile import TemporaryDirectory
+        from package import package
+
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            binary, directory = base / "binary", base / "out"
+            binary.write_bytes(b"previous binary")
+            package(binary, directory)
+            previous = {p.name: p.read_bytes() for p in directory.iterdir()}
+            binary.write_bytes(random.Random(0).randbytes(65536))
+
+            child = """
+import errno
+import resource
+import runpy
+import signal
+import sys
+
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (8192, 8192))
+sys.argv = sys.argv[1:]
+try:
+    runpy.run_path(sys.argv[0], run_name='__main__')
+except OSError as error:
+    if error.errno != errno.EFBIG:
+        raise
+    sys.exit(42)
+"""
+            result = subprocess.run([sys.executable, "-B", "-c", child, "scripts/package.py",
+                                     "--binary", str(binary), "--out", str(directory)],
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 42, result.stderr)
+            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, previous)
+
     def test_refuse_unexpected_origins_and_checksums(self):
         for changed in (self.lock.replace("registry+", "local+", 1),
                         self.lock.replace('checksum = "', 'checksum = "bad', 1)):
@@ -72,6 +112,32 @@ class Package(unittest.TestCase):
         self.assertEqual(len(edges), len(bom["dependencies"]))
         self.assertTrue(edges[app])
         self.assertTrue(all(set(deps) <= refs for deps in edges.values()))
+
+    def test_packaged_inventory_matches_exact_locked_components_and_edges(self):
+        packages = tomllib.loads(self.lock)["package"]
+        blob = assemble(b"synthetic binary", self.lock, b"license", b"readme")
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+            bom = json.load(tar.extractfile("bom.cdx.json"))
+
+        expected = {(p["name"], p["version"]): [{"alg": "SHA-256", "content": p["checksum"]}]
+                    for p in packages if "source" in p}
+        actual = {(c["name"], c["version"]): c["hashes"] for c in bom["components"]}
+        self.assertEqual(actual, expected)
+        for component in bom["components"]:
+            url = f'pkg:cargo/{component["name"]}@{component["version"]}'
+            self.assertEqual(component["purl"], url)
+            self.assertEqual(component["bom-ref"], url)
+
+        by_ref = {row["ref"]: row["dependsOn"] for row in bom["dependencies"]}
+        for entry in packages:
+            with self.subTest(package=entry["name"], version=entry["version"]):
+                edges = []
+                for key in entry.get("dependencies", []):
+                    name, _, version = key.partition(" ")
+                    match, = [p for p in packages if p["name"] == name
+                              and (not version or p["version"] == version)]
+                    edges.append(f'pkg:cargo/{name}@{match["version"]}')
+                self.assertCountEqual(by_ref[f'pkg:cargo/{entry["name"]}@{entry["version"]}'], edges)
 
     def test_multiversion_edges_must_identify_one_component(self):
         lock = '''[[package]]

@@ -64,6 +64,26 @@ class Candidate(unittest.TestCase):
                                Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
         self.run_cli("x86_64", self.binary, archive, False)
 
+    def test_same_size_document_substitution_fails_local_and_candidate_checks(self):
+        lock = Path("Cargo.lock").read_text()
+        documents = {name: Path(name).read_bytes() for name in ("LICENSE", "README.md")}
+        valid = assemble(self.binary, lock, documents["LICENSE"], documents["README.md"])
+        checksum = hashlib.sha256(valid).hexdigest()
+        manifest = (checksum + "  renovo.tar.gz\n").encode()
+        self.assertEqual(check_contents(io.BytesIO(valid), checksum, manifest, "x86_64", None),
+                         hashlib.sha256(self.binary).hexdigest())
+
+        for name, original in documents.items():
+            with self.subTest(member=name):
+                modified = dict(documents)
+                modified[name] = bytes([original[0] ^ 1]) + original[1:]
+                archive = assemble(self.binary, lock, modified["LICENSE"], modified["README.md"])
+                self.run_cli("x86_64", self.binary, archive, False)
+                checksum = hashlib.sha256(archive).hexdigest()
+                manifest = (checksum + "  renovo.tar.gz\n").encode()
+                with self.assertRaises(ValueError):
+                    check_contents(io.BytesIO(archive), checksum, manifest, "x86_64", None)
+
     def check(self, binary, readme, forbidden=(), extra=b""):
         archive = assemble(binary, Path("Cargo.lock").read_text(),
                            Path("LICENSE").read_bytes(), readme)

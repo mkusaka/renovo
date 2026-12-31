@@ -79,6 +79,33 @@ fn local_lock_settings_are_never_expanded_or_executed() -> Result<(), String> {
 }
 
 #[test]
+fn custom_project_lock_paths_hold_manifest_only_updates() -> Result<(), String> {
+    for (setting, lock) in [
+        (
+            "<NuGetLockFilePath>own.lock.json</NuGetLockFilePath>",
+            "src/ProjectA/own.lock.json",
+        ),
+        (
+            r"<NuGetLockFilePath>..\locks\$(MSBuildProjectFile).json</NuGetLockFilePath>",
+            "src/locks/ProjectA.csproj.json",
+        ),
+        (
+            r#"<NuGetLockFilePath Condition="'$(CI)' == 'true'">ci.json</NuGetLockFilePath>"#,
+            "src/ProjectA/ci.json",
+        ),
+    ] {
+        let props = format!("<Project><PropertyGroup>{setting}</PropertyGroup>");
+        let xml = XML.replace("<Project>", &props);
+        let group = proposal(PROJECT, &xml)?;
+        let mut files = Files::from([(PROJECT.into(), xml)]);
+        held(&group, &files);
+        files.insert(lock.into(), "{}".into());
+        held(&group, &files);
+    }
+    Ok(())
+}
+
+#[test]
 fn project_specific_lock_is_scoped_by_directory_and_normalized_stem() -> Result<(), String> {
     for ext in ["csproj", "fsproj", "vbproj"] {
         let path = format!("src/App Web.Core.{ext}");

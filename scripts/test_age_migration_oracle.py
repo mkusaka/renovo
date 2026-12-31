@@ -75,3 +75,19 @@ class TimestampDecisionTests(unittest.TestCase):
                 error = subprocess.CalledProcessError(code, ["renovo", "plan"], stdout, stderr)
                 with self.assertRaises(ValueError):
                     self.compare(reference_rows(), error)
+
+
+class WildcardDecisionTests(unittest.TestCase):
+    def test_bad_upstream_wildcard_is_rejected_before_native_review(self):
+        broken = {
+            "migratedConfig": {"packageRules": [{"groupName": "all", "matchPackageNames": ["/*/"]}]},
+            "groups": ["all", "all", "all"],
+        }
+        with patch.object(oracle, "call") as call:
+            with self.assertRaises(ValueError):
+                oracle.wildcard_decisions("renovo", [broken] * len(oracle.LEGACY_WILDCARDS))
+        call.assert_not_called()
+
+    def test_a_disappearing_wildcard_matrix_is_rejected(self):
+        with self.assertRaises(ValueError):
+            oracle.wildcard_decisions("renovo", [])

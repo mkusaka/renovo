@@ -453,3 +453,82 @@ fn npm_auto_migration_is_scoped_idempotent_and_composable() -> Result<()> {
     assert!(!refused.status.success() && refused.stdout.is_empty());
     Ok(())
 }
+
+#[test]
+fn legacy_positive_package_wildcards_migrate_and_preserve_exclusions() -> Result<()> {
+    let temporary = tempfile::tempdir()?;
+    let dir = temporary.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let cases = [
+        (
+            "renovate.json5",
+            "{packageRules:[{packagePattern:'*',groupName:'all'}]}",
+            json!(["*"]),
+            vec!["@scope/demo", "blocked", "demo"],
+        ),
+        (
+            "renovate.jsonc",
+            "{packageRules:[{packagePatterns:['*'],groupName:'all'}]}",
+            json!(["*"]),
+            vec!["@scope/demo", "blocked", "demo"],
+        ),
+        (
+            "renovate.json",
+            "{packageRules:[{packagePatterns:['*','^only-'],excludePackageNames:['blocked'],groupName:'all'}]}",
+            json!(["*", "/^only-/", "!blocked"]),
+            vec!["@scope/demo", "demo"],
+        ),
+    ];
+    for (path, config, _, _) in &cases {
+        fs::write(dir.join(path), config)?;
+    }
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "legacy wildcard fixtures"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    for (path, config, selectors, expected) in cases {
+        let migration = cli(dir, &["migrate"], config.as_bytes())?;
+        assert!(migration.status.success() && migration.stderr.is_empty());
+        let migrated: Value = serde_json::from_slice(&migration.stdout)?;
+        assert_eq!(migrated["packageRules"][0]["matchPackageNames"], selectors);
+        let same = cli(dir, &["migrate"], &migration.stdout)?;
+        assert!(same.status.success());
+        assert_eq!(same.stdout, migration.stdout);
+
+        let request = json!({
+            "files": {"package.json":r#"{"dependencies":{"@scope/demo":"1.0.0","demo":"1.0.0","blocked":"1.0.0"}}"#},
+            "config": String::from_utf8(migration.stdout)?,
+            "releases": {"npm:@scope/demo":["1.1.0"],"npm:demo":["1.1.0"],"npm:blocked":["1.1.0"]},
+        });
+        let output = cli(dir, &["plan"], &serde_json::to_vec(&request)?)?;
+        assert!(output.status.success() && output.stderr.is_empty());
+        let plan: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(plan["warnings"], json!([]));
+        let groups = plan["groups"].as_array().ok_or("missing plan groups")?;
+        let all = groups
+            .iter()
+            .find(|group| group["name"] == "all")
+            .ok_or("missing wildcard group")?;
+        let mut names = all["jobs"][0]["updates"]
+            .as_array()
+            .ok_or("missing wildcard updates")?
+            .iter()
+            .map(|update| update["dep"]["name"].as_str().ok_or("missing name"))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        names.sort_unstable();
+        assert_eq!(names, expected);
+        if names.len() == 2 {
+            assert!(groups.iter().any(|group| {
+                group["name"] == "npm:blocked"
+                    && group["jobs"][0]["updates"][0]["dep"]["name"] == "blocked"
+            }));
+        }
+
+        let check = cli(dir, &["migrate-check", path, &base], &[])?;
+        assert!(check.status.success() && check.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&check.stdout)?,
+            json!({"status":"ready","revision":base})
+        );
+    }
+    Ok(())
+}

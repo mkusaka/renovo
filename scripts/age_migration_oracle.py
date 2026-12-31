@@ -71,17 +71,25 @@ KIND_WINDOWS = (
     dict(schedule=["* 22 * * *"], patch={"schedule": ["* 23 * * *"]},
          packageRules=[dict(matchUpdateTypes=["patch"], schedule=[])]),
 )
+WILDCARD_NAMES = ("@scope/demo", "blocked", "only-these")
+LEGACY_WILDCARDS = (
+    {"packagePattern": "*"},
+    {"packagePatterns": ["*"]},
+    {"packagePatterns": ["*", "^only-"], "excludePackageNames": ["blocked"]},
+)
 PROBE = r"""
 import {readFileSync} from 'node:fs';
 import {isScheduledNow} from './lib/workers/repository/update/branch/schedule.ts';
 import {mock} from 'node:test';
 import {getConfig} from './lib/config/defaults.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
+import {migrateConfig} from './lib/config/migration.ts';
 import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
 import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {fetchUpdates} from './lib/workers/repository/process/fetch.ts';
-const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes,windows,timestampProfiles,timestampModes}=JSON.parse(readFileSync(0,'utf8'));
+const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes,windows,timestampProfiles,timestampModes,
+  legacyWildcards,wildcardNames}=JSON.parse(readFileSync(0,'utf8'));
 mock.timers.enable({apis:['Date'],now:now*1000});
 const results=[];
 for (const profile of profiles) {
@@ -148,7 +156,18 @@ for(const options of windows) {
   }
   permissions.push(row);
 }
-console.log(JSON.stringify({results,timestampChecks,installed,skipped,minima,permissions}));
+const wildcards=[];
+for (const legacy of legacyWildcards) {
+  const {migratedConfig}=migrateConfig({packageRules:[{...legacy,groupName:'all'}]});
+  const groups=[];
+  for (const packageName of wildcardNames) {
+    const rule=await applyPackageRules({packageName,depName:packageName,manager:'npm',
+      datasource:'npm',packageRules:migratedConfig.packageRules});
+    groups.push(rule.groupName??null);
+  }
+  wildcards.push({migratedConfig,groups});
+}
+console.log(JSON.stringify({results,timestampChecks,installed,skipped,minima,permissions,wildcards}));
 """
 
 
@@ -332,6 +351,30 @@ def kind_decisions(binary, permissions):
     return len(permissions) * 2
 
 
+def wildcard_decisions(binary, rows):
+    manifest = json.dumps({"dependencies": dict.fromkeys(WILDCARD_NAMES, "1.0.0")})
+    releases = {"npm:" + name: ["1.1.0"] for name in WILDCARD_NAMES}
+    for legacy, row in zip(LEGACY_WILDCARDS, rows, strict=True):
+        mixed = "excludePackageNames" in legacy
+        selectors = ["*", "/^only-/", "!blocked"] if mixed else ["*"]
+        expected = {"packageRules": [{"groupName": "all", "matchPackageNames": selectors}]}
+        require(row["migratedConfig"] == expected)
+        groups = ["all", None, "all"] if mixed else ["all"] * len(WILDCARD_NAMES)
+        require(row["groups"] == groups)
+        output = call(binary, ["migrate"], {"packageRules": [dict(legacy, groupName="all")]})
+        require(output == expected and call(binary, ["migrate"], output) == output)
+        plan = call(binary, ["plan"], dict(files={"package.json": manifest},
+                    releases=releases, config=json.dumps(output)))
+        actual, warnings = normalize(plan, reference=False, require_checked_files=True)
+        grouped = {}
+        for name, label in zip(WILDCARD_NAMES, groups, strict=True):
+            grouped.setdefault(label or "npm:" + name, []).append(
+                ("npm", "npm", name, "1.0.0", "package.json", "1.1.0"))
+        require(plan["dependencies"] == len(WILDCARD_NAMES) and not warnings)
+        require(actual == {(label, tuple(updates)): 1 for label, updates in grouped.items()})
+    return len(rows) * len(WILDCARD_NAMES)
+
+
 def compare(root, binary):
     verify(root)
     reference = subprocess.run(
@@ -340,7 +383,8 @@ def compare(root, binary):
         input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS,
                               currentRules=CURRENT_RULES, currentAges=CURRENT_AGES,
                               skippedRules=SKIPPED, sizes=SIZES, windows=KIND_WINDOWS,
-                              timestampProfiles=TIMESTAMP_PROFILES, timestampModes=TIMESTAMP_MODES)).encode(),
+                              timestampProfiles=TIMESTAMP_PROFILES, timestampModes=TIMESTAMP_MODES,
+                              legacyWildcards=LEGACY_WILDCARDS, wildcardNames=WILDCARD_NAMES)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     data = load(reference.stdout)
@@ -348,6 +392,7 @@ def compare(root, binary):
     sizes = size_decisions(binary, data["minima"])
     current = current_decisions(binary, data["installed"])
     timestamp_modes = timestamp_decisions(binary, data["timestampChecks"])
+    wildcard_matches = wildcard_decisions(binary, data["wildcards"])
     require(data["skipped"] == ["disabled", "disabled", "ignored", "disabled"])
     for rules in SKIPPED:
         plan = call(binary, ["plan"], {
@@ -375,6 +420,7 @@ def compare(root, binary):
             "kind_windows": windows, "size_decisions": sizes, "workspace_decisions": workspace,
             "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED),
             "different": 0, "timestamp_modes": timestamp_modes,
+            "legacy_wildcard_decisions": wildcard_matches,
             "unflagged_threshold_preserved": True}
 
 

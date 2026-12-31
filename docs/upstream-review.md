@@ -154,3 +154,52 @@ reviewed Renovate checkout, staged corpus and native binary.
 ```sh
 python3 -B scripts/best_practices_oracle.py "$REFERENCE" --public "$CORPUS" --binary "$BINARY"
 ```
+
+## Follow-up upstream inventory
+
+A later read-only comparison validated the
+[reviewed tree](https://api.github.com/repos/renovatebot/renovate/git/trees/f9ee0f07010bbb1d12c10a3119d24c4d916ff114?recursive=1)
+and compared it with the
+[candidate tree](https://api.github.com/repos/renovatebot/renovate/git/trees/7415feefa29e4967ae73567ed702203db69d6aaf?recursive=1).
+These are the exact inputs to the
+[GitHub comparison](https://github.com/renovatebot/renovate/compare/f9ee0f07010bbb1d12c10a3119d24c4d916ff114...7415feefa29e4967ae73567ed702203db69d6aaf).
+
+| Family | Added | Removed | Modified | Changed roots |
+| --- | ---: | ---: | ---: | --- |
+| Manager | 0 | 0 | 1 | `nuget` |
+| Datasource | 0 | 0 | 3 | `helm`, `python-version`, `terraform-provider` |
+| Versioning | 0 | 0 | 0 | — |
+| Platform | 0 | 0 | 4 | `bitbucket`, `bitbucket-server`, `gerrit`, `gitlab` |
+| Shared library | 0 | 0 | 2 | `config`, `modules` |
+
+Within `lib`, two TypeScript test paths and two other TypeScript paths were
+added. Two test paths and ten other TypeScript paths were modified. No
+TypeScript paths were removed. The changed reference inputs were
+`package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`. The provider
+inventory check passed. All changed manager and datasource roots have
+matrix identities.
+
+The candidate's NuGet extractor and artifact updater now share a resolver
+for custom `NuGetLockFilePath` values. Its tests place a lock in a
+repository-level directory using the defining props directory and the
+project name. They cover discovery of the existing lock and collection of
+its changed bytes after restore. Renovo's existing central-lock fixture
+covers this input at its publication boundary. It expects a hold with or
+without the generated lock. The next comparison should preserve that hold
+and separately record upstream's selected path, the default sibling case,
+and the result when a nearer props file has no lock setting.
+[Candidate lock resolver](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/manager/nuget/lock-file.ts)
+· [Renovo lock controls](../tests/nuget_locks.rs)
+
+The changed datasource calls classify cache entries. Helm marks the
+canonical HTTPS stable repository index as public after URL resolution.
+The Python version lookup and two Terraform provider helper lookups mark
+their cache entries public. The offline registry fixtures check supplied
+release data. A follow-up cache test should use synthetic public and
+private repository URLs, test classification and namespace isolation,
+and keep registry requests disabled. Review the frozen reference inputs
+before running a candidate oracle. This observation leaves the reviewed
+pin in place.
+[Helm classifier](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/datasource/helm/url.ts)
+· [Python version datasource](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/datasource/python-version/index.ts)
+· [Terraform provider datasource](https://github.com/renovatebot/renovate/blob/7415feefa29e4967ae73567ed702203db69d6aaf/lib/modules/datasource/terraform-provider/index.ts)

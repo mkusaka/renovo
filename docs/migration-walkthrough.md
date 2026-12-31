@@ -47,6 +47,20 @@ The full bundle requires manual review.
 "$RENOVO" inspect-config < "$SNAPSHOTS/pi-speed-mode/renovate.json5"
 ```
 
+### Legacy wildcard selectors
+
+A positive `packagePattern: "*"` or `packagePatterns: ["*"]` becomes
+`matchPackageNames: ["*"]`. The wildcard covers scoped and unscoped package
+names. A mixed rule with `packagePatterns: ["*", "^only-"]` and
+`excludePackageNames: ["blocked"]` becomes
+`matchPackageNames: ["*", "/^only-/", "!blocked"]`. The wildcard satisfies
+the positive selector, and the exclusion removes `blocked` from that
+rule. Candidate21 matched pinned Renovate on all nine decisions.
+
+An `excludePackagePatterns: ["*"]` entry still migrates to the invalid
+regex selector `"!/*/"`, which the planner rejects. Stop for manual
+review of the intended exclusion.
+
 ## Check the effective plan
 
 The planner takes a JSON snapshot with the configuration encoded as a
@@ -92,6 +106,16 @@ Renovate's omitted age-buffer behavior. In this example it adds 30
 minutes and moves the cutoff to 88,200 seconds. `migrate --npm-auto` is a
 separate opt-in that can suppress manifest edits when a range already
 allows the candidate. Review those plans explicitly. [Migration options](planner.md#explicit-migration)
+
+The pinned comparison found two gaps for candidates without publication
+timestamps. Renovate's `timestamp-optional` mode clears the age wait for
+an undated candidate under both the one-day policy with the default
+30-minute buffer and the one-day policy with an explicit null buffer.
+Renovo's supported `timestamp-required` mode holds those candidates and
+matches all twelve required-mode checks. Normal Renovo planning rejects
+`timestamp-optional` in all three tested configurations, including the
+configuration without an age requirement. The separate npm inspection
+profile can report optional-mode behavior for review.
 
 ## Check the committed configuration
 

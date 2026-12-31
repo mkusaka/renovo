@@ -214,7 +214,9 @@ fn migrate_rule(rule: &mut Object) -> Result<(), String> {
                     return Err("ambiguous package matcher".into());
                 }
                 let prefix = if negative { "!" } else { "" };
-                let matcher = if regex {
+                // Renovate uses a literal wildcard for the positive legacy
+                // package pattern "*". It is not a regular expression.
+                let matcher = if regex && (negative || raw != "*") {
                     format!("{prefix}/{raw}/")
                 } else {
                     format!("{prefix}{raw}")

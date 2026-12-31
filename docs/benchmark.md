@@ -1604,3 +1604,67 @@ candidate recorded 362 and 369 one-child sweeps respectively. The wall
 time ranges overlap, and sampled memory depends on sweep timing. These
 synthetic controls complement the shorter public workloads. They do not
 set deployment resource limits.
+
+### Compare mixed arrivals with a pnpm-age burst
+
+Reuse the four audited workspace fixtures above. Compare one of each
+with four copies of the pnpm-age fixture to test correlated arrivals.
+Run on Linux with the same trusted build in both cases.
+
+```sh
+PYTHONPATH=scripts python3 -B - "$CANDIDATE" <<'PY'
+import json
+from pathlib import Path
+from statistics import median
+import sys
+
+from parallel_memory import NoOverlappingSample, audited, observe_tail
+from public_performance import executable, verify_executable
+from scale_gate import concurrent_batch
+from workspace_scale import OUTPUT_LIMIT, check_ownership, ownership
+
+binary, _, version = executable(Path(sys.argv[1]))
+cases = []
+for profile in ("pnpm-age", "mixed-internal", "wide", "dense"):
+    data, count, declarations = ownership(profile)
+    cases.append(audited(binary, data, check_ownership, profile, count, declarations))
+
+for label, batch in (("mixed", cases), ("pnpm-age", cases[:1] * 4)):
+    usage, sweeps = [], []
+    for _ in range(5):
+        usage.append(concurrent_batch(binary, [(data, digest.hex()) for data, digest in batch],
+                                      65536, max_total_kib=196608, output_limit=OUTPUT_LIMIT))
+        try:
+            sample = observe_tail(binary, batch, output_limit=OUTPUT_LIMIT)["by_active_count"].get("4")
+        except NoOverlappingSample:
+            sample = None
+        if sample is not None:
+            sweeps.append(sample)
+    verify_executable(binary, version)
+    report = dict(workload=label, batches=len(usage),
+                  max_sum_child_peaks_kib=max(row["sum_child_peaks_kib"] for row in usage),
+                  median_slowest_child_ms=median(row["slowest_ms"] for row in usage),
+                  complete_four_child_sweeps=sum(row["complete_sweeps"] for row in sweeps))
+    if sweeps:
+        for key in ("sampled_peak_sum_rss_kib", "sampled_peak_sum_pss_kib"):
+            report[key] = max(row[key] for row in sweeps)
+    print(json.dumps(report, sort_keys=True))
+PY
+```
+
+One local run on `candidate19` verified every report in five batches per
+workload and measurement lane.
+
+| Measurement | Mixed arrivals | pnpm-age burst |
+| --- | ---: | ---: |
+| Maximum sum of individual child RSS peaks (KiB) | 49,664 | 50,932 |
+| Median of the slowest child per batch (ms) | 167.572 | 246.159 |
+| Complete four-child sweeps | 25 | 294 |
+| Maximum sampled four-child RSS sum (KiB) | 38,764 | 50,916 |
+| Maximum sampled four-child PSS sum (KiB) | 19,187 | 26,185 |
+
+The sampler observed higher RSS and PSS sums during the burst. Its
+longer overlap also gave it more opportunities to catch a peak.
+The child peak sums and sampled sums measure different quantities.
+These synthetic controls use a single local build and host and leave
+the existing resource limits unchanged.
