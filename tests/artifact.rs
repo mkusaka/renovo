@@ -1584,3 +1584,39 @@ end
     )
     .expect("RubyGems requirement comparison failed");
 }
+
+#[test]
+#[ignore = "requires rootless Podman and the preloaded fixed RENOVO_BUNDLER_IMAGE"]
+fn bundler_metadata_only_exact_pair_and_range_maintenance() {
+    // Independent reference only: this uses the existing pinned Ruby image,
+    // fabricates only inert archive metadata in a networkless read-only
+    // container, and compares complete raw lock/hash constraints. A native
+    // verifier hold remains a recorded difference, not a source success.
+    let image = std::env::var("RENOVO_BUNDLER_IMAGE").expect("missing fixed Ruby image");
+    let wrapper = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("scripts/bundler_leaf_private_reference.py");
+    let run = std::process::Command::new("python3")
+        .arg("-IB")
+        .arg(wrapper)
+        .args(["--image", &image, "--binary", env!("CARGO_BIN_EXE_renovo")])
+        .output()
+        .expect("Bundler source reference runner unavailable");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(run.stdout.len() < 512 * 1024);
+    assert!(run.stderr.is_empty());
+    let report = String::from_utf8(run.stdout).unwrap();
+    let lines = report.lines().collect::<Vec<_>>();
+    assert_eq!(lines.len(), 2);
+    let fixed: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    let replay: serde_json::Value = serde_json::from_str(lines[1]).unwrap();
+    assert_eq!(fixed["isolation_preflight"], true);
+    assert_eq!(fixed["network_requests"], 0);
+    assert_eq!(fixed["installations"], 0);
+    assert_eq!(fixed["package_builds"], 0);
+    assert_eq!(replay["paired"]["repeat_same"], true);
+    assert_eq!(replay["maintenance"]["repeat_same"], true);
+}

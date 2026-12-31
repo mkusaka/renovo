@@ -1,0 +1,209 @@
+"""Actual fixed Ruby/Bundler witness via the preloaded existing CI image.
+
+No image pull, host bind, install, package build, credential or network.
+Execution remains unavailable until a rootless Podman CI host runs this.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import selectors
+import subprocess
+import time
+import uuid
+
+PIN = "docker.io/library/ruby@sha256:1af92319c7301866eddd99a7d43750d64afa1f2b96d9a4cb45167d759e865a85"
+PODMAN = "/usr/bin/podman"
+MAX_OUTPUT = 512 * 1024
+
+
+def checked(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def bounded(args, env, timeout=15, data=None):
+    """Bound fixed diagnostic stdout/stderr before decoding or logging."""
+    if data is not None:
+        checked(len(data) <= MAX_OUTPUT, "oversized local request")
+    proc = subprocess.Popen(args, cwd="/", env=env, stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pending = memoryview(data or b"")
+    buffers = {"stdout": bytearray(), "stderr": bytearray()}
+    deadline = time.monotonic() + timeout
+    try:
+        with selectors.DefaultSelector() as selector:
+            for label in buffers:
+                stream = getattr(proc, label)
+                os.set_blocking(stream.fileno(), False)
+                selector.register(stream, selectors.EVENT_READ, label)
+            if proc.stdin is not None:
+                if len(pending):
+                    os.set_blocking(proc.stdin.fileno(), False)
+                    selector.register(proc.stdin, selectors.EVENT_WRITE, "stdin")
+                else:
+                    proc.stdin.close()
+            while selector.get_map():
+                remaining = deadline - time.monotonic()
+                checked(remaining > 0, "fixed fixture timed out")
+                for key, _ in selector.select(min(remaining, 0.25)):
+                    if key.data == "stdin":
+                        try:
+                            written = os.write(key.fileobj.fileno(), pending[:65536])
+                            pending = pending[written:]
+                        except BlockingIOError:
+                            continue
+                        except BrokenPipeError:
+                            pending = memoryview(b"")
+                        if not pending:
+                            selector.unregister(key.fileobj)
+                            key.fileobj.close()
+                        continue
+                    try:
+                        chunk = os.read(key.fileobj.fileno(), 65536)
+                    except BlockingIOError:
+                        continue
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                        continue
+                    buffers[key.data].extend(chunk)
+                    checked(sum(map(len,buffers.values())) <= MAX_OUTPUT, "fixture output exceeded limit")
+        status = proc.wait(timeout=max(deadline-time.monotonic(),0.1))
+        return status, bytes(buffers["stdout"]), bytes(buffers["stderr"])
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        if proc.stdin is not None and not proc.stdin.closed:
+            proc.stdin.close()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
+def podman_env():
+    env={"PATH":"/usr/bin:/bin"}
+    for key in ("HOME","XDG_RUNTIME_DIR"):
+        if key in os.environ:
+            env[key]=os.environ[key]
+    return env
+
+
+def verify_image(image, env):
+    checked(os.getuid()!=0 and re.fullmatch(r"sha256:[a-f0-9]{64}",image),"expected rootless preloaded image ID")
+    status, out, _ = bounded([PODMAN,"info","--format","json"],env)
+    checked(status==0,"podman preflight unavailable")
+    host=json.loads(out)["host"]
+    checked(host["security"]["rootless"] is True and host["cgroupVersion"]=="v2","rootless cgroup-v2 required")
+    status,out,_=bounded([PODMAN,"image","inspect",image],env)
+    checked(status==0,"pinned local Ruby image absent")
+    row,=json.loads(out)
+    checked(row["Id"]==image,"preloaded Ruby image identity mismatch")
+    # A multiarch pull may store a platform digest plus the requested
+    # manifest alias. Resolve the fixed digest as a second local inspect;
+    # no pull or network operation is allowed here.
+    status,out,_=bounded([PODMAN,"image","inspect",PIN],env)
+    checked(status==0,"pinned Ruby digest not available locally")
+    fixed,=json.loads(out)
+    checked(fixed["Id"]==image,"pinned Ruby digest does not match the selected image")
+
+
+def run_isolated(image, source, env):
+    name="renovo-bundler-leaf-"+uuid.uuid4().hex
+    argv=[PODMAN,"run","--name="+name,"--rm","--pull=never","--network=none","--no-hosts",
+          "--http-proxy=false","--image-volume=ignore","--read-only","--read-only-tmpfs=false",
+          "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777",
+          "--workdir=/tmp","--env=HOME=/tmp","--user=65534:65534","--cap-drop=all",
+          "--security-opt=no-new-privileges","--ipc=private","--pid=private","--uts=private",
+          "--cgroupns=private","--cgroups=enabled","--cpus=1","--log-driver=none","--sdnotify=ignore",
+          "--pids-limit=64","--memory=512m","--memory-swap=512m","--timeout=90",
+          "--entrypoint=/usr/bin/env",image,"-i","PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp",
+          "SOURCE_DATE_EPOCH=1796083200","ruby","-e",source]
+    try:
+        status,stdout,stderr=bounded(argv,env,100)
+        checked(status==0,"isolated fixture failed: "+stderr.decode(errors="replace")[:1500])
+        return json.loads(stdout)
+    finally:
+        # Only the fixture's own random name, never unrelated containers.
+        status,_,_=bounded([PODMAN,"rm","--force","--ignore",name],env,10)
+        checked(status==0,"isolated fixture cleanup failed")
+
+
+def verify_report(report):
+    names={"renovo-bundler-leaf","renovo-bundler-retained"}
+    expected={("renovo-bundler-leaf","1.0.0"),("renovo-bundler-leaf","1.1.0"),("renovo-bundler-retained","2.0.0")}
+    archives={}
+    for row in report["archives"]:
+        key=(row["name"],row["version"])
+        checked(key not in archives and key in expected,"archive identity roster")
+        raw=base64.b64decode(row["archive_base64"],validate=True)
+        checked(0<len(raw)<=65536 and hashlib.sha256(raw).hexdigest()==row["sha256"],"archive digest")
+        archives[key]=row["sha256"]
+    checked(set(archives)==expected and len(set(archives.values()))==3,"complete archive roster")
+    checked(report["network_requests"]==report["installations"]==report["package_builds"]==0,"unexpected effects")
+    for mode in ("paired","maintenance"):
+        pair=report[mode]
+        checked(pair["repeat_same"] is True and pair["before"]!=pair["after"],"repeat/update bytes")
+        checked((pair["old_manifest"]==pair["new_manifest"])==(mode=="maintenance"),"manifest mode")
+        for text,version in ((pair["before"],"1.0.0"),(pair["after"],"1.1.0")):
+            expected_lines=[f"  renovo-bundler-leaf ({version}) sha256={archives['renovo-bundler-leaf',version]}",
+                            f"  renovo-bundler-retained (2.0.0) sha256={archives['renovo-bundler-retained','2.0.0']}"]
+            checked(all(line in text.splitlines() for line in expected_lines),"missing exact lock archive checksum")
+        checked(all(name in pair["before"] and name in pair["after"] for name in names),"missing lock package")
+    return archives
+
+
+def native_probe(binary,report,archives):
+    env={"PATH":"/usr/bin:/bin"}
+    def verify(command,data):
+        payload=json.dumps(data,separators=(",",":")).encode()
+        status,out,_=bounded([str(binary),command],env,15,payload)
+        checked(status in (0,1) and bool(out)==(status==0),"unexpected native status")
+        return status
+    graph={}
+    for mode in ("paired","maintenance"):
+        pair=report[mode]
+        graph[mode]=[verify("verify-bundler-graph",dict(schema=1,manifest=pair[m],lock=pair[l]))
+                     for m,l in (("old_manifest","before"),("new_manifest","after"))]
+    pair=report["paired"]
+    checked(archives['renovo-bundler-leaf','1.1.0'] in pair["after"],"receipt not bound")
+    graph["paired_legacy_flat"]=verify("verify-bundler",dict(file="Gemfile",
+        original_manifest=pair["old_manifest"],original_lock=pair["before"],candidate_lock=pair["after"],
+        trusted=[dict(package="renovo-bundler-leaf",version="1.1.0",
+                      checksum=archives['renovo-bundler-leaf','1.1.0'])]))
+    return graph
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image",required=True,help="already locally loaded fixed Ruby image SHA256 ID")
+    parser.add_argument("--binary",type=Path)
+    parser.add_argument("--capture",type=Path)
+    args=parser.parse_args()
+    env=podman_env()
+    verify_image(args.image,env)
+    source=Path(__file__).resolve().with_name("bundler_leaf_runtime.rb").read_text()
+    checked(len(source)<32768,"fixture source too large")
+    report=run_isolated(args.image,source,env)
+    archives=verify_report(report)
+    report["fixed_image_reference"]=PIN
+    report["fixed_image_id"]=args.image
+    report["isolation_preflight"]=True
+    if args.binary:
+        binary=args.binary.resolve(strict=True)
+        report["native"]=native_probe(binary,report,archives)
+        with binary.open("rb") as file:
+            report["native_sha256"]=hashlib.file_digest(file,"sha256").hexdigest()
+    serialized=json.dumps(report,sort_keys=True,indent=2)+"\n"
+    if args.capture:
+        with args.capture.open("x",encoding="utf-8") as output:
+            output.write(serialized)
+    print(json.dumps({key:value for key,value in report.items() if key not in ("paired","maintenance","archives")},sort_keys=True))
+    print(json.dumps({mode:{key:report[mode][key] for key in ("stale_frozen_status","stale_frozen_preserved","repeat_same")}
+                      for mode in ("paired","maintenance")},sort_keys=True))
+
+
+if __name__=="__main__":
+    main()
