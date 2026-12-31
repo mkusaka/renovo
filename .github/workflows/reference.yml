@@ -2,7 +2,7 @@ name: Reference checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, agent/a-ordinary-reference-candidate]
     paths:
       - '.github/workflows/**'
       - 'Cargo.toml'
@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   compare:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -107,6 +108,7 @@ jobs:
           toolchain_bin=$(dirname "$(rustup which cargo)")
           env -i HOME="$scratch_home" PATH="$toolchain_bin:$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark target/release/examples/provider_action_history
   fuzz:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -138,6 +140,7 @@ jobs:
           cargo +nightly fuzz run locks -- -seed=99127 -max_total_time=90 -max_len=8192 -timeout=15 -rss_limit_mb=2048
           git diff --exit-code -- fuzz/Cargo.lock
   verify:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -196,6 +199,17 @@ jobs:
           set -euo pipefail
           cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
           python3 -B scripts/coverage_gate.py "$RUNNER_TEMP/coverage.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Candidate-only ordinary diagnostic, serialized in the existing coverage
+      # job. Preserve any coverage failure, but still report the independent
+      # fixed offline tool result. Main retains its existing compare job.
+      - name: Compare fixed ordinary Python artifact fixtures on the candidate
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/agent/a-ordinary-reference-candidate' }}
+        env:
+          RENOVO_PIP_HASH_SET_BRANCH: 1
+          RENOVO_PIP_HASH_SET_REVIEWED: 1
+        run: |
+          cargo build --release --locked --bin renovo
+          bash scripts/python_artifact_reference.sh --binary target/release/renovo
   upstream:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
