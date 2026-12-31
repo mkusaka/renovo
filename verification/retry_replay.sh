@@ -75,6 +75,8 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_rel
 "$work/composite-release-metadata" --exact concrete_composite_release_metadata_conditions
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_package_manager_selection.rs -o "$work/composite-package-manager-selection"
 "$work/composite-package-manager-selection" --exact concrete_composite_package_manager_selection
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/ordinary_membership_conditions.rs -o "$work/ordinary-membership"
+"$work/ordinary-membership" --exact independent_two_member_truth_table
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/composite_peer_engine_current.rs -o "$work/composite-peer-engine-current"
 "$work/composite-peer-engine-current" --exact concrete_composite_peer_engine_current
 

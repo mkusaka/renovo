@@ -1,0 +1,146 @@
+{
+  "complete_actual_runner": {
+    "new": {
+      "exit": 0,
+      "lines": [
+        "supervisor passed (6 proofs, 6 controls)",
+        "refund_window passed (4 proofs, 4 controls)",
+        "fifo_rank passed (4 proofs, 3 controls)",
+        "fifo_progress passed (5 proofs, 3 controls)",
+        "batch_stalls passed (5 proofs, 3 controls)",
+        "approval_window passed (7 proofs, 4 controls)",
+        "recovery_move passed (5 proofs, 4 controls)",
+        "activation_retry passed (8 proofs, 7 controls)",
+        "permit_pair passed (6 proofs, 6 controls)",
+        "preview_recovery passed (10 proofs, 10 controls)",
+        "cohort_coverage passed (14 proofs, 10 controls)",
+        "leaf_binding passed (12 proofs, 8 controls)",
+        "merge_intent passed (10 proofs, 8 controls)",
+        "graph_topology passed (10 proofs, 7 controls)",
+        "go_history passed (17 proofs, 10 controls)",
+        "npm_lock_only passed (15 proofs, 7 controls)",
+        "terraform_platforms passed (17 proofs, 6 controls)",
+        "pip_hash_roster passed (25 proofs, 9 controls)",
+        "scoped_grant passed (24 proofs, 10 controls)",
+        "paired_owners passed (25 proofs, 13 controls)",
+        "nuget_leaf_roster passed (24 proofs, 9 controls)",
+        "unlocked_memo passed (18 proofs, 7 controls)",
+        "go_leaf_roster passed (26 proofs, 12 controls)",
+        "swift_raw_spans passed (27 proofs, 13 controls)",
+        "reviewed_stage passed (20 proofs, 11 controls)",
+        "pnpm_workspace_stage passed (16 proofs, 10 controls)",
+        "npm_range_batch passed (10 proofs, 9 controls)",
+        "ordinary_membership passed (11 proofs, 7 controls)",
+        "calendar_arithmetic passed (19 proofs, 9 controls)"
+      ],
+      "solver_version": "5.5.0",
+      "stdout_sha256": "c128b03b1227d3a9c170daffbfe8241839685a015b376134db4d93d9b9a8e12b"
+    },
+    "old": {
+      "exit": 0,
+      "lines": [
+        "supervisor passed (6 proofs, 6 controls)",
+        "refund_window passed (4 proofs, 4 controls)",
+        "fifo_rank passed (4 proofs, 3 controls)",
+        "fifo_progress passed (5 proofs, 3 controls)",
+        "batch_stalls passed (5 proofs, 3 controls)",
+        "approval_window passed (7 proofs, 4 controls)",
+        "recovery_move passed (5 proofs, 4 controls)",
+        "activation_retry passed (8 proofs, 7 controls)",
+        "permit_pair passed (6 proofs, 6 controls)",
+        "preview_recovery passed (10 proofs, 10 controls)",
+        "cohort_coverage passed (14 proofs, 10 controls)",
+        "leaf_binding passed (12 proofs, 8 controls)",
+        "merge_intent passed (10 proofs, 8 controls)",
+        "graph_topology passed (10 proofs, 7 controls)",
+        "go_history passed (17 proofs, 10 controls)",
+        "npm_lock_only passed (15 proofs, 7 controls)",
+        "terraform_platforms passed (17 proofs, 6 controls)",
+        "pip_hash_roster passed (25 proofs, 9 controls)",
+        "scoped_grant passed (24 proofs, 10 controls)",
+        "paired_owners passed (25 proofs, 13 controls)",
+        "nuget_leaf_roster passed (24 proofs, 9 controls)",
+        "unlocked_memo passed (18 proofs, 7 controls)",
+        "go_leaf_roster passed (26 proofs, 12 controls)",
+        "swift_raw_spans passed (27 proofs, 13 controls)",
+        "reviewed_stage passed (20 proofs, 11 controls)",
+        "pnpm_workspace_stage passed (16 proofs, 10 controls)",
+        "npm_range_batch passed (10 proofs, 9 controls)",
+        "ordinary_membership passed (11 proofs, 7 controls)",
+        "calendar_arithmetic passed (19 proofs, 9 controls)"
+      ],
+      "solver_version": "4.8.12",
+      "stdout_sha256": "c128b03b1227d3a9c170daffbfe8241839685a015b376134db4d93d9b9a8e12b"
+    }
+  },
+  "previous_calendar_attempts": [
+    {
+      "registration": "none; timeout does not establish the remaining checks or full model",
+      "results": {
+        "new": {
+          "exit": 124,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "solver_version": "5.5.0",
+          "stdout_lines": []
+        },
+        "old": {
+          "exit": 124,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "solver_version": "4.8.12",
+          "stdout_lines": []
+        }
+      },
+      "source": {
+        "compressed_file": "calendar-arithmetic-attempt.smt2.gz",
+        "decompressed_sha256": "78feb7da33c2bb35ff763f7deb88f009350dd9361ac3051e5dff1328601c8067",
+        "raw_bytes": 4853
+      },
+      "timeout_seconds": 3
+    },
+    {
+      "registration": "none; timeout does not establish the remaining checks or full model",
+      "results": {
+        "new": {
+          "exit": 124,
+          "log_sha256": "cf43fbc30bf5c7836a67be113f7a10790c157ca94705d6e8b9f5d1f0464553e4",
+          "solver_version": "5.5.0",
+          "stdout_lines": [
+            "unsat",
+            "unsat",
+            "unsat"
+          ]
+        },
+        "old": {
+          "exit": 124,
+          "log_sha256": "cf43fbc30bf5c7836a67be113f7a10790c157ca94705d6e8b9f5d1f0464553e4",
+          "solver_version": "4.8.12",
+          "stdout_lines": [
+            "unsat",
+            "unsat",
+            "unsat"
+          ]
+        }
+      },
+      "source": {
+        "compressed_file": "calendar-arithmetic-linear-attempt.smt2.gz",
+        "decompressed_sha256": "0dc81c22fcda55113d9f039b5f42de333813311683ebcfb0d4e734793306e201",
+        "raw_bytes": 6124
+      },
+      "timeout_seconds": 3
+    }
+  ],
+  "registered_models": {
+    "calendar_arithmetic": {
+      "sat": 9,
+      "source_sha256": "0cd24d2fdbb264304fda4b2286c85b482c41c2e0021115f3382dc5ebd7bc85ac",
+      "unsat": 19
+    },
+    "ordinary_membership": {
+      "sat": 7,
+      "source_sha256": "271a87a020409456860e5cd0d77b9ef6573c8b07ff8a860605435e56e07ada69",
+      "unsat": 11
+    }
+  },
+  "schema": 1,
+  "scope": "Independent mathematical properties only; bounded direct Rust and actual origin comparisons are separate."
+}

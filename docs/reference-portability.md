@@ -318,3 +318,72 @@ idempotent retry rename/source unchanged. Architecture-specific
 actual artifact/binary identities and same SBOM and mixed-report
 digests recorded in [selected raw evidence](recovery-evidence/repaired-chain-hosted-gates.json).
 No signing, actual deployment or external authorization inferred.
+
+The reviewed proof/evidence group exact latest
+`19baa52fceeac439e48c8c6cd3104a7cb173a088c4b0e31d59dff1c432e97332`
+[CI #269](https://github.com/mkusaka/renovo/actions/runs/53018485073)
+also actually passed 1786 Rust +34 skips and 873 Python. As expected
+for a grouped four-commit evidence-only source change, its preview
+archive, binary and SBOM identities exactly equal the previous
+Gradle candidate #267. The grouped gate verifies this exact latest
+group state; it does not imply every intermediate proof-only
+commit ran independently nor that the long Reference workflow
+already passed. Actual normal main FF retained all four history
+commits at 18:51:36.610 UTC. Release catalog
+`a7a140c8840af2311941c813bf051fa958b395723b5cc289c693f1ec8275927d`
+[CI #271](https://github.com/mkusaka/renovo/actions/runs/53019420972)
+independently passed 1789 Rust +34 skip and 873 Python, actual
+separate package/recovery; full hash logs retained.
+
+The older workspace/Pip main
+`5811ee6acfe5928f85415a4faae87a53e0bb3ef2251654d6005ca35a11868b12`
+[Reference #101](https://github.com/mkusaka/renovo/actions/runs/53017165461)
+then reached actual terminal full success (18:55:52 UTC observation)
+after further main advances. Actual final report18:55:16.7353235
+UTC, 27/27 public stages, failures={}, native SHA
+`2bf21823234d7b6095986c1179c0c57ae7954763aa1fe718b56194fe3feffb00`,
+helper `8a2d6a8f236c0bfe9a869c842171a23196185eb7462ab1582103a97aa86c2b50`.
+Actual verify25 models /344 proof obligations /190 controls,
+31 successful Kani harnesses, Verus14/0, Miri3x3. Coverage
+57945/65370 lines88.64%, 5435/6031 functions90.12%,
+72257/83570 regions86.46%, all above thresholds; bounded fuzz
+482435/1568424/504273 iterations each 91s. All newer model/Verus
+registrations are separate until their actual hosted exact source.
+
+The intermediate metadata main
+`155e939321bbbeb29212857e8796b2b74b95cad95493485b73218bf3cc3451dc`
+[native #96](https://github.com/mkusaka/renovo/actions/runs/53018479802)
+also both arches independently actual success (1785 Rust+34,
+Python867, exact interrupted package exit72/refusal/restore/no
+retry rename/source unchanged). These are older exact SHA test
+and recovery results retained across later main updates. The
+conditional protected review/attestation gates were skipped,
+and no production authorization, signed or deployed release
+is claimed. [Exact selected actual rows](recovery-evidence/repaired-chain-hosted-gates.json).
+
+Conan exact `c8115d60674898bf912ea951c97bb61cf7d65fb316f05a8d6d986822fadd72da`
+[CI #273](https://github.com/mkusaka/renovo/actions/runs/53020335846)
+passed 1793 Rust +34 skips and 873 Python; the grouped latest
+evidence-only `436ac9431b0f496c95b6099743e28a289240b49c45f0e2cb96cbe85758b30c35`
+[CI #275](https://github.com/mkusaka/renovo/actions/runs/53021061771)
+independently passed 1793 Rust +34 skips and 881 Python. Both
+produced the same archive, binary and SBOM digest and actual
+interrupted package exit72/refusal/restoration/idempotent retry/
+source unchanged. Exact main readbacks 19:13:37.372Z and
+19:13:41.910Z respectively; the grouped five-commit history is
+retained and only the exact latest group has this hosted gate.
+
+Older `19baa52fceeac439e48c8c6cd3104a7cb173a088c4b0e31d59dff1c432e97332`
+[Reference #104](https://github.com/mkusaka/renovo/actions/runs/53020331360)
+was actually all green: 27 public stages, failures={}, optimized
+binary b6f58427… and helper 5cd839ab… (full digests in evidence).
+Verify 26 independent models, 360 obligations/200 controls,
+34 successful Kani harnesses, Verus14/0 and Miri3x3. Coverage
+88.30% lines, 89.83% functions, 86.20% regions, above minima.
+Fuzz216704/741359/275605 iterations each91s. Gradle native97
+both architectures independently successful, 1786+34 and Python867.
+Release catalog native98 both successful, 1789+34 and Python873,
+with actual packaged recovery. Signed/deployed release not inferred.
+
+[Exact selected hosted rows](recovery-evidence/repaired-chain-hosted-gates.json)
+preserve all results source-bound, not transferred to later commits.

@@ -366,3 +366,54 @@ same-definition job timing evidence, not a scheduler-assigned exact
 delay or actual billed minutes, nor a comparison holding source,
 runner, or workload constant. Raw source-bound artifact/test/recovery
 lines are preserved in the [selected hosted evidence](recovery-evidence/repaired-chain-hosted-gates.json).
+
+### Retained workspace Reference and metadata architecture gate
+
+At 18:51:36.610 UTC grouped proof/evidence
+`19baa52fceeac439e48c8c6cd3104a7cb173a088c4b0e31d59dff1c432e97332`
+read back on main via four-commit normal FF. At 18:55:52 old
+workspace/Pip Reference #101 all compare/verify/fuzz/coverage
+actually terminal success, and intermediate metadata #96 both
+architectures terminal success. Latest Gradle Reference #103 still
+had no assigned jobs; new 19baa Reference #104 compare executing,
+verify/fuzz/coverage queued. Gradle native #97 both architectures
+assigned/executing; 19baa evidence-only path filter did not create
+a new native matrix. This further demonstrates retained older
+work and actual later separate execution. Neither earlier exact
+result is transferred to latest source.
+
+Timing proxies for completed old workspace Reference relative to
+18:29:08 readback and Metadata native relative to 18:39:54:
+
+| Source / job ID | First log | Last log | Wait proxy (s) | Active log span (s) |
+|---|---|---|---:|---:|
+| 5811 / compare164164065446 | 18:37:24.442 | 18:55:18.286 | 496.442 | 1073.844 |
+| 5811 / verify164164064899 | 18:35:34.074 | 18:39:21.078 | 386.074 | 227.003 |
+| 5811 / coverage164164065188 | 18:36:19.550 | 18:41:23.151 | 431.550 | 303.601 |
+| 5811 / fuzz164164065477 | 18:38:14.697 | 18:46:55.140 | 546.697 | 520.443 |
+| 155e / x64164167792071 | 18:43:47.788 | 18:52:01.131 | 233.788 | 493.343 |
+| 155e / ARM164167792424 | 18:44:29.690 | 18:51:24.621 | 275.690 | 414.931 |
+
+Old full Reference active log span totals ~2124.891 job-s, native
+pair ~908.274 job-s. Different exact production source inputs,
+queue conditions and potentially runners are not controlled;
+these are active-log/first-log proxies and not billed runtime,
+cost savings, or elapsed group wall. The actual terminal gate
+details and source-specific raw logs are
+[separately retained](recovery-evidence/repaired-chain-hosted-gates.json).
+
+### Retained proof-group Reference and two more native gates
+
+After the 19baa exact main readback18:51:36.610 UTC, full
+Reference #104 completed successfully despite the next release
+catalog main update18:56:56.644 UTC. Its compare log actually
+ended19:06:50.067, verify19:00:46.754, coverage19:00:33.037
+and fuzz19:08:46.524. The aggregate active-log proxy is
+1924.800 job-seconds (compare672.287, verify253.066,
+coverage276.980, fuzz722.466; rounding). Both older Gradle native97
+and release-catalog native98 independently reached full actual
+architecture success. Their selected first/last log timestamps,
+digests and actual gate outcomes appear in the linked JSON.
+Conan and grouped evidence main FFs occurred19:13:37.372 and
+19:13:41.910 UTC. Long queues and scheduler state remain
+separate from measured active-log spans; no billing inferred.

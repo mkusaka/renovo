@@ -3016,3 +3016,135 @@ Boolean patterns, not arbitrary-length actual iterator verification.
 Separate mathematical Verus sequence/unique-winner results and
 full-width alternate predicate are distinct, and neither implies any
 authorization or release approval.
+### Independent ordinary branch membership and pending pruning
+
+The independently native-verified C fixed source
+`756d91c1b1cde8eaefa9315a7f44fdfc4c0db70bd0d4f3f7eaeb59c884f37ea8`
+has the exact pure
+`src/planner/operations/composite/ordinary_source_branch/membership.rs`
+SHA-256
+`4f08ddacbdb942566cdcfb6b6ac87ed759412457424459e32337af5086932268`.
+Its actual separate native gates were 608/608 +13 documented skips,
+Clippy, fixed source/native166/68/153 decision/membership counts
++7 pin collisions +6 pending cases +15 negative controls, no
+observed differences.
+
+[ordinary_membership.smt2](ordinary_membership.smt2), SHA-256
+`271a87a020409456860e5cd0d77b9ef6573c8b07ff8a860605435e56e07ada69`,
+models the independent canonical identity first-seen map, preserving
+prior first indices and other keys, keeping exactly novel entries,
+a partition of supported first declaration collision versus held
+unsupported collision, unsupported or inconsistent group/slug
+making completeness false, and ready/pending retention based only on
+the previously kept membership set. If all kept rows are pending,
+all survive; if a ready row exists, no pending row is retained.
+The satisfiable controls distinguish supported/unsupported collision,
+missing group consistency, all-pending/mixed membership and a
+previously discarded row not influencing pending pruning.
+
+Actual BTreeMap, key string equality, stable sorting, source
+lookup/ranking, branch naming, lookup publication-age threshold
+versus emitted `isBump` metadata, and Git/SCM authority are outside
+the symbolic model. In particular emitted source age0 is not
+evidence that the earlier lookup readiness threshold passed.
+No direct Rust proof of this whole algorithm or unbounded concrete
+execution is inferred.
+
+### Independent Gregorian recurrence and UTC arithmetic decomposition
+
+The previously tested Gradle production calendar remains unchanged
+(SHA `453de170036fb76de53e175fa34e0bbad1da8a572e37275d27d97407d4a09017`).
+The direct Kani safety harness passed; the direct complete/partitioned
+semantic-equivalence targets previously timed out and **remain
+unproved**. Separate concrete exact midnight enumeration of
+2,987,160 date triples found 2,932,897 valid dates contiguous from
+epoch and checked independent arithmetic, plus 69,120 clock/offset
+boundary cases (documented above).
+
+The newly registered independent
+[calendar_arithmetic.smt2](calendar_arithmetic.smt2), SHA-256
+`0cd24d2fdbb264304fda4b2286c85b482c41c2e0021115f3382dc5ebd7bc85ac`,
+contains separately scoped mathematical exact Euclidean quotient/
+remainder carry checks for divisors4/100/400, their 400-year shifts,
+nested Gregorian divisibility, the inclusion/exclusion annual and
+400-year counts, month prefix/length recurrence, date adjacency and
+ordinal within year, and exact signed local/offset arithmetic and
+u64 representability under the external bounded nonnegative day
+index premise 0..2,932,896 from the separately concrete-enumerated
+accepted date domain. It includes explicit leap/nonleap, century
+carry, February validity, Unix underflow/zero and largest date
+offset witness checks. Each step's arithmetic premises are stated;
+no Rust parser, direct slice iteration, checked operation semantics
+or full symbolic production conversion claim.
+
+Two preceding independent *coupled* model attempts were not
+registered: direct div/mod at each three-second cap reached no
+query result (both exit124), and globally coupled exact Euclidean
+linear constraints completed only the first three UNSAT checks
+then both exited124. The final independent partitioned mathematical
+model then completed all **19 UNSAT and 9 SAT** checks on both
+Z3 versions, rc0. The original attempted source bytes and actual
+partial results are preserved in the evidence; the final split
+does not retroactively prove the timed-out direct Kani conversion.
+
+### Actual combined independent model runner
+
+Both exact registered new models independently ran on fixed
+Z3 4.8.12 and 5.5.0. Ordinary **11 UNSAT/7 SAT** and calendar
+**19 UNSAT/9 SAT**, in the exact ordered control/proof convention.
+The **whole** registered runner now succeeded on both versions
+with 29 models, **400 proof obligations and 225 satisfiable
+controls**, rc0, byte-identical output SHA
+`c128b03b1227d3a9c170daffbfe8241839685a015b376134db4d93d9b9a8e12b`.
+Local observed runner times 6.631/15.318s are not a comparative
+solver performance claim. [Exact selected evidence and incomplete
+attempts](evidence/ordinary-calendar-models.json).
+Neither result is a hosted CI pass on a newer source SHA, nor a
+complete program-wide formal proof.
+
+
+### Ordinary direct pending predicate and concrete two-member membership
+
+C final native-fixed ordinary source
+`756d91c1b1cde8eaefa9315a7f44fdfc4c0db70bd0d4f3f7eaeb59c884f37ea8`
+has exact production membership SHA
+`4f08ddacbdb942566cdcfb6b6ac87ed759412457424459e32337af5086932268`.
+The [source-direct harness](ordinary_membership_conditions.rs) exact
+bytes SHA
+`b505f9011b26b2698c2fb143611bb5a721167e4451ce9aaa90c3ac4b163d559f`
+were included against that unchanged source (local run filename had
+the draft suffix; identical file bytes now stored under descriptive
+registered name).
+
+Actual official Rust 1.101.0 standalone executed **2/2 tests**,
+including the production first-pin-collision fixture and all
+2,048 assignments of eleven Boolean flags to a two-member fixed
+canonical-value/string-label roster. Cases cover same/different
+keys, supported first dev-pin vs later patch/minor precedence,
+changed/same declared value, absent/different common group and
+slug, pending pruning after first-entry collision elimination
+and after completeness review. This is exhaustive only within that
+two-member fixed-label finite Boolean fixture, not arbitrary
+strings, counts, BTreeMap, sort behavior, or branch identity.
+
+Pinned official Kani0.69.0 / CBMC6.11.0 actual
+`ordinary_pending_member_boolean` unwind2 **0 of 3 failed**,
+one verified harness, rc0, arbitrary two booleans, directly
+proves the production pending membership predicate. The separate
+more ambitious `ordinary_membership_two_fixed_labels` reached
+compilation then exceeded the 10s wall bound, exit124, no verified
+result, unregistered. The wrapper's outer successful completion
+is **not** a second harness pass; individual statuses in raw log
+are authoritative. CI now mandates only the first Kani name and
+the actual concrete truth table; no action pin or source change.
+
+[Concrete actual log](evidence/ordinary-membership-concrete.log.gz)
+decompressed SHA
+`032da9f52ec754690809a3fb1aa0d1350957d278eae473845c5dccbfbf27e612` and
+[combined actual symbolic attempt](evidence/ordinary-membership-kani.log.gz)
+decompressed SHA
+`dd29edebd07c9526d59e3f2ad0741b2bb0f79cafe32778e7a96668cc633fb664`
+preserve all exact output. Independent ordinary-membership
+mathematical model, native source fixtures, lookup/emitted age
+distinction and SCM/authority are separate; these results are not
+complete actual program-wide proofs.

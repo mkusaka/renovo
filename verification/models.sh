@@ -47,3 +47,5 @@ verify_model swift_raw_spans 27 13
 verify_model reviewed_stage 20 11
 verify_model pnpm_workspace_stage 16 10
 verify_model npm_range_batch 10 9
+verify_model ordinary_membership 11 7
+verify_model calendar_arithmetic 19 9

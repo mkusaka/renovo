@@ -50,6 +50,7 @@ for harness in "$@"; do
         composite_package_manager_pending_alternative) source_file=composite_package_manager_selection.rs ;;
         composite_peer_engine_single_no_lock) source_file=composite_peer_engine_current.rs ;;
         pm_select_fixed_four_prefixes) source_file=composite_current_small.rs ;;
+        ordinary_pending_member_boolean) source_file=ordinary_membership_conditions.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
@@ -134,6 +135,12 @@ for harness in "$@"; do
             sha256sum "project/$counter" ;;
         composite_release_metadata.rs)
             counter=src/planner/operations/composite/release_metadata/condition.rs
+            mkdir -p "project/$(dirname "$counter")"
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
+        ordinary_membership_conditions.rs)
+            counter=src/planner/operations/composite/ordinary_source_branch/membership.rs
             mkdir -p "project/$(dirname "$counter")"
             cp "$root/$counter" "project/$counter"
             cp "$root/verification/$source_file" project/verification/
@@ -248,7 +255,7 @@ for harness in "$@"; do
           "$source_file" == composite_replacement.rs || "$source_file" == composite_action.rs ||
           "$source_file" == composite_metadata.rs || "$source_file" == composite_release_metadata.rs ||
           "$source_file" == composite_package_manager_selection.rs || "$source_file" == composite_peer_engine_current.rs ||
-          "$source_file" == composite_current_small.rs ]]; then
+          "$source_file" == composite_current_small.rs || "$source_file" == ordinary_membership_conditions.rs ]]; then
         environment=(env RUSTFLAGS=--edition=2024)
     fi
     timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \
