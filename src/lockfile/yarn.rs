@@ -1,5 +1,6 @@
 //! Read-only structural consistency check for a bounded Yarn Classic v1 graph.
 //! Registry locators and digest fields are claims, never archive verification.
+pub mod dedupe;
 pub mod leaf;
 pub mod pins;
 pub(crate) mod workspace;

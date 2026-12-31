@@ -82,6 +82,9 @@ pub(super) enum Versioning {
     Exact,
     #[serde(rename = "same-major")]
     SameMajor,
+    Helm,
+    Hashicorp,
+    Nuget,
     Loose,
     Docker,
     #[serde(rename = "docker-rounded")]
@@ -99,9 +102,21 @@ fn npm_pin(raw: &str) -> Option<Version> {
 }
 
 impl Versioning {
+    /// Only the independently compared canonical literal profile is enabled.
+    pub(super) fn literal_ecosystem(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Helm => Some(("helmv3", "helm")),
+            Self::Hashicorp => Some(("terraform", "terraform-provider")),
+            Self::Nuget => Some(("nuget", "nuget")),
+            _ => None,
+        }
+    }
+
     pub fn current(self, raw: &str) -> Option<(Version, usize)> {
         match self {
-            Self::Npm | Self::SameMajor => npm_pin(raw).map(|v| (v, 3)),
+            Self::Npm | Self::SameMajor | Self::Helm | Self::Hashicorp | Self::Nuget => {
+                npm_pin(raw).map(|v| (v, 3))
+            }
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
@@ -113,7 +128,7 @@ impl Versioning {
     pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
         match self {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
-            Self::Npm => npm_pin(raw),
+            Self::Npm | Self::Helm | Self::Hashicorp | Self::Nuget => npm_pin(raw),
             Self::Exact => None,
             Self::SameMajor => {
                 let raw = match prefix {

@@ -123,3 +123,93 @@ project-file and project-directory substitutions, relative backslashes,
 and project-local override and reset paths. These remain read-only
 single-project checks; shared ownership and arbitrary MSBuild evaluation
 are not accepted.
+
+## Explicit graph-preserving proposal
+
+`verify-nuget-graph GROUP BASE_SHA` is a separate read-only mode.
+It never changes `verify-nuget-lock`'s leaf requirement or the ordinary
+planner/publisher holds. It accepts the same single-project and bounded
+ancestor-props layouts, stable direct constraints, path checks, input
+limits and per-update archive binding described above, but admits a
+canonical version-1 lock with one framework and an independently
+reviewed complete graph of up to 1,024 package records and 4,096 edges.
+
+The supervisor must independently attest both the complete old graph
+and the new framework's complete dependency metadata for each approved
+archive. The graph receipt replaces `leaf` with `framework` and a
+`dependencies` object mapping each observed package ID to the
+canonical constraint as rendered by NuGet. An empty dependencies object
+is explicit; no unknown fields, omitted receipts, surplus archives or
+changed dependency entries are accepted. The exact target archive's
+compressed SHA-512 is checked. A matching hash identifies the reviewed
+bytes but does not itself attest extracted metadata, verify package
+publisher identity, or authorize installing anything.
+
+Every listed direct package must correspond exactly to a manifest
+declaration and its original stable resolved version. Every other
+record is transitive, has no direct requested value, and must be
+reachable from a direct package. Package IDs are unique ignoring ASCII
+case. Every edge must identify an existing record whose resolved version
+satisfies its constraint; cycles, dangling records, unsupported row
+types and noncanonical serialization are all held. The bounded range
+grammar permits a bare inclusive minimum, an exact bracketed stable
+three-part version, and open/closed interval bounds; prereleases,
+floating ranges and arbitrary MSBuild expressions are refused.
+
+On an approved direct update, only its literal manifest version and
+its lock row's requested, resolved and content hash values change.
+Incoming and outgoing constraints are rechecked on the resulting
+graph, including a package that is both a direct root and another
+package's dependency. All other records and all dependency maps stay
+unchanged. A change of topology, a new transitive version, a central
+package-version graph or a multi-target lock needs a separate restore
+and review. A direct-wins NuGet warning is not permission to relax the
+incoming constraint gate. This mode is not a general-purpose resolver
+and cannot create a Git branch or publish a PR.
+
+The independent graph fixture includes a direct package, two transitive
+levels, a different version requiring a new transitive resolution,
+a second direct root also referenced by an exact dependency, and a bounded
+interval. Compare the pinned SDK's fresh old/new lock bytes and
+locked-mode restores against the native proposal, and require the
+ordinary and legacy leaf gates to continue holding those inputs.
+
+```sh
+python3 -B scripts/nuget_graph_oracle.py --dotnet /trusted/dotnet \
+  --binary target/release/renovo --graph
+```
+
+### Graph-preserving verification record
+
+At coexisting native code revision `0dbdee6` (Yarn preview plus graph
+proposal), the official stable Rust 1.101.0 focused Nextest run passed
+17/17 NuGet integration tests with no skips, including the previous
+leaf, lock and snapshot cases. Both additional production graph-library
+tests passed: bounded stable constraints and the exact 1,024-node /
+4,096-edge caps with independent overflows held. Focused Clippy
+covering the library, binary and both NuGet and Yarn integration
+targets passed with warnings denied. Two Python graph-oracle unit tests
+passed.
+
+SDK 10.0.405 generated nine independent locks and passed nine separate
+locked reference restores. The native verifier matched all four
+accepted original/new manifest and lock pairs byte for byte and
+passed four fresh locked-mode restores. In addition to the original
+transitive, bounded-interval and two-root cases, a mixed-case graph
+checked the SDK's case-insensitive record ordering and ordinal
+dependency-key ordering. All five ordinary plans were held before
+the proposal, all five extractions agreed, and ten explicit legacy
+leaf claims remained held. Four post-proposal replans were empty,
+three stale graph requests held and one intentionally different
+transitive resolution held. The fixed official debug executable's
+SHA-256 was
+`4c66d74b99cd47fd3c53f84dd1d492138938b3d74276e8c2f3d5228e07109849`.
+These are isolated synthetic inputs with a local-only source, not a
+general resolver or publication certification.
+
+The same fixed binary reran the existing leaf SDK comparison after the
+shared review/archives helper extraction: eight independent locks,
+four native byte matches, four locked restores and eight stale or
+false-leaf holds passed. The original explicit leaf API's accepted
+and rejected behavior therefore remained intact in its four reviewed
+layouts.

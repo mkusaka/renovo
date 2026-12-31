@@ -1603,6 +1603,31 @@ coercion and current-base semantics before they can be supported. It does
 not automatically change the default mode, digest policy, Bun lock
 resolution or metadata authority. See the [pinned lookup and CLI oracle](../scripts/same_major_oracle.py).
 
+### Explicit stable literal ecosystem comparators
+
+The `helm` and `hashicorp` names currently select the independently
+compared stable canonical three-component chart and Terraform provider
+literals. They require the corresponding Helm v3 manager/datasource or
+Terraform provider datasource and preserve the observed exact minor and
+major winners. Explicit `nuget` matches the pinned default lower-bound
+lookup for a literal bare minimum in a reviewed **unlocked** `.csproj`:
+increasing catalog versions alone do not imply a manifest rewrite. It
+checks the same lock ownership guard, and holds any lock setting or
+matching lock rather than assuming its resolution is current.
+
+The three modes refuse mixed/noncanonical catalogs, prereleases, ranges,
+explicit range strategies and current-version constraints until their
+wider semantics are covered. An explicitly aged NuGet default is also
+held; any lock-only resolution or graph change requires independent
+artifact evidence. Empty catalogs withhold completeness. These modes do
+not automatically change the default comparator or grant registry,
+artifact or publication authority. The [pinned lookup oracle](../scripts/ecosystem_literal_oracle.py)
+exercises 21 exact literal cases, across actual manifest readers and
+reference lookup, then compares both the explicit mode and unmodified
+read-only default projection for each. The projection chooses these three
+modes only when no resolved root or matching package rule already defines
+versioning. This is not the full range or NuGet grammar.
+
 ### Numeric versioning
 
 The default `versioning` is `semver`. Select the narrower numeric subset of
@@ -2342,7 +2367,10 @@ migrating the original configuration**: omitted npm range strategy adopts
 buffer adopts 30 minutes. Explicit root, manager, update-kind and ordered
 rule overrides retain precedence, including an explicit null age buffer.
 It reports the ordinary plan evidence with
-`scope: "npm_auto_and_release_age_buffer"`.
+`scope: "npm_auto_and_release_age_buffer"`. The additional supported
+canonical ecosystem default names (`helm`, `hashicorp`, `nuget`) are
+reported separately; the projection uses them only for matching
+manager/datasource pairs without an explicit root or scoped comparator.
 
 This is a bounded comparison entry point. The existing `plan`, `patch`,
 branch and publisher semantics do not change. It still rejects unsupported

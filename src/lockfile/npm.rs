@@ -729,9 +729,15 @@ fn propose(req: &Request) -> Option<Files> {
     if let Some(review::Object(binding)) = &req.locked_only {
         return raise_locked_floors(req, binding);
     }
+    artifact_update(req, false)
+}
+
+// A lock-only review is distinct from a locked floor. The selected release
+// must advance the installed record within the unchanged direct declaration.
+fn artifact_update(req: &Request, lock_only: bool) -> Option<Files> {
     let mut old = parse(req.files.get(MANIFEST)?).ok()?;
     let mut lock = parse(req.files.get(LOCK)?).ok()?;
-    graph(&old, &lock, GraphMode::Artifact)?;
+    let observed = graph(&old, &lock, GraphMode::Artifact)?;
     let mut approvals: BTreeMap<_, _> = req
         .trusted
         .iter()
@@ -756,13 +762,25 @@ fn propose(req: &Request) -> Option<Files> {
         let target = &mut lock["packages"][format!("node_modules/{name}")];
         let from = dep.current.trim_start_matches(['^', '~']);
         let next = update.next.trim_start_matches(['^', '~']);
+        let next_version = stable(next)?;
+        let installed = stable(target["version"].as_str()?)?;
+        let transition = if lock_only {
+            dep.current.starts_with(['^', '~'])
+                && dep.current.len() - from.len() == 1
+                && stable(from).is_some()
+                && update.next == next
+                && permits(&dep.current, &installed)
+                && permits(&dep.current, &next_version)
+        } else {
+            dep.current.strip_suffix(from)? == update.next.strip_suffix(next)?
+                && dep.current.len() - from.len() <= 1
+                && stable(from)? < next_version
+        };
         if dep.manager != "npm"
             || dep.datasource != "npm"
             || dep.file != MANIFEST
-            || dep.current.strip_suffix(from)? != update.next.strip_suffix(next)?
-            || dep.current.len() - from.len() > 1
-            || stable(from)? >= stable(next)?
-            || stable(target["version"].as_str()?)? >= stable(next)?
+            || !transition
+            || installed >= next_version
             || pair.old.node != *target
             || pair.new.node["version"] != next
             || pair.old.node["integrity"] == pair.new.node["integrity"]
@@ -793,11 +811,25 @@ fn propose(req: &Request) -> Option<Files> {
             resolved: target["resolved"].as_str()?.into(),
             integrity: target["integrity"].as_str()?.into(),
         });
-        specs.insert(name, update.next.as_str());
-        old[section][name] = update.next.as_str().into();
-        lock["packages"][""][section][name] = update.next.as_str().into();
+        if !lock_only {
+            specs.insert(name, update.next.as_str());
+            old[section][name] = update.next.as_str().into();
+            lock["packages"][""][section][name] = update.next.as_str().into();
+        }
     }
-    graph(&old, &lock, GraphMode::Artifact)?;
+    let after = graph(&old, &lock, GraphMode::Artifact)?;
+    if lock_only {
+        // Verify every selected record and all old edges against the new
+        // resolution. Return just the changed lock, never a manifest patch.
+        if after != observed {
+            return None;
+        }
+        let patch = super::native::npm_lock_only(&req.files, &releases).ok()?;
+        if patch.len() != 1 || parse(patch.get(LOCK)?).ok()? != lock {
+            return None;
+        }
+        return Some(patch);
+    }
     let mut patch = publish::reconstruct(&req.group, &req.files).ok()?;
     patch.extend(super::native::npm_specs(&req.files, &releases, Some(&specs)).ok()?);
     if parse(patch.get(MANIFEST)?).ok()? != old || parse(patch.get(LOCK)?).ok()? != lock {
@@ -805,11 +837,7 @@ fn propose(req: &Request) -> Option<Files> {
     }
     Some(patch)
 }
-pub(crate) fn checked(
-    bytes: &[u8],
-    name: &str,
-    base: &str,
-) -> Result<(Files, Files), &'static str> {
+fn check_request(bytes: &[u8], name: &str, base: &str) -> Result<Request, &'static str> {
     if bytes.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -824,8 +852,26 @@ pub(crate) fn checked(
     if req.revision != base || req.group.name != name {
         return Err(BAD);
     }
+    Ok(req)
+}
+
+pub(crate) fn checked(
+    bytes: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<(Files, Files), &'static str> {
+    let req = check_request(bytes, name, base)?;
     let patch = propose(&req).ok_or(BAD)?;
     Ok((req.files, patch))
+}
+
+/// Produce reviewed lock-only candidate bytes; no branch or worker grant.
+pub fn review_lock_only(bytes: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+    let req = check_request(bytes, name, base)?;
+    if req.locked_only.is_some() {
+        return Err(BAD);
+    }
+    artifact_update(&req, true).ok_or(BAD)
 }
 
 #[cfg(test)]

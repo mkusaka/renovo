@@ -67,7 +67,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
-| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [reviewed Go graph/sum controls](providers.md) |
+| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [reviewed Go checksum history and direct leaf controls; workspace and ordinary stale sum holds](providers.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
 | haskell-cabal | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hackage | None recorded | Unclassified |
@@ -95,8 +95,8 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
-| npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker and selected leaf checks; shared npm, pnpm, Yarn profiles](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project leaf lock verification; general restore and publication held](nuget.md) |
+| npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and bounded Yarn preview](lockfile.md) |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project leaf and bounded graph-preserving lock verification; general restore and publication held](nuget.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
@@ -257,8 +257,8 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | go-mod-directive | Not classified as a separate mode | Unclassified separate comparator |
 | gomod | Not classified as a separate mode | Unclassified separate comparator |
 | gradle | Not classified as a separate mode | Unclassified separate comparator |
-| hashicorp | Not classified as a separate mode | Unclassified separate comparator |
-| helm | Not classified as a separate mode | Unclassified separate comparator |
+| hashicorp | Present | [canonical stable Terraform provider literals only](../scripts/ecosystem_literal_oracle.py) |
+| helm | Present | [canonical stable Helm chart literals only](../scripts/ecosystem_literal_oracle.py) |
 | hermit | Not classified as a separate mode | Unclassified separate comparator |
 | hex | Not classified as a separate mode | Unclassified separate comparator |
 | ivy | Not classified as a separate mode | Unclassified separate comparator |
@@ -270,7 +270,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nixpkgs | Not classified as a separate mode | Unclassified separate comparator |
 | node | Not classified as a separate mode | Unclassified separate comparator |
 | npm | Present | [stable/literal and range projection controls](../scripts/npm_ranges_oracle.py) |
-| nuget | Not classified as a separate mode | Unclassified separate comparator |
+| nuget | Present | [unlocked canonical bare NuGet lower-bound default; lock cases held](../scripts/ecosystem_literal_oracle.py) |
 | paket | Not classified as a separate mode | Unclassified separate comparator |
 | pep440 | Not classified as a separate mode | Unclassified separate comparator |
 | perl | Not classified as a separate mode | Unclassified separate comparator |

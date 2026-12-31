@@ -1,0 +1,338 @@
+{
+  "cases": [
+    {
+      "name": "default",
+      "manifest": "go.mod",
+      "lock": "go.sum",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "files": {
+          "go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.0.0\n)\n",
+          "go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+        },
+        "group": {
+          "name": "go-leaf",
+          "updates": [
+            {
+              "dep": {
+                "manager": "gomod",
+                "datasource": "go",
+                "name": "example.invalid/leaf",
+                "file": "go.mod",
+                "current": "v1.0.0"
+              },
+              "next": "v1.1.0"
+            }
+          ]
+        },
+        "trusted": [
+          {
+            "module": "example.invalid/keep",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=",
+            "mod_sum": "h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9rZWVwCgpnbyAxLjI0LjAK",
+              "keep.go": "cGFja2FnZSBrZWVwCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.1.0",
+            "leaf": true,
+            "zip_sum": "h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+            }
+          }
+        ]
+      },
+      "expected": {
+        "go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.1.0\n)\n",
+        "go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.1.0 h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=\nexample.invalid/leaf v1.1.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+      }
+    },
+    {
+      "name": "nested-both",
+      "manifest": "apps/go/go.mod",
+      "lock": "apps/go/go.sum",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "files": {
+          "apps/go/go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.0.0\n)\n",
+          "apps/go/go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+        },
+        "group": {
+          "name": "go-leaf",
+          "updates": [
+            {
+              "dep": {
+                "manager": "gomod",
+                "datasource": "go",
+                "name": "example.invalid/keep",
+                "file": "apps/go/go.mod",
+                "current": "v1.0.0"
+              },
+              "next": "v1.1.0"
+            },
+            {
+              "dep": {
+                "manager": "gomod",
+                "datasource": "go",
+                "name": "example.invalid/leaf",
+                "file": "apps/go/go.mod",
+                "current": "v1.0.0"
+              },
+              "next": "v1.1.0"
+            }
+          ]
+        },
+        "trusted": [
+          {
+            "module": "example.invalid/keep",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=",
+            "mod_sum": "h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9rZWVwCgpnbyAxLjI0LjAK",
+              "keep.go": "cGFja2FnZSBrZWVwCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/keep",
+            "version": "v1.1.0",
+            "leaf": true,
+            "zip_sum": "h1:IGOYqDLGINO6p2CPF85nPNmQxBvntMWInGWd/YYXge8=",
+            "mod_sum": "h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9rZWVwCgpnbyAxLjI0LjAK",
+              "keep.go": "cGFja2FnZSBrZWVwCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.1.0",
+            "leaf": true,
+            "zip_sum": "h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+            }
+          }
+        ]
+      },
+      "expected": {
+        "apps/go/go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.1.0\n\texample.invalid/leaf v1.1.0\n)\n",
+        "apps/go/go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/keep v1.1.0 h1:IGOYqDLGINO6p2CPF85nPNmQxBvntMWInGWd/YYXge8=\nexample.invalid/keep v1.1.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.1.0 h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=\nexample.invalid/leaf v1.1.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+      }
+    },
+    {
+      "name": "historic-existing",
+      "manifest": "go.mod",
+      "lock": "go.sum",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "files": {
+          "go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.0.0\n)\n",
+          "go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0-rc.1 h1:fMzjY0nsTJCO0RnS7/V4jhgyoQqIECg4Ikr8jUtSAR8=\nexample.invalid/leaf v1.0.0-rc.1/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.1.0 h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=\nexample.invalid/leaf v1.1.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+        },
+        "group": {
+          "name": "go-leaf",
+          "updates": [
+            {
+              "dep": {
+                "manager": "gomod",
+                "datasource": "go",
+                "name": "example.invalid/leaf",
+                "file": "go.mod",
+                "current": "v1.0.0"
+              },
+              "next": "v1.1.0"
+            }
+          ]
+        },
+        "trusted": [
+          {
+            "module": "example.invalid/keep",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=",
+            "mod_sum": "h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9rZWVwCgpnbyAxLjI0LjAK",
+              "keep.go": "cGFja2FnZSBrZWVwCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.1.0",
+            "leaf": true,
+            "zip_sum": "h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+            }
+          }
+        ]
+      },
+      "expected": {
+        "go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.1.0\n)\n",
+        "go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0-rc.1 h1:fMzjY0nsTJCO0RnS7/V4jhgyoQqIECg4Ikr8jUtSAR8=\nexample.invalid/leaf v1.0.0-rc.1/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.1.0 h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=\nexample.invalid/leaf v1.1.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+      }
+    },
+    {
+      "name": "partial-existing",
+      "manifest": "go.mod",
+      "lock": "go.sum",
+      "payload": {
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "files": {
+          "go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.0.0\n)\n",
+          "go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.1.0 h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=\n"
+        },
+        "group": {
+          "name": "go-leaf",
+          "updates": [
+            {
+              "dep": {
+                "manager": "gomod",
+                "datasource": "go",
+                "name": "example.invalid/leaf",
+                "file": "go.mod",
+                "current": "v1.0.0"
+              },
+              "next": "v1.1.0"
+            }
+          ]
+        },
+        "trusted": [
+          {
+            "module": "example.invalid/keep",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=",
+            "mod_sum": "h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9rZWVwCgpnbyAxLjI0LjAK",
+              "keep.go": "cGFja2FnZSBrZWVwCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.0.0",
+            "leaf": true,
+            "zip_sum": "h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4wLjAiCg=="
+            }
+          },
+          {
+            "module": "example.invalid/leaf",
+            "version": "v1.1.0",
+            "leaf": true,
+            "zip_sum": "h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=",
+            "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+            "files_base64": {
+              "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+              "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+            }
+          }
+        ]
+      },
+      "expected": {
+        "go.mod": "module example.invalid/project\n\ngo 1.24.0\n\nrequire (\n\texample.invalid/keep v1.0.0\n\texample.invalid/leaf v1.1.0\n)\n",
+        "go.sum": "example.invalid/keep v1.0.0 h1:nFlC3V3pAvKlMk7ZPEShjX4STdgbDxr2+T8TiXwC/b0=\nexample.invalid/keep v1.0.0/go.mod h1:amkfjfnnVrUudCPz6ZuYxZ3PYD7GdD5KWDCpuJTYK70=\nexample.invalid/leaf v1.0.0 h1:yWTr4KpYF83ULXVMIo295bh6rUsN81OwTFVUMJG35z8=\nexample.invalid/leaf v1.0.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\nexample.invalid/leaf v1.1.0 h1:ouxALAMTQEFH/u/UXFpEcgWQ0Z4TVHwJ8Xw0GgpcDbA=\nexample.invalid/leaf v1.1.0/go.mod h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=\n"
+      }
+    }
+  ],
+  "bad_evidence": [
+    {
+      "module": "example.invalid/leaf",
+      "version": "v1.1.0",
+      "leaf": true,
+      "zip_sum": "h1:hUkkFd+v4AONeYuUuB2hqpFRyOBeC7RZJQcfJieqRjE=",
+      "mod_sum": "h1:f4W8ZYPd+sxkk7VBvHZMCdpJJ1IAnw7jZzuikcLmcn8=",
+      "files_base64": {
+        "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAKCnJlcXVpcmUgZXhhbXBsZS5pbnZhbGlkL3RyYW5zaXRpdmUgdjEuMC4wCg==",
+        "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+      }
+    },
+    {
+      "module": "example.invalid/leaf",
+      "version": "v1.1.0",
+      "leaf": true,
+      "zip_sum": "h1:DvdHNokabYV8L8BzI8eM33VS4HjOc3mQt/N0bXORe50=",
+      "mod_sum": "h1:JQvhG0CP0P7kQD5d6Ak8qCFSHZmXFIZuL+CTaQqN7kA=",
+      "files_base64": {
+        "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI1LjAK",
+        "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+      }
+    },
+    {
+      "module": "example.invalid/leaf",
+      "version": "v1.1.0",
+      "leaf": true,
+      "zip_sum": "h1:e2rQ5yO0ttLLqlsdHaug+ZSjJR4+UZ3iodOm43JhgUU=",
+      "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+      "files_base64": {
+        "LEAF.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg==",
+        "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+        "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+      }
+    },
+    {
+      "module": "example.invalid/leaf",
+      "version": "v1.1.0",
+      "leaf": true,
+      "zip_sum": "h1:hglaXA+kLoRba2M76Ve+KGC3oUSAEKSAWqzXs2CT/Eo=",
+      "mod_sum": "h1:a4YXFVVPHlBsG+Vl5P0vFCRLol606IWsSfidOVeeLpM=",
+      "files_base64": {
+        "ambiguous": "ZmlsZQ==",
+        "ambiguous/child.go": "cGFja2FnZSBjaGlsZAo=",
+        "go.mod": "bW9kdWxlIGV4YW1wbGUuaW52YWxpZC9sZWFmCgpnbyAxLjI0LjAK",
+        "leaf.go": "cGFja2FnZSBsZWFmCgpjb25zdCBWYWx1ZSA9ICJ2MS4xLjAiCg=="
+      }
+    }
+  ]
+}

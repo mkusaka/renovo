@@ -613,6 +613,89 @@ snapshot yielded 14 direct selectors and three wildcard peers. All 239
 selectors and 206 records were reachable across 272 dependency edges. The
 lock contained 178 SHA-512 fields and 28 legacy SHA-1 fields.
 
+## Highest existing Yarn Classic version preview
+
+`renovo preview-yarn-dedupe-highest` is a separate, read-only projection
+for a single reviewed Classic v1 project. It cannot run a package
+manager, resolve a new version, create a branch, or authorize publication.
+It requires the same `schema: 1`, `manifest` and `lock` fields as the
+general graph inspection plus a complete `trusted` array. There is exactly
+one supervisor receipt per original (package, version) record, with
+`package`, `version`, `resolved`, `integrity`, the complete
+`dependencies` map (empty when absent), `peer_free: true`,
+`optional_free: true`, `script_free: true` and the compressed archive's
+`tgz_base64`. All receipt metadata must match the reviewed record; the
+Rust verifier checks SHA-512 of the archive bytes in bounded blocks.
+The URL fragment is a checked locator field, not a second independently
+computed archive digest in this mode. A digest identifies the approved
+bytes; the supervisor must independently verify the actual package
+metadata, registry authority and complete repository inputs. The command
+neither unpacks nor executes packages.
+
+This stricter preview accepts at most 256 existing records, 4,096
+selectors and 4,096 dependency edges. Its manifest and lock are limited
+to 256 KiB and 1 MiB respectively, with a 16 MiB input envelope, 8 MiB
+per compressed archive and 12 MiB aggregate encoded archive budget.
+It requires canonical LF Classic v1 blocks and the exact generated
+header, bounded stable version components, the already supported
+literal selectors, a complete acyclic graph, exact Yarn registry
+locators and SHA-512 evidence. Root scripts, peer or optional
+dependencies, workspaces, overrides, legacy hashes, missing metadata,
+unknown selectors and unreviewed authority mixtures are held.
+
+For each selector, the only possible destination is the highest
+compatible existing record of the same package. If that candidate
+has different dependency edges, the entire projection is held rather
+than choosing a lower record or trying to resolve an altered graph.
+An exact selector never moves. A record disappears only if all of its
+selectors move; each surviving record retains its original literal
+body. The complete descriptor graph is checked again, its dependency
+edge union must be unchanged, and the original manifest is returned
+byte for byte. The output is `schema`, `moved_selectors`,
+`removed_records`, `manifest` and `lock`. Applying the same read-only
+projection to that result with the exact remaining reviewed records
+must produce zero moves.
+
+The pinned Renovate implementation delegates Yarn v1
+`yarnDedupeHighest` to an unversioned `npx yarn-deduplicate --strategy
+highest` followed by `yarn install`. Neither that CLI nor an exact
+version of it is in the fixed reference's dependency inventory.
+`scripts/yarn_dedupe_oracle.py` consequently uses only the fixed
+reference's `@yarnpkg/parsers` 3.1.0 and `semver` 7.8.6 to independently
+check five manually specified synthetic projections and two conservative
+holds. It independently checks selector targets and original record
+bodies, and checks the native preview bytes, repeat projection, graph
+inspection and an ordinary empty-availability replan when a binary is
+supplied. The inert archives are deterministic. No npm command,
+external package, live project or installation is involved.
+
+```sh
+python3 -B scripts/yarn_dedupe_oracle.py PREPARED_PINNED_RENOVATE \
+  --binary target/release/renovo
+```
+
+This establishes only a restricted highest-existing-version proposal.
+It is not proof of complete yarn-deduplicate or Yarn install behavior,
+and does not enable the policy option in unattended operation.
+
+### Highest-existing-version verification record
+
+At coexisting native code revision `0dbdee6`, official stable Rust
+1.101.0 and mold passed 24/24 focused Yarn Nextest cases, including
+existing graph, leaf and development-pin tests, with no skips.
+Focused Clippy passed with warnings denied; both Python fixture tests
+passed. The pinned reference parser and semver independently agreed
+on all five highest-existing-version expected outputs. The new native
+CLI matched those five complete outputs byte for byte, repeated all
+five with zero moves, and kept five ordinary empty-availability replans
+empty. The changed-edge and general-graph cycle cases were both held.
+An additional set of controls verifies missing, duplicated, false or
+mismatched archive and metadata receipts, different authority and
+unsupported root script and peer fields. The fixed debug executable
+was SHA-256
+`4c66d74b99cd47fd3c53f84dd1d492138938b3d74276e8c2f3d5228e07109849`.
+No Yarn or yarn-deduplicate process was run.
+
 ## Read-only Bun text lock graph
 
 `renovo verify-bun-graph` accepts the same [schema 1 envelope](../src/lockfile/graph.rs)
@@ -1478,6 +1561,152 @@ declarations when the snapshot includes a sibling `package-lock.json`.
 The planner uses a satisfying release from the supplied catalog without
 inventing a missing floor release. The comparison checks manifest edits
 only. The two stale project identities still block lock transactions.
+
+## Go module companion ownership
+
+Ordinary read-only `plan` and `extract` retain Go dependency
+observations, including modules with a sibling `go.sum`. A plan is
+not a regenerated artifact. Ordinary manifest-only `patch` and local
+publication hold dependency changes and unclassified edits to a go.mod
+when the supplied snapshot or approved committed tree has a sibling
+`go.sum`, or an owning ancestor `go.work`, `go.work.sum` or
+`vendor/modules.txt`. Sibling sums in other directories and nested
+workspace/vendor markers that do not own the project are independent.
+Only the reserved basenames are compared without ASCII case; directory
+path segments remain exact. A symlink marker also establishes that a
+review is needed, not that the artifact is safely absent.
+
+Ordinary writing paths also hold direct edits to those companion
+markers themselves. A submitted snapshot or deleted working-tree
+artifact cannot establish that a committed dependency lock is absent.
+The local branch validator checks the exact approved Git tree, and
+staging and restoring a prior candidate repeat the same guard.
+Withdrawal of a stale local candidate remains available.
+
+A literal supported Go toolchain-only version update does not change
+a module dependency or its checksum. A staged or local candidate must
+prove that every changed byte of a go.mod with a companion belongs
+only to that existing numeric toolchain span. Changing the language
+floor, dependency version, imports, comments, or any other bytes is
+not an independent toolchain update. The ordinary guard is not an
+artifact resolver, vendor generator, shared Go workspace update or
+authorization to publish an independently supplied sum.
+
+### Go companion verification record
+
+An earlier fixed CLI at `0dbdee6` proposed and returned a manifest-only
+Go dependency change even with both original go.sum rows present. The
+ordinary planner now remains read-only while the ordinary patch and
+committed writing paths require an artifact review. At the combined
+Go guard and leaf code candidate, official stable Rust 1.101.0
+Nextest passed all 18 focused Go companion, toolchain and sum inspector
+tests, with no skips. Both production guard-library scope/span tests
+passed. Disposable SHA-1 and SHA-256 repositories verified sibling sum,
+ancestor work/vendor marker and symlink holds even after the marker's
+working-tree deletion. Neighboring scopes and the independent numeric
+toolchain updates passed. The staged public diagnostic remains the
+existing redacted approval mismatch. Local withdrawal remained possible
+and restoring a stale candidate was held. No external branch or remote
+request was made.
+
+## Reviewed direct Go leaf checksum proposal
+
+`renovo verify-go-leaf-sums GROUP BASE_SHA` is an explicit read-only
+proposal. It does not run Go tools, read a repository, execute package
+code, contact a registry, regenerate vendor files, or authorize a
+branch. The supervisor must authenticate the exact original revision
+and complete project source/import graph and determine that no workspace,
+vendor, alternate modfile, replacement, build-tag or omitted module
+scope affects it. Ordinary Go artifact holds remain unchanged.
+
+The request contains `revision`, `group`, `files` (the original
+standalone go.mod and its sibling go.sum), and `trusted`. There is
+one trusted receipt for every originally declared direct module and
+one additional receipt for every selected target release. Each has
+`module`, `version`, `zip_sum`, `mod_sum`, `leaf: true` and
+`files_base64` mapping each regular module-relative archive filename
+to its canonical Base64 content. The supervisor must independently
+establish that this complete module inventory and module-file bytes
+are the reviewed archive contents, and that all old and new releases
+are dependency-free for the complete relevant package import graph.
+A valid hash does not establish those import or package-safety claims.
+
+The proposal accepts a canonical single-project go.mod with a literal
+Go 1 language floor (three components, minor version at least 21),
+one or a sorted block of literal direct stable requirements, and no
+indirect, replace, exclude, tool, toolchain or extra directives. Every
+reviewed module has canonical bytes for its own module declaration and
+Go language floor, no requirement or replacement directives, and a floor
+no greater than the project. Every archive inventory must include those
+exact go.mod bytes and at least one Go source file. Unknown path forms,
+file/ancestor and case-fold collisions, vendor or nested module files,
+missing or extra receipts and noncanonical checksum rows are held.
+
+The verifier independently calculates Go `dirhash.Hash1` as SHA-256
+over sorted hexadecimal file SHA-256 values, two spaces, the canonical
+file names and newlines, followed by canonical h1 Base64 encoding. The
+module ZIP checksum uses the full `module@version/path` file names;
+the module-file checksum uses just `go.mod`. This verifies a complete
+supplied content inventory, not raw ZIP compression or registry identity.
+Every original current requirement's two hashes must agree with its
+reviewed original receipt. The request is limited to 16 MiB, each module
+manifest to 256 KiB, the sum to 1 MiB and the archive inventory to 256
+files per receipt, 1 MiB per decoded file, 64 KiB per module go.mod, and
+12 MiB aggregate encoded archive bytes. At most 128 root requirements,
+128 selected updates, 256 receipts and 4,096 checksum rows are supported.
+
+Only approved increasing stable versions with compatible module paths
+may change. Every existing checksum row remains; a new module version's
+two exact checksums are added in canonical Go order, or reused if already
+present and identical. A different existing target digest, ambiguous
+equal-precedence historical versions or an incomplete original graph
+rejects the entire proposal. The output is the reconstructed manifest
+and sum, with complete resulting coverage, and no new dependencies or
+unrelated edits. The checksum history retention matches the pinned
+Renovate manager's default Go 1.18+ `go get -t ./...` shape in this
+restricted direct-leaf case. It is not a general MVS solver, and the
+different `go mod tidy` pruning, multi-module, imports and vendor
+operations remain separate held modes.
+
+`scripts/go_leaf_oracle.py` uses Go 1.27.5 from the official verified
+Linux x86-64 SDK, with fresh isolated caches, a complete inert
+`file://` module proxy, disabled remote lookup/toolchain download and
+no package execution. It compares four independent default cases
+(including nested, multiple updates, a historical prerelease and a
+complete or partial pre-existing target), verifies the SDK's own
+module checksums and read-only module listing, and separately measures
+tidy's pruning behavior.
+
+```sh
+python3 -B scripts/go_leaf_oracle.py --go /trusted/go/bin/go \
+  --binary target/release/renovo
+```
+
+### Direct Go leaf verification record
+
+The official Go 1.27.5 Linux x86-64 SDK was verified against the
+[official Go release metadata](https://go.dev/dl/?mode=json): size
+70,771,336 bytes, SHA-256
+`174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91`.
+An independent local-only proxy replay generated one old reference,
+four default history-preserving comparisons and one separate tidy
+reference. The tested native debug executable (Go guard and leaf
+source, before its help-only addition and equivalent borrowed-digest
+Clippy refinement) had SHA-256
+`a1ee6b1ab6a93117a21bb8cd883d591a286b6645a72106734f45b4c7b647ac97`.
+All four native manifest/sum pairs matched the independently generated
+bytes, including the complete and partial pre-existing targets. Four
+fresh Go verification repeats passed, four ordinary patches and four
+stale explicit requests were held, all four post-proposal replans
+were empty and the sum inspector reported complete coverage.
+The two focused native leaf tests and two Python fixture tests passed.
+Additional nested negative controls reject matching-hash nonleaf or
+future-floor metadata, filename/ancestor collisions and disagreeing
+old or already recorded target checksums. The final source refinement
+passed focused Clippy (library, binary and four Go test targets, all
+features, warnings denied). The integrated revision still needs its
+ordinary complete test suite. The separate tidy reference pruned the
+old version as expected; the native proposal does not enable tidy.
 
 ## Go checksum row coverage
 

@@ -408,3 +408,124 @@ pnpm branch cases unmodified, including the formerly red case.
 The entire aggregate coverage and exact final hosted Reference workflow
 remain required. Do not classify the old red as passed or waive future
 failures.
+
+### Third continuation engineering evidence
+
+The production Rust source, tests and locked dependency objects tested
+by the official 1.101.0 toolchain are:
+
+- `src`: `8b0be32f32a7b33ef03166327ed60c27d4372c4b8e27ea4f832d9f3f1f0b7043`
+- `tests`: `7329e6e1fa99863c9fa9c1d1818e733dc9cb1aead9b4f5685f3e21ae173baaae`
+- `Cargo.lock`: `2fc91ddeb690cbdcfc79cb0c2e45b711d1265f7c5dd56077e23163667efed37b`
+
+Formatting, all-target/all-feature Clippy with warnings denied, the
+complete Nextest suite (**1,617 passing tests across 170 test binaries,
+34 tracked skips**) and doc tests (zero cases) all passed. The full
+Python suite passed **808 tests**, with zero failures or skips;
+capability and dependency inventory validation reported 95 production
+registry components and 98 fuzz registry components. Concrete retry,
+full-width permit, merge intent, lifecycle quota and supervisor
+reservation replays passed. Subsequent proof and documentation
+commits preserved the above Rust objects. The full official development
+executable SHA-256 is
+`0a11d7d8ee5b276ce21172dcc8c2ca9c80f56c04cc788c63ce661b803e668b88`.
+
+New implementation slices, not entire acceptance phases:
+
+- Bounded explicit and raw-default Helm, Terraform provider and unlocked
+  NuGet comparators. On an earlier combined official focused executable,
+  21 fixed-upstream observations and 42 explicit/raw native observations
+  matched. An existing lock or noncanonical catalog remains held.
+- An explicit graph-preserving npm lock-only proposal. The fixed official
+  npm 11.21.3 distribution independently created and updated the synthetic
+  declarations through a disposable loopback registry; both advisory
+  selections, the complete normalized proposed lock, unmodified third
+  record, a frozen local installation, stale-receipt refusal and two empty
+  advisory replans matched. The old manifest declarations are never
+  reserialized and no package or worker is executed. The canonical
+  locator normalization is explicit; this is not a live external registry
+  or a general lock resolver.
+- A conservative ordinary Go artifact-ownership hold plus reviewed direct
+  leaf checksum proposals. Independent official Go 1.27.5 local fixtures
+  preserve historical rows, verify new checksum pairs and compare four
+  complete byte-equivalent results, four repeated verification results
+  and stale/ordinary holds. An existing workspace or vendor setup remains
+  guarded; the separately observed tidy behavior is not silently applied.
+- Explicit bounded NuGet dependency graph and highest-existing Yarn
+  selector previews. The focused integrated SDK comparison matched four
+  NuGet graph byte/frozen outcomes and nine independent reference/frozen
+  outcomes; invalid changes and ambiguous graphs remain held. The fixed
+  Yarn parser/SemVer comparison matched five byte previews and held two
+  unsupported graph cases with five idempotent repeats. The reference's
+  unversioned external Yarn deduplicator has not been asserted equivalent.
+- On the independently built public-policy lane, exact commit table
+  produced 28 comparisons; typed post-update policy produced 64
+  comparisons on both original public files, including the Pi YAML
+  document marker; the worker execution count remained zero. The pinned
+  replacement catalog produced 4,848 native decisions against the
+  original and canonical configs with zero unexpected differences and
+  11 tamper controls. It supports 135 reviewed canonical literal rules;
+  the ordinary update conflict and unsupported replacement operations
+  are held. No replacement rename, permission transfer, actual PR
+  creation or worker execution is claimed.
+
+The formerly red hosted Reference verify and coverage jobs were
+subsequently successful on fixed main
+`1e3f63cdaddf1ec9345cff2bb4d536827276363194f2a8a88221359c9d135bf7`
+([Reference #78](https://github.com/mkusaka/renovo/actions/runs/52974372084)).
+The achieved coverage was 92.83% lines, 94.29% functions and 90.03%
+regions, above the retained floors. All 18 standard Kani harnesses
+and the separate preallocated-pair harness passed, as did the 14
+Verus specifications. Its [candidate build #74](https://github.com/mkusaka/renovo/actions/runs/52974372102)
+passed actual x86-64 and AArch64 native package construction and
+new interruption/restore checks with GLIBC 2.39 maximum and no DT_RELR;
+manual external-signing stages remained unperformed.
+
+New independent production-oriented Loom pressure models exercised
+8,843 finite histories total (8,465 scheduler and 378 supervisor/output
+CAS cases); the exact production modules were used in the documented
+bounded models. Three Miri tests at three interpreter seeds passed all
+nine isolated concrete executions. Both the hosted old and newer local
+Z3 solvers passed the current 15-model suite with 123 unsatisfiable
+counterexample obligations and 93 satisfiable controls. The additional
+Go model is an abstract ownership/receipt history model, not an operating
+system, registry, parser or cryptographic proof; a general string-order
+proof was not established. See [the proof ledger](../verification/README.md)
+and [the SEC evidence map](../verification/boundaries.md).
+
+The b5a8606 and 1778052 distinct exact source packages also completed
+20 local selection/upgrade/rollback cycles using 16 reviewed public
+input pairs. There were 960 fresh checks, 40 overlapping checks, 60
+verified selections, and 320 exact upgrade and 320 exact rollback
+comparisons; no descriptor drift or remaining direct children and
+both approved archive/binary/source identities remained unchanged.
+The median cycle duration was 5,940.384 ms. This strengthens local
+technical recovery, not a production entitlement or external attestation.
+
+Continue immediately with four execution lanes. Remaining ready work
+includes broader stable and non-stable versioning comparisons, the
+original public replacement manifest and abandonment projections, Maven
+and Gradle release-age and stale-response recording, Terraform mirror
+artifact reconstruction, and the additional standard lock-file ownership
+guards. The latter guard investigation has identified ordinary paths
+needing independent verified-artifact protection; keep those provider
+publication paths held until tests pass. General custom lock locations,
+complete original policy execution, all provider/platform capabilities,
+and representative measured performance and isolation remain incomplete.
+No acceptance phase is closed by these results.
+
+The full 1,617-test executable was also independently replayed with the
+fixed original/synthetic policy inputs: 28 commit-table, 64 typed
+post-update, 4,848 replacement decisions (2,304 deliberate holds and 11
+tamper probes), 21 pinned ecosystem and 42 native explicit/raw comparator
+decisions, the exact npm 11.21.3 lock-only/frozen proposal and four Go
+SDK lock checksum results all succeeded. All action pins were retained
+under the existing seven-day Pinact cooldown, checked comments matched,
+and the 45 named review steps and shell syntax passed. The final-tree
+hosted workflow and local native SDK/Yarn comparison are distinct gates. The full
+executable also repeated the nine .NET SDK reference/frozen locks, four
+exact native graph bytes/frozen restores, ten old leaf holds, three stale
+graph holds and one changed-graph hold; and five Yarn byte previews,
+five repeated no-ops/empty replans, and two unsupported graph holds.
+All eight selected independent comparison drivers completed successfully
+at that exact executable hash.

@@ -743,6 +743,7 @@ pub(super) fn read_with(
             scoped.insert(name, options);
         }
     }
+    let root_versioning_explicit = root.contains_key("versioning");
     let mut config: Config =
         serde_json::from_value(value).map_err(|e| format!("invalid config: {e}"))?;
     if config.package_rules.len() != short_labels.len() {
@@ -755,6 +756,7 @@ pub(super) fn read_with(
     }
     config.managers = scoped;
     config.projected_groups = projected;
+    config.root_versioning_explicit = root_versioning_explicit;
     if config.package_rules.iter().any(|rule| {
         rule.versioning.is_some()
             && (rule.match_current_version.is_some() || rule.match_update_types.is_some())

@@ -84,3 +84,30 @@ package checks at this revision; the newer private-copy recovery gate
 must be checked on its own later native runs. Manual review, verification,
 attestation and pair verification were skipped on this push by design.
 No signed or downloadable release is established by these log receipts.
+
+### Native recovery on corrected main
+
+The [main push native preview run 74](https://github.com/mkusaka/renovo/actions/runs/52974372102)
+at full source
+`1e3f63cdaddf1ec9345cff2bb4d536827276363194f2a8a88221359c9d135bf7`
+completed both native package build and the new interrupted local
+preview replacement rehearsal:
+
+| Native job | Verified native archive SHA-256 | Executable SHA-256 |
+| --- | --- | --- |
+| [Linux x86-64](https://github.com/mkusaka/renovo/actions/runs/52974372102/job/164017854945) | `3db737004572b57204168c6fc67905ee13a53ac938cf6574b3cc2c44efcc99ab` | `1204d0d46dbe252e8f190c7f7b25608c3df629b64e0f4bfabd33c508a4724d4c` |
+| [Linux AArch64](https://github.com/mkusaka/renovo/actions/runs/52974372102/job/164017854716) | `40a04ca8b726bd549ea4a2d96268b19eb6246149691ba1f8f341c89b5ea73ea2` | `4024a1ab8e8c2793557abbcae26d22a3cda9eb0d18491491869f34663b339644` |
+
+Both native logs reported common SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`,
+GLIBC maximum required symbol version 2.39 and no required DT_RELR
+marker. Both then interrupted the private-copy replacement process at
+exit 72, refused the wrong approved digest, restored the original
+archive without changing its source, confirmed a retry with no rename,
+and reproduced mixed plan SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+This establishes the native recovery gate on both supported
+architectures at this exact main source. Manual review, signing,
+verification and pair checks were skipped on this push by design;
+these are unsigned local recovery rehearsals on hosted CI, not real
+deployment or external release approval.

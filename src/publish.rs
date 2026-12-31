@@ -33,6 +33,7 @@ pub fn reconstruct_with(
     files: &Files,
     custom: &crate::custom::CustomManagers,
 ) -> Result<Files, String> {
+    providers::go_companion::check(group, files)?;
     // Only a complete single-manifest group can skip sequential replay.
     // Keep protocol observers on the ordinary path, including vetoes.
     if let [first, _, ..] = group.updates.as_slice() {
@@ -148,6 +149,7 @@ pub(crate) fn reconstruct_observed(
     providers::mise::check(group, files)?;
     providers::terraform::check(group, files)?;
     providers::nuget::check(group, files)?;
+    providers::go_companion::check(group, files)?;
     if files.contains_key(crate::lockfile::gradle::XML)
         && group
             .updates

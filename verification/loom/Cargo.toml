@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "renovo-loom-verification"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+loom = "=0.7.3"
+
+[[bin]]
+name = "renovo-loom-pressure"
+path = "src/pressure.rs"

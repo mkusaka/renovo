@@ -51,6 +51,8 @@ struct Config {
     custom_managers: crate::custom::CustomManagers,
     timezone: Option<time::Zone>,
     versioning: Versioning,
+    #[serde(skip)]
+    root_versioning_explicit: bool,
     range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
     ignore_paths: Option<PathFilter<true>>,
@@ -634,7 +636,7 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
 pub struct PreparedPlan {
     cfg: Config,
     optional_npm_timestamp: bool,
-    default_npm_auto: bool,
+    projected_defaults: bool,
     docker_template: crate::custom::DockerTemplates,
 }
 
@@ -660,7 +662,7 @@ fn prepared_policy(
     let prepared = PreparedPlan {
         cfg,
         optional_npm_timestamp,
-        default_npm_auto: false,
+        projected_defaults: false,
         docker_template: custom.docker(),
     };
     (prepared, custom)
@@ -716,7 +718,7 @@ pub fn prepare_read_only_plan(
     Ok(prepared_policy(cfg, optional))
 }
 
-/// Read-only projection of two independently validated Renovate defaults.
+/// Read-only projection of independently validated Renovate defaults.
 /// It is deliberately separate from the legacy planner and from publication
 /// commands, and never alters the supplied repository configuration.
 pub fn prepare_renovate_defaults(
@@ -724,7 +726,7 @@ pub fn prepare_renovate_defaults(
     presets: &BTreeMap<String, String>,
 ) -> Result<(PreparedPlan, crate::custom::CustomManagers), String> {
     let (mut prepared, custom) = prepare_read_only_plan(config, presets)?;
-    prepared.default_npm_auto = true;
+    prepared.projected_defaults = true;
     // An explicit null buffer decodes as Some(Age(0)), not an omitted field.
     // Manager, update-kind and ordered rule overrides still apply afterwards.
     prepared
@@ -1225,6 +1227,13 @@ fn plan_eligible(
         applicable.retain(|r| r.matches(dep, source, dep_name, dep_type));
         let default_mode = if docker_template.matches(dep) {
             Versioning::Docker
+        } else if prepared.projected_defaults && !cfg.root_versioning_explicit {
+            match (dep.manager.as_str(), dep.datasource.as_str()) {
+                ("helmv3", "helm") => Versioning::Helm,
+                ("terraform", "terraform-provider") => Versioning::Hashicorp,
+                ("nuget", "nuget") => Versioning::Nuget,
+                _ => cfg.versioning,
+            }
         } else {
             cfg.versioning
         };
@@ -1257,6 +1266,40 @@ fn plan_eligible(
             })
         {
             return Err("same-major cannot evaluate current version or age selectors".into());
+        }
+        let literal_ecosystem = mode.literal_ecosystem();
+        if literal_ecosystem.is_some_and(|(manager, datasource)| {
+            dep.manager != manager
+                || dep.datasource != datasource
+                || !prefix.is_empty()
+                || mode.current(raw).is_none()
+        }) {
+            return Err(
+                "ecosystem versioning requires its canonical stable literal dependency".into(),
+            );
+        }
+        if literal_ecosystem.is_some()
+            && applicable.iter().any(|rule| {
+                rule.match_current_version.is_some() || rule.match_current_age.is_some()
+            })
+        {
+            return Err("unsupported literal ecosystem current-version selector".into());
+        }
+        let nuget_default = matches!(mode, Versioning::Nuget);
+        if nuget_default {
+            // A bare NuGet version is a minimum bound at the pinned lookup.
+            // Absence of a manifest update is not evidence that a lock is current.
+            let files = files.ok_or("NuGet default requires the original unlocked project")?;
+            if !dep.file.ends_with(".csproj") || !files.contains_key(&dep.file) {
+                return Err("NuGet default requires the original unlocked project".into());
+            }
+            let scope =
+                crate::providers::nuget::Scope::collect(std::iter::once(dep.file.as_str()))?;
+            for (path, content) in files {
+                if scope.needs_source(path)? && crate::providers::nuget::has_lock_setting(content) {
+                    return Err(crate::providers::nuget::HOLD.into());
+                }
+            }
         }
         let npm = matches!(mode, Versioning::Npm);
         if npm && (dep.datasource != "npm" || !matches!(dep.manager.as_str(), "npm" | "bun")) {
@@ -1458,6 +1501,17 @@ fn plan_eligible(
         {
             return Err("same-major cannot evaluate numeric constraints or range strategy".into());
         }
+        if literal_ecosystem.is_some()
+            && policies.iter().any(|policy| {
+                policy.range_strategy.is_some()
+                    || policy.allowed.is_some()
+                    || (nuget_default && policy.age.0 > 0)
+            })
+        {
+            return Err(
+                "unsupported literal ecosystem constraints or NuGet release-age policy".into(),
+            );
+        }
         let projection = if exact {
             if policies
                 .iter()
@@ -1473,7 +1527,7 @@ fn plan_eligible(
                 .range_strategy
                 .or_else(|| npm.then_some(RangeStrategy::Auto))
                 .or_else(|| {
-                    (prepared.default_npm_auto
+                    (prepared.projected_defaults
                         && dep.manager == "npm"
                         && dep.datasource == "npm"
                         && matches!(mode, Versioning::Semver))
@@ -1593,7 +1647,7 @@ fn plan_eligible(
             policies[1].named_key(dep, KINDS[1], dep_name, dep_type)?,
             policies[2].named_key(dep, KINDS[2], dep_name, dep_type)?,
         ];
-        if same_major && versions.is_empty() {
+        if (same_major || literal_ecosystem.is_some()) && versions.is_empty() {
             unusable_catalog = true;
             warnings.insert(format!("{lookup}: missing releases"));
             for (key, policy) in keys.into_iter().zip(&policies) {
@@ -1605,12 +1659,12 @@ fn plan_eligible(
         }
         // A subset of the upstream coercion grammar is explicitly supported.
         // Never silently discard a potentially higher valid upstream release.
-        if same_major
+        if (same_major || literal_ecosystem.is_some())
             && versions
                 .iter()
                 .any(|raw| mode.candidate(raw, prefix, *precision).is_none())
         {
-            return Err("same-major requires a canonical stable release catalog".into());
+            return Err("restricted versioning requires a canonical stable release catalog".into());
         }
         // Reuse decoding that selection already performs. A parsed release
         // need not advance the version to establish catalog coverage.
@@ -1738,7 +1792,11 @@ fn plan_eligible(
             if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
                 continue;
             }
-            let advances = if same_major {
+            let advances = if nuget_default {
+                // The fixture-backed bare NuGet default can match newer
+                // resolved versions without advancing the manifest minimum.
+                false
+            } else if same_major {
                 // The pinned comparator treats major zero as lacking a
                 // strictly greater version, and otherwise advances only a
                 // release whose major exceeds the declared major. All valid

@@ -110,6 +110,21 @@ fn run() -> Result<(), String> {
             io::stdin().lock(),
         )?);
     }
+    if command == Some("inspect-best-practices-post-update") && args.len() == 1 {
+        let error = "invalid or unsupported post-update inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::post_update::inspect(request).map_err(|_| error)?);
+    }
+    if command == Some("inspect-best-practices-replacements") && args.len() == 1 {
+        let error = "invalid or unsupported npm replacement inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::replacements::inspect(request).map_err(|_| error)?);
+    }
+    if command == Some("preview-best-practices-commit-table") && args.len() == 1 {
+        let error = "invalid or unsupported commit table preview";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::commit_table::preview(request).map_err(|_| error)?);
+    }
     if command == Some("inspect-best-practices-candidate-groups") && args.len() == 1 {
         let error = "invalid or unsupported npm candidate grouping";
         let request = snapshot(io::stdin().lock(), error)?;
@@ -307,6 +322,11 @@ fn run() -> Result<(), String> {
     if command == Some("preview-yarn-dev-pins") && args.len() == 1 {
         return output(&renovo::lockfile::yarn::pins::preview(io::stdin().lock())?);
     }
+    if command == Some("preview-yarn-dedupe-highest") && args.len() == 1 {
+        return output(&renovo::lockfile::yarn::dedupe::preview(
+            io::stdin().lock(),
+        )?);
+    }
     if command == Some("verify-yarn-graph") && args.len() == 1 {
         return output(&renovo::lockfile::yarn::read_report(io::stdin().lock())?);
     }
@@ -351,6 +371,7 @@ fn run() -> Result<(), String> {
             command,
             Some(
                 "verify-npm-update"
+                    | "verify-npm-lock-only"
                     | "branch-npm-update"
                     | "verify-gradle"
                     | "branch-gradle"
@@ -366,6 +387,8 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
                     | "verify-nuget-lock"
+                    | "verify-nuget-graph"
+                    | "verify-go-leaf-sums"
                     | "branch-pnpm"
                     | "verify-workspace"
                     | "branch-workspace"
@@ -391,6 +414,9 @@ fn run() -> Result<(), String> {
             return Err("oversized transaction".into());
         }
         return match command {
+            Some("verify-npm-lock-only") => output(&renovo::lockfile::npm::review_lock_only(
+                &bytes, name, base,
+            )?),
             Some("verify-npm-update" | "branch-npm-update") => {
                 output(&renovo::publish::npm_update(
                     &bytes,
@@ -437,8 +463,14 @@ fn run() -> Result<(), String> {
             Some("branch-pnpm-workspace") => {
                 output(&renovo::publish::branch_pnpm_workspace(&bytes, name, base)?)
             }
+            Some("verify-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::verify(
+                &bytes, name, base,
+            )?),
             Some("verify-nuget-lock") => {
                 output(&renovo::lockfile::nuget::verify(&bytes, name, base)?)
+            }
+            Some("verify-nuget-graph") => {
+                output(&renovo::lockfile::nuget::graph::verify(&bytes, name, base)?)
             }
             Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
                 &bytes,
@@ -1070,6 +1102,7 @@ fn run() -> Result<(), String> {
     if command == Some("plan-renovate-defaults") {
         return output(&ProjectedDefaultsReport {
             scope: "npm_auto_and_release_age_buffer",
+            additional_supported_default_versionings: ["helm", "hashicorp", "nuget"],
             evidence: ReportWithEvidence {
                 report,
                 completeness,
@@ -1115,6 +1148,7 @@ struct ReportWithEvidence<'a> {
 #[derive(serde::Serialize)]
 struct ProjectedDefaultsReport<'a> {
     scope: &'static str,
+    additional_supported_default_versionings: [&'static str; 3],
     #[serde(flatten)]
     evidence: ReportWithEvidence<'a>,
 }

@@ -4,9 +4,13 @@
 pub mod age;
 pub mod candidate_groups;
 pub mod candidates;
+pub mod commit_table;
 pub mod groups;
 pub mod limits;
+pub mod post_update;
 pub mod ranges;
+pub mod replacements;
+mod reviewed_group;
 use super::{Config, config, document};
 use serde::Serialize;
 use serde_json::{Map, Value};

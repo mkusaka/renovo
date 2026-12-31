@@ -88,11 +88,15 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.
 - `review-digest` evaluates a [reviewed action digest or hypothetical pin](docs/planner.md). It grants no write or lookup authority.
 - `verify-yarn-graph` checks a reviewed Yarn Classic dependency graph offline. It does not fetch packages or authorize lock edits.
+- `preview-yarn-dedupe-highest` proposes a [reviewed highest-existing-version Yarn Classic projection](docs/lockfile.md#highest-existing-yarn-classic-version-preview); it does not invoke Yarn or authorize publication.
 - `review-docker-digest` checks a source-bound Docker update with separately supplied registry evidence. It returns a digest and counts only.
 - `verify-pnpm GROUP BASE_SHA` reconstructs [pnpm v9-format leaf updates](docs/pnpm.md). `branch-pnpm GROUP BASE_SHA` also checks the repository layout before creating a local branch.
 - `verify-pnpm-workspace GROUP BASE_SHA` returns an [offline shared pnpm proposal](docs/pnpm.md#explicit-shared-lock-proposal) for an explicit leaf-only roster. It never creates a branch.
 - `branch-pnpm-workspace GROUP BASE_SHA` creates a [reviewed local shared pnpm branch](docs/pnpm.md#reviewed-local-shared-pnpm-branch) after authenticating the complete original roster. Remote staging remains held.
+- `verify-npm-lock-only GROUP BASE_SHA` returns a graph-preserving, independently reviewed npm lock resolution proposal without editing the manifest, running a package or creating a branch.
 - `verify-nuget-lock GROUP BASE_SHA` returns a [reviewed NuGet leaf proposal](docs/nuget.md) for one explicit project and lock. It never runs MSBuild or creates a branch.
+- `verify-nuget-graph GROUP BASE_SHA` checks an [explicit graph-preserving NuGet proposal](docs/nuget.md#explicit-graph-preserving-proposal) without executing a resolver or creating a branch.
+- `verify-go-leaf-sums GROUP BASE_SHA` returns a [reviewed Go direct leaf checksum proposal](docs/lockfile.md#reviewed-direct-go-leaf-checksum-proposal) preserving existing sum history. It never runs Go or creates a branch.
 - `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).
 - `branch-npm-verified GROUP BASE_SHA` also checks npm archive bytes. `branch-verified GROUP BASE_SHA` requires byte evidence for every supplied npm, Cargo and Bundler lock update.

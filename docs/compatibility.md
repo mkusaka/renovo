@@ -318,3 +318,28 @@ again. The full pinned resolved-policy inventory and existing partial
 probes also passed. These are offline, scoped comparisons; the complete
 original policies, shared lock resolution, publisher and production gates
 remain open.
+
+The explicit `verify-npm-lock-only GROUP BASE_SHA` path proposes a bounded
+root npm v3 resolution advance without editing the declared requirement.
+It is distinct from the locked-only *floor* binding on
+`verify-npm-update`, and from the advisory `inspect-npm-lock` comparison.
+The exact group and snapshot must contain the original root manifest and
+lock, an ordinary stable caret or tilde declaration, a strictly newer
+installed version that satisfies that same declaration, and independently
+reviewed old/new script-free archive receipts. The complete flat graph,
+incoming constraints, retained roots and exact node bodies are checked
+before and after changing only the selected version, locator and integrity
+spans. The entire input manifest and all other lock bytes remain unchanged.
+The result contains only the proposed lock file. This path does not execute
+a package, create a branch, authorize a worker or alter ordinary plan
+semantics; unsupported ranges, general graph changes, nested installation
+or unreviewed receipts continue to hold. Independent safety and publication
+gates are still necessary.
+
+The new synthetic comparison uses actual npm 11.21.3 with an inert generated
+package registry restricted to an ephemeral loopback origin. Its baseline
+and updated lock retain both root ranges and the third installed record;
+the two selected versions advance within their original ranges. Only the
+synthetic registry origin in the emitted locks is normalized to the canonical
+locator required by the verifier. The independent frozen installation
+uses the local origin again and never contacts an external registry.

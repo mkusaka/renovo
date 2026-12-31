@@ -34,6 +34,20 @@ pub(super) fn npm_specs(
     trusted: &[Release],
     specs: Option<&BTreeMap<&str, &str>>,
 ) -> Result<Files, &'static str> {
+    npm_edit(snapshot, trusted, specs, false)
+}
+
+/// Preserve all declaration spans, including the root lock specifications.
+pub(super) fn npm_lock_only(snapshot: &Files, trusted: &[Release]) -> Result<Files, &'static str> {
+    npm_edit(snapshot, trusted, None, true)
+}
+
+fn npm_edit(
+    snapshot: &Files,
+    trusted: &[Release],
+    specs: Option<&BTreeMap<&str, &str>>,
+    records_only: bool,
+) -> Result<Files, &'static str> {
     if trusted.is_empty() || trusted.len() > 256 {
         return Err(INVALID);
     }
@@ -91,17 +105,17 @@ pub(super) fn npm_specs(
                 (Some(c), None) | (None, Some(c)) => *c,
                 _ => return Err(INVALID),
             };
-            if specs.is_none() && node.version != Some(current) {
-                return Err(INVALID);
+            if !records_only {
+                if specs.is_none() && node.version != Some(current) {
+                    return Err(INVALID);
+                }
+                let next = match specs {
+                    None => version.as_str(),
+                    Some(ranges) => *ranges.get(name.as_str()).ok_or(INVALID)?,
+                };
+                edits.push(literal(original, current, next)?);
             }
             for (old, new) in [
-                (
-                    current,
-                    match specs {
-                        None => version.as_str(),
-                        Some(ranges) => *ranges.get(name.as_str()).ok_or(INVALID)?,
-                    },
-                ),
                 (node.version.ok_or(INVALID)?, version),
                 (node.resolved.ok_or(INVALID)?, resolved),
                 (node.integrity.ok_or(INVALID)?, integrity),

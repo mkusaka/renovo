@@ -2529,3 +2529,18 @@ The local tests do not provide production authorization.
   evidence, 11 exact instrumented test passes and the remaining hosted
   Reference requirement. Continue all four implementation lanes; no
   phase or overall gate is closed by these successes.
+
+- 2026-12-31: Third continuation integrated the original public table,
+  typed post-update and replacement projections, independently verified
+  bounded npm lock-only/NuGet graph/Yarn/Go artifact proposals and
+  additional versioning profiles. Official stable all-target Clippy and
+  1,617 Nextest passed, 34 environment-specific skips retained; 808
+  Python cases, provider/dependency inventory and concrete replay passed.
+  The preceding main's actual Reference #78 proof/coverage jobs and both
+  native candidate #74 recovery builds succeeded; 20 distinct-source
+  package upgrade/rollback cycles and expanded Loom/Miri/SMT evidence
+  passed locally. See the [acceptance register](acceptance.md) for exact
+  revisions, digests and remaining held behavior. Keep four active lanes
+  and replace completed/waiting work immediately; prepare the next
+  stable versioning, original policy, resolver safety and independent
+  performance/evidence slices. No-go remains unchanged.

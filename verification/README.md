@@ -1,6 +1,6 @@
 # Budget proof target
 
-**Verified individual accounting transitions, fixed-size permit cases, two specific refund interleavings and the full-width sequential two-permit case with a preallocated queue.** The general default-allocation and concurrent-dispatch paths remain open. The standalone harnesses use production code and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
+**Verified individual accounting transitions, fixed-size permit cases, two specific refund interleavings and the full-width sequential two-permit case with a preallocated queue.** The general default-allocation multi-permit symbolic proof and unrestricted concurrent-dispatch histories remain open. The standalone harnesses use production code and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
 
 See the [SEC-01 through SEC-10 evidence map](boundaries.md) for the distinct production, model, runtime and open deployment boundaries.
 
@@ -1068,6 +1068,33 @@ exit-7 solver confirmed the diagnostic and hard failure were retained.
 This local dual-version result fixes the reproduced parser incompatibility
 but does not mark the hosted Reference run successful; rerun on the
 corrected integrated revision.
+
+The follow-up [Reference run 78](https://github.com/mkusaka/renovo/actions/runs/52974372084)
+at corrected main
+`1e3f63cdaddf1ec9345cff2bb4d536827276363194f2a8a88221359c9d135bf7`
+then completed the verification and coverage jobs successfully. The
+[verify job](https://github.com/mkusaka/renovo/actions/runs/52974372084/job/164017855212)
+passed the registered thirteen models on its installed Ubuntu solver,
+all 18 standard Kani harnesses, the separate preallocated two-job
+harness, and official Verus with 14 verified functions and zero
+errors. An independent exact archive of the same main verification
+tree also passed all 96 unsatisfiable queries and 76 satisfiable
+controls on both Z3 4.8.12 and 5.5.0.
+
+The separately fixed
+[coverage job](https://github.com/mkusaka/renovo/actions/runs/52974372084/job/164017855218)
+completed its unmodified test assertions and reported:
+
+| Aggregate coverage | Covered / total | Actual | Required |
+| --- | ---: | ---: | ---: |
+| Lines | 48,346 / 52,081 | 92.83% | 85% |
+| Functions | 4,477 / 4,748 | 94.29% | 85% |
+| Regions | 60,761 / 67,489 | 90.03% | 80% |
+
+This establishes that both red jobs of the earlier run succeeded on
+the corrected source. It is not a final-tree proof, an expansion of
+the verified harness bounds or evidence for the remaining run jobs
+before their own completion.
 These are abstract inductive obligations for the candidate contracts,
 not a verification of BTreeMap, parsing, serialization or cryptographic
 hash implementations. Rejected proposals may discard temporary in-memory
@@ -1224,3 +1251,262 @@ The Reference workflow and its release-gate step register now explicitly
 include this separate Verus result. A second invocation through the pinned runner,
 reusing the locally verified archive and compiler, again returned 14
 verified functions and zero errors in 2.716 seconds.
+
+### Loom bounded parallel dispatcher and worker refunds
+
+The [standalone Loom runner](loom.sh) uses a separate locked workspace
+([manifest](loom/Cargo.toml), [lockfile](loom/Cargo.lock)) and no additions to
+the normal Rust dependency graph or main lockfile. It imports
+[production scheduler source](../src/budget.rs) and uses Loom's Arc and
+AtomicU64 in place of the corresponding standard-library imports. The
+inverse of exactly these two substitutions must recover every production
+byte. No queue logic, arithmetic, orderings, release behavior or condition
+is substituted.
+
+The [harness](loom/src/main.rs) has one owner of the FIFO and two worker
+threads independently dropping real imported permit objects. It explores
+a dispatch attempt, tail cancellation and both worker refunds, including
+the case where a refund occurs between the observed budget and debit.
+After joining both workers, the oldest surviving request must be the one
+admitted or retried, the exact charged balance must hold, and the final
+permit drop must restore all capacity. The maximum-word case admits the
+oldest request only after both full-width reservations have been released.
+
+Run on a Rust host with Python 3.11+, Cargo and shell utilities:
+
+```sh
+bash verification/loom.sh
+```
+
+Loom 0.7.3 is pinned by the verification-only Cargo lockfile and the
+registry archive SHA-256
+`f1611ddbf89dc6ae42cfbd51fc207836140130257646eab8d6d2fb16577db2d2`.
+All external lock entries must be checksum-pinned crates.io packages.
+The runner fetches locked dependencies, builds offline in disposable
+storage, clears environment model checkpoint/limit overrides and
+fails rather than reporting partial verification on timeout. The
+model uses a three-thread maximum and a 1,000-branch safety bound;
+it sets no permutation, preemption or model-duration cutoff.
+
+The local official-stable Linux x86-64 run, with a two-job build and
+5 GiB virtual-address ceiling, compiled successfully and completed
+all three modeled scenarios:
+
+| Scenario | Explored histories | Admitted before joins | Blocked before joins |
+| --- | ---: | ---: | ---: |
+| Oldest job fits after either refund | 2,300 | 497 | 1,803 |
+| Oldest job requires both full-width refunds | 2,263 | 72 | 2,191 |
+| Oldest job already fits | 3,902 | 3,902 | 0 |
+| Total | 8,465 | 4,471 | 3,994 |
+
+The production source SHA-256 was
+`4f60a5f2b80e88a3253536b987cb3f163ba9355f2ebae069a84247ea0aa8bd4e`;
+the transformed source SHA-256 was
+`dbb961f03c96619ca0aa047546961be4ee152bf748e32f4514a3823789c3abe6`,
+the harness SHA-256
+`ce027646849f61fca45359d6b18c17b821dc8234d86aaade90908369a4d128f1`
+and the verification lockfile SHA-256
+`0e1c28103b7e030c4d13ec5f4d9a98b9913b09358f19f85dcbd04cea08d4327a`.
+The build completed in 14.23 seconds. These are finite real Loom
+histories of instrumented production-derived code, distinct from
+symbolic arbitrary-width Kani arithmetic and the independent Verus
+transition specification; no unrestricted concurrent queue, arbitrary
+thread count, real OS scheduling or sandbox runtime is proved.
+
+### Graph-preserving NuGet dependency topology
+
+The [graph verifier](../src/lockfile/nuget/graph.rs) accepts only the
+canonical complete direct/transitive graph. The production validation
+requires all declared direct roots, each existing target and range
+constraint, reachability from those roots, and complete topological
+removal. An approved direct update must bind its archive/receipt and
+preserve the record's exact dependency map; the graph and constraints
+are revalidated after the version and hash changes.
+
+The independent [graph induction model](graph_topology.smt2) checks
+the residual incoming count for each edge removal (using the 4,096-edge
+bound), that removing a ready vertex preserves the no-incoming-edge
+property of the removed set, and that the mathematical removal rank
+strictly increases on every edge between removed vertices. Induction on
+a positive-length path then precludes a closing edge when all vertices
+are removed. Separate reachability closure and exact row-replacement
+checks preserve reachable witnesses and all target/range identities
+when the approved row equals the original. Seven satisfiable controls
+include concrete residual-count changes, an accepted edge, a possible
+remaining-to-removed edge without the ready condition, a new reachable
+child, and the ability to change an edge if receipt-row equality is
+omitted.
+
+Local Z3 5.5.0 returned ten unsatisfiable counterexample queries and
+seven satisfiable controls. The complete registered suite now passed
+106 unsatisfiable queries and 83 satisfiable controls across fourteen
+models. The model uses natural-number counts, validated Boolean edge
+membership, abstract range identities and mathematical rank witnesses.
+It does not prove Rust map parsing, actual Kahn worklist execution,
+archive hashes, version range semantics, production grant authority or
+native restoration.
+
+Separate production evidence is recorded against graph source SHA-256
+`1f64a93a39810fd16b8b40b22a20234bb70051861513ba5c0e622103a0567f2a`
+at
+`6e0703932acdd5e41406ab239acd63f7201caad888a105698707d90438a3d864`:
+the provider lane reported 17 focused tests and two library tests passing,
+including missing/dangling records, cycles, orphaned graph components,
+changed dependency receipt maps, invalid incoming constraints and the
+1,024-node/4,096-edge limits and overflow cases. Independent .NET SDK
+10.0.405 tests exercised the locked native path, exact and frozen
+restoration, and held changed-topology or stale input. These results are
+not asserted by the graph induction model; see the provider's direct
+verification and compatibility records for the exact tested scope.
+
+### Bounded Miri execution of production Rust contracts
+
+`verification/miri.sh` copies the three production modules without modifying
+their source and compiles an independent no-dependency crate for Miri. It pins
+the official nightly-2026-12-31 toolchain (Rust 1.103.0-nightly,
+528ecff3e 2026-12-30) and matching Miri 0.1.0. The three tests exercise
+concurrent actual permit drops and dispatch, permits surviving scheduler
+destruction, and reviewed merge/quota restrictions with full-width boundary
+values. Three explicit interpreter seeds (0, 1 and 2) passed all nine selected
+executions on Linux x86_64. The toolchain setup and isolated test runs succeeded
+without loosening Miri isolation. The exact source SHA-256 values were:
+
+| Source | SHA-256 |
+| --- | --- |
+| budget.rs | `4f60a5f2b80e88a3253536b987cb3f163ba9355f2ebae069a84247ea0aa8bd4e` |
+| merge condition | `25d3e3450aeb99f687cad4fbc30210f35e862b6569429745a73f0209ba108c77` |
+| repository policy condition | `d9252b9d22bceb9c5ca353f4373bb0b05c0f8abcae7b65c6826043744bb7d699` |
+| Miri harness | `0866b5f586c4d6bfa10558c1036bde6a254701b266fe20536f1f347419813b13` |
+
+This is bounded executed UB/data-race detection, not an exhaustive proof of all
+scheduling histories, system calls, parser behavior, worker isolation, external
+credential policy, or production operation. The separate Kani, Loom, Verus,
+SMT and integration gates remain necessary. The reference workflow now requires
+the Miri gate and independent NuGet leaf/graph SDK comparisons; their success
+cannot be inferred from another job's green status.
+
+### Go companion ownership and checksum history retention
+
+The [Go companion guard](../src/providers/go_companion.rs) distinguishes
+exact sibling go.sum ownership from workspace/vendor descendants using
+delimited directory prefixes. Its [Git path](../src/git/go_companion.rs)
+also checks a committed toolchain exception by matching every original
+byte before and after the parsed version span. The reviewed
+[direct-leaf checksum verifier](../src/lockfile/go_sums/leaf.rs) retains
+canonical prior rows rather than pruning checksum history. A checksum
+key separates ZIP and /go.mod kinds at a shared module/precedence
+identity; a different raw version spelling or a mismatching existing
+digest is refused.
+
+The independent [Go history model](go_history.smt2) checks:
+
+- a trailing directory separator excludes a longer sibling stem,
+  while exact sibling and descendant paths behave distinctly;
+- the accepted toolchain span replacement preserves its prefix and
+  suffix regardless of a different token length;
+- every accepted checksum insertion/reuse preserves all previously
+  present rows, does not alter the opposite checksum kind, keeps the
+  common raw version identity consistent for every retained row, and
+  preserves the 4,096-row bound;
+- the exact current-root then target-receipt cardinality/phase invariant,
+  which cannot complete with leftover receipts under the assumed
+  successful distinct exact-key consumption.
+
+These are abstract symbolic strings, arrays and integer invariants.
+The model assumes valid parsed directory components, supported span
+boundaries, normalized precedence identities, independently validated
+digests and successful exact receipt lookup/removal. It does not prove
+Rust parsing, the BTreeSet lexicographic range optimization, the
+`go.sum` serialization, archive metadata or cryptographic hash
+verification. It does not confer publication or registry authority.
+The general symbolic lexicographic-range query was not established
+within a ten-second local attempt on either tested solver and is not
+included in the verified obligations.
+
+The complete fifteen-model suite returned 123 unsatisfiable
+counterexample queries and 93 satisfiable controls on both Ubuntu
+Noble Z3 4.8.12 and Z3 5.5.0, including 17 proofs and ten controls from
+the Go model.
+
+Independent production evidence is at the provider lane's fixed
+guard revision
+`ea68bdad8b3efb80b4e24389c8de27fc50e5d29e7c2ac6e72c96536299d98068`
+(provider guard SHA-256
+`19a27b12ce4085900e58c928237d94d95b4d44e1277fe84d0673317418985b30`,
+Git guard SHA-256
+`3ddbf2e47e385f8ca5d006436d15ee3613f9d82d0c7b63cb8af4932a1946a7c4`)
+and leaf revision
+`19e406fd217d640d77e64f75433a1e4205ecac6fd6b5b34d538cf0281b9ec574`
+(leaf source SHA-256
+`eb118810291c99006556072c409d2b32b4d0955ae109dbf2481e3ff9f4bad432`).
+The independent lane reported 20 targeted and two production unit
+tests passing, successful Clippy, and real Go SDK 1.27.5 fixture
+checks with four exact native results, four repeated fresh results,
+four ordinary-path holds and four stale-input holds. Those are
+separate executable verification results, not results of the SMT model.
+
+### Loom concurrent shared supervisor and output CAS loops
+
+The same independent locked Loom 0.7.3 workspace now also builds the
+[pressure harness](loom/src/pressure.rs). It uses the real production
+shared supervisor budget, reserve operation and permit destructor
+extracted from [dispatch.rs](../src/dispatch.rs), as in the independent
+production replay. Only the import of the instrumented atomic types
+and the constructor's `const` qualifier change in the extracted
+fragment: Loom's atomic initialization is a modeled runtime operation.
+The inverse transformation must recover every extracted production byte.
+The [shared output claim](../src/sandbox/supervisor/unix/output.rs)
+is imported whole with only the atomic import changed and independently
+inverse-compared. Loom 0.7.3 supports the production `try_update`
+operations, so no compare-and-swap loop, error path, ordering or
+arithmetic is replaced by a mock.
+
+The supervisor harness has two workers obtain real imported permits
+or a refusal. Both workers wait for a separate release signal until
+the observer has received both results, so the exact cumulative live
+reservation is checked while actual accepted permits remain held.
+An oversized or contending reservation cannot exceed capacity; either
+worker can win the contention case. Both drops must then restore the
+entire capacity. The output harness calls the actual cumulative claim
+from two workers independently, checks exact consumed bytes after
+joining, and verifies the expected outcome sets. Positive controls
+require both possible winners in the contention cases, successful
+full-width accounting and rejection of an oversized claim; zero bytes
+are also exercised in the output path.
+
+The official-stable locked offline build passed in 18.17 seconds on
+Linux x86-64, and the original 8,465 scheduler histories passed again.
+The same model limits apply (three threads, 1,000-branch safety bound,
+no explicit permutation/preemption/duration model cutoff; hard
+process deadlines). Additional pressure results:
+
+| Scenario | Explored histories | Independently observed admission outcomes |
+| --- | ---: | --- |
+| Supervisor contended | 54 | Either worker wins, never both held |
+| Supervisor full-width | 162 | Both hold exact total capacity |
+| Supervisor oversized | 9 | Only the other worker admitted |
+| Shared output contended | 54 | Either claim succeeds, not both |
+| Shared output full-width | 54 | Both claims succeed |
+| Shared output zero/oversized | 45 | Zero accepted, oversized refused |
+| Additional total | 378 | Every expected outcome observed |
+
+The two harnesses together completed 8,843 finite histories.
+The full source hashes remained unchanged at current main
+`1e3f63cdaddf1ec9345cff2bb4d536827276363194f2a8a88221359c9d135bf7`
+and the observed next integration candidate
+`9ec6a90cb56accd069568eab29957e208f3f0406b4b7b6fd1824a1b8270f6965`:
+
+| Input | SHA-256 |
+| --- | --- |
+| Production dispatch source | `7ad37208b0c136d0be13b1856504b00c7b94426217eab49c867e9beecbfadf81` |
+| Extracted production supervisor fragment | `54b9ee4e9829faa1eed445351806571c15c1ca14de08befc2d9f8caa05c6eeb1` |
+| Instrumented supervisor fragment | `e75896a7a9489a3e87ef2800d282f0f917b52c645f93f59d819951768263d529` |
+| Production output claim | `098a44627adee2c1a5aa0dc54b7eeb100696205eaba9f65d2425ffaae00a751c` |
+| Instrumented output claim | `6e1db487a9799ddc4f41ccd0e1ec4d01f963c2f0176b2a432967a730dc1e600e` |
+| Pressure harness | `2dba6ea1dff8ffa53e9eacc2a099c06926d86a3fa4f2c1ed1ca14ac5870fab33` |
+
+Both lockfiles remained unchanged. The production fragments are
+independently checked for the listed bounded amounts, actual modeled
+concurrency and observed outcomes; this is not a general proof of
+arbitrary allocator/thread histories, process cancellation, Linux
+scheduler behavior, physical worker memory or network isolation.

@@ -185,6 +185,7 @@ replays for both `v0.0.0-TIMESTAMP-REVISION` and
 `vX.Y.Z-0.TIMESTAMP-REVISION`. These are literal SemVer comparisons. They do
 not validate revision ancestry, resolve replacement directives, refresh
 `go.sum` or execute Go tools.
+Read-only planning remains available when a Go artifact is present. Ordinary manifest patches, local branches, staged candidates and recovery enforce the [Go companion ownership guard](lockfile.md#go-module-companion-ownership).
 
 Run `python3 -B scripts/gomod_oracle.py "$work" --binary "$binary"` with
 the prepared reference checkout described below. It generates three
@@ -371,6 +372,7 @@ follow arbitrary imports, regenerate locks or inspect the host filesystem.
 A single-file edit or a dependency-only plan cannot certify lock coverage.
 The separate [NuGet leaf proposal](nuget.md) verifies a closed reviewed
 project and its default, literal custom or restricted ancestor-defined lock without enabling publication.
+The separate [graph-preserving proposal](nuget.md#explicit-graph-preserving-proposal) keeps a complete independent direct/transitive graph and all dependency constraints unchanged. Neither mode relaxes ordinary lock or publication holds.
 
 The [XML comparison](../scripts/xml_types_oracle.py) stages twelve
 [synthetic project inputs](../scripts/nuget_lock_oracle.py) for the

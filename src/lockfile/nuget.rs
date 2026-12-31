@@ -1,5 +1,6 @@
 //! Offline verification of a reviewed, single-project NuGet leaf proposal.
 //! This operation neither evaluates MSBuild nor grants publication rights.
+pub mod graph;
 use super::review::{files, group, objects};
 use crate::{Group, providers, unique_json};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -527,6 +528,73 @@ fn original_lock(project: &Project, source: &str) -> Result<Records, &'static st
     Ok(records)
 }
 
+struct Reviewed<'a> {
+    file: &'a String,
+    manifest: &'a String,
+    nearest: Option<(&'a str, Settings)>,
+    project: Project,
+    lock: &'a String,
+}
+
+fn reviewed(files: &Files) -> Result<Reviewed<'_>, &'static str> {
+    if !(2..=MAX_PROPS + 2).contains(&files.len()) {
+        return Err(BAD);
+    }
+    let mut candidates = files
+        .iter()
+        .filter(|(path, _)| project_filename(path).is_some());
+    let (file, manifest) = candidates.next().ok_or(BAD)?;
+    if candidates.next().is_some() {
+        return Err(BAD);
+    }
+    let mut nearest = None::<(&str, Settings)>;
+    let mut props_count = 0;
+    for (path, source) in files {
+        if ancestor_props(path, file) {
+            props_count += 1;
+            let settings = props(source)?;
+            if let Some(value) = settings.lock.as_deref() {
+                resolve_lock(value, path, file)?;
+            }
+            // The nearest props is the implicit import. Other supplied
+            // ancestor controls are still parsed and may not contain imports.
+            if nearest
+                .as_ref()
+                .is_none_or(|(prior, _)| prior.len() < path.len())
+            {
+                nearest = Some((path.as_str(), settings));
+            }
+        }
+    }
+    if props_count > MAX_PROPS || files.len() != props_count + 2 {
+        return Err(BAD);
+    }
+    let inherited = nearest.as_ref().map(|(path, settings)| (*path, settings));
+    let expected = project(manifest, file, inherited)?;
+    let lock = files.get(&expected.lock).ok_or(BAD)?;
+    Ok(Reviewed {
+        file,
+        manifest,
+        nearest,
+        project: expected,
+        lock,
+    })
+}
+
+fn approved_archives(receipts: &[Archive]) -> Result<BTreeMap<&str, &Archive>, &'static str> {
+    let mut remaining = 12 * 1024 * 1024usize;
+    let mut archives = BTreeMap::new();
+    for archive in receipts {
+        remaining = remaining
+            .checked_sub(archive.nupkg_base64.len())
+            .ok_or(BAD)?;
+        if !id(&archive.package) || archives.insert(archive.package.as_str(), archive).is_some() {
+            return Err(BAD);
+        }
+    }
+    Ok(archives)
+}
+
 /// The reviewed input covers one project, its supplied ancestor props and exactly its lock. Other
 /// tracked settings, package metadata, and revision provenance must be
 /// authenticated by the supervisor. No native branch or worker is enabled.
@@ -551,39 +619,14 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     {
         return Err(BAD);
     }
-    let mut candidates = request
-        .files
-        .iter()
-        .filter(|(path, _)| project_filename(path).is_some());
-    let (file, manifest) = candidates.next().ok_or(BAD)?;
-    if candidates.next().is_some() {
-        return Err(BAD);
-    }
-    let mut nearest = None::<(&str, Settings)>;
-    let mut props_count = 0;
-    for (path, source) in &request.files {
-        if ancestor_props(path, file) {
-            props_count += 1;
-            let settings = props(source)?;
-            if let Some(value) = settings.lock.as_deref() {
-                resolve_lock(value, path, file)?;
-            }
-            // The nearest props is the implicit import. Other supplied
-            // ancestor controls are still parsed and may not contain imports.
-            if nearest
-                .as_ref()
-                .is_none_or(|(prior, _)| prior.len() < path.len())
-            {
-                nearest = Some((path.as_str(), settings));
-            }
-        }
-    }
-    if props_count > MAX_PROPS || request.files.len() != props_count + 2 {
-        return Err(BAD);
-    }
+    let Reviewed {
+        file,
+        manifest,
+        nearest,
+        project: mut expected,
+        lock,
+    } = reviewed(&request.files)?;
     let inherited = nearest.as_ref().map(|(path, settings)| (*path, settings));
-    let mut expected = project(manifest, file, inherited)?;
-    let lock = request.files.get(&expected.lock).ok_or(BAD)?;
     let mut records = original_lock(&expected, lock)?;
     let mut trusted = BTreeMap::new();
     for receipt in &request.trusted {
@@ -595,16 +638,7 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
             return Err(BAD);
         }
     }
-    let mut remaining = 12 * 1024 * 1024usize;
-    let mut archives = BTreeMap::new();
-    for archive in &request.archives {
-        remaining = remaining
-            .checked_sub(archive.nupkg_base64.len())
-            .ok_or(BAD)?;
-        if !id(&archive.package) || archives.insert(archive.package.as_str(), archive).is_some() {
-            return Err(BAD);
-        }
-    }
+    let mut archives = approved_archives(&request.archives)?;
     let mut updated = BTreeSet::new();
     let mut edited = None;
     for update in &request.group.updates {

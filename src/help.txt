@@ -43,6 +43,9 @@ Configuration and inspection
   inspect-best-practices-ranges [--manifest]
   inspect-best-practices-candidates
   inspect-best-practices-candidate-groups
+  preview-best-practices-commit-table
+  inspect-best-practices-post-update
+  inspect-best-practices-replacements
   inspect-config
   inspect-go-sums
   inspect-maintenance UNIX_SECONDS
@@ -56,6 +59,7 @@ Configuration and inspection
 Preview and verification
   preview-npm-dev-pins [--policy|--selected]
   preview-pnpm-dev-pins [--policy|--selected]
+  preview-yarn-dedupe-highest
   preview-yarn-dev-pins [--policy|--selected]
   review-digest
   review-docker-digest
@@ -67,16 +71,21 @@ Preview and verification
   verify-cargo
   verify-cargo-graph
   verify-cargo-update GROUP BASE_SHA
+  verify-go-leaf-sums GROUP BASE_SHA
   verify-gradle GROUP BASE_SHA
   verify-homebrew GROUP BASE_SHA
   verify-homebrew-platforms GROUP BASE_SHA
   verify-npm
   verify-npm-dev-pins [--head BASE_SHA] [--selected]
   verify-npm-graph
+  verify-npm-lock-only GROUP BASE_SHA
   verify-npm-update GROUP BASE_SHA
+  verify-nuget-graph GROUP BASE_SHA
+  verify-nuget-lock GROUP BASE_SHA
   verify-pip-hashes GROUP BASE_SHA
   verify-pnpm GROUP BASE_SHA
   verify-pnpm-dev-pins [--head BASE_SHA] [--selected]
+  verify-pnpm-workspace GROUP BASE_SHA
   verify-workspace GROUP BASE_SHA
   verify-yarn GROUP BASE_SHA
   verify-yarn-dev-pins [--head BASE_SHA] [--selected]
@@ -116,6 +125,7 @@ Local Git writes
   branch-npm-verified GROUP BASE_SHA
   branch-pip-hashes GROUP BASE_SHA
   branch-pnpm GROUP BASE_SHA
+  branch-pnpm-workspace GROUP BASE_SHA
   branch-pnpm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
   branch-verified GROUP BASE_SHA
   branch-workspace GROUP BASE_SHA

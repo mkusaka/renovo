@@ -28,14 +28,14 @@ PUBLIC = {
 # Record an independently reviewable *narrower* lock contract, not a yes/no
 # claim about complete lock generation. Runtime evidence is revision-bound.
 LOCK = {
-    "npm": ("lockfile.md", "npm offline worker and selected leaf checks; shared npm, pnpm, Yarn profiles"),
+    "npm": ("lockfile.md", "npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and bounded Yarn preview"),
     "bun": ("lockfile.md", "verified Bun graph/leaf profiles"),
     "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
-    "gomod": ("providers.md", "reviewed Go graph/sum controls"),
+    "gomod": ("providers.md", "reviewed Go checksum history and direct leaf controls; workspace and ordinary stale sum holds"),
     "pip_requirements": ("providers.md", "reviewed pip hash controls"),
     "terraform": ("providers.md", "reviewed provider lock controls"),
-    "nuget": ("nuget.md", "explicit single-project leaf lock verification; general restore and publication held"),
+    "nuget": ("nuget.md", "explicit single-project leaf and bounded graph-preserving lock verification; general restore and publication held"),
 }
 
 # The enum is deliberately small. Other pinned versioning modules require
@@ -45,6 +45,9 @@ VERSION_MODES = {
     "Npm": "npm",
     "Exact": "exact",
     "SameMajor": "same-major",
+    "Helm": "helm",
+    "Hashicorp": "hashicorp",
+    "Nuget": "nuget",
     "Loose": "loose",
     "Docker": "docker",
     "DockerRounded": "docker-rounded",
@@ -55,6 +58,9 @@ VERSION_TESTS = {
     "semver": ("scripts/semver_oracle.py", "SemVer selection controls"),
     "exact": ("scripts/exact_versioning_oracle.py", "literal nonadvancing selection and incomplete catalogs"),
     "same-major": ("scripts/same_major_oracle.py", "canonical stable npm major-only selection; other coercions held"),
+    "helm": ("scripts/ecosystem_literal_oracle.py", "canonical stable Helm chart literals only"),
+    "hashicorp": ("scripts/ecosystem_literal_oracle.py", "canonical stable Terraform provider literals only"),
+    "nuget": ("scripts/ecosystem_literal_oracle.py", "unlocked canonical bare NuGet lower-bound default; lock cases held"),
     "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
     "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
     "loose": ("src/planner/versioning.rs", "restricted numeric pins; matching precision"),

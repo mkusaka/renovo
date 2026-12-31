@@ -18,7 +18,7 @@ because its code, unit test or abstract model appears in this document.
 | SEC-06: worker egress via approved proxy only | [Offline launch specification](../src/sandbox.rs), [supervised pair](../src/isolation/paired.rs), [channel](../src/isolation/channel.rs), hosted networkless worker/TLS/OCI fixtures and credential-free public route checks. | No proof of external network reachability; launch specs alone are not a network test. | A connected deployment's dedicated proxy-only channel and network policy; offline no-egress CI does not verify that deployment. |
 | SEC-07: repository policy cannot expand authority | [Trusted/local scope policy](../src/isolation/scoped/local.rs), [repository policy condition](../src/reconcile/lifecycle/repository_policy/condition.rs), [merge intent condition](../src/reconcile/lifecycle/merge_intent/condition.rs), strict lifecycle tests in their corresponding modules. | Direct Kani [quota/dashboard restriction](repository_policy.rs) (four full-width words and five Booleans) and [all-member condition](merge_intent.rs) (four members); independent [Verus logic](verus_logic.rs) and [merge recurrence](merge_intent.smt2). No model authenticates a repository policy or grants autowrite authority. | End-to-end trusted-profile provisioning, exact source authentication and target server enforcement. |
 | SEC-08: authorization ends with job | [Scoped resolver](../src/isolation/scoped/local.rs), [one-shot channel](../src/isolation/channel.rs), [paired lease](../src/isolation/paired.rs), [worker cancellation](../src/sandbox/supervisor.rs) and [approval ledger](../src/sandbox/inspection/ledger.rs); delayed TLS/cancellation tests, separate process and receipt-loss recovery. | [Refund models](refund_window.smt2), [supervisor conservation](supervisor.smt2), direct [stream claims](stream_claims.rs) and [reservation harness](full_width_single.rs) cover bounded accounting after releases, not remote token invalidation. [Selector](activation_retry.smt2) and [preview recovery](preview_recovery.smt2) abstract retry state, not power-loss durability. | Termination/cancellation on the target runtime, external secret-store interruption and remote revocation after a request already started. |
-| SEC-09: grouping never joins authority | [Grouping partition](../src/isolation.rs), [workspace lookup tests](../tests/workspace_lookup.rs), exact [pnpm workspace graph](../src/lockfile/pnpm/workspace.rs), all-member merge intent and independent provider-native tests. | [Exact pnpm cohort](cohort_coverage.smt2), [NuGet leaf binding](leaf_binding.smt2), and [all-member condition](merge_intent.rs) check separate modeled or bounded properties. The two lockfile models assume validated identities/hashes, not full parsers, archives or grant issuance. | Entire plan→worker→SCM authorization composition across supported ecosystems; held/unimplemented provider slices are not proven. |
+| SEC-09: grouping never joins authority | [Grouping partition](../src/isolation.rs), [workspace lookup tests](../tests/workspace_lookup.rs), exact [pnpm workspace graph](../src/lockfile/pnpm/workspace.rs), all-member merge intent and independent provider-native tests. | [Exact pnpm cohort](cohort_coverage.smt2), [NuGet leaf binding](leaf_binding.smt2), [graph rank and topology](graph_topology.smt2), [Go exact ownership and history retention](go_history.smt2), and [all-member condition](merge_intent.rs) check separate modeled or bounded properties. The two lockfile models assume validated identities/hashes, not full parsers, archives or grant issuance. | Entire plan→worker→SCM authorization composition across supported ecosystems; held/unimplemented provider slices are not proven. |
 | SEC-10: no cross-scope private cache reuse | [Worker guard](../src/sandbox/worker.rs), [artifact workspace](../src/sandbox/artifact.rs), [scope storage docs](../docs/registry-scopes.md) and [SEC-10](../docs/security.md): current probe does not attach shared private package caches. | No cross-tenant private-cache proof. Absence of a shared private facility is not proof of a future cache implementation. | Partition/cache invalidation with independently approved scope and expiry, if such a facility is added. |
 
 ### Separate evidence classes
@@ -46,7 +46,18 @@ because its code, unit test or abstract model appears in this document.
   network namespace launch failed. Never substitute argument validation
   for execution of these mandatory runtime checks.
 
-Loom and Miri runs, when available, must record their instrumented or executed
-source, toolchain, model boundaries and outcome separately. This map records
-where proof and runtime evidence applies; it does not set AC-14 to complete
-or close any unverified deployment requirement.
+- **Loom:** the separate locked verification workspace imports the actual
+  scheduler algorithm with only Arc/Atomic instrumentation. Its three finite
+  scenarios completed 8,465 histories of one dispatcher and two worker
+  refunds, as recorded in [the proof ledger](README.md#loom-bounded-parallel-dispatcher-and-worker-refunds).
+  The additional [shared supervisor and output CAS check](README.md#loom-concurrent-shared-supervisor-and-output-cas-loops)
+  completed 378 real instrumented histories of concurrent grant/refund
+  and cumulative byte claim, including both possible contention winners
+  and full-width arithmetic. These do not establish arbitrary thread
+  counts, kernel/process behavior or credential confidentiality.
+- **Miri:** interpret only the covered code and test executions using the
+  recorded toolchain and bounds; a result must be recorded independently
+  rather than inferred from the Rust, Loom or Kani checks.
+
+This map records where proof and runtime evidence applies; it does not
+set AC-14 to complete or close any unverified deployment requirement.

@@ -271,6 +271,33 @@ now require the disposable recovery rehearsal as a separate step.
 The step compares the actual native package and returns only the
 aggregate receipt; no release artifact is changed or signed.
 
+The later [hosted CI run 212](https://github.com/mkusaka/renovo/actions/runs/52972658110/job/164012174004)
+at source
+`177805206f4c9b088996e841ef131ea7fb9c8d9ab115a99d8ab120df5fde4cac`
+completed the new named recovery step on its actual path-remapped native
+x86-64 archive. The recorded archive SHA-256 was
+`836b6ac5cd4fdc3895700562bc20550e00ab972ee5951a22e999d8f18dda4b89`,
+binary SHA-256
+`a3f15d55dfc01c35e6882fe7b39bc7867b6c4b7e3d933cd93719c1c6e162de57`
+and SBOM SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`.
+The real interrupt exit was 72, the wrong pin was refused, restoration
+was true, the retry performed no rename, the source archive remained
+unchanged, and the mixed report SHA-256 again matched
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+The test job also completed 1,580 of 1,580 Nextest cases (34 skipped),
+795 Python tests and its later mutation, scale, paired, rootless OCI,
+networkless and native-lockfile worker steps successfully. The branch
+run did not exercise the main-only SCM job, the separate Reference
+workflow, either target's signed provenance or the main-push AArch64
+recovery gate.
+
+The later corrected main's [native candidate run 74](distribution.md#native-recovery-on-corrected-main)
+completed the actual recovery step on both x86-64 and AArch64, with
+per-target independent archive/executable receipts, the same approved
+SBOM and exact restored mixed-report digest. Neither native job
+authenticated signatures or performed a deployment.
+
 ### Shadow storage diagnostics
 
 The standalone shadow command returns exit code 2 for incomplete
@@ -320,8 +347,11 @@ For repeated measurements on a single executable see the
 
 For two trusted local builds on the same Linux architecture, append
 `--packages "$PREVIOUS_DIST" "$CANDIDATE_DIST"` to the restart command.
-It can be combined with `--overlap`. Both packages must match the current
-checkout's README, license and lock inventory. Keep the original compiler
+It can be combined with `--overlap`. Without separately pinned source
+arguments, both packages must match the current checkout's README,
+license and lock inventory. For distinct reviewed source revisions use
+the independent package sources, revisions and archive digests as
+described in the public restart command above. Keep the original compiler
 on PATH for the build path check. The driver streams each archive,
 checks its manifest and compares the executable with the actual switch
 input before activation and again after rollback. Success includes
@@ -425,3 +455,57 @@ rollback. These distinct build profiles exercise local executable
 selection and report stability, not an upgrade between distinct source
 revisions. No package, signing, isolated worker or live service claim
 is established by these measurements.
+
+### Twenty complete cycles across distinct reviewed native previews
+
+The Debian 13 x86-64 rehearsal used independently identified,
+path-remapped official-stable Rust builds from distinct source revisions,
+rather than two build profiles of one revision:
+
+| Input | Previous preview | Candidate preview |
+| --- | --- | --- |
+| Source Git object ID | `b5a8606639f71fc2a9128f0027e60c13f8df3eb93e3d8fd7571db0b1c3d90fd4` | `177805206f4c9b088996e841ef131ea7fb9c8d9ab115a99d8ab120df5fde4cac` |
+| Local archive SHA-256 | `e110a19a6d89e7a056830267b3bf483f392cfaea9af74edb71b26cc385e6dd18` | `deea6fb0b7360c9e4530d1741d52b21ddb334b3c3cf4c1047454e31c53c3d5ce` |
+| Local executable SHA-256 | `ea0fd17cb5b71465dfcf6720718034375909803e9d8f7c128293d414f2d4aeca` | `ab12d8336c02486d3b7168bc71f252793e46b296c0a4442836e9022d1e8e767e` |
+
+Both native receipts reported the independently verified common SBOM
+SHA-256
+`1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40`,
+architecture x86-64, maximum required GLIBC symbol version 2.39 and
+no required DT_RELR marker. The source READMEs differ; each package was
+verified against its own pinned Git objects, not modified documents or a
+regenerated archive. The public corpus commitment was
+`1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be`.
+
+The actual restart command used separate package/source/revision/digest
+arguments, `--overlap` and `--cycles 20`, and exited zero. Every private
+installation selected previous, candidate and previous in order.
+All results and both package receipts agreed across twenty cycles.
+
+| Observed operation | Complete result |
+| --- | ---: |
+| Verified selections | 60 |
+| Fresh planner processes | 960 |
+| Old planner processes overlapping each switch | 40 |
+| Exact upgrade report comparisons | 320 / 320 |
+| Exact rollback report comparisons | 320 / 320 |
+| Exact overlap report comparisons | 40 / 40 |
+| Descriptor count, unchanged | 4 |
+| Remaining direct children at cycle boundaries | 0 |
+| Median / maximum full cycle | 5,940.384 / 8,310.494 ms |
+
+A separate recheck after the twentieth cycle confirmed both original
+Git HEADs, archive digests, executable digests and an empty private
+scratch parent. The candidate package also passed an independent real
+packager-interruption rehearsal: exit 72 at the injected boundary,
+wrong digest refused, original package restored, idempotent retry with
+no further rename, source unchanged and exact mixed plan SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+These independently built local archives are distinct from the hosted
+runner archives at the same source commits.
+
+The observations establish repeated disposable upgrade/rollback and
+interrupted package recovery for these reviewed unsigned local previews
+on this shared host. They do not establish signing, a production service
+restart, real deployment filesystem power-loss durability, other
+architectures or correctness of a later source revision.
