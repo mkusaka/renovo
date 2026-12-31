@@ -49,6 +49,7 @@ Configuration and inspection
   inspect-best-practices-raw-pin-stage
   inspect-best-practices-maintenance-branch
   inspect-best-practices-replacement-stage
+  inspect-best-practices-action-stage
   preview-best-practices-commit-table
   inspect-best-practices-post-update
   inspect-best-practices-replacements

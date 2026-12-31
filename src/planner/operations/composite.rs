@@ -1,6 +1,7 @@
 //! Compose a finite, read-only ordinary npm candidate review from the
 //! two pinned original profiles. No snapshot is executable or authorizes a
 //! provider, artifact, lock rewrite, PR, merge or repository operation.
+pub mod action_stage;
 mod branch_scope;
 mod bucket;
 mod condition;

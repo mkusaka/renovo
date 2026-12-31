@@ -55,6 +55,13 @@ impl Trusted {
             && self.allowed_options.iter().any(|allowed| allowed == name)
     }
 
+    pub(super) fn action_group_merge_review(
+        &self,
+        flags: impl IntoIterator<Item = MergeFlags>,
+    ) -> Result<MergeIntent, String> {
+        reviewed_flags(flags, self.automerge).map_err(str::to_owned)
+    }
+
     pub(super) fn maintenance_merge_review(
         &self,
         policy: &groups::MergePolicy,
@@ -137,7 +144,7 @@ impl Flags {
             automerge_type: value.automerge_type,
         })
     }
-    fn merge_flags(self) -> MergeFlags {
+    pub(super) fn merge_flags(self) -> MergeFlags {
         MergeFlags {
             automerge: self.automerge,
             platform: self.platform,

@@ -2923,3 +2923,19 @@ both exact old/new wheel sets, native plan/ordinary write and hidden
 branch/stage/restore holds and withdrawal all matched. The Pip-only
 flag did not pass to the uv oracle. No actual project install/build
 or remote registry access occurred.
+
+Independent actual original Pi Action candidate stage: fresh private
+Ohm 599/599 selected (13 environment skips), focused Clippy, exact
+fixed 11 source scenarios / 63 lookup proposals / 28 resulting
+branches / 45 final members, one trusted downgrade and 19 negative
+or partial controls. Native immutable binary SHA-256
+`25b7c03b58aff8e388c20cb57401784770f2a8a8a79011873983e75313565657`.
+The original three exact SHA/tag pins, raw config and workflow
+bind to the same ReviewBasis. It distinguishes ordinary candidate
+priority and same-tag digest eligibility, then removes pending
+members after selection without inappropriate fallback, retaining
+source group/singleton branch identity. Earlier ordinary/raw/
+maintenance/replacement source-native checks still all match. The
+fixed oracle uses synthetic release observations and claims no
+actual target availability, provider action or publication authority.
+See [Pi Action scope](pi-action-candidate-scope.md).
