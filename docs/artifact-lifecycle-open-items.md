@@ -84,4 +84,59 @@ observations. The native raw input must retain actual authority and lock
 format; no replacement of a private source URI may be disguised as an
 actual default registry byte match. No lifecycle scripts, installation or
 package builds are permitted in this planned source-only witness.
-The actual Bun solver and native comparison remain pending execution.
+The actual Bun solver has now passed the bounded isolated source comparison; see [Bun private leaf source evidence](bun-private-leaf-reference.md). The new typed native receipt pathway remains pending verification.
+
+## Generic Cargo predecessor boundary reproduced
+
+On the exact fixed typed predecessor executable SHA-256
+`a4e4166090d85b1c98e131ce832b2136cb24a5d11ff1e24fea3f4b9d2563fad9`,
+the independent disposable owner comparator reproduced all 20 cases.
+Across both Git object formats, genuine shared/nearest/unrelated normal
+controls (6 cases) accepted generic stage and recovery. Extra outer or
+unrelated lock-only changes (6 cases) also accepted both, though no
+separate content receipt was available. Deleted, linked or mode-only
+lock and mode-only manifest changes (8 cases) were rejected at stage
+but accepted by generic recovery. HEAD and candidate/recovery ref checks
+remained correct. This is the structural authority gap, not evidence that
+the generic route had validated dependencies. The subsequent verified replacement guard preserved all six normal cases and held both operations on all fourteen negative cases; see [the exact before/after verification](cargo-generic-converse.md).
+
+### Bundler next fixed hosted source gate (not yet executed)
+
+The existing project CI already preloads the official Ruby image pinned
+by digest `1af92319c7301866eddd99a7d43750d64afa1f2b96d9a4cb45167d759e865a85`
+and independently exercises the installed-rake exact paired resolver and
+99 RubyGems requirement comparisons. Those existing results are distinct
+from the new range-maintenance fixture.
+
+This environment has no Ruby or rootless Podman runtime. The new
+`scripts/bundler_leaf_private_reference.py` plus static
+`bundler_leaf_runtime.rb` and ignored test
+`bundler_metadata_only_exact_pair_and_range_maintenance` prepare a
+source-only gate using that same preloaded image ID and verified digest.
+It constructs only standard metadata and empty data tar archives, checks
+their package identity and SHA-256, invokes `bundle lock --local
+--add-checksums` in closed rootless scratch, and attempts exact paired
+and compatible pessimistic-range maintenance. It independently compares
+the entire actual direct leaf roster, original/new checksums, retained
+bytes, manifest and lock repeats, and records actual stale frozen
+behavior without assuming it. No image pull, package installation,
+package build, package code or network is permitted. Output and time
+are bounded; raw synthetic actual source evidence may be captured via
+`--capture` on the CI host, with the existing native graph/exact
+verifier statuses separately reported when `--binary` is provided.
+The new runner, Ruby syntax, actual solver behavior and native results
+have not yet been verified in this environment. Do not promote this
+source-only test to an actual pipeline success.
+
+### Independent candidate separation (2026-12-31 21:49 UTC)
+
+The new metadata-only Bundler checksum fixture is preserved in the separate
+unfinished source branch, not this independent candidate. Exact hosted
+CI 306 failed at local image inspection; CI 307 advanced through that
+identity check and failed at paired-before-lock with fixed
+`offline_source_unavailable`, status 17. The precise hosted Bundler version
+confirmation and compatible offline checksum behavior remain open. The
+pre-existing Bundler installed-rake and RubyGems requirement tests and
+all existing main worker checks are retained byte-for-byte. This is not a
+pass or an acceptance reduction for the new fixture; its implementation,
+test and diagnostics remain separately available for completion.
