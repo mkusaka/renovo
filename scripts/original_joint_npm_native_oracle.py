@@ -23,6 +23,7 @@ from original_eslint_tree_pin_lifecycle_oracle import actual as eslint_pin_lifec
 from original_eslint_mixed_tree_pin_lifecycle_oracle import actual as mixed_pin_lifecycle
 from original_pi_lifecycle_operations import observe as original_pi_operations
 from original_eslint_historical_major_native import native as historical_eslint
+from original_eslint_historical_tree_range_oracle import actual as historical_local
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -83,6 +84,10 @@ def main():
             print(json.dumps({"original_eslint_mixed_tree_pin_lifecycle":mixed_operation},sort_keys=True),flush=True)
             historical=historical_eslint(a.root,tree,a.public,prior,a.binary)
             print(json.dumps({"historical_original_eslint_major":historical},sort_keys=True),flush=True)
+            historical_operation=historical_local(a.root,tree,a.public,prior,
+                ROOT/"fixtures/original-complete-tree-source/historical-eslint-compare-versions-archives.reference.json",
+                a.binary)
+            print(json.dumps({"historical_original_eslint_local_lifecycle":historical_operation},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()
