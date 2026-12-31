@@ -1,20 +1,19 @@
-//! Draft ordinary source closed-history matching. Registration is deliberately
-//! pending the independently measured original presentation/recreateClosed
-//! witness. No closed PR is reopened, created, updated or read from a provider.
+//! Ordinary source closed-history matching for independently measured original
+//! presentation/recreateClosed witnesses. No closed PR is reopened, created,
+//! updated or read from a provider.
 use crate::Group;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 
 const MAX_HISTORY: usize = 4096;
-// Only the separately actually observed historical source presentation is
-// available at this checkpoint. Common-current observations remain unavailable
-// until their independently measured presentation witness is joined.
+// Historical source and common-current presentations are separately actually
+// observed and joined only by exact source observation and Group identity.
 const PRESENTATION_TABLE: &str = include_str!(
     "../../../fixtures/original-complete-tree-source/closed-history-presentations.reference.json"
 );
 const PRESENTATION_TABLE_SHA: &str =
-    "0d722ae055e56952ce7d33bcd842e5715b3726897be43ef40348e3362eefbc07";
+    "222080099b5c9f9f68808f6cceefe0eed5507a9ccfe6843c74846a8f2833a4c3";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,7 +57,7 @@ struct ClosedPr {
     readback_number: Option<u64>,
 }
 
-/// Parsed only from the future fixed actually measured source presentation
+/// Parsed only from the fixed actually measured source presentation
 /// witness and independently checked exact source group roster. Never
 /// construct this from a caller's claimed recreateClosed value or title.
 #[derive(Deserialize)]
@@ -127,7 +126,7 @@ pub enum Status {
     ReadbackUnavailable,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Review {
     status: Status,
     source_observation_sha256: Option<String>,

@@ -4,6 +4,7 @@ pub mod github;
 mod merge_intent;
 mod presets;
 mod repository_policy;
+mod source_closed_history;
 mod source_rebase;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
@@ -11,6 +12,7 @@ pub(crate) use merge_intent::reviewed_flags;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
+pub use source_closed_history::Review as SourceClosedHistoryReview;
 pub use source_rebase::Review as SourceAutoRebaseReview;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -52,6 +54,8 @@ struct Snapshot {
     created_last_hour: Option<usize>,
     #[serde(default)]
     source_utc_hour_observation: Option<SourceUtcHourObservation>,
+    #[serde(default)]
+    source_closed_history: Option<source_closed_history::Observation>,
     #[serde(default)]
     approvals: Vec<Approval>,
     #[serde(default)]
@@ -108,6 +112,7 @@ struct Check {
 #[serde(rename_all = "snake_case")]
 pub enum Intent {
     HoldIncomplete,
+    HoldClosed,
     HoldManual,
     HoldForeign,
     HoldChecks,
@@ -131,6 +136,8 @@ pub struct Item {
     pub merge_intent: Option<MergeIntent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_auto_rebase: Option<source_rebase::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_closed_history: Option<source_closed_history::Review>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -455,6 +462,14 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         settings.hourly,
         hourly_usage.unwrap_or(usize::MAX),
     ));
+    // Only the fixed independently measured source presentation table can
+    // participate in the optional closed-history review.
+    let fixed_presentations = input
+        .source_closed_history
+        .as_ref()
+        .map(|_| source_closed_history::fixed_presentations())
+        .transpose()?;
+    let mut source_history_dashboard_held = false;
     let mut dashboard = Vec::new();
     let mut items = Vec::new();
     for decision in decisions {
@@ -472,11 +487,38 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 .as_ref()
                 .is_none_or(|_| merge_intent.is_some_and(MergeIntent::permits));
         let mut source_auto_rebase = None;
+        let source_history = if input.complete && decision.action == Action::Create {
+            input
+                .source_closed_history
+                .as_ref()
+                .zip(fixed_presentations)
+                .zip(desired.get(decision.group.as_str()))
+                .map(|((observed, presentations), target)| {
+                    source_closed_history::review(&input.base, target, observed, presentations)
+                })
+        } else {
+            None
+        };
+        let history_disposition = source_history.as_ref().map(|(disposition, _)| *disposition);
         let action = match decision.action {
             Action::HoldIncomplete => Intent::HoldIncomplete,
             Action::HoldManual => Intent::HoldManual,
             Action::HoldForeign => Intent::HoldForeign,
             Action::Close => Intent::Close,
+            Action::Create
+                if history_disposition == Some(source_closed_history::Disposition::HoldIncomplete) =>
+            {
+                source_history_dashboard_held = true;
+                Intent::HoldIncomplete
+            }
+            Action::Create
+                if history_disposition == Some(source_closed_history::Disposition::HoldClosed) =>
+            {
+                // The ordinary dashboard closed-state rendering is not yet
+                // represented here. Leave existing dashboard bytes untouched.
+                source_history_dashboard_held = true;
+                Intent::HoldClosed
+            }
             Action::Create | Action::Update if needs_approval => Intent::RequestApproval,
             Action::Create if available == 0 => Intent::HoldQuota,
             Action::Create => {
@@ -532,6 +574,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             action,
             merge_intent,
             source_auto_rebase,
+            source_closed_history: source_history.map(|(_, review)| review),
         });
     }
     if input.pr_creation_order.is_some() {
@@ -540,6 +583,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         dashboard.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     }
     let dashboard_update = (input.complete
+        && !source_history_dashboard_held
         && settings.dashboard
         && input.dashboard.as_deref() != Some(dashboard.as_slice())
         && (input.dashboard.is_some() || !dashboard.is_empty()))
