@@ -29,6 +29,11 @@ def main():
     p.add_argument("--binary",type=Path,required=True)
     a=p.parse_args()
     try:
+        # The typed local lifecycle child runs in a disposable Git cwd.
+        # Resolve the caller's approved executable before changing cwd.
+        a.binary=a.binary.resolve(strict=True)
+        a.root=a.root.resolve(strict=True)
+        a.public=a.public.resolve(strict=True)
         shared=capture(a.root,a.public,a.sources)
         raw=raw_native(a.root,a.public,a.binary,shared,capture_raw(a.root,a.public,a.sources))
         print(json.dumps({"raw_pin":raw},sort_keys=True),flush=True)
