@@ -1,0 +1,25 @@
+{
+  "all_30_pairs_checkpoint_matches_final": true,
+  "files": {
+    "npm-range-batch-paired.checkpoint.jsonl.gz": {
+      "decompressed_sha256": "d4be5d38c4635b6108ed10523df3f97a10c2908ff2ebe73ec6bea87ba4c62594",
+      "gzip_bytes": 12263,
+      "raw_bytes": 122862
+    },
+    "npm-range-batch-paired.result.json.gz": {
+      "decompressed_sha256": "b532feb9ee0b12d5a3c6d9440de1c74cb9e7fa5c0c12c49166e160dc917cad19",
+      "gzip_bytes": 19470,
+      "raw_bytes": 279682
+    },
+    "npm-range-batch-run.meta": {
+      "raw_bytes": 514,
+      "sha256": "f1811d6c7fafa6a8d33e34065a460a3fc23b40f9f004783eb051486537ad25eb"
+    },
+    "npm-range-batch-validation.json": {
+      "raw_bytes": 2009,
+      "sha256": "d6bf4e079f5e595e44a14e289a056987fa3d4c4df5c7f149f8a75088f534bdf9"
+    }
+  },
+  "native_stage_stdout_sha256_all_both_lanes_match": true,
+  "schema": 1
+}

@@ -3096,3 +3096,21 @@ there is no target runtime or tool/archive/graph verification, provider
 execution, artifact or remote approval. Dedicated source/native comparison
 is in the public reference lane; the separate full lifecycle acceptance
 remains open.
+
+
+Canonical same-operator npm literal range batch acceleration is verified on
+an isolated exact source tree: official Nextest642/642 (13 skips), whole
+workspace/all-target/all-feature Clippy and optimized release using the
+same official flags. Every extract/plan/patch raw output SHA matches
+before/after and the prior pinned-source normalized result, across 30
+balanced fresh pairs (32/128/512 dependencies). At synthetic512,
+native cold task p50 626.458→34.020 ms; plan305.282→11.612 ms,
+patch299.803→7.511 ms, CPU5.0246→0.1816 seconds for eight tasks.
+This isolates the previously sequential ^/~ full-manifest scans;
+it is not whole-Renovate performance or a universal memory reduction.
+The production change admits only the existing canonical exact/caret/tilde
+same-operator span/identity scope, preserves guarded fallback, and maintains
+all artifact/authorization checks. See [benchmark](benchmark.md) for
+raw pinned output equivalence, sampling limits and build identities.
+Unregistered independent algebraic SMT model has dual local 10/9 results,
+but the older CI solver remains an open compatibility check.

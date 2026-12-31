@@ -217,7 +217,8 @@ def child(command, cwd, env, data, sampled, *, upstream=False):
         metrics = dict(wall_ns=ended-start, user_seconds=usage.ru_utime,
                        system_seconds=usage.ru_stime, peak_rss_kib=usage.ru_maxrss,
                        input_blocks=usage.ru_inblock, output_blocks=usage.ru_oublock,
-                       output_bytes=len(output), stderr_bytes=len(diagnostic),
+                       output_bytes=len(output), stdout_sha256=digest(bytes(output)),
+                       stderr_bytes=len(diagnostic),
                        stderr_class=diagnostic_class, stderr_sha256=digest(diagnostic))
         if sampled:
             metrics["memory"] = dict(samples=samples, observed=observed_area(samples, (start, ended)))

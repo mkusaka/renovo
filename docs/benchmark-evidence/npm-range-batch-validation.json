@@ -1,0 +1,36 @@
+{
+  "actual_targeted_nextest_exit": 0,
+  "candidate_source": "b5e8b2ee82c53d767c1b9e2403dde18f6101fcc1ccf70f7416d8c0ff29566c01",
+  "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+  "clippy_exit": 0,
+  "compiler": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "optimized_release_exit": 0,
+  "schema": 1,
+  "selected_exact_outputs": {
+    "clippy.log": {
+      "selected_exact_lines": [
+        "    Finished `dev` profile [unoptimized] target(s) in 41.13s"
+      ],
+      "source_log_sha256": "09b3296d8d16cfa53ee21430ea5cfd5eff8938690000e31c30e64139df45c486"
+    },
+    "nextest.log": {
+      "selected_exact_lines": [
+        "        PASS [   0.020s] (386/642) renovo providers::npm_batch::tests::prefixed_group_observer_can_still_veto_a_sequential_intermediate_edit",
+        "        PASS [   0.022s] (387/642) renovo providers::npm_batch::tests::prefixed_batch_keeps_bun_scope_multi_file_and_peer_fallbacks",
+        "        PASS [   0.019s] (388/642) renovo providers::npm_batch::tests::same_canonical_operator_is_required_for_batched_ranges",
+        "        PASS [   0.041s] (391/642) renovo providers::npm_batch::tests::prefixed_batch_preserves_fallback_and_exact_stale_ambiguity_checks",
+        "        PASS [   0.034s] (397/642) renovo providers::npm_batch::tests::tool_registry_identities_always_use_sequential_edits",
+        "        PASS [   0.643s] (472/642) renovo providers::npm_batch::tests::dense_mixed_exact_caret_tilde_aliases_match_ordered_edits_in_both_directions",
+        "     Summary [   7.344s] 642 tests run: 642 passed, 13 skipped"
+      ],
+      "source_log_sha256": "2bdf28d62b66761c29e64b83f22da753a5a50553113b40c9c897cc071c458e24"
+    },
+    "release.log": {
+      "selected_exact_lines": [
+        "    Finished `release` profile [optimized] target(s) in 2m 57s"
+      ],
+      "source_log_sha256": "36c0849773a14d90b7c5d9892f44c18ee5d1d4154c5c287db4d8402d872fc50d"
+    }
+  },
+  "source_module_sha256": "1c2ecffbefd8b5ccc2fd13d0f42d4f881235df6b813faf0d10fb2befeca4fb88"
+}

@@ -2801,3 +2801,35 @@ retains original bytes, decompressed SHA-256
 Register only the two successful fixed C harnesses and concrete replay;
 CI action pins unchanged. Production feature source is an earlier
 required integration input, not duplicated here.
+
+### Same-operator npm range batch independent algebraic model (local evidence)
+
+The measured exact source candidate b5e8b2ee uses the canonical same
+exact/caret/tilde operator predicate over stable numeric3 old/new labels
+and the existing exact matched span, uniqueness and whole-manifest scope
+checks. [npm_range_batch.smt2](npm_range_batch.smt2) SHA-256
+`619715fb640a9e53d3196e6a53b703f0553b6990e8d0d5fbb6b362e1f9505755`
+models the independent algebraic consequences of these **external
+validated premises**, not the Rust parser, release provenance, or an
+artifact/authorization path. It checks same operator whole-span emission
+versus sequential preserved-prefix numeric suffix emission, arbitrary
+factored outside bytes retained, two nonoverlapping factored spans
+commuting for either order, signed offset shifts preserving gaps and
+final bounds, and excluded scope/stale/duplicate/observer cases.
+Satisfiable controls exercise exact/caret/tilde, changed prefix producing
+different output, missing scope/identity, and both growing/shrinking
+span coordinates. The actual locator, canonical u64 numeric parsing,
+UTF-8/JSON grammar, exact matched bytes, and all non-overlap/identity
+checks remain separate production boundaries and tests. No complete
+program theorem is inferred.
+
+The fixed final model independently ran actual local Z3 5.5.0 and the
+Verus-bundled Z3 4.16.0: **10 UNSAT proof obligations, 9 SAT controls**
+per solver, rc0. An initial model syntax typo was corrected before the
+recorded successful result. The current attached environment lacks the
+older CI-default 4.8.12 binary; this model is preserved but deliberately
+not added to the mandatory CI verification registry until independently
+confirmed in the older solver/hosted gate. Existing model totals are
+not incremented by an unregistered model. Concrete production batch
+verification remains 642/642 +13 documented skips and Clippy exact, and
+paired 32/128/512 output-identical measurements are recorded separately.

@@ -2961,3 +2961,114 @@ full raw matched spans, stale/ambiguity checks, exact source output and
 sequential fallback for unsupported/complex changes and observer vetoes.
 Paired native-only measurements and exact full source/native equality
 must follow before a performance claim for the optimization.
+
+### Measured native-only causal fix for same-operator range batches
+
+The source audit above identified the actual narrow fallback: exact
+unprefixed numeric3 edits already had a one-scan batch, but every
+canonical caret synthetic declaration fell onto N sequential full-file
+scans/copies in both plan dry-run and patch placement. The independently
+prepared candidate `b5e8b2ee82c53d767c1b9e2403dde18f6101fcc1ccf70f7416d8c0ff29566c01`
+has **one changed Rust file** over the exact earlier optimized source
+`6fc215d2d50e4aee43bd3cd30bdb33f915c98e7d229c3783d59a8960a44df122`:
+`src/providers/npm_batch.rs`, SHA-256
+`1c2ecffbefd8b5ccc2fd13d0f42d4f881235df6b813faf0d10fb2befeca4fb88`.
+Only its existing shape predicate is broadened to the same canonical
+exact/caret/tilde stable three numeric components. Numeric-only
+replacement with the original operator matches emitting the entire
+*exact matched raw span* with the same operator. Existing full source
+locate/EOF scan, unique target, duplicate/ambiguous/stale/empty checks,
+non-tool, non-Bun, single manifest and sequential fallback behavior
+remain. Observer-driven reconstruction remains sequential with vetoes.
+No lock artifact approval, authority, Git operations, unsupported
+range widening or generic solver capability is expanded.
+
+Target official Rust/cargo1.101.0, locked offline, same mold, no
+path-remap or release-profile override, no incremental, jobs3.
+Official focused Nextest **642/642 passed** +13 documented skips
+(includes six npm_batch module tests, dense97 declarations/20 aliases,
+Unicode escaped key, growing/shrinking labels, all four sections,
+forward/reverse order and inverse exact bytes; actual publish dry and
+reconstruct vs sequential, stale/ambiguity/duplicate/tool/Bun/peer,
+multi-file/observer veto). Whole-workspace/all-target/all-feature
+Clippy `-D warnings` actual pass41.13s. The same release build command
+as earlier, including the three examples, completed2m57s, candidate
+artifact 18,579,328 bytes, SHA-256
+`2395b26495c9535cc2a150ede5713e75be4fc89b9e4589cdc1b26104df282fcc`.
+Before artifact was 18,579,680 bytes, SHA-256
+`0ab144e68ec02aea3377774103a1b131bb501b5c8369b5d09b187996cd270217`.
+Both compiler invocations are independently fixed source checkouts
+(the checkout directory differs; no path-remap, flags identical),
+with the pre artifact protected and the post rebuilt from the exact
+candidate module. The dependency lock and production build profile
+are unchanged. [Official verification excerpt identities](benchmark-evidence/npm-range-batch-validation.json)
+retain actual selected test output and full source-log digests;
+this is scoped exact candidate verification, not a hosted full suite
+or a distributed release claim.
+
+The second isolated quiet run at 18:08:20–18:08:29 UTC, **rc0, all30
+pairs actual**, compared native-before vs native-after only on the same
+three synthetic direct inputs 32/128/512 and bump+floor mode. Balanced
+AB/BA eight unsampled and two separate sampled pairs per size. Every
+result matched the exact previously measured normalized original-source
++native report and input digests; additionally **every native extract,
+plan AND patch raw stdout SHA-256 matched before/after and every
+repetition**, not merely normalized equality. Frozen public corpus
+files, evidence-index hashes and both executables were reverified before
+and after. No process runner or source workload changed within the
+paired fixture. The new measurement driver
+`paired_npm_batch_cost.py` SHA-256
+`5f523911f8c7cc558181b3b0b34ca2d7fc1005db3f1efdd151fe1ec538f332e6`
+fixes prior reference evidence SHA and exact report identity; it
+measures native-only, not a new upstream performance ratio. Two paired
+unit controls plus eight base controls passed. Before/after design
+includes SHA-256 of child output before parent comparison, same overhead
+for both lanes. [Final raw](benchmark-evidence/npm-range-batch-paired.result.json.gz)
+and [incremental checkpoint](benchmark-evidence/npm-range-batch-paired.checkpoint.jsonl.gz)
+are deterministic gzip, decompressed exact 402,544 raw bytes; every
+checkpoint pair matches final result, all 30 pairs. See
+[evidence manifest](benchmark-evidence/npm-range-batch-evidence.json)
+and [run metadata](benchmark-evidence/npm-range-batch-run.meta).
+
+| Synthetic direct rows | Before/after task p50 ms | Before/after task p95 ms | Before/after serial task/s | Before/after sum CPU s (eight tasks) |
+|---:|---:|---:|---:|---:|
+| 32 | 28.346 / 15.612 | 37.195 / 31.679 | 36.291 / 54.644 | 0.19505 / 0.11995 |
+| 128 | 102.920 / 19.396 | 153.500 / 48.076 | 9.320 / 38.013 | 0.80769 / 0.16550 |
+| 512 | **626.458 / 34.020** | **839.116 / 41.646** | **1.550 / 32.479** | **5.02459 / 0.18164** |
+
+Observed p50 improvements 1.82x, 5.31x, 18.41x; eight-task CPU
+1.63x/4.88x/27.66x lower, serial throughput 1.51x/4.08x/20.95x.
+P95 is maximum of eight data points, not a population tail guarantee.
+This is the genuine narrow native-only paired effect; do not multiply
+with the separate earlier original-source ratio to invent a new
+measured upstream comparison. It is not network/SCM/lock solver/full
+repository processing or a general speedup guarantee.
+
+| Rows | Extract before/after p50 ms | Plan before/after p50 ms | Patch before/after p50 ms | Plan CPU sum before/after s | Patch CPU sum before/after s |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 7.325 / 4.659 | 10.059 / 4.554 | 7.817 / 4.984 | .07130 / .03654 | .06984 / .04056 |
+| 128 | 7.485 / 6.013 | 39.544 / 6.697 | 39.627 / 6.432 | .33956 / .06637 | .40898 / .05543 |
+| 512 | 6.818 / 6.893 | 305.282 / 11.612 | 299.803 / 7.511 | 2.51802 / .07949 | 2.45676 / .05240 |
+
+In the 512 case unchanged extract median and CPU (.049807/.049755 s),
+while both affected stages sharply improve, independently supports the
+identified eliminated repeated manifest scans/copies as the cause of
+this narrow improvement. Input raw snapshot bytes, output raw hashes,
+version labels, chosen groups and selected final manifest remain fixed.
+Separate short run conditions and source/checkout flags are explicit;
+no claim of precisely identical hardware scheduling or speed causation
+outside the tested path.
+
+Sampled phase before/after RSS/PSS interval peak KiB 512:
+11,648/11,049 versus 12,940/12,341 (peak slightly **higher**, not lower),
+valid interval residence .012604/.011927 versus .00013055/.00012231
+observed GiB-s, six of six children observed before/after, observed
+seconds1.190316/.020507, max gap4.332/2.361ms. This demonstrates much
+shorter observed residence but does not fill unobserved lifetimes or
+establish a total GiB-seconds ratio. 32 and128 after had only4/6 and3/6
+children with valid observed intervals, respectively. Unsampled wait4
+peak23,152KiB for every lane reflects identical inherited launch floor,
+not a smaller native RSS result. Actual sampled before/after peak data
+and gaps retained. Full reference/current main/other manager and
+distribution gates remain distinct; this fix demonstrates a verified
+large direct-range edit improvement at exact isolated source only.
