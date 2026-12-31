@@ -34,13 +34,12 @@ pub fn reconstruct_with(
     custom: &crate::custom::CustomManagers,
 ) -> Result<Files, String> {
     providers::go_companion::check(group, files)?;
-    // Keep the direct single-manifest path; complete multi-file groups
-    // still need all cross-manifest checks before batching any one file.
-    if let [first, .., last] = group.updates.as_slice() {
+    // Leave the established one-manifest check first. Its matcher
+    // already verifies that every update belongs to that same file.
+    if let [first, _, ..] = group.updates.as_slice() {
         let file = &first.dep.file;
         check_path(file)?;
-        if last.dep.file == *file
-            && !providers::bun_scope(file, files)
+        if !providers::bun_scope(file, files)
             && let Some(original) = files.get(file)
             && let Some(output) = providers::npm_batch::reconstruct(file, original, &group.updates)?
         {
@@ -201,8 +200,10 @@ pub(crate) fn reconstruct_observed(
     replay::<false>(group, files, custom, observe)
 }
 
-fn replay<const BATCH: bool>(
-    group: &Group,
+const MIN_MANIFEST_BATCH: usize = 3;
+
+fn replay<'g, const BATCH: bool>(
+    group: &'g Group,
     files: &Files,
     custom: &crate::custom::CustomManagers,
     mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
@@ -220,32 +221,48 @@ fn replay<const BATCH: bool>(
     providers::elm::check(group, files)?;
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
-    // A sorted group visits each path exactly once; npm_batch checks
-    // duplicates within that whole path. Never sort caller input: a later
-    // visit may depend on bytes produced by the earlier edits.
-    let batch = BATCH && group.updates.is_sorted_by(|a, b| a.dep.file <= b.dep.file);
-    for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
-        let file = &chunk[0].dep.file;
-        check_path(file)?;
-        let original = files.get(file).ok_or("missing manifest")?;
-        // Only accept a complete canonical rewrite. For anything else
-        // replay sequentially, retaining the first diagnostic in edit order.
-        if batch
-            && chunk.len() > 1
-            && !providers::bun_scope(file, files)
-            && let Ok(Some(output)) = providers::npm_batch::reconstruct(file, original, chunk)
-        {
-            staged.insert(file.clone(), output);
-            continue;
-        }
-        for update in chunk {
+    let mut sequential = |staged: &mut Files, updates: &'g [crate::Update]| -> Result<(), String> {
+        for update in updates {
             let dep = &update.dep;
+            let file = &dep.file;
+            check_path(file)?;
             if !seen.insert((file, &dep.manager, &dep.name)) {
                 return Err("duplicate planned dependency".into());
             }
+            let original = files.get(file).ok_or("missing manifest")?;
             let current = staged.get(file).unwrap_or(original);
             let changed = transform(files, custom, current, update, &mut observe)?;
             staged.insert(file.clone(), changed);
+        }
+        Ok(())
+    };
+    // A pair saves just one scan at the cost of a per-file index. Keep
+    // small groups on the original loop, without inspecting path order
+    // or partitioning. This is a conservative cutoff, not a measured
+    // crossover. Never reorder caller input or batch intermediate edits.
+    if !BATCH
+        || group.updates.len() < 2 * MIN_MANIFEST_BATCH
+        || !group.updates.is_sorted_by(|a, b| a.dep.file <= b.dep.file)
+    {
+        sequential(&mut staged, &group.updates)?;
+    } else {
+        // Every path occurs in a single complete run. Only use a batch
+        // on full success: replay the original edits for all other runs,
+        // retaining the first sequential diagnostic.
+        for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
+            if chunk.len() >= MIN_MANIFEST_BATCH {
+                let file = &chunk[0].dep.file;
+                check_path(file)?;
+                let original = files.get(file).ok_or("missing manifest")?;
+                if !providers::bun_scope(file, files)
+                    && let Ok(Some(output)) =
+                        providers::npm_batch::reconstruct(file, original, chunk)
+                {
+                    staged.insert(file.clone(), output);
+                    continue;
+                }
+            }
+            sequential(&mut staged, chunk)?;
         }
     }
     providers::elm::check_candidate(&staged)?;
@@ -1008,6 +1025,45 @@ mod tests {
             Ok(())
         });
         assert_eq!(veto, Err("veto".into()));
+        Ok(())
+    }
+
+    #[test]
+    fn small_npm_groups_and_short_runs_keep_the_original_loop() -> Result<(), String> {
+        let (group, files) = workspace_fixture()?;
+        let custom = crate::custom::CustomManagers::default();
+        let subset = |indices: &[usize]| {
+            indices
+                .iter()
+                .map(|&i| group.updates[i].clone())
+                .collect::<Vec<_>>()
+        };
+        // Each original path has three declarations. Specify positions
+        // in that source group, then the positions needing ordered replay.
+        let cases: &[(&[usize], &[usize])] = &[
+            (&[0, 3, 4, 6], &[0, 3, 4, 6]),             // 1 + 2 + 1
+            (&[0, 1, 2, 3, 4], &[0, 1, 2, 3, 4]),       // 3 + 2
+            (&[0, 1, 3, 4, 6, 7], &[0, 1, 3, 4, 6, 7]), // 2 + 2 + 2
+            (&[0, 1, 3, 4, 5, 6], &[0, 1, 6]),          // 2 + 3 + 1
+            (&[0, 1, 2, 3, 4, 5], &[]),                 // 3 + 3
+        ];
+        for &(all, replayed) in cases {
+            let selected = Group {
+                name: group.name.clone(),
+                updates: subset(all),
+            };
+            let mut seen = Vec::new();
+            let result = replay::<true>(&selected, &files, &custom, |_, update, _| {
+                seen.push(update.clone());
+                Ok(())
+            })?;
+            assert_eq!(seen, subset(replayed));
+            assert_eq!(result, reconstruct(&selected, &files)?);
+            assert_eq!(
+                result,
+                reconstruct_observed(&selected, &files, &custom, |_, _, _| Ok(()))?
+            );
+        }
         Ok(())
     }
 
