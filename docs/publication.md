@@ -127,7 +127,11 @@ content-addressed branch. The controller must approve the source repository,
 destination repository and complete tree together. Do not direct a private
 tree to a public repository. The command reads only committed regular UTF-8
 blob changes with unchanged modes. It rejects additions, removals, symlinks,
-mode changes and a mismatched parent, branch or tree.
+mode changes and a mismatched parent, branch or tree. Generic staging
+also holds a changed requirements/constraints path if either immutable
+blob contains protected hash options; an arbitrary approved Git tree is
+not an authenticated package-artifact receipt. The local legacy verified
+Pip branch and withdrawal are separate operations.
 
 The writer verifies the remote base, builds a tree over the remote parent
 and compares the server's tree ID to the local approval before creating a

@@ -57,8 +57,10 @@ jobs:
       - name: Compare reviewed Go leaf checksums with the fixed Go SDK
         run: bash scripts/go_leaf_reference.sh --binary target/release/renovo --branch --stage-check --restore
       - name: Compare reviewed Terraform mirror locks with the fixed Terraform CLI
-        run: bash scripts/terraform_lock_reference.sh --binary target/release/renovo --branch
+        run: bash scripts/terraform_lock_reference.sh --binary target/release/renovo --branch --stage-check --restore
       - name: Compare reviewed Pip and uv artifacts with fixed offline tools
+        env:
+          RENOVO_PIP_HASH_SET_BRANCH: 1
         run: bash scripts/python_artifact_reference.sh --binary target/release/renovo
       - name: Compare reviewed Cargo owner locks with the official offline toolchain
         run: |

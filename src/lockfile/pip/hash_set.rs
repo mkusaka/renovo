@@ -1,5 +1,5 @@
-//! Opt-in, read-only hashed requirements with independently reviewed wheel tags.
-//! No package installation, archive inflation, lock solving, or branch authority.
+//! Independently reviewed hashed requirements with exact ordered wheel tags.
+//! No package installation, archive inflation, lock solving or remote authority.
 use super::{
     Artifact, Files, Inventory, MAX, Releases, Scope, digest, input, parse_for, review, sha, stable,
 };
@@ -232,9 +232,27 @@ fn propose(req: &Review, file: &str, source: &str) -> Option<String> {
     Some(output)
 }
 
-/// Verify the exact same approved artifact identities in the same order.
-/// The returned file map is only a proposal, never a write operation.
-pub fn verify(bytes: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+/// Sealed exact hash-set proposal. The legacy receipt and arbitrary
+/// file maps cannot enter the separately guarded local constructor.
+pub(crate) struct HashSetProposal {
+    file: String,
+    originals: Files,
+    changes: Files,
+}
+
+impl HashSetProposal {
+    pub(crate) fn file(&self) -> &str {
+        &self.file
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked(bytes: &[u8], name: &str, base: &str) -> Result<HashSetProposal, &'static str> {
     if bytes.len() > 16 * MAX
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -250,8 +268,26 @@ pub fn verify(bytes: &[u8], name: &str, base: &str) -> Result<Files, &'static st
         return Err(BAD);
     }
     let (file, source) = input(&req.files).ok_or(BAD)?;
-    Ok(Files::from([(
-        file.to_owned(),
-        propose(&req, file, source).ok_or(BAD)?,
-    )]))
+    let file = file.to_owned();
+    let changes = Files::from([(file.clone(), propose(&req, &file, source).ok_or(BAD)?)]);
+    Ok(HashSetProposal {
+        file,
+        originals: req.files,
+        changes,
+    })
+}
+
+/// Verify the exact same approved artifact identities in the same order.
+/// The returned file map is only a proposal, never a write operation.
+pub fn verify(bytes: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+    Ok(checked(bytes, name, base)?.changes)
+}
+
+/// Local-only explicit branch; the sealed independent hash-set proposal
+/// must additionally satisfy the actual immutable closed input roster.
+pub fn branch(bytes: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    const ERROR: &str = "hashed requirements artifact-set branch publication failed";
+    let proposal = checked(bytes, name, base)?;
+    let published = crate::git::create_pip_hash_set_branch(base, &proposal).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
 }

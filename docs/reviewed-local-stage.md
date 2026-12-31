@@ -7,11 +7,12 @@ without granting remote publishing or recovery authority:
 stage-check-nuget-lock GROUP BASE_SHA TREE COMMIT
 stage-check-nuget-graph GROUP BASE_SHA TREE COMMIT
 stage-check-go-leaf-sums GROUP BASE_SHA TREE COMMIT
+stage-check-terraform-provider-lock GROUP BASE_SHA TREE COMMIT
 ```
 
 Private stdin must contain the **same complete independent receipt and
 original snapshot** accepted by the corresponding explicit NuGet leaf,
-NuGet graph or Go leaf verifier and local branch constructor. A successful observation
+NuGet graph, Go leaf or Terraform provider mirror verifier and local branch constructor. A successful observation
 returns the revision, tree, commit, number of modified files,
 `reviewed_only: true` and `remote_stage: false`. It does not return
 replacement content, a credential, a signature or a transferable
@@ -34,6 +35,9 @@ proposal's ordinary explicit local boundary:
 - [Go leaf](go-leaf-local-branch.md) rechecks the standalone project,
   the exact go.mod/sum pair, the complete committed-tree owner, control,
   nonregular and portable alias boundary.
+- [Terraform mirror](terraform-mirror-local-branch.md) rechecks the
+  same complete selected platform/ZIP receipt, both committed mirror
+  root blobs and the full bounded standalone input roster.
 
 The three Git identities must use one matching 40/64-character
 lower-case nonzero full object-ID width. The content-addressed branch
@@ -58,9 +62,9 @@ ordinary guarded path, which holds these artifact-specific candidates
 even after a successful reviewed observation. No new exception to
 remote staging, platform credential admission, or generic restore is
 introduced. In particular, a withdrawn candidate cannot receive a
-reviewed observation. An explicitly re-verified and restored NuGet
-or Go candidate can be inspected again. Generic restore remains held for
-these artifact-specific candidates.
+reviewed observation. An explicitly re-verified and restored NuGet,
+Go or Terraform mirror candidate can be inspected again. Generic
+restore remains held for these artifact-specific candidates.
 
 ## Reproducible independent fixtures
 
@@ -72,6 +76,9 @@ python3 -B scripts/nuget_graph_oracle.py --dotnet /trusted/dotnet \
   --binary target/release/renovo --graph --branch --restore --stage-check
 
 python3 -B scripts/go_leaf_oracle.py --go /trusted/go/bin/go \
+  --binary target/release/renovo --branch --restore --stage-check
+
+python3 -B scripts/terraform_lock_oracle.py --terraform /trusted/terraform \
   --binary target/release/renovo --branch --restore --stage-check
 ```
 
@@ -137,3 +144,26 @@ receipts, then rechecked each restored live graph candidate. All four
 generic stage checks after restoration still held. The full source,
 receipt, immutable candidate and SDK evidence is in
 [the typed graph record](nuget-graph-local-branch.md#verified-typed-graph-local-inspectionrecovery).
+
+### Separately verified Terraform mirror pair and legacy Pip single-file review
+
+At combined source `3f290cb9` (debug SHA-256
+`e1900ef4a1c74af7a0d43e1b3a69aea6db665542bf2b9b52b76862859ddbb7a3`)
+the official targeted Nextest 100/100, focused all-feature Clippy,
+format and diff checks passed. The Terraform 1.17.3 actual synthetic
+mirror independently verified all three exact live reviewed
+observations, held withdrawn observations, restored the same three
+exact original receipt-bound candidates and verified their restored
+observations; generic remote stage stayed held. See the
+[typed mirror record](terraform-mirror-local-branch.md#verified-typed-terraform-mirror-local-inspectionrecovery).
+
+The separate
+[legacy Pip single-file receipt mode](pip-hashed-local-boundary-audit.md#verified-native-and-independent-legacylocal-record)
+uses one exact changed requirements blob instead of a paired manifest
+and lock. It independently rechecks the original strict legacy
+receipt and same immutable candidate/base/ref/sole-parent controls,
+and its own local restore uses the existing CAS. Pinned source and
+local artifact fixture replay verified both typed observations
+before/after explicit recovery and the exact same commit, while
+generic stage/restore remained held. It does not certify whole-Python-
+project solver closure or authorize remote stage.

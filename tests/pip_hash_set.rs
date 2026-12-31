@@ -119,21 +119,15 @@ fn canonical_package_identity_preserves_display_and_exact_non_target_bytes() {
             .status
             .success()
     );
-    // This deliberately unavailable branch command rejects before reading
-    // stdin. A request written to its pipe races the child exit (the full
-    // fixture exceeds some pipe capacities). Check the actual command
-    // rejection without writing input, and keep the real verify/legacy
-    // input helpers strict so unexpected BrokenPipe is still a failure.
-    let unavailable = command(root, &["branch-pip-hash-set", "weekly", BASE])
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert_eq!(unavailable.status.code(), Some(1));
-    assert!(unavailable.stdout.is_empty());
+    // A valid read-only proposal outside an actual committed closed
+    // project is not enough for the separately explicit local branch.
+    let held = cli(root, &["branch-pip-hash-set", "weekly", BASE], req);
+    assert_eq!(held.status.code(), Some(1));
     assert_eq!(
-        unavailable.stderr,
-        b"renovo: usage: renovo COMMAND [ARGUMENTS] (see renovo --help)\n"
+        held.stderr,
+        b"renovo: hashed requirements artifact-set branch publication failed\n"
     );
+    assert!(held.stdout.is_empty());
     assert!(std::fs::read_dir(root).unwrap().next().is_none());
 }
 

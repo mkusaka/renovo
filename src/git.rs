@@ -4,6 +4,8 @@ mod go_leaf;
 mod gradle_companion;
 mod nuget;
 mod nuget_leaf;
+mod pip_hash_set;
+mod pip_hashes;
 mod pnpm_workspace;
 mod reviewed_stage;
 mod solver_companions;
@@ -213,6 +215,45 @@ pub(crate) fn create_terraform_mirror_branch(
         proposal.changes(),
         proposal.originals(),
         b"Update verified Terraform mirror providers\n",
+    )
+}
+
+pub(crate) fn check_pip_legacy_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::pip::LegacyProposal,
+) -> Result<(), String> {
+    reviewed_stage::check_pip_stage(base, tree, commit, proposal)
+}
+
+/// Explicit local-only same-identity hash-set candidate. The existing
+/// legacy branch contract remains separate, while the broader hash-set
+/// receipts require a closed actual committed requirements roster.
+pub(crate) fn create_pip_hash_set_branch(
+    base: &str,
+    proposal: &crate::lockfile::pip::hash_set::HashSetProposal,
+) -> Result<Published, String> {
+    pip_hash_set::check(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified requirements artifact hashes\n",
+    )
+}
+
+pub(crate) fn check_terraform_mirror_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::terraform::MirrorProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::TerraformMirror(proposal),
     )
 }
 
@@ -669,6 +710,7 @@ pub(crate) fn approved_entries(
     check_staged_locks(base, paths.iter().map(String::as_str))?;
     gradle_companion::check_staged(base, paths.iter().map(String::as_str))?;
     solver_companions::check(base, paths.iter().map(String::as_str))?;
+    pip_hashes::check(&index, base, commit, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     crate::providers::elm::check_candidate(&files)?;
     nuget::check(base, &files)?;
@@ -1014,6 +1056,8 @@ enum CandidateMove<'a> {
     ReviewedNugetRestore(&'a crate::lockfile::nuget::LeafProposal),
     ReviewedNugetGraphRestore(&'a crate::lockfile::nuget::graph::GraphProposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
+    ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
+    ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
 }
 
 pub(crate) fn restore_nuget_leaf(
@@ -1055,6 +1099,34 @@ pub(crate) fn restore_go_leaf(
         tree,
         commit,
         CandidateMove::ReviewedGoRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_pip_legacy(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::pip::LegacyProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedPipLegacyRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_terraform_mirror(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::terraform::MirrorProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedTerraformMirrorRestore(proposal),
     )
 }
 
@@ -1124,6 +1196,7 @@ fn move_candidate_checked(
                     16 * 1024 * 1024,
                 )?)?;
             }
+            pip_hashes::check(&index, base, commit, paths.clone())?;
             go_companion::restore(&index, base, commit, paths.clone())?;
             nuget::restore(&index, base, commit, paths.clone())?;
             terraform::restore(&index, base, commit, paths)?;
@@ -1148,6 +1221,14 @@ fn move_candidate_checked(
             // have only one modified path if both target sums pre-existed.
             go_leaf::check(base, proposal)?;
             reviewed_stage::check_go_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedPipLegacyRestore(proposal) => {
+            pip_hashes::check_legacy(base, proposal)?;
+            reviewed_stage::check_pip_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedTerraformMirrorRestore(proposal) => {
+            terraform_mirror::check(base, proposal)?;
+            reviewed_stage::check_terraform_mirror_candidate(&index, base, commit, proposal)?;
         }
     }
     let transaction = format!(

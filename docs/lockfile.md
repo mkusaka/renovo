@@ -1190,6 +1190,22 @@ Dropping, adding or reordering artifact kinds is rejected. Limits are
 256 updates, 16 MiB input, 12 MiB encoded archive data in total and 8 MiB
 per decoded file. Only the branch command creates a local Git ref.
 
+Generic stage/restore does not authenticate this receipt: changes to
+protected hashed requirements now hold without mode-specific
+authorization, even if only the original or the new immutable blob
+contains hash options. Local withdrawal and the legacy verified local
+branch remain available. The
+[boundary audit](pip-hashed-local-boundary-audit.md) records the earlier
+native success of legacy generic stage and restore and distinguishes
+the intentional conservative guard from that prior behavior.
+`stage-check-pip-hashes GROUP BASE_SHA TREE COMMIT` rechecks the complete
+legacy receipt and exact live single-file candidate as a read-only
+observation; `restore-pip-hashes GROUP BASE_SHA TREE COMMIT` rechecks
+the same receipt and exact withdrawn candidate before its local atomic
+recovery. These commands preserve the existing explicit one-file
+contract, not a claim of full project solver closure or authority
+to stage a remote. Use the same strict receipt on private stdin.
+
 The supervisor must authenticate release metadata, file completeness and
 dependency compatibility. Rust does not unpack or execute archive contents,
 contact PyPI, resolve Python environments or infer transitive requirements.
@@ -1202,8 +1218,11 @@ installer and makes no claim about hashin output.
 #### Same-identity multi-platform hashed requirements preview
 
 `inspect-pip-hash-set` and `verify-pip-hash-set GROUP BASE_SHA` opt into a
-separate **read-only** scope. There is no corresponding branch or staging
-command. The original `inspect-pip-hashes`, `verify-pip-hashes` and
+separate **read-only** verification scope, and
+`branch-pip-hash-set GROUP BASE_SHA` separately creates only an
+[explicit reviewed local candidate](pip-hash-set-local-branch.md) after
+closed committed-roster verification. The new local branch does not
+grant generic stage, restore, or external publication authority. The original `inspect-pip-hashes`, `verify-pip-hashes` and
 `branch-pip-hashes` retain the stricter canonical spelling and one/two
 artifact family contract described above.
 
@@ -1234,7 +1253,7 @@ provenance, completeness and dependency/target-environment compatibility.
 Every non-target declaration and hash, original display spelling, comments
 and layout remains unchanged; the exact result must match the approved
 replacement digest. General platform tag selection, graph resolution,
-hashin behavior and artifact publication remain outside this preview.
+hashin behavior and external artifact publication remain outside this scope.
 
 Run `python3 -B scripts/pip_hash_set_oracle.py --binary target/debug/renovo`
 against the frozen fixture. Add `--root PINNED_SOURCE` to independently

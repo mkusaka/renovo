@@ -445,6 +445,7 @@ fn run() -> Result<(), String> {
                     | "branch-gradle"
                     | "verify-pip-hashes"
                     | "verify-pip-hash-set"
+                    | "branch-pip-hash-set"
                     | "branch-pip-hashes"
                     | "branch-cargo-update"
                     | "verify-cargo-update"
@@ -507,6 +508,9 @@ fn run() -> Result<(), String> {
                 command == Some("branch-gradle"),
             )?),
             Some("verify-pip-hash-set") => output(&renovo::lockfile::pip::hash_set::verify(
+                &bytes, name, base,
+            )?),
+            Some("branch-pip-hash-set") => output(&renovo::lockfile::pip::hash_set::branch(
                 &bytes, name, base,
             )?),
             Some("verify-pip-hashes" | "branch-pip-hashes") => {
@@ -652,6 +656,10 @@ fn run() -> Result<(), String> {
                 | "stage-check-nuget-lock"
                 | "stage-check-nuget-graph"
                 | "stage-check-go-leaf-sums"
+                | "stage-check-pip-hashes"
+                | "restore-pip-hashes"
+                | "stage-check-terraform-provider-lock"
+                | "restore-terraform-provider-lock"
         )
     ) && args.len() == 5
     {
@@ -685,6 +693,18 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-go-leaf-sums") => {
                 renovo::lockfile::go_sums::leaf::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-pip-hashes") => {
+                renovo::lockfile::pip::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("restore-pip-hashes") => {
+                renovo::lockfile::pip::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-terraform-provider-lock") => {
+                renovo::lockfile::terraform::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("restore-terraform-provider-lock") => {
+                renovo::lockfile::terraform::restore(&bytes, name, base, tree, commit)
             }
             _ => return Err("invalid command".into()),
         }?);

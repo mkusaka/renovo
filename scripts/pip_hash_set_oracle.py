@@ -168,6 +168,77 @@ def native(binary, sample, ref):
     return dict(native_declarations=4, native_exact=1, native_stale_hold=1, native_empty_replan=1)
 
 
+def local_branch(binary, sample):
+    # The exact new blob in the first accepted candidate feeds the
+    # independent offline Pip reference below. No package code is run.
+    exact_candidate = None
+    for object_format, path in (("sha1", FILE), ("sha256", "service/requirements/requirements-prod.txt")):
+        with tempfile.TemporaryDirectory(prefix="renovo-pip-hash-set-branch-") as scratch:
+            root = Path(scratch)
+            def write(name, source):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(source.encode())
+            req = json.loads(json.dumps(sample["request"]))
+            req["files"] = {path: req["files"][FILE]}
+            req["group"]["updates"][0]["dep"]["file"] = path
+            write(path, req["files"][path])
+            write("README.md", "base\n")
+            write("notes.txt", "base\n")
+            env = dict(PATH=os.environ["PATH"], GIT_CONFIG_NOSYSTEM="1",
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+            def git_bytes(*args):
+                return subprocess.run(["git","-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+                                      "-c","commit.gpgSign=false",*args], cwd=root, env=env,
+                                      capture_output=True, check=True, timeout=20).stdout
+            def git(*args):
+                return git_bytes(*args).decode().strip()
+            def native(args, body=None, hold=None):
+                result = subprocess.run([binary,*args], cwd=root, env=env,
+                    input=json.dumps(body).encode() if body is not None else b"",
+                    capture_output=True, timeout=20)
+                if hold:
+                    require(result.returncode == 1 and not result.stdout and result.stderr == hold)
+                    return None
+                require(result.returncode == 0 and not result.stderr)
+                return load(result.stdout)
+            git("init","-q","-b","main","--object-format="+object_format)
+            git("add",".")
+            git("commit","-qm","independent local hash-set fixture")
+            base = git("rev-parse","HEAD")
+            req["revision"] = base
+            write(path,"dirty reviewed requirements\n")
+            write("README.md","dirty readme\n")
+            write("notes.txt","staged change\n")
+            git("add","notes.txt")
+            status,index = git("status","--porcelain"),git("write-tree")
+            branch = ["branch-pip-hash-set","weekly",base]
+            first = native(branch,req)
+            commit=first["commit"]
+            tree=git("rev-parse",commit+"^{tree}")
+            require(first["created"] is True and first["branch"]==f"renovo/{base}/{tree}")
+            require(git("rev-parse",commit+"^")==base and git("diff","--name-only",base,commit)==path)
+            observed=git_bytes("show",f"{commit}:{path}").decode()
+            require(observed==sample["expected"][FILE])
+            if path==FILE:
+                exact_candidate=observed
+            repeated=native(branch,req)
+            require(repeated["created"] is False and repeated["commit"]==commit)
+            native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+            require(native(["withdraw-local",base,tree,commit])==dict(restored=False,commit=commit))
+            native(["restore-local",base,tree,commit],hold=b"renovo: hashed requirements require paired verification\n")
+            native(["restore-pip-hashes","weekly",base,tree,commit],req,
+                   hold=b"renovo: invalid hashed requirements review\n")
+            native(branch,req,hold=b"renovo: hashed requirements artifact-set branch publication failed\n")
+            require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}")==commit)
+            require(git("status","--porcelain")==status and git("write-tree")==index
+                    and git("rev-parse","HEAD")==base)
+    require(exact_candidate is not None)
+    return (dict(local_hash_set_branches=2,local_hash_set_exact=2,local_hash_set_retries=2,
+                 generic_stage_holds=2,generic_restore_holds=2,legacy_restore_holds=2,
+                 withdrawn_republish_holds=2,withdrawals=2), exact_candidate)
+
+
 def python_executable(path):
     # A venv commonly symlinks its interpreter to the base installation.
     # Preserve the lexical executable path so Python still finds pyvenv.cfg.
@@ -235,7 +306,10 @@ def main():
     parser.add_argument('--binary', type=Path)
     parser.add_argument('--root', type=Path, help='prepared pinned Renovate source checkout')
     parser.add_argument('--pip-python', type=Path, help='trusted Python executable with pip 26.3')
+    parser.add_argument("--branch",action="store_true",help="compare explicit closed-roster local hash-set branches")
     args = parser.parse_args()
+    if args.branch and args.binary is None:
+        parser.error("--branch requires --binary")
     try:
         sample = static()
         ref = load(CAPTURE.read_bytes())
@@ -245,8 +319,14 @@ def main():
         report = dict(inert_wheels=7, pinned_source_checked=bool(args.root))
         if args.binary:
             report.update(native(args.binary.resolve(strict=True), sample, ref))
+        if args.branch:
+            branch_metrics, candidate = local_branch(args.binary.resolve(strict=True), sample)
+            report.update(branch_metrics)
+            sample = dict(sample, expected={FILE:candidate})
         if args.pip_python:
             report.update(pip_reference(args.pip_python, sample))
+            if args.branch:
+                report["committed_candidate_offline_downloads"] = 3
         print(json.dumps(report))
     except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError):
         sys.exit('hashed requirements artifact-set comparison failed')

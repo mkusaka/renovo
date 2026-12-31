@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 from compare import REVISION, load, require
@@ -96,14 +97,78 @@ def replay(binary, ref):
     return dict(declarations=4, verified_payloads=6, grouped_updates=2, installer_invocations=0)
 
 
+def reviewed_local(binary):
+    fixture = load(FIXTURE.read_bytes())
+    with tempfile.TemporaryDirectory(prefix="renovo-pip-review-") as scratch:
+        root = Path(scratch)
+        env = dict(PATH=os.environ["PATH"], GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        def git_bytes(*args):
+            return subprocess.run(["git","-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+                                   "-c","commit.gpgSign=false",*args], cwd=root, env=env,
+                                  capture_output=True,check=True,timeout=20).stdout
+        def git(*args):
+            return git_bytes(*args).decode().strip()
+        def native(args, body=None, hold=None):
+            out = subprocess.run([binary,*args],cwd=root,env=env,
+                                input=json.dumps(body).encode() if body is not None else b"",
+                                capture_output=True,timeout=20)
+            if hold:
+                require(out.returncode == 1 and not out.stdout and out.stderr == hold)
+                return None
+            require(out.returncode == 0 and not out.stderr)
+            return load(out.stdout)
+        req=fixture["request"]
+        (root/FILE).write_bytes(req["files"][FILE].encode())
+        (root/"notes.txt").write_bytes(b"base\n")
+        git("init","-q","-b","main","--object-format=sha256")
+        git("add",".")
+        git("commit","-qm","independent inert review")
+        base=git("rev-parse","HEAD")
+        body=dict(req,revision=base)
+        (root/FILE).write_bytes(b"dirty requirements\n")
+        (root/"notes.txt").write_bytes(b"other staged input\n")
+        git("add","notes.txt")
+        status,index=git("status","--porcelain"),git("write-tree")
+        branch=["branch-pip-hashes","weekly",base]
+        first=native(branch,body)
+        commit=first["commit"]
+        tree=git("rev-parse",commit+"^{tree}")
+        require(first["created"] is True and git("rev-parse",commit+"^")==base)
+        require(git_bytes("show",f"{commit}:{FILE}")==fixture["expected"][FILE].encode())
+        require(git("diff","--name-only",base,commit)==FILE)
+        stage=["stage-check-pip-hashes","weekly",base,tree,commit]
+        recovery=["restore-pip-hashes","weekly",base,tree,commit]
+        expected=dict(files=1,tree=tree,commit=commit,revision=base,reviewed_only=True,remote_stage=False)
+        require(native(stage,body)==expected)
+        native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+        native(recovery,body,hold=b"renovo: hashed requirements restoration failed\n")
+        require(native(["withdraw-local",base,tree,commit])==dict(restored=False,commit=commit))
+        native(["restore-local",base,tree,commit],hold=b"renovo: hashed requirements require paired verification\n")
+        native(stage,body,hold=b"renovo: hashed requirements reviewed local stage check failed\n")
+        require(native(recovery,body)==dict(restored=True,commit=commit))
+        require(native(stage,body)==expected)
+        native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+        again=native(branch,body)
+        require(again["created"] is False and again["commit"]==commit)
+        require(git("rev-parse","HEAD")==base and git("status","--porcelain")==status
+                and git("write-tree")==index)
+    return dict(legacy_local_exact=1,legacy_reviewed_stages=2,legacy_reviewed_restore=1,
+                generic_stage_holds=2,generic_restore_hold=1,withdrawn_review_hold=1,
+                local_retry=1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path)
     parser.add_argument("--root", type=Path, help="pinned Renovate source checkout")
+    parser.add_argument("--reviewed-local", action="store_true", help="also verify exact legacy receipt-bound local observation and recovery")
     args = parser.parse_args()
     try:
         ref = load(CAPTURE.read_bytes())
         report = replay(args.binary.resolve(strict=True), ref)
+        if args.reviewed_local:
+            report.update(reviewed_local(args.binary.resolve(strict=True)))
         if args.root:
             require(capture(args.root) == ref)
         print(json.dumps(dict(report, pinned_source_checked=bool(args.root))))
