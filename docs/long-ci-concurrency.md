@@ -443,3 +443,21 @@ Selected actual job first/last log UTC:
 Actual completed work on older exact inputs is retained. Timing is
 first/last-log proxy only, not billed or controlled cross-version cost.
 [Raw outcome/digests](recovery-evidence/repaired-chain-hosted-gates.json).
+
+### Grouped evidence Reference retained through urgent repair FF
+
+Grouped436a exact main readback19:13:41.910 UTC, urgent
+9b41a416 normal main update19:33:31.451 UTC. The older grouped
+Reference #107 successfully completed all four actual jobs despite
+that update; final public comparison19:33:58.649 UTC. The new
+urgent Reference #108 separately assigned all four actual jobs
+after the old group finished. Actual results remain source-bound.
+
+| Job | First log UTC | Last log UTC | Active log span (s) |
+|---|---|---|---:|
+| reference-compare 164185520061 | 19:21:35.954 | 19:33:59.184 | 743.230 |
+| reference-verify 164185520456 | 19:21:36.304 | 19:24:55.267 | 198.963 |
+| reference-coverage 164185520810 | 19:21:36.188 | 19:25:54.513 | 258.325 |
+| reference-fuzz 164185519827 | 19:21:36.339 | 19:31:07.693 | 571.354 |
+
+Active-log spans, not billed cost or a controlled speed comparison.

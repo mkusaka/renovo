@@ -404,3 +404,42 @@ attest/review/verify/pair conditionally skipped. No actual deployment
 or signature asserted.
 
 [Exact retained selected rows](recovery-evidence/repaired-chain-hosted-gates.json).
+
+The grouped 436ac943 exact main [CI #277](https://github.com/mkusaka/renovo/actions/runs/53023420415)
+actually completed both test and SCM-observation; test1793 Rust+34
+skips and881 Python, same exact candidate #275 package identities,
+actual recovery. Actual long Reference #107 was still active at
+the subsequent urgent main update; no terminal claim yet.
+
+Urgent known Node lock-owner stage/recovery exact
+`9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16`
+[CI #278](https://github.com/mkusaka/renovo/actions/runs/53024473208)
+terminal test success, expected SCM branch skip. Actual official
+1798 Rust +34 skips, Python881, packaged x64 archive
+`4c76e3cda9f77dacffdbc3aacf51c5ccc0f55c5a92ff4971fff9f14653277ca6`
+and binary
+`6104ad5157120b334926285d78482b69531343380a4bf768963b0df1950d397a`,
+actual crash interruption exit72, wrong digest refused, restored
+prior, unchanged source and no retry rename. Exact normal main FF
+readback19:33:31.451 UTC after candidate CI. The new main's own
+fast/native/Reference checks are independent; no protected signed
+or deployed output is inferred.
+
+[Exact selected terminal rows](recovery-evidence/repaired-chain-hosted-gates.json).
+
+The older exact grouped
+`436ac9431b0f496c95b6099743e28a289240b49c45f0e2cb96cbe85758b30c35`
+[Reference #107](https://github.com/mkusaka/renovo/actions/runs/53023420363)
+now also **actually completed all compare/verify/fuzz/coverage**
+successfully through the urgent main update. Actual public result
+19:33:58.649 UTC,27/27 stages, failures={}, native binary
+`78f00a5f0baee6c528578c664560aa1761d1a9d10169ed98b5facc1b21cb2f3c`
+and helper
+`460f29869c930dbfca5f14572a0a5a8130f0161a3b5005421a2c6e48a4382519`.
+Verify actual26 models360 proof obligations/200 controls,
+36 successful Kani harnesses, Verus14/0, Miri3x3.
+Coverage lines58636/66973 (87.55%), functions5497/6176
+(89.01%), regions73115/85425 (85.59%), above all required minima.
+Bounded fuzz290280/962552/347811, each91s. No newer proof
+registration or latest urgent long gate inferred from this old
+exact result. [Actual terminal selected rows](recovery-evidence/repaired-chain-hosted-gates.json).

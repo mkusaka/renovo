@@ -248,3 +248,54 @@ official611/611 +13 and Clippy; direct actual Kani span bounds0/55 and
 concrete 14,641 fixed UTF-8 pairs/81 width extremes succeeded. Joint
 all-source native branch composition remains under exact actual gate.
 All acceptance rows remain Open.
+
+### Priority completion and follow-up (19:34 UTC)
+
+Urgent Node structural pending-lock fix is now **on main**:
+9b41a4166c31ca91b1662f06dc6a6a44f530936490a5e110858325ce5a8cab16,
+parent436ac943…, one ordinary FF after exact hosted branch CI#278.
+Actual test1798/1798 +34 skips, Python881, packaged recovery succeeded
+(exit72, wrong pin refused, restored, no retry rename, source unchanged).
+Main readback19:33:31.451 UTC. The same eight exact isolated old-versus-new
+cases, both Git object formats, hidden committed lock, same-dir and
+shared-root raw-mode controls and paired/mixed/workspace positive cases
+passed the independent final gate described above. No real user
+environment was changed. Keeping a pending local candidate requires no
+action; verified paired artifact generation is needed if it is to stage.
+Whether an actual configured real repository has such a pending
+candidate was not examined. The structural fix is not semantic validation
+of arbitrary changed lock bytes.
+
+The older exact main436 Reference107 completed all actual jobs after
+the urgent FF, including 27/27 source comparison, 26 models360/200,
+36 Kani, Verus14, Miri9, coverage and fuzz. Latest urgent main108/arch100
+are independently monitored; no cancelled run is counted as success.
+Only the next two rebased exact candidate refs (Yarn and PM) were started,
+with no runner concurrency, permission or billing-setting change.
+All 19 prior queued local commit subjects and content were preserved:
+the rebased final diff initially contained only the eight urgent files,
+including the final independent evidence; later new work is added as
+distinct commits.
+
+The actual independent **31-model** suite now completed both fixed Z3
+4.8.12 and5.5.0, 425 UNSAT obligations/243 SAT controls with
+byte-identical output after the previously recorded capped timeout retry.
+Mathematical Node/UV scope proofs are distinct from direct production
+parser/receipt proofs. New verified standalone npm lock-only typed local
+review completed 759/759 +14, Clippy and actual fixed npm11.21.3
+private-loopback synthetic solver/receipts/typed local Git lifecycle,
+two hash formats, old manifest exact unchanged, generic lock-only
+stage/recover held, wrong receipts held. It grants no remote or
+actual runtime authority and is queued separately.
+
+C joint all-source native branch composition has successful official
+targeted test/lint and five ESLint exact source cases but Pi still needs
+exact common input/inventory correction; do not claim whole original
+lifecycle parity. A separate actual Typst source-only 24 profiles,
+26 extracted/19 lookup/24 proposals, 17 version and four literal
+controls verifies ordered coerced-label, authority, timestamp and
+prefix distinctions; native draft remains unverified. Current accepted
+native versioning denominator therefore remains 21 explicit plus nine
+narrow reviewed and 28 unclassified. **All 18 acceptance rows remain
+open overall**; external human-required operations remain excluded,
+not completed.
