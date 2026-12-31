@@ -718,6 +718,26 @@ can miss a peak. Use `--observe-overlap` to require at least one complete
 sweep in every batch. Both modes retain the independent child peak
 limits and reject changed output.
 
+### Local switch and rollback
+
+With two distinct trusted local Linux builds, run the approved 16-pair npm
+corpus through the disposable switch rehearsal as an unprivileged user.
+
+```sh
+python3 -B scripts/rehearse_public_switch.py "$PREVIOUS" "$CANDIDATE" "$PUBLIC_SHADOW" \
+  --scratch "$SCRATCH"
+```
+
+The driver uses the reviewed public corpus digest and its existing per-child
+memory and serial timing limits. It installs the previous build, rejects a
+wrong corpus digest, switches to the candidate and repeats that selection
+without renaming the pointer. It rejects a stale expected digest and rolls
+back to the previous build. The rehearsal verifies both installed digests
+and reports only aggregate counts. All installation and shadow scratch files
+stay under the supplied directory and are removed afterward. This exercises
+the local switch with public planner inputs. It provides no signing,
+publication, production workload or deployment evidence.
+
 ### Concurrent local recovery
 
 For the first changed group of each public trial, four local CLI

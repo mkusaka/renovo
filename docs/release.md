@@ -894,7 +894,11 @@ python3 -B scripts/verify_promotion.py "$revision" "$install_directory" \
 
 Use `empty` for a fresh installation. The command checks the pair summary
 and both native receipt hashes, common SBOM, shadow inventory and limits,
-reported maxima, policy digest and exact reviewed checks. Under a shared
+reported maxima, policy digest and exact reviewed checks. After the
+GitHub queries, the auditor reads the shadow inventory and both build
+receipts again. A change in the approved inputs, either binary digest
+or the common SBOM digest invalidates the audit. This comparison cannot
+detect temporary changes reversed between reads. Under a shared
 nonblocking lock on the private install directory, it checks the selected
 link and hashes the actual executable against the native build receipt.
 It prints only a schema version, revision, architecture, executable digest

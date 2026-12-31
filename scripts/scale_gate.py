@@ -69,10 +69,12 @@ def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_ki
 
 
 def concurrent_batch(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None,
-                     output_limit=OUTPUT_LIMIT):
+                     output_limit=OUTPUT_LIMIT, max_concurrent_ms=None):
     """Measure four supplied workloads and check each report in input order."""
     if len(cases) != 4 or max_rss_kib <= 0:
         raise ValueError("invalid concurrent plan budget")
+    if max_concurrent_ms is not None and (type(max_concurrent_ms) is not int or max_concurrent_ms <= 0):
+        raise ValueError("invalid concurrent duration budget")
     with ExitStack() as stack:
         descriptors = []
         for snapshot, _ in cases:
@@ -102,9 +104,12 @@ def concurrent_batch(binary, cases, max_rss_kib, *, command="plan", max_total_ki
         raise MemoryBudgetExceeded("concurrent child exceeded memory budget")
     if max_total_kib is not None and sum(peaks) > max_total_kib:
         raise MemoryBudgetExceeded("combined peak memory budget exceeded")
+    slowest_ns = max(ns for _, ns in rows)
+    if max_concurrent_ms is not None and slowest_ns > max_concurrent_ms * 1_000_000:
+        raise ValueError("concurrent child exceeded duration budget")
     return dict(concurrent_plans=len(rows), child_peaks_kib=peaks,
                 sum_child_peaks_kib=sum(peaks),
-                slowest_ms=round(max(ns for _, ns in rows) / 1_000_000, 3))
+                slowest_ms=round(slowest_ns / 1_000_000, 3))
 
 
 def main():

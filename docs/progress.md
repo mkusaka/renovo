@@ -2261,3 +2261,37 @@ The largest sum of child peaks was 49,664 KiB for each build. The
 slowest concurrent child took 10.362 ms for the baseline and 8.080 ms
 for the candidate. The fixed run order and small sample do not
 establish a speedup. The release decision remains on hold.
+
+### Native and reference evidence for 2b7354e
+
+[Branch CI](https://github.com/mkusaka/renovo/actions/runs/52915834170/job/163824008660)
+passed 1,507 Nextest cases with 34 skipped, 645 Python tests, the
+rootless sandbox, the networkless worker separation checks and all
+three offline lockfile workers. These are verification branch results.
+
+The local Ohm candidate also passed all 27 replay stages using 63
+hash-checked public files. Against the pinned Renovate checkout, the
+manager schedule comparison agreed on all 928 decisions including
+the New York fold and gap. The release-age comparison agreed on all
+192 decisions. Four public npm history batches yielded four complete
+sweeps. Maximum sampled sums were 12,060 KiB RSS and 5,979 KiB PSS.
+A separate local public switch trial installed the baseline, refused
+a changed commitment, switched to the candidate, replayed that
+selection and rolled back. The test used disposable state.
+
+Two separate frozen x86_64 Ohm builds produced identical executable
+bytes, compressed archives and checksum manifests. Archive verification,
+ABI inspection and the 21 behavior checks passed. The maximum stated
+glibc requirement was 2.39. These are unsigned development artifacts.
+Neither this exercise nor the live review of 37 successful steps on
+the preceding main revision authorizes a release.
+
+### Recovery and promotion evidence
+
+The standalone public switch rehearsal now exercises stale-state refusal
+in addition to the commitment mismatch. Both refusals must preserve
+the selected executable. The post-promotion audit rechecks the public
+or private input inventory and both native build identities after
+the remote review. These tests cannot establish live restoration times
+or service-level capacity. A separate Go regression checks the schedule
+after pseudo-version promotion to a digest update.

@@ -2047,6 +2047,47 @@ mod tests {
     }
 
     #[test]
+    fn go_pseudo_digest_schedule_uses_manager_timezone_after_promotion() -> Result<(), String> {
+        let config = r#"{
+            timezone:'UTC',
+            gomod:{timezone:'Asia/Tokyo'},
+            groupSingleUpdates:true,
+            digest:{groupName:'go-commits'},
+            packageRules:[{matchUpdateTypes:['digest'],schedule:'* 9 * * MON'}]
+        }"#;
+        for (now, open) in [
+            (GO_NOW - 1, false),
+            (GO_NOW, true),
+            (GO_NOW + 3599, true),
+            (GO_NOW + 3600, false),
+            (GO_NOW + 9 * 3600, false),
+        ] {
+            let time = TimeContext {
+                now,
+                published: BTreeMap::new(),
+            };
+            let plan = go_pseudo_plan(config, GO_CURRENT, &[GO_CANDIDATE], Some(&time))?;
+            assert_eq!(plan.schedule_filtered, !open, "{now}");
+            assert_eq!(plan.report.groups.len(), usize::from(open), "{now}");
+            assert!(plan.report.warnings.is_empty(), "{now}");
+            if open {
+                assert_eq!(plan.report.groups[0].name, "go-commits");
+                assert_eq!(plan.report.groups[0].updates[0].next, GO_CANDIDATE);
+            }
+        }
+
+        let time = TimeContext {
+            now: GO_NOW + 3600,
+            published: BTreeMap::new(),
+        };
+        let stable = go_pseudo_plan(config, GO_CURRENT, &["v0.0.1"], Some(&time))?;
+        assert!(!stable.schedule_filtered);
+        assert_eq!(stable.report.groups[0].name, GO_LOOKUP);
+        assert_eq!(stable.report.groups[0].updates[0].next, "v0.0.1");
+        Ok(())
+    }
+
+    #[test]
     fn go_pseudo_digest_does_not_reclassify_other_winners() -> Result<(), String> {
         let config =
             "{ignoreUnstable:false,groupSingleUpdates:true,digest:{groupName:'go-commits'}}";

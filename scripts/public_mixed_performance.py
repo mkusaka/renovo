@@ -53,9 +53,12 @@ def serial(binary, inputs, max_rss_kib, max_serial_ms):
     return digests, dict(peak_rss_kib=max(peaks), slowest_ms=round(max(times) / 1_000_000, 3))
 
 
-def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_total_kib):
+def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_total_kib, *,
+            max_concurrent_ms=None):
     if any(type(n) is not int or n <= 0 for n in (max_rss_kib, max_serial_ms, max_total_kib)):
         raise ValueError("invalid benchmark budget")
+    if max_concurrent_ms is not None and (type(max_concurrent_ms) is not int or max_concurrent_ms <= 0):
+        raise ValueError("invalid concurrent duration budget")
     inputs = snapshots(root, catalog)
     candidate, _, candidate_version = executable(binary)
     baseline, _, baseline_version = executable(baseline)
@@ -67,7 +70,8 @@ def measure(root, catalog, binary, baseline, max_rss_kib, max_serial_ms, max_tot
 
     def concurrent(target):
         row = concurrent_batch(target, workloads, max_rss_kib,
-                               max_total_kib=max_total_kib, output_limit=OUTPUT_LIMIT)
+                               max_total_kib=max_total_kib, output_limit=OUTPUT_LIMIT,
+                               max_concurrent_ms=max_concurrent_ms)
         return dict(peak_rss_kib=max(row["child_peaks_kib"]),
                     sum_child_peaks_kib=row["sum_child_peaks_kib"], slowest_ms=row["slowest_ms"])
 
@@ -87,12 +91,15 @@ def main():
     parser.add_argument("--max-rss-kib", type=int, required=True)
     parser.add_argument("--max-serial-ms", type=int, required=True)
     parser.add_argument("--max-total-kib", type=int, required=True)
+    parser.add_argument("--max-concurrent-ms", type=int,
+                        help="maximum observed wall time per concurrent planner child")
     args = parser.parse_args()
     if sys.platform != "linux":
         parser.error("requires Linux")
     try:
         result = measure(args.root, args.frozen_catalog, args.binary, args.baseline,
-                         args.max_rss_kib, args.max_serial_ms, args.max_total_kib)
+                         args.max_rss_kib, args.max_serial_ms, args.max_total_kib,
+                         max_concurrent_ms=args.max_concurrent_ms)
     except (KeyError, OSError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Public mixed performance comparison failed.\n")
     print(json.dumps(result, sort_keys=True))

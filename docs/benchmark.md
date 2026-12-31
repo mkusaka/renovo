@@ -1440,3 +1440,10 @@ measurement starts. Each concurrent report must then match the
 corresponding serial digest. The serial time ceiling applies to each
 single run. The largest sum of child peaks can include inherited launcher
 memory and does not measure the instantaneous footprint of a fleet.
+
+Optionally pass `--max-concurrent-ms 2000` to bound the elapsed time of
+each concurrent planner in both builds. The comparison uses elapsed
+nanoseconds before display rounding. A duration exactly equal to the
+limit passes. The time limit for serial plans remains separate. Omitting
+the option keeps concurrent durations observational. Use limits reviewed
+for the intended environment before drawing a capacity conclusion.

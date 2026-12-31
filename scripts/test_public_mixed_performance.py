@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from types import SimpleNamespace
 from unittest.mock import call, patch
 
 import public_mixed_performance as mixed
@@ -68,10 +69,36 @@ class PublicMixedPerformance(unittest.TestCase):
         self.assertEqual(serial.call_args_list, [call("old", inputs, 20, 10), call("new", inputs, 20, 10)])
         workloads = list(zip(inputs, fingerprints, strict=True))
         self.assertEqual(concurrent.call_args_list, [
-            call(target, workloads, 20, max_total_kib=50, output_limit=mixed.OUTPUT_LIMIT)
+            call(target, workloads, 20, max_total_kib=50, output_limit=mixed.OUTPUT_LIMIT,
+                 max_concurrent_ms=None)
             for target in ("old", "new")
         ])
         self.assertEqual(verify.call_args_list, [call("old", "old-version"), call("new", "new-version")])
+
+    def test_duration_budget_compares_raw_nanoseconds(self):
+        workloads = [(b"snapshot", str(index)) for index in range(4)]
+        binary = Path(__file__)
+        with patch("scale_gate.subprocess.run") as run:
+            for elapsed in (1_000_000, 1_000_001):
+                with self.subTest(elapsed=elapsed):
+                    run.return_value = SimpleNamespace(
+                        stderr=b"", stdout=f"1 1 0\n1 1 1\n1 1 2\n1 {elapsed} 3\n".encode(),
+                    )
+                    self.assertEqual(mixed.concurrent_batch(binary, workloads, 4)["slowest_ms"], 1)
+                    if elapsed == 1_000_000:
+                        result = mixed.concurrent_batch(binary, workloads, 4, max_concurrent_ms=1)
+                        self.assertEqual(result["slowest_ms"], 1)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "exceeded duration budget"):
+                            mixed.concurrent_batch(binary, workloads, 4, max_concurrent_ms=1)
+
+    def test_invalid_duration_budget_stops_before_loading_inputs(self):
+        with patch.object(mixed, "snapshots") as snapshots:
+            for invalid in (0, -1, True, 1.5):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "duration budget"):
+                    mixed.measure(Path("corpus"), Path("catalog"), Path("new"), Path("old"), 20, 10, 50,
+                                  max_concurrent_ms=invalid)
+        snapshots.assert_not_called()
 
     def test_mismatched_build_reports_never_launch_a_concurrent_batch(self):
         with patch.object(mixed, "snapshots", return_value=(b"a", b"b", b"c", b"d")), \

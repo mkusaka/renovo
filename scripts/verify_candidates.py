@@ -42,6 +42,12 @@ def pair_digest(report):
 
 def compare_receipts(paths, hashes):
     """Cross-check the operator's native build log excerpts before emitting a pin."""
+    binaries, _ = receipt_identities(paths, hashes)
+    return binaries
+
+
+def receipt_identities(paths, hashes):
+    """Return both binary identities and their common lockfile inventory digest."""
     require(len(paths) == 2)
     binaries, inventories = {}, set()
     for arch, path in zip(("x86_64", "aarch64"), paths, strict=True):
@@ -58,7 +64,7 @@ def compare_receipts(paths, hashes):
         binaries[arch] = receipt["binary_sha256"]
         inventories.add(receipt["sbom_sha256"])
     require(len(set(binaries.values())) == 2 and len(inventories) == 1)
-    return binaries
+    return binaries, inventories.pop()
 
 
 def review_digest(raw, revision, *, receipts=None):

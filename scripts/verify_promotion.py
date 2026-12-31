@@ -13,7 +13,7 @@ import sys
 from activate import current
 from release_checks import check, invalid_constant, unique_object
 from rollout_shadow import inspect
-from verify_candidates import compare_receipts, input_directory, pair_line, require_pin, review_digest
+from verify_candidates import input_directory, pair_line, receipt_identities, require_pin, review_digest
 from verify_preview import require
 
 LIMIT = 32768
@@ -33,7 +33,8 @@ def audit(raw, *, revision, directory, previous, pair, receipts, policy, corpus,
     require(doc["previous"] == previous)
     signed = doc["signed_pair"]
     require(review_digest(pair_line(signed).encode("ascii"), revision) == pair)
-    native = compare_receipts(receipts, signed["sha256"])[arch]
+    builds = receipt_identities(receipts, signed["sha256"])
+    native = builds[0][arch]
     require(doc["current"] == native)
     evidence = doc["evidence"]
     require(isinstance(evidence, dict))
@@ -54,6 +55,10 @@ def audit(raw, *, revision, directory, previous, pair, receipts, policy, corpus,
             and type(slowest) in (int, float) and math.isfinite(slowest) and 0 <= slowest <= wall)
     # Canonical JSON comparison distinguishes true and 1 even in nested job maps.
     require(pair_line(doc["checks"]) == pair_line(check(revision)))
+    # The network review may take several minutes. Reopen the local
+    # evidence before reporting success, outside the installation lock.
+    require(inspect(corpus, rss, wall) == inventory)
+    require(receipt_identities(receipts, signed["sha256"]) == builds)
     with input_directory(directory) as fd:
         info = os.fstat(fd)
         require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700)

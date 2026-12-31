@@ -120,6 +120,41 @@ class Promotion(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.read(doc)
 
+    def test_reopen_shadow_after_remote_review(self):
+        import shutil
+        corpus = self.target.parent.parent / "shadow"
+        shutil.copytree(self.kwargs["corpus"], corpus)
+        self.kwargs["corpus"] = corpus
+        snapshot = next(corpus.glob("*.snapshot.json"))
+
+        def change_input(revision):
+            snapshot.write_bytes(snapshot.read_bytes() + b" ")
+            return self.doc["checks"]
+
+        self.review.side_effect = change_input
+        with self.assertRaises(ValueError):
+            self.read(self.doc)
+        self.review.assert_called_once_with(self.kwargs["revision"])
+
+    def test_reopen_both_architectures_and_common_inventory_after_review(self):
+        paths = self.kwargs["receipts"]
+        originals = [path.read_bytes() for path in paths]
+        for field in ("sbom_sha256", "binary_sha256"):
+            def change_receipts(revision):
+                for path, raw in zip(paths, originals, strict=True):
+                    item = json.loads(raw)
+                    if field == "sbom_sha256" or item["arch"] != platform.machine():
+                        item[field] = "7" * 64
+                    path.write_text(json.dumps(item))
+                return self.doc["checks"]
+
+            self.review.side_effect = change_receipts
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.read(self.doc)
+            for path, raw in zip(paths, originals, strict=True):
+                path.write_bytes(raw)
+        self.assertEqual(self.review.call_count, 2)
+
     def test_busy_or_changed_install(self):
         fd = os.open(self.target.parent, os.O_DIRECTORY)
         try:
