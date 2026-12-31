@@ -3363,3 +3363,31 @@ is not promoted to a current final acceptance result. The continuing lanes
 are ordinary original-source functional compatibility, fixed artifact
 workflow compatibility, and representative npm performance; normal
 integration-gate observations remain separate.
+
+At 20:43:22.619 UTC the exact raw-source catalog main
+`9b1416058a3bae457182757117f1cf563a2f4b92b5e269f182ec915870a87f3d`
+was read back after a normal ahead-two fast-forward; both distinct
+candidate CI296/297 actually succeeded. To preserve individual source
+commits without unnecessarily creating intermediate main workflows,
+the next locally reviewed chains are queued as exact tip candidates,
+ahead five (`6f59cef7`) and ahead six (`f43a143b`). No claim is made
+about separate hosted success for intermediate commits.
+
+The complete original-tree candidate native gate independently passed
+all six source scenarios, 202 flattened candidates, 79 branches, 168
+retained occurrences, 26 first-choice drops, eight pending drops,
+12 equal repeated occurrences and 17 ordinary identity/metadata
+controls, with zero source/native differences; official 657/657 plus
+13 documented skips and Clippy/fmt. Source
+`c8297cb7a5f7ff07da89004546c996952d1008e5400d50be5a639cd006603470`,
+immutable binary `3cab2d6acfff1a9b71e08c6a038cd7fa6550cf17d29f2464da8733f7db9f2439`.
+The integration connects this to the same fresh source witness; literal
+artifacts remain a separate normal functional gate in progress.
+
+Bun fixed native/source exact paired and maintenance modes subsequently
+passed all 641 official focused tests (+14 documented skips), Clippy/fmt.
+Exact official bundle/mirror, all old/new compressed archive receipts,
+four local branches/stage/recovery checks across the two object formats,
+and unchanged committed authority/runtime inputs. See
+[bundled actual evidence](bun-private-typed-verified.md). This supplies
+bounded real artifact compatibility, not permission to deploy or publish.
