@@ -250,3 +250,28 @@ The supported count is 1 through 20. One cycle retains the original
 output format. Repeated runs return a single `per_cycle` report, cycle
 count, descriptor count and median and maximum cycle durations in
 milliseconds. Any failure suppresses the aggregate report.
+
+### Exercise restart probes with multicall command fixtures
+
+Run the Linux restart tests independently before the full CI sequence:
+
+```sh
+python3 -B -m unittest discover -s scripts -p test_rehearse_public_restart.py -v
+```
+
+The timeout and output-bound cases install copied native applet bytes as
+the disposable selector's executable. Some coreutils implementations
+dispatch an applet according to the process's first argument. A selector
+named `current` is not itself an applet. The fixtures preserve the
+`sleep` or `yes` argument while explicitly launching the selected image.
+The production process, executable identity check, timeout, output bound,
+stderr rejection and child-reaping assertions are unchanged.
+
+Local Debian 13 x86-64, Python 3.12.16: all 14 restart tests passed with
+the native standalone commands. A separate synthetic multicall executable
+dispatching only on its applet name reproduced two failures before this
+adjustment (premature pipe failure or stderr, and a missing 4,097-byte
+output-limit read). The adjusted suite passed all 14 cases with the
+synthetic multicall commands too. This establishes the fixture's behavior,
+not verification on the Ubuntu 26.04 hosted runner or a live service.
+The full suite and deployment checks remain separate acceptance gates.

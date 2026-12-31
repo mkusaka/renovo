@@ -1,5 +1,7 @@
 # Implementation ledger
 
+See the [engineering acceptance register](acceptance.md) for final gates, active slices and excluded external human-only operations.
+
 The release decision is **no-go**. Each row records a delivered slice and remaining acceptance work. A passing unit test only covers its stated boundary. The table includes work awaiting hosted validation. See revision-specific observations below for tested builds.
 
 | Phase | Present | Remaining release gate |

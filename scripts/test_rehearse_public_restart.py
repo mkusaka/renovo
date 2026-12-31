@@ -199,7 +199,9 @@ class PublicRestart(unittest.TestCase):
 
         def blocked(argv, **kwargs):
             self.assertEqual(argv, [install / "current", "plan"])
-            child = launch([argv[0], "300"], **kwargs)
+            # Multicall coreutils selects the applet from argv[0]. Execute the
+            # installed image while retaining the fixture's applet identity.
+            child = launch(["sleep", "300"], executable=argv[0], **kwargs)
             children.append(child)
             return child
 
@@ -226,7 +228,8 @@ class PublicRestart(unittest.TestCase):
 
         def streaming(argv, **kwargs):
             self.assertEqual(argv, [install / "current", "plan"])
-            child = launch(argv[:1], **kwargs)
+            # Preserve the applet name without bypassing the selected image.
+            child = launch(["yes"], executable=argv[0], **kwargs)
             children.append(child)
             return child
 
