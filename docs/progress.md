@@ -3041,3 +3041,26 @@ approved channel. Strict canonical Conan Center YAML and private exact
 same-name channel responses are supplied-data preview scopes only. No live
 registry, revision edit, package execution, Conan solver or ordinary lock
 bypass. See [Conan scope](conan-identity-reference.md).
+
+The immutable combined debug checkpoint `affd982e…` independently reran the
+new reference paths: original raw metadata 240 + 34 + 19 with zero difference;
+legacy Pip four declarations/six inert payloads, exact stage2/recovery1; Pip
+26.3 hash-set two exact SHA1/SHA256 branches with two reviewed stage/recovery
+operations and retries, six offline downloads (three candidate downloads),
+two invalid hash denials, no package install/worker/external index; pnpm
+11.29.1 five shared local candidates (3 four-file and 2 two-file), all five
+exact stage, withdrawn hold, restore, stage-again, same-commit retry and
+committed frozen replay. Generic stage/restore remain held. This validates
+the combined production wrapper rather than only the independent features.
+
+Fixed Yarn Classic 1.22.22 actual frozen comparison separately completed
+12 fixture executions: old and deduplicated forms for all five admitted
+inert lock fixtures, plus missing-mirror and mismatched-hash holds. Every
+successful original/candidate manifest/lock/mirror byte sequence stayed
+unchanged and installed inert copy identities/edges matched. The initial
+Node permission-model `process.binding` denial is recorded separately;
+actual successful execution used verified stronger kernel network,
+filesystem, PID and capability isolation, no credentials/lifecycle scripts,
+and exact official tool archives. Only the closed standalone transform and
+frozen witness are established; no general solver or remote authority.
+See [Yarn Classic record](yarn-classic-frozen-reference.md).

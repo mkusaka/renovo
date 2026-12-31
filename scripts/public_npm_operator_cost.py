@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,66 @@ def prepare_case(files, mode, locked_only):
                 upstream_input_bytes=len(upstream_data), native_input_bytes=len(native_data),
                 snapshot_sha256=digest(encode(files)), source_probe_sha256=digest(source.encode()))
     return info, rows, declarations, source, upstream_data, native_data, key
+
+
+def synthetic_roster(corpora):
+    """Build finite, inert direct roster from hash-checked public lock versions.
+
+    Original nested aliases, prerelease/zero-major and exact .0.0 releases
+    are intentionally excluded. The resulting manifest and lock are *new*
+    synthetic inputs; neither claims an original repository dependency
+    graph or usable artifact, and no package bytes/installer are invoked.
+    """
+    rows = {}
+    for project, files in sorted(corpora.items()):
+        lock = load(files[LOCK].encode())
+        require(lock["lockfileVersion"] == 3)
+        for path, record in sorted(lock["packages"].items()):
+            if not path.startswith("node_modules/") or path.count("node_modules/") != 1:
+                continue
+            name = path.removeprefix("node_modules/")
+            version = record.get("version", "")
+            if record.get("link", False) or record.get("name", name) != name:
+                continue
+            if (not re.fullmatch(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+", name)
+                    or not isinstance(version, str)
+                    or not re.fullmatch(r"[1-9][0-9]*\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version)):
+                continue
+            # Every selected floor is strictly older but caret-compatible.
+            major, minor, patch = map(int, version.split("."))
+            if not minor and not patch:
+                continue
+            floor = f"{major}.{minor}.{patch - 1}" if patch else f"{major}.{minor - 1}.0"
+            rows.setdefault(name, {"source_project": project, "version": version, "floor": floor})
+    return rows
+
+
+def synthetic_case(corpora, count):
+    require(type(count) is int and count > 0)
+    roster = synthetic_roster(corpora)
+    require(len(roster) >= count)
+    # Nested prefix: identical selected records when progressing 32->128->512.
+    selected = {name: roster[name] for name in sorted(roster)[:count]}
+    package = dict(name="renovo-synthetic-direct-scale", version="1.0.0", private=True,
+                   dependencies={}, devDependencies={})
+    packages = {}
+    for i, (name, row) in enumerate(selected.items()):
+        section = "devDependencies" if i % 2 else "dependencies"
+        package[section][name] = "^" + row["floor"]
+        packages["node_modules/" + name] = {"version": row["version"]}
+    packages[""] = {key: package[key] for key in ("name", "version", "dependencies", "devDependencies")}
+    lock = dict(name=package["name"], version=package["version"], lockfileVersion=3,
+                requires=True, packages=packages)
+    files = {MANIFEST: json.dumps(package, indent=2, sort_keys=True) + "\n",
+             LOCK: json.dumps(lock, indent=2, sort_keys=True) + "\n"}
+    evidence = dict(selected_count=count, available_unique_roster=len(roster),
+                    selected_roster_sha256=digest(encode(selected)),
+                    complete_roster_sha256=digest(encode(roster)),
+                    source_projects=sorted(corpora),
+                    selected_source_counts={project: sum(row["source_project"] == project
+                                                        for row in selected.values())
+                                            for project in sorted(corpora)})
+    return files, evidence
 
 
 def normalized(rows, pairs, body_digest):
@@ -213,6 +274,22 @@ def summarize(rows, sampled):
     return result
 
 
+def correctness_pair(case, files, native, node, root):
+    results, evidence = {}, {}
+    for side in ("renovate", "renovo"):
+        results[side], row = operator_task(side, case, files, native, node, root, False)
+        evidence[side] = dict(child_count=row["child_count"],
+                              normalized_report_sha256=row["normalized_report_sha256"],
+                              stderr_classes=[child["stderr_class"] for child in row["children"]])
+    require(results["renovate"] == results["renovo"])
+    require(evidence["renovate"]["normalized_report_sha256"] == evidence["renovo"]["normalized_report_sha256"])
+    report = results["renovo"]
+    return dict(declarations=len(report["declarations"]), changes=len(report["changes"]),
+                manifest_sha256=report["manifest_sha256"],
+                normalized_report_sha256=evidence["renovo"]["normalized_report_sha256"],
+                sides=evidence)
+
+
 def benchmark(args, emit=ignore_event):
     started = time.perf_counter_ns()
     native, nsha, nstat = executable(args.binary)
@@ -222,23 +299,52 @@ def benchmark(args, emit=ignore_event):
     verify(root)
     inventory = load(INVENTORY.read_bytes())
     require(len(inventory) == 4 and (args.project is None or args.project in inventory))
-    cases = []
+    corpora = {}
+    synthetic_count = args.synthetic_count
     for name, entry in sorted(inventory.items()):
         require(name.isascii() and name.replace("-", "").isalnum() and set(entry["files"]) == {MANIFEST, LOCK})
         if args.project is not None and args.project != name:
             continue
-        files = read_files(args.corpus / name, entry["files"])
+        corpora[name] = read_files(args.corpus / name, entry["files"])
+    scale = None
+    if synthetic_count is not None:
+        require(args.project is None and synthetic_count in (32, 128, 512) and len(corpora) == 4)
+        files, scale = synthetic_case(corpora, synthetic_count)
+        projects = [(f"synthetic-direct-{synthetic_count}", files, synthetic_count)]
+    else:
+        projects = [(name, files, inventory[name]["direct"]) for name, files in corpora.items()]
+    cases = []
+    for name, files, direct in projects:
         for mode in ("auto", "bump"):
             for locked_only in (True, False):
                 case = prepare_case(files, mode, locked_only)
-                require(case[0]["declarations"] == entry["direct"])
+                require(case[0]["declarations"] == direct)
+                if args.case is not None and case[-1] != args.case:
+                    continue
                 cases.append((name+":"+case[-1], case, files))
     setup_ns = time.perf_counter_ns() - started
-    result = dict(schema=1, scope="equivalent_cold_npm_manifest_operator", revision=REVISION,
+    scope = "equivalent_cold_npm_manifest_operator" if scale is None else "synthetic_direct_npm_cold_operator_scale"
+    result = dict(schema=1, scope=scope, revision=REVISION,
         native_sha256=nsha, node_sha256=zsha, setup_verification_ns=setup_ns,
         source_probe_sha256=digest(PROBE.encode()), cases={})
+    if scale is not None:
+        result["synthetic_roster"] = scale
     if args.preflight_only:
         result.update(preflight_only=True, cases={name: case[0] for name, case, _ in cases})
+        return result
+    if args.correctness_only:
+        result.update(correctness_only=True, performance_claim=False)
+        result.pop("setup_verification_ns")
+        emit("verified_before", revision=REVISION, native_sha256=nsha, node_sha256=zsha)
+        for name, case, files in cases:
+            actual = correctness_pair(case, files, native, node, root)
+            result["cases"][name] = dict(**case[0], actual=actual)
+            emit("correctness_completed", case=name, actual=actual)
+        verify(root)
+        verify_executable(native, nstat)
+        verify_executable(node, zstat)
+        emit("verified_after")
+        emit("completed", cases=list(result["cases"]))
         return result
     result.update(noop_child_peak_rss_kib=launch_control(), sample_interval_ms=SAMPLE_INTERVAL*1000,
                   max_sample_gap_ns=MAX_GAP_NS, clock_ticks_per_second=HZ)
@@ -282,12 +388,16 @@ def main():
     p.add_argument("--native-sha256", required=True)
     p.add_argument("--node", type=Path, required=True)
     p.add_argument("--node-sha256", required=True)
-    p.add_argument("--project")
+    target = p.add_mutually_exclusive_group()
+    target.add_argument("--project")
+    target.add_argument("--synthetic-count", type=int, choices=(32, 128, 512))
+    p.add_argument("--case", choices=("auto_locked", "auto_both", "bump_locked", "bump_both"))
     p.add_argument("--rounds", type=int, choices=(2, 4, 6, 8), default=2)
     p.add_argument("--sample-rounds", type=int, choices=(2, 4), default=2)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--checkpoint", type=Path)
     mode.add_argument("--preflight-only", action="store_true")
+    mode.add_argument("--correctness-only", action="store_true")
     args = p.parse_args()
     if sys.platform != "linux":
         p.error("Linux child accounting required")

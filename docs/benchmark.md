@@ -2774,3 +2774,67 @@ sampled memory runs remain to be completed. The complete original and
 native execution scopes are still different internally, as in the
 comparison audit; only the specified return/manifest projection is
 claimed equal for this actual case.
+
+#### Synthetic direct npm scale with real equivalent operator correctness
+
+To extend the preceding four small original public projects without
+misrepresenting invented input as their actual deployment, the same
+operator driver now supports `--synthetic-count 32|128|512`. It reads
+and SHA-checks the same four original public package-lock files, admits
+only unique top-level canonical npm paths with matching identity,
+non-link stable numeric versions of major>0 (excluding .0.0), and
+chooses the first source in sorted project/path order. This yields
+613 unique source records, canonical complete-roster SHA-256
+`d81721cc300a48236c38fa090df37aaeb35a2a561d35c80d58d062b3834676f7`.
+The selected sorted prefixes are nested; each becomes an inert **new**
+manifest with alternating dependencies/devDependencies and a strictly
+older caret-compatible synthetic floor, a matching synthetic v3 lock
+root and top-level version-only entries. No package code, archive,
+installation, registry, package manager solver or actual public project
+execution occurs. The declared workload is artificial direct-manifest
+processing at increasing scale, not real public graph/lock regeneration
+or complete Renovate repository action. The original project path is
+unchanged by default. Native and original use the exact same checked
+normalized outputs and actual source/CLI entry points as above.
+
+| Synthetic direct dependencies | Fixed roster SHA-256 | Native bump/floor snapshot bytes |
+|---:|---|---:|
+| 32 | `8280474f0d6cf03f025ebf135ce938f17823a0a24f137f65f2c755d539ae389d` | 9,135 |
+| 128 | `ff2e6c60d39f5a0b7f7be6a41e380ced60dc3513d3c0742e0c3986b9a67cd649` | 30,588 |
+| 512 | `2b0669c7710899721fc337c87616941dd931003dddf9b6d494b99078b1a4dbf9` | 105,511 |
+
+Each count has four planned modes (auto/bump × installed / floor+installed;
+12 fixed inputs total), with exact source, snapshot, selected roster
+and both comparator input digests in [32](benchmark-evidence/npm-scale-32-preflight.json),
+[128](benchmark-evidence/npm-scale-128-preflight.json), and
+[512](benchmark-evidence/npm-scale-512-preflight.json) preflight records.
+The fixed pinned original source f9ee, official Node24.22.3 and wave6
+release artifact SHA-256
+`ab5962d2c5df9e493a2f6a28273d93733b9c79644cd95bf9fc914f4a110eeca9`
+were verified outside task timing.
+
+An actual non-quiet correctness run executed one bump/floor+installed
+pair per size sequentially, not a timing sample: the pinned original
+source ran one worker with real extraction/range/lookup/edit and
+Renovo ran its real extract/plan/patch command sequence (three children).
+All declarations, changes and resulting manifest bytes matched, and
+source and executable identity were reverified after all three.
+
+| Declarations/changes both implementations | Exact matching manifest SHA-256 | Normalized report SHA-256 |
+|---:|---|---|
+| 32 / 32 | `d247d1d7016009fb7edf72c67dec43ef48ad6b681cdd0c4d0b5e0e5f25dd906a` | `43d351bd025fbd6360291a90b027aff7b3075b5f115f27ea8392cf0442bfe9ab` |
+| 128 / 128 | `fbd5be896a4e02c7d3c577602b22981306d2e8062d421825aff7a9bb5c2adb47` | `da966284acb4b5a4bced0284b5b5be62f6c30b7af6a0f963db11eaf038a02c9c` |
+| 512 / 512 | `b9d4baf5d8ff0b478d6a2c9b528d2dd9641a504752ca3f51dd4401174c034dbd` | `b0f85a1197097ee4b148948807210d2d21c224c0cc4217a0a28f3c72c96ad90a` |
+
+[Actual correctness events and mode input identities](benchmark-evidence/npm-scale-actual-correctness.jsonl)
+retain no measured timing statistics. Upstream emitted only the exact
+pinned uninitialized-logger note; all native stderr was empty.
+The workload is independently reproducible with the existing driver,
+fixed paths and SHA arguments plus `--synthetic-count <N> --case bump_both
+--correctness-only`, which discards timing and checks both full reports.
+This smoke's correctness CLI logic shares the same actual operator
+function; the preserved event stream came from its direct invocation.
+Actual quiet balanced timings and sampled memory are still pending:
+no throughput, latency, memory residence, full workload or performance
+improvement claim is made. Eight unit controls pass, including fail-closed
+mismatching normalized report and synthetic alias/link/nested exclusions.

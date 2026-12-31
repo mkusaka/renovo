@@ -1,0 +1,275 @@
+{
+  "policy_commit": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+  "main_readback_utc": "2026-12-31T17:29:46Z",
+  "observations": [
+    {
+      "observed_utc": "2026-12-31T17:30:12Z",
+      "run_status": {
+        "53008685444": "queued",
+        "53008685422": "queued",
+        "53008685397": "queued"
+      }
+    },
+    {
+      "observed_utc": "2026-12-31T17:30:39Z",
+      "job_status": {
+        "164132787070": "in_progress",
+        "164132787351": "queued",
+        "164132787424": "queued",
+        "164132787453": "queued",
+        "164132787150": "queued",
+        "164132787525": "queued",
+        "164132787368": "queued",
+        "164132787825": "queued",
+        "164132789106": "skipped"
+      }
+    },
+    {
+      "observed_utc": "2026-12-31T17:33:26Z",
+      "job_status": {
+        "164132787368": "success",
+        "164132787825": "queued",
+        "164132787070": "in_progress",
+        "164132787351": "in_progress",
+        "164132787424": "in_progress",
+        "164132787453": "queued",
+        "164132789106": "skipped",
+        "164132787150": "in_progress",
+        "164132787525": "in_progress",
+        "164132902872": "in_progress",
+        "164132904863": "skipped",
+        "164133116872": "queued",
+        "164133118730": "skipped"
+      },
+      "notes": "Compare live fixture test, verify scheduler, coverage report, both native matrix Nextest, #248 Clippy actually running."
+    },
+    {
+      "observed_utc": "2026-12-31T17:36:15Z",
+      "job_status": {
+        "164132787368": "success",
+        "164132787825": "in_progress",
+        "164132787070": "in_progress",
+        "164132787351": "in_progress",
+        "164132787424": "success",
+        "164132787453": "in_progress",
+        "164132789106": "skipped",
+        "164132787150": "in_progress",
+        "164132787525": "in_progress",
+        "164132902872": "in_progress",
+        "164132904863": "skipped",
+        "164133116872": "in_progress",
+        "164133118730": "skipped"
+      },
+      "notes": "Actual compare full reference, verify Miri, fuzz synthetic campaign, both native packaged verification, main/#248 Nextest, #249 Clippy."
+    },
+    {
+      "observed_utc": "2026-12-31T17:39:57Z",
+      "job_status": {
+        "164132787070": "in_progress",
+        "164132787351": "success",
+        "164132787424": "success",
+        "164132787453": "in_progress",
+        "164132787150": "success",
+        "164132787525": "success",
+        "164132902872": "in_progress",
+        "164133116872": "in_progress"
+      },
+      "notes": "Native x64/ARM actual success and review/attest/verify/verify-pair conditional skips; #248 rootless offline sandbox, #249 preview build. Old Reference compare and fuzz still actually running."
+    },
+    {
+      "observed_utc": "2026-12-31T17:41:02Z",
+      "job_status": {
+        "164132787070": "success",
+        "164132787351": "success",
+        "164132787424": "success",
+        "164132787453": "in_progress",
+        "164132787150": "success",
+        "164132787525": "success",
+        "164132902872": "in_progress",
+        "164133116872": "in_progress"
+      },
+      "notes": "Old compare actual completed success, fuzz remained actual running; prior native both terminal. #248 lockfiles, #249 Python."
+    },
+    {
+      "main": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+      "observed_utc": "2026-12-31T17:42:20Z",
+      "job_status": {
+        "164132787070": "success",
+        "164132787351": "success",
+        "164132787424": "success",
+        "164132787453": "in_progress",
+        "164132787150": "success",
+        "164132787525": "success",
+        "164132787825": "in_progress",
+        "164132902872": "success",
+        "164133116872": "in_progress"
+      },
+      "notes": "Last pre-next-readback observation. Old Reference fuzz actual running; candidate cf043 CI #248 actual success."
+    },
+    {
+      "observed_utc": "2026-12-31T17:43:29Z",
+      "main_readback_utc": "2026-12-31T17:42:31Z",
+      "main": "cf04390d48473802bbb60176a2714fd687ab8c1bf54293a8e8046a70f0103041",
+      "run_status": {
+        "53008685397": "in_progress",
+        "53008685422": "success",
+        "53008685444": "cancelled",
+        "53010526531": "pending",
+        "53010526570": "in_progress",
+        "53010526521": "in_progress",
+        "53008721668": "success",
+        "53008790339": "in_progress"
+      },
+      "job_status": {
+        "164132787070": "success",
+        "164132787351": "success",
+        "164132787424": "success",
+        "164132787453": "in_progress",
+        "164138935317": "in_progress",
+        "164138935589": "in_progress",
+        "164139049989": "in_progress",
+        "164139050291": "in_progress"
+      },
+      "pending_reference_job_count": 0,
+      "notes": "Old ab47 actual running Reference fuzz retained after new main readback; new cf043 Reference pending and connector jobs empty. Old native already completed, new native both Clippy; no native overlap this update. Old fast CI cancelled under unchanged separate policy."
+    }
+  ],
+  "new_branches": [
+    {
+      "commit": "cf04390d48473802bbb60176a2714fd687ab8c1bf54293a8e8046a70f0103041",
+      "run": 53008721668,
+      "observed_utc": "2026-12-31T17:30:39Z",
+      "status": "queued"
+    },
+    {
+      "commit": "77bfc97aaf6eaece863a7f08e0ff23d6e013e40aead7436c9fce07b947a7955a",
+      "run": 53008790339,
+      "observed_utc": "2026-12-31T17:33:21Z",
+      "status": "queued"
+    }
+  ],
+  "terminal_jobs": [
+    {
+      "main": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+      "job_id": 164132787150,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:31:46.3896657Z",
+      "last_log_utc": "2026-12-31T17:39:45.0937663Z",
+      "wait_proxy_seconds": 120.389,
+      "active_log_seconds": 478.704,
+      "selected_actual_lines": [
+        "2026-12-31T17:35:29.1365125Z      Summary [  34.387s] 1757 tests run: 1757 passed, 34 skipped",
+        "2026-12-31T17:39:37.0019706Z {\"arch\": \"x86_64\", \"archive_sha256\": \"31fee386bdd67db8a22028798183897c4e415b97252588ac01b3ca472bf6e7d9\", \"binary_sha256\": \"d593ea7ad41469552b4544042cea47d0b2971b2e913ba7a461851c822a8234db\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:39:44.6350865Z {\"archive_sha256\": \"31fee386bdd67db8a22028798183897c4e415b97252588ac01b3ca472bf6e7d9\", \"binary_sha256\": \"d593ea7ad41469552b4544042cea47d0b2971b2e913ba7a461851c822a8234db\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "main": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+      "job_id": 164132787525,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:31:10.5578361Z",
+      "last_log_utc": "2026-12-31T17:37:49.0047900Z",
+      "wait_proxy_seconds": 84.557,
+      "active_log_seconds": 398.447,
+      "selected_actual_lines": [
+        "2026-12-31T17:34:27.8323914Z      Summary [  22.846s] 1757 tests run: 1757 passed, 34 skipped",
+        "2026-12-31T17:37:41.5648684Z {\"arch\": \"aarch64\", \"archive_sha256\": \"f8d2fd1f702d2f227db14f197747bd175814aef865f21b3ff69d48dbda5b95ac\", \"binary_sha256\": \"7641cf93e4c1ded052db48cb9e74388ee09f532f67e7ee3fde3a338bfb34a1b3\", \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1}",
+        "2026-12-31T17:37:48.3395329Z {\"archive_sha256\": \"f8d2fd1f702d2f227db14f197747bd175814aef865f21b3ff69d48dbda5b95ac\", \"binary_sha256\": \"7641cf93e4c1ded052db48cb9e74388ee09f532f67e7ee3fde3a338bfb34a1b3\", \"interrupted_exit\": 72, \"mixed_report_sha256\": \"f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18\", \"restored\": true, \"retry_renamed\": false, \"sbom_sha256\": \"1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40\", \"schema\": 1, \"source_unchanged\": true, \"wrong_pin_refused\": true}"
+      ]
+    },
+    {
+      "main": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+      "job_id": 164132787351,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:33:00.7952255Z",
+      "last_log_utc": "2026-12-31T17:36:24.0441822Z",
+      "wait_proxy_seconds": 194.795,
+      "active_log_seconds": 203.249,
+      "selected_actual_lines": [
+        "2026-12-31T17:33:20.4359193Z activation_retry passed (8 proofs, 7 controls)",
+        "2026-12-31T17:33:20.4754547Z permit_pair passed (6 proofs, 6 controls)",
+        "2026-12-31T17:33:20.4911281Z preview_recovery passed (10 proofs, 10 controls)",
+        "2026-12-31T17:33:20.5065177Z cohort_coverage passed (14 proofs, 10 controls)",
+        "2026-12-31T17:33:20.5236111Z leaf_binding passed (12 proofs, 8 controls)",
+        "2026-12-31T17:33:20.5347830Z merge_intent passed (10 proofs, 8 controls)",
+        "2026-12-31T17:33:20.5453808Z graph_topology passed (10 proofs, 7 controls)",
+        "2026-12-31T17:33:20.5646144Z go_history passed (17 proofs, 10 controls)",
+        "2026-12-31T17:33:20.5790926Z npm_lock_only passed (15 proofs, 7 controls)",
+        "2026-12-31T17:33:20.5945959Z terraform_platforms passed (17 proofs, 6 controls)",
+        "2026-12-31T17:33:20.6115688Z pip_hash_roster passed (25 proofs, 9 controls)",
+        "2026-12-31T17:33:20.6292123Z scoped_grant passed (24 proofs, 10 controls)",
+        "2026-12-31T17:33:20.6449685Z paired_owners passed (25 proofs, 13 controls)",
+        "2026-12-31T17:33:20.6587616Z nuget_leaf_roster passed (24 proofs, 9 controls)",
+        "2026-12-31T17:33:20.6702010Z unlocked_memo passed (18 proofs, 7 controls)",
+        "2026-12-31T17:33:36.9736047Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:44.9775978Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:48.7055539Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:52.8434377Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:53.4405929Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:54.3248958Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:57.8305980Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:33:59.2670738Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:02.2928485Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:03.1339549Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:06.8095192Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:17.7777713Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:22.3317930Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:23.2107435Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:27.8391736Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:34.8583990Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:39.8089319Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:43.8610517Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:49.4032630Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:51.1852360Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:52.6235692Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:34:57.5624724Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:35:04.5459147Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:35:09.7491111Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:35:38.4094595Z VERIFICATION:- SUCCESSFUL",
+        "2026-12-31T17:35:48.8312222Z verification results:: 14 verified, 0 errors",
+        "2026-12-31T17:36:20.5311105Z test tests::miri_concurrent_full_width_refunds_and_dispatch ... ok",
+        "2026-12-31T17:36:20.5311959Z test tests::miri_permits_outlive_the_scheduler_and_independent_refunds ... ok",
+        "2026-12-31T17:36:20.5312728Z test tests::miri_scoped_policy_intersection_preserves_restrictions ... ok",
+        "2026-12-31T17:36:21.8860396Z test tests::miri_concurrent_full_width_refunds_and_dispatch ... ok",
+        "2026-12-31T17:36:21.8861099Z test tests::miri_permits_outlive_the_scheduler_and_independent_refunds ... ok",
+        "2026-12-31T17:36:21.8861808Z test tests::miri_scoped_policy_intersection_preserves_restrictions ... ok",
+        "2026-12-31T17:36:23.1591570Z test tests::miri_concurrent_full_width_refunds_and_dispatch ... ok",
+        "2026-12-31T17:36:23.1592093Z test tests::miri_permits_outlive_the_scheduler_and_independent_refunds ... ok",
+        "2026-12-31T17:36:23.1592670Z test tests::miri_scoped_policy_intersection_preserves_restrictions ... ok"
+      ]
+    },
+    {
+      "main": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+      "job_id": 164132787424,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:31:52.3352526Z",
+      "last_log_utc": "2026-12-31T17:35:32.9961414Z",
+      "wait_proxy_seconds": 126.335,
+      "active_log_seconds": 220.661,
+      "selected_actual_lines": [
+        "2026-12-31T17:35:32.6578379Z | lines | 56265 | 62422 | 90.14% | 85% |",
+        "2026-12-31T17:35:32.6578596Z | functions | 5244 | 5715 | 91.76% | 85% |",
+        "2026-12-31T17:35:32.6578753Z | regions | 70291 | 80140 | 87.71% | 80% |"
+      ]
+    },
+    {
+      "main": "ab47be8ee85fcfbf520ed1ee6244d6699b83a9f3dd30077b52498132c6bc3c93",
+      "job_id": 164132787070,
+      "state": "success",
+      "first_log_utc": "2026-12-31T17:30:18.2664785Z",
+      "last_log_utc": "2026-12-31T17:40:58.2265926Z",
+      "wait_proxy_seconds": 32.266,
+      "active_log_seconds": 639.96,
+      "selected_actual_lines": [
+        "2026-12-31T17:34:25.7129627Z {\"revision\": \"f9ee0f07010bbb1d12c10a3119d24c4d916ff114\", \"upstream\": 54, \"maven_pom_controls\": 3, \"native\": 104}",
+        "2026-12-31T17:36:51.5840733Z 11 manager preset combinations match",
+        "2026-12-31T17:36:51.5841117Z 702 scoped manager decisions match",
+        "2026-12-31T17:36:51.5841428Z 2 Elm local/registry ignoreDeps identity controls match",
+        "2026-12-31T17:36:51.5841866Z 108 current-value decisions match",
+        "2026-12-31T17:36:51.5842159Z 1902 file filter decisions match",
+        "2026-12-31T17:36:51.5842876Z 3552 package-rule decisions and 5 labels match",
+        "2026-12-31T17:40:56.5637190Z {\"binary_sha256\": \"24434f956d947391a4d29079d591481860bef066720473e09d081ccc3f2a1089\", \"failures\": {}, \"helper_sha256\": \"ec1e2ed10fbdac68a02f27184fe7cf8cad4258ed22b3320c838e134ee716f793\", \"passed\": 27, \"schema\": 1, \"stages\": {\"actions\": \"passed\", \"best_practices\": \"passed\", \"branches_sha1\": \"passed\", \"branches_sha256\": \"passed\", \"cargo_graph\": \"passed\", \"custom_manager\": \"passed\", \"go_sums\": \"passed\", \"homebrew_replay\": \"passed\", \"lifecycle\": \"passed\", \"npm_both\": \"passed\", \"npm_graph\": \"passed\", \"npm_installed\": \"passed\", \"performance\": \"passed\", \"pnpm_pins\": \"passed\", \"public_bun_graph\": \"passed\", \"public_cargo_locks\": \"passed\", \"public_corpus\": \"passed\", \"public_custom\": \"passed\", \"public_docker_history\": \"passed\", \"public_grouping\": \"passed\", \"public_history\": \"passed\", \"public_history_npm\": \"passed\", \"public_npm_locks\": \"passed\", \"public_ruby_lock\": \"passed\", \"public_yarn_graph\": \"passed\", \"shadow\": \"passed\", \"yarn_pins\": \"passed\"}}"
+      ]
+    }
+  ]
+}
