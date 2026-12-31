@@ -784,3 +784,76 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
     report.finite_source_package_manager_scope_complete = true;
     Ok(report)
 }
+
+pub(in crate::planner::operations::composite) fn inspect_joint(
+    profile: Profile,
+    origin: Origin,
+    now: u64,
+    source: SourceContext,
+    response: Response,
+    policy: intent::Trusted,
+    max_response_age_seconds: u64,
+) -> Result<Report, String> {
+    let observed = Observed {
+        basis: profile.basis.clone(),
+        origin,
+        now,
+        declared_runtime: DECLARATION.into(),
+        source,
+        response,
+    };
+    inspect(Request {
+        schema: 1,
+        profile,
+        observed,
+        trusted: Trusted {
+            policy,
+            max_response_age_seconds,
+        },
+    })
+}
+
+impl Report {
+    pub(in crate::planner::operations::composite) fn into_joint(
+        self,
+    ) -> super::super::joint_source::model::Stage {
+        use super::super::joint_source::model::{Member, Stage};
+        Stage {
+            lane: "package_manager",
+            complete: self.finite_source_package_manager_scope_complete,
+            flattened: self
+                .proposals
+                .into_iter()
+                .map(|p| Member {
+                    manager: "npm",
+                    file: "package.json".into(),
+                    dep_type: Some("packageManager".into()),
+                    name: Some("pnpm".into()),
+                    kind: p.kind.label(),
+                    bucket: Some(match p.bucket {
+                        branch_scope::BranchBucket::Major => "major",
+                        branch_scope::BranchBucket::NonMajor => "non-major",
+                    }),
+                    current_value: Some(p.current_value.into()),
+                    current_version: Some(p.current_value.into()),
+                    current_digest: None,
+                    release: Some(p.target_version),
+                    value: Some(p.source_new_value),
+                    digest: None,
+                    pending: p.pending,
+                    pending_versions: p.pending_versions,
+                    lockfile_update: p.source_lockfile_update,
+                    source_is_bump: false,
+                    source_branch_name: p.source_branch_name,
+                    source_group_name: p.group_name.map(str::to_owned),
+                    source_group_slug: p.group_slug.map(str::to_owned),
+                    source_file_replace_position: None,
+                    source_automerge: p.source_automerge,
+                    source_platform_automerge: p.source_platform_automerge,
+                    source_automerge_type: p.source_automerge_type,
+                    source_minimum_group_size: p.minimum_group_size,
+                })
+                .collect(),
+        }
+    }
+}

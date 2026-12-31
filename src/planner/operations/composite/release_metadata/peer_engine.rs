@@ -745,3 +745,89 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         executable: false,
     })
 }
+
+pub(in crate::planner::operations::composite) fn inspect_joint(
+    profile: Profile,
+    origin: Origin,
+    policy: intent::Trusted,
+    max_response_age_seconds: u64,
+    now: u64,
+    evidence: Vec<(
+        super::super::joint_source::inventory::Entry,
+        SourceContext,
+        Response,
+    )>,
+) -> Result<Report, String> {
+    let mut declarations = Vec::with_capacity(evidence.len());
+    for (row, source, response) in evidence {
+        declarations.push(Declaration {
+            dep_type: row.dep_type.into(),
+            dep_name: row.name,
+            declared_value: row.current_value.ok_or(INVALID)?,
+            sibling_source_current: row.sibling_source_current,
+            source,
+            now,
+            response,
+        });
+    }
+    let observed = Observed {
+        basis: profile.basis.clone(),
+        origin,
+        declarations,
+    };
+    inspect(Request {
+        schema: 1,
+        profile,
+        observed,
+        trusted: Trusted {
+            policy,
+            max_response_age_seconds,
+        },
+    })
+}
+impl Report {
+    pub(in crate::planner::operations::composite) fn into_joint(
+        self,
+    ) -> super::super::joint_source::model::Stage {
+        use super::super::joint_source::model::{Member, Stage};
+        let mut flattened = vec![];
+        for row in self.rows {
+            for p in row.proposals {
+                flattened.push(Member {
+                    manager: "npm",
+                    file: "package.json".into(),
+                    dep_type: Some(row.dep_type.into()),
+                    name: Some(row.dep_name.into()),
+                    kind: p.kind,
+                    bucket: Some(match p.bucket {
+                        branch_scope::BranchBucket::Major => "major",
+                        branch_scope::BranchBucket::NonMajor => "non-major",
+                    }),
+                    current_value: Some(row.declared_value.into()),
+                    current_version: row.source_lookup_current.clone(),
+                    current_digest: None,
+                    release: Some(p.target_version),
+                    value: Some(p.source_new_value),
+                    digest: None,
+                    pending: p.pending,
+                    pending_versions: p.pending_versions,
+                    lockfile_update: p.source_lockfile_update,
+                    source_is_bump: false,
+                    source_branch_name: p.source_branch_name,
+                    source_group_name: p.group_name.map(str::to_owned),
+                    source_group_slug: p.group_slug.map(str::to_owned),
+                    source_file_replace_position: None,
+                    source_automerge: p.source_automerge,
+                    source_platform_automerge: p.source_platform_automerge,
+                    source_automerge_type: p.source_automerge_type,
+                    source_minimum_group_size: p.minimum_group_size,
+                });
+            }
+        }
+        Stage {
+            lane: "peer_engine",
+            complete: self.finite_source_peer_engine_scope_complete,
+            flattened,
+        }
+    }
+}

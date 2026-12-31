@@ -833,3 +833,107 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         ],
     })
 }
+
+pub(super) fn inspect_joint(
+    profile: Profile,
+    workflow: super::joint_source::inventory::Workflow,
+    origin: Origin,
+    now: u64,
+    policy: intent::Trusted,
+    evidence: Vec<(
+        super::joint_source::inventory::Entry,
+        SourceContext,
+        Vec<super::joint_source::ActionRelease>,
+    )>,
+) -> Result<Report, String> {
+    let workflow = Workflow {
+        basis: workflow.basis,
+        path: workflow.path,
+        contents: workflow.contents,
+        sha256: workflow.sha256,
+    };
+    let mut actions = Vec::with_capacity(evidence.len());
+    for (row, source, raw_releases) in evidence {
+        actions.push(Observation {
+            name: row.name,
+            tag: row.current_value.ok_or(INVALID)?,
+            current_digest: row.current_digest.ok_or(INVALID)?,
+            source,
+            releases: raw_releases
+                .into_iter()
+                .map(|r| Release {
+                    tag: r.tag,
+                    digest: r.digest,
+                    published: r.published,
+                })
+                .collect(),
+        });
+    }
+    let observed = Observed {
+        basis: profile.basis.clone(),
+        workflow_sha256: workflow.sha256.clone(),
+        origin,
+        now,
+        actions,
+    };
+    let trusted = Trusted {
+        workflow_sha256: workflow.sha256.clone(),
+        policy,
+    };
+    inspect(Request {
+        schema: 1,
+        include_extraction_skips: true,
+        profile,
+        workflow,
+        observed,
+        trusted,
+    })
+}
+impl Report {
+    pub(super) fn into_joint(self) -> Result<super::joint_source::model::Stage, String> {
+        use super::joint_source::model::{Member, Stage};
+        let mut flattened = vec![];
+        for row in self.actions {
+            for p in row.lookup_proposals {
+                let facts = row
+                    .policies
+                    .iter()
+                    .find(|fact| fact.kind == p.kind)
+                    .ok_or(INVALID)?;
+                flattened.push(Member {
+                    manager: "github-actions",
+                    file: PATH.into(),
+                    dep_type: Some("action".into()),
+                    name: Some(row.pin.name.clone()),
+                    kind: p.kind.label(),
+                    bucket: p.bucket,
+                    current_value: Some(row.pin.tag.clone()),
+                    current_version: Some(row.pin.tag.clone()),
+                    current_digest: Some(row.pin.digest.clone()),
+                    release: (p.kind != Kind::Digest).then(|| p.new_tag.clone()),
+                    value: Some(p.new_tag),
+                    digest: Some(p.new_digest),
+                    pending: p.pending,
+                    pending_versions: p.pending_versions,
+                    lockfile_update: false,
+                    source_is_bump: false,
+                    source_branch_name: p.flattened_branch_name,
+                    source_group_name: p.flattened_group_name.map(str::to_owned),
+                    source_group_slug: p
+                        .flattened_group_name
+                        .map(|_| "github-actions-non-major-updates".into()),
+                    source_file_replace_position: None,
+                    source_automerge: facts.source_automerge,
+                    source_platform_automerge: facts.source_platform_automerge,
+                    source_automerge_type: facts.source_automerge_type,
+                    source_minimum_group_size: 1,
+                });
+            }
+        }
+        Ok(Stage {
+            lane: "actions",
+            complete: self.finite_lookup_and_membership_complete,
+            flattened,
+        })
+    }
+}

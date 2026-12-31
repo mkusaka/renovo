@@ -748,3 +748,61 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         ],
     })
 }
+
+// Internal typed joint input is bound by the common fixture review. No
+// standalone CLI report can be supplied as evidence for branch membership.
+pub(super) fn inspect_joint(
+    profile: Profile,
+    observed: Observed,
+    source_catalog: release_metadata::Mode,
+    trusted: intent::Trusted,
+) -> Result<Report, String> {
+    inspect(Request {
+        schema: 1,
+        include_literal_previews: false,
+        profile,
+        observed,
+        source_catalog,
+        trusted,
+    })
+}
+
+impl Report {
+    pub(super) fn into_joint(self) -> super::joint_source::model::Stage {
+        use super::joint_source::model::{Member, Stage};
+        Stage {
+            lane: "ordinary",
+            complete: self.finite_ordinary_source_branch_scope_complete,
+            flattened: self
+                .flattened
+                .into_iter()
+                .map(|p| Member {
+                    manager: p.manager,
+                    file: p.file,
+                    dep_type: Some(p.dep_type.into()),
+                    name: Some(p.name),
+                    kind: p.kind,
+                    bucket: p.bucket,
+                    current_value: Some(p.current_value),
+                    current_version: Some(p.current_version),
+                    current_digest: p.current_digest,
+                    release: Some(p.release),
+                    value: Some(p.value),
+                    digest: p.digest,
+                    pending: p.pending,
+                    pending_versions: p.pending_versions,
+                    lockfile_update: p.lockfile_update,
+                    source_is_bump: p.source_is_bump,
+                    source_branch_name: p.source_branch_name,
+                    source_group_name: p.source_group_name,
+                    source_group_slug: p.source_group_slug,
+                    source_file_replace_position: p.source_file_replace_position,
+                    source_automerge: p.source_automerge,
+                    source_platform_automerge: p.source_platform_automerge,
+                    source_automerge_type: p.source_automerge_type,
+                    source_minimum_group_size: p.source_minimum_group_size,
+                })
+                .collect(),
+        }
+    }
+}

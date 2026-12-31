@@ -7,6 +7,7 @@ mod bucket;
 mod condition;
 mod coverage;
 mod intent;
+pub mod joint_source;
 pub mod maintenance_branch;
 pub mod metadata_stage;
 pub mod ordinary_source_branch;
@@ -186,7 +187,7 @@ impl Scope {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Profile {
     basis: ReviewBasis,
@@ -223,7 +224,7 @@ struct Observation {
     releases: Vec<Release>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
 enum SourceContext {
     Unobserved,

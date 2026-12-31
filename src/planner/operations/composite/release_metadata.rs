@@ -48,9 +48,9 @@ pub(super) struct Declaration {
     response: Response,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
-enum Response {
+pub(super) enum Response {
     Unobserved,
     Observed {
         observed_at: u64,
@@ -59,23 +59,23 @@ enum Response {
     },
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
-enum Latest {
+pub(super) enum Latest {
     Unobserved,
     ObservedAbsent,
     Present { version: String },
 }
 
 impl Latest {
-    fn status(&self) -> &'static str {
+    pub(super) fn status(&self) -> &'static str {
         match self {
             Self::Unobserved => "unobserved",
             Self::ObservedAbsent => "observed_absent",
             Self::Present { .. } => "present",
         }
     }
-    fn label(&self) -> Option<&str> {
+    pub(super) fn label(&self) -> Option<&str> {
         match self {
             Self::Present { version } => Some(version),
             _ => None,
@@ -83,18 +83,18 @@ impl Latest {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Release {
-    version: String,
+pub(super) struct Release {
+    pub(super) version: String,
     #[serde(deserialize_with = "nullable")]
-    published: Option<u64>,
+    pub(super) published: Option<u64>,
     // Null means an observed source field was absent, never an unobserved
     // response. Missing fields are not accepted by this explicit schema.
     #[serde(deserialize_with = "nullable")]
-    deprecated: Option<bool>,
+    pub(super) deprecated: Option<bool>,
     #[serde(deserialize_with = "nullable")]
-    source_stable: Option<bool>,
+    pub(super) source_stable: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -106,7 +106,41 @@ pub(super) struct Summary {
     executable: bool,
 }
 
+impl Declaration {
+    pub(super) fn bind(
+        dep_type: String,
+        dep_name: String,
+        current_version: String,
+        source: SourceContext,
+        response: Response,
+    ) -> Self {
+        Self {
+            dep_type,
+            dep_name,
+            current_version,
+            source,
+            response,
+        }
+    }
+}
 impl Mode {
+    pub(super) fn from_joint(
+        basis: ReviewBasis,
+        declarations: Vec<Declaration>,
+        max_response_age_seconds: u64,
+    ) -> Self {
+        Self {
+            observed: Observed {
+                basis: basis.clone(),
+                declarations,
+            },
+            trusted: Trusted {
+                basis,
+                max_response_age_seconds,
+            },
+        }
+    }
+
     pub(super) fn normalize(&mut self, basis: &ReviewBasis) -> Result<(), String> {
         if self.observed.basis != *basis
             || self.trusted.basis != *basis

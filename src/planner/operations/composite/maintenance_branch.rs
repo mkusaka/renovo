@@ -410,3 +410,64 @@ mod tests {
         assert!(partition(&[json!({"matchManagers":["npm"],"automerge":true})]).is_err());
     }
 }
+
+pub(super) fn inspect_joint(
+    profile: Profile,
+    origin: Origin,
+    now: u64,
+    trusted: intent::Trusted,
+) -> Result<Report, String> {
+    let observed = Clock {
+        basis: profile.basis.clone(),
+        origin,
+        now,
+    };
+    inspect(Request {
+        schema: 1,
+        profile,
+        observed,
+        trusted,
+    })
+}
+
+impl Report {
+    pub(super) fn into_joint(self) -> super::joint_source::model::Stage {
+        use super::joint_source::model::{Member, Stage};
+        let p = self.proposal;
+        let flattened = if self.source_proposal {
+            vec![Member {
+                manager: p.manager,
+                file: p.package_file.into(),
+                dep_type: None,
+                name: None,
+                kind: p.update_type,
+                bucket: None,
+                current_value: None,
+                current_version: None,
+                current_digest: None,
+                release: None,
+                value: None,
+                digest: None,
+                pending: false,
+                pending_versions: vec![],
+                lockfile_update: false,
+                source_is_bump: false,
+                source_branch_name: p.branch_name.into(),
+                source_group_name: p.candidate_group,
+                source_group_slug: None,
+                source_file_replace_position: None,
+                source_automerge: p.source_automerge,
+                source_platform_automerge: p.source_platform_automerge,
+                source_automerge_type: p.source_automerge_type,
+                source_minimum_group_size: 1,
+            }]
+        } else {
+            vec![]
+        };
+        Stage {
+            lane: "maintenance",
+            complete: self.finite_maintenance_policy_complete,
+            flattened,
+        }
+    }
+}

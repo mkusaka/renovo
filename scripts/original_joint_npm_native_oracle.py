@@ -10,6 +10,7 @@ from original_full_raw_pin_native_oracle import native as raw_native, capture_ra
 from original_full_lifecycle_scope_oracle import capture
 from original_npm_source_branch_native_oracle import native as branch_native
 from original_npm_literal_preview_native_oracle import native as preview_native
+from original_joint_source_native_oracle import native as source_joint_native
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -25,6 +26,8 @@ def main():
         print(json.dumps({"ordinary_branch":branch},sort_keys=True),flush=True)
         preview=preview_native(a.root,a.public,a.binary,shared)
         print(json.dumps({"literal_preview":preview},sort_keys=True),flush=True)
+        joint=source_joint_native(a.root,a.public,a.binary,shared)
+        print(json.dumps({"supplied_source_joint":joint},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("joint original npm source/native comparison failed")
 if __name__=="__main__":main()

@@ -223,6 +223,13 @@ fn run() -> Result<(), String> {
                 .map_err(|_| error)?,
         );
     }
+    if command == Some("inspect-best-practices-original-source-joint") && args.len() == 1 {
+        let error = "invalid or unsupported original source joint review";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::composite::joint_source::inspect(
+            request,
+        )?);
+    }
     if command == Some("inspect-best-practices-original-npm-branch-stage") && args.len() == 1 {
         let error = "invalid or unsupported original ordinary npm branch stage";
         let request = snapshot(io::stdin().lock(), error)?;
