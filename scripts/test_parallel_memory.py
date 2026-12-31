@@ -57,6 +57,51 @@ class RealCapture(unittest.TestCase):
 
 
 class Rollup(unittest.TestCase):
+    def test_tail_observation_tracks_only_live_children_and_verifies_every_report(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        from parallel_memory import drain_until, observe_tail
+
+        reports = [f"report-{index}".encode() for index in range(4)]
+        cases = [(report, hashlib.sha256(report).digest()) for report in reports]
+        for drift in (False, True):
+            with self.subTest(drift=drift):
+                active = 4
+                children = []
+
+                def spawn(*_args, **_options):
+                    index = len(children)
+                    output = b"drift" if drift and index == 3 else reports[index]
+                    child = Mock(pid=100 + index, stdout=pipe_output(output))
+                    child.poll.side_effect = lambda: None if index < active else 0
+                    child.wait.return_value = 0
+                    children.append(child)
+                    return child
+
+                def drain(*args):
+                    nonlocal active
+                    drain_until(*args)
+                    active = max(active - 1, 0)
+
+                with patch("parallel_memory.subprocess.Popen", side_effect=spawn), \
+                        patch("parallel_memory.Path.samefile", return_value=True) as image, \
+                        patch("parallel_memory.Path.read_text", return_value="Rss: 20 kB\nPss: 12 kB\n"), \
+                        patch("parallel_memory.drain_until", side_effect=drain):
+                    if drift:
+                        with self.assertRaisesRegex(ValueError, "concurrent report drift"):
+                            observe_tail("binary", cases)
+                    else:
+                        self.assertEqual(observe_tail("binary", cases), {
+                            "by_active_count": {
+                                str(width): dict(complete_sweeps=1, sampled_peak_sum_rss_kib=20 * width,
+                                                 sampled_peak_sum_pss_kib=12 * width)
+                                for width in range(1, 5)
+                            }
+                        })
+                self.assertEqual(image.call_count, 10)
+                self.assertTrue(all(child.stdout.closed for child in children))
+                self.assertTrue(all(child.wait.called for child in children))
+
     def test_procfs_exit_race_does_not_hide_a_missing_executable(self):
         import errno
         import hashlib

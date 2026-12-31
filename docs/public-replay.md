@@ -36,6 +36,37 @@ revisions, changed bytes or incomplete downloads stop staging. No source
 scripts, Git hooks, package managers or workflow definitions from the
 public projects run. Staging is separate from the offline tests.
 
+## Opt-in pnpm workspace age replay
+
+This independent replay fetches six SHA-256-pinned manifest, marker and lock
+files into temporary storage. It uses the prepared pinned Renovate checkout
+and a trusted Renovo binary. No project code, package manager or install
+hook runs.
+
+```sh
+python3 -B scripts/public_pnpm_age.py "$RENOVATE" --binary target/release/renovo
+```
+
+For an offline run, add `--snapshot "$CODEX_SNAPSHOT"` with the same six files
+at their original relative paths. The script verifies each digest again.
+The [script inventory](../scripts/public_pnpm_age.py) lists the paths and
+hashes. These inputs are separate from the main staged corpus.
+
+Pinned Renovate reads Prettier 3.5.3 in the root importer and 3.6.2 in the SDK
+importer. Renovo accepts the ordinary grouping control on the original
+files, then refuses the same request when it adds `matchCurrentAge`. The
+original marker includes build and release-trust policy outside the native
+ownership grammar. Its lock also includes overrides and the SDK has a Git
+dependency. The bounded native age reader therefore cannot establish the
+required lock evidence on the original input. [Pinned public lock](https://github.com/mkusaka/codex/blob/78400f74817c2088c741a908b7b4102ef6671c67/pnpm-lock.yaml)
+
+A reduced replay keeps the original importer paths, Prettier declarations
+and matching lock records. It omits all other dependencies and workspace
+policy. Both engines agree on eight importer decisions at the one-day
+cutoff using synthetic candidate and timestamp inputs. Renovo retains
+`shared_resolution_disabled` for those groups. These decisions cover only the
+reduced graph and grant no shared lock write authority.
+
 ## Full offline replay
 
 The reference workflow passes the action history helper as the third

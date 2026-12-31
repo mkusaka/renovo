@@ -911,3 +911,26 @@ approvals and the checkout. The model cannot detect an intervening
 change away from and back to the same digest, or establish how a real
 filesystem handles a crash. The [Linux tests](../scripts/test_rehearse_activation.py)
 exercise the switch separately with injected failures.
+
+### Two sequential permit requests over the full unsigned range
+
+[The paired model](permit_pair.smt2) follows the arithmetic of
+`check_restoration` in [the Rust harness](kani.rs). A zero first request
+ends the sequence. A rejected first request creates no permit. An accepted
+first request dispatches before the optional second request. A blocked
+second request is cancelled. With two live permits either drop order is
+allowed.
+
+Each charge and capacity is bounded to the unsigned 64-bit range.
+Subtraction and refund use arithmetic modulo 2^64. Separate unbounded
+integer sums specify feasibility and conservation. Six queries check
+admission, queue status, live balance, cancellation, the intermediate
+refund and the final refund. Six controls include a pair that wrapping
+addition would admit incorrectly and a repeated refund that would lose
+the correct balance.
+
+Run `bash verification/models.sh` for the model and
+`bash verification/retry_replay.sh` for the concrete boundary cases
+against the actual Rust implementation. The arithmetic model abstracts
+the queue, permit identities and atomics. It does not discharge the
+combined Kani proof for Rust or cover overlapping dispatchers.

@@ -2378,3 +2378,19 @@ selector replacement reused a single pending link inode. After a fresh
 review the replacement consumed that link, and the rollback restored
 the earlier executable. This tests process exit on one host. Filesystem
 power loss, a production restart and a real signed dispatch remain open.
+
+### Paired permit and public workspace checks
+
+The bounded [paired permit model](../verification/permit_pair.smt2)
+adds six proof obligations and six witness queries. The nine local
+models passed all 50 obligations and 40 controls. The arithmetic model
+covers the stated two-reservation transitions with explicit unsigned
+wraparound. Longer queue histories remain open.
+
+The [public pnpm replay](public-replay.md#opt-in-pnpm-workspace-age-replay)
+resolved both pinned importers with the reference implementation.
+The original workspace stayed on hold for native age rules. Eight age
+decisions agreed on a reduced graph with synthetic publication times.
+The Python suite passed 685 tests. The [parallel observations](benchmark.md)
+include samples taken as shorter cases finish. A sparse overlap sample
+cannot establish a production memory ceiling.

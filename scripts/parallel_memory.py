@@ -140,6 +140,20 @@ def drain_until(selector, deadline, limit):
 
 
 def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
+    return _observe(binary, cases, output_limit, include_tail=False)
+
+
+def observe_tail(binary, cases, *, output_limit=OUTPUT_LIMIT):
+    """Sample aggregates by live child count, including after a child exits.
+
+    Each sweep reads procfs sequentially. Missing widths and time between
+    sweeps have no memory estimate, and exited children are not included.
+    This measures planner children only, without adding a resource gate.
+    """
+    return _observe(binary, cases, output_limit, include_tail=True)
+
+
+def _observe(binary, cases, output_limit, *, include_tail):
     if len(cases) != 4:
         raise ValueError("expected four audited plans")
     if type(output_limit) is not int or output_limit <= 0:
@@ -165,12 +179,18 @@ def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
             selector.register(child.stdout, selectors.EVENT_READ, capture)
             children.append(child)
             captures.append(capture)
-        samples = peak_pss = peak_rss = 0
+        widths = {}
         # Do not reap during a sweep. Discard any sweep spanning a child exit.
-        while time.monotonic() < deadline and all(c.poll() is None for c in children):
+        while time.monotonic() < deadline:
+            if include_tail:
+                active = [child for child in children if child.poll() is None]
+            else:
+                active = children if all(child.poll() is None for child in children) else []
+            if not active:
+                break
+            rows = []
             try:
-                rows = []
-                for child in children:
+                for child in active:
                     proc = Path("/proc") / str(child.pid)
                     if not (proc / "exe").samefile(binary):
                         raise ValueError("unexpected process image")
@@ -181,16 +201,32 @@ def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
                 reading_proc = error.filename in (str(proc / "exe"), str(proc / "smaps_rollup"))
                 if not reading_proc and not (isinstance(error, ProcessLookupError) and error.filename is None):
                     raise
-                break
-            except (OSError, ValueError):
-                if any(c.poll() is not None for c in children):
+                if not include_tail:
                     break
-                raise
-            if any(c.poll() is not None for c in children):
+                # Allow time for waitpid to observe this exit before the
+                # next sweep. An unavailable entry for a still-live child
+                # is an observation failure rather than a missing width.
+                sweep_end = min(deadline, time.monotonic() + 0.002)
+                drain_until(selector, sweep_end, output_limit)
+                time.sleep(max(0, sweep_end - time.monotonic()))
+                if child.poll() is None:
+                    raise
+                continue
+            except (OSError, ValueError):
+                if include_tail:
+                    exited = child.poll() is not None
+                else:
+                    exited = any(c.poll() is not None for c in children)
+                if not exited:
+                    raise
+                rows.clear()
+            if len(rows) == len(active) and not any(c.poll() is not None for c in active):
+                width = len(active)
+                samples, peak_rss, peak_pss = widths.get(width, (0, 0, 0))
+                widths[width] = (samples + 1, max(peak_rss, sum(row[0] for row in rows)),
+                                 max(peak_pss, sum(row[1] for row in rows)))
+            elif not include_tail:
                 break
-            samples += 1
-            peak_pss = max(peak_pss, sum(row[1] for row in rows))
-            peak_rss = max(peak_rss, sum(row[0] for row in rows))
             sweep_end = min(deadline, time.monotonic() + 0.002)
             drain_until(selector, sweep_end, output_limit)
             time.sleep(max(0, sweep_end - time.monotonic()))
@@ -202,8 +238,15 @@ def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
                 raise ValueError("planner failed")
             if capture.digest.digest() != digest:
                 raise ValueError("concurrent report drift")
-        if not samples:
+        if not widths:
             raise NoOverlappingSample("no complete overlapping sample")
+        if include_tail:
+            return {"by_active_count": {
+                str(width): dict(complete_sweeps=samples, sampled_peak_sum_rss_kib=peak_rss,
+                                 sampled_peak_sum_pss_kib=peak_pss)
+                for width, (samples, peak_rss, peak_pss) in sorted(widths.items())
+            }}
+        samples, peak_rss, peak_pss = widths[4]
         return dict(simultaneous_plans=4, complete_sweeps=samples,
                     sampled_peak_sum_pss_kib=peak_pss, sampled_peak_sum_rss_kib=peak_rss)
 

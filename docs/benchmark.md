@@ -1473,3 +1473,66 @@ and `candidate12` build passed all example limits with matching reports.
 The timing ranges overlap. These observations describe the four frozen
 public cases on one host. They do not establish a performance change or
 size a deployment.
+
+### Sample memory as planner children finish
+
+`observe_tail` keeps sampling after the first child exits. It checks
+all four reports and summarizes completed procfs sweeps by the number of
+children still running. Run the example from the repository root on Linux
+with the public shadow pairs already exported and the corpus already staged.
+Here `PUBLIC_SHADOW` is the 16-pair export directory and `SNAPSHOTS` is the
+staging root containing `corpus`.
+
+```sh
+PYTHONPATH=scripts python3 -B - "$CANDIDATE" "$PUBLIC_SHADOW" "$SNAPSHOTS/corpus" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+from compare import load, require
+from parallel_memory import audited, observe_tail
+from public_mixed_performance import PROJECTS, serial, snapshots
+from rollout_shadow import PUBLIC_SHADOW_PIN, bind, corpus, inventory
+from scale import dense_fixture, verify_dense
+from shadow import OUTPUT_LIMIT, audit_with_digest
+from workspace_scale import check_ownership, ownership
+
+binary, shadow, public = (Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+data, count, declarations = ownership("pnpm-age")
+cases = [
+    audited(binary, data, check_ownership, "pnpm-age", count, declarations),
+    audited(binary, dense_fixture(4096), verify_dense, 4096),
+]
+approval, pins = inventory(shadow, 65536, 2000)
+require(approval == {"cases": 16, "sha256": PUBLIC_SHADOW_PIN})
+pairs = corpus(shadow)
+try:
+    data, reference = next(pairs)
+finally:
+    pairs.close()
+require(bind(data, reference) == pins[0])
+report, digest = audit_with_digest(data, load(reference), str(binary), 3, 65536, 2000)
+require(report["differences"] == report["warnings"] == 0 and not report["over_budget"])
+cases.append((data, bytes.fromhex(digest)))
+go = snapshots(public, Path("fixtures/public-mixed-catalog.json"))[PROJECTS.index("trending")]
+digests, _ = serial(binary, (go,), 65536, 2000)
+cases.append((go, bytes.fromhex(digests[0])))
+for _ in range(5):
+    print(json.dumps(observe_tail(binary, cases, output_limit=OUTPUT_LIMIT), sort_keys=True))
+PY
+```
+
+Five local runs with `candidate15` produced these aggregates.
+
+| Active children | Complete sweeps | Largest sampled RSS sum (KiB) | Largest sampled PSS sum (KiB) |
+| ---: | ---: | ---: | ---: |
+| 4 | 6 | 16,772 | 7,684 |
+| 3 | 0 | — | — |
+| 2 | 29 | 24,268 | 16,858 |
+| 1 | 330 | 12,640 | 11,901 |
+
+A missing width means no complete sweep captured it. Reads are
+sequential and can miss brief peaks even while membership is stable.
+Sampled maxima can occur at different instants. Each sum includes only
+the active planner children, excluding launcher and system memory.
+This optional observation adds no release or activation gate.
