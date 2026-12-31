@@ -156,6 +156,7 @@ jobs:
           node_lts_schedule_conditions composite_review_conditions composite_bucket_conditions
           composite_raw_pin_floor_conditions composite_branch_membership_conditions composite_maintenance_conditions
           composite_replacement_conditions composite_action_member_conditions
+          composite_metadata_timestamp
           reviewed_stage_widths_and_ascii_byte reviewed_stage_mode_status held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims encoded_budget reservation_conservation refund_before_debit

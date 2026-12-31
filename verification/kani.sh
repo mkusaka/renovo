@@ -45,6 +45,7 @@ for harness in "$@"; do
         reviewed_stage_widths_and_ascii_byte|reviewed_stage_mode_status) source_file=reviewed_stage_conditions.rs ;;
         composite_replacement_conditions) source_file=composite_replacement.rs ;;
         composite_action_member_conditions) source_file=composite_action.rs ;;
+        composite_metadata_timestamp) source_file=composite_metadata.rs ;;
         merge_intent_members) source_file=merge_intent.rs ;;
         lifecycle_policy_restriction) source_file=repository_policy.rs ;;
         abandonment_measurement) source_file=abandonment_condition.rs ;;
@@ -107,14 +108,15 @@ for harness in "$@"; do
                 sha256sum "project/$counter"
             done
             cp "$root/verification/$source_file" project/verification/ ;;
-        composite_bucket.rs|composite_raw_pin.rs|composite_branch_gate.rs|composite_maintenance.rs|composite_replacement.rs|composite_action.rs)
+        composite_bucket.rs|composite_raw_pin.rs|composite_branch_gate.rs|composite_maintenance.rs|composite_replacement.rs|composite_action.rs|composite_metadata.rs)
             case "$source_file" in
                 composite_bucket.rs) counter=src/planner/operations/composite/bucket.rs ;;
                 composite_raw_pin.rs) counter=src/planner/operations/composite/raw_pin/condition.rs ;;
                 composite_branch_gate.rs) counter=src/planner/operations/composite/branch_scope/gate.rs ;;
                 composite_maintenance.rs) counter=src/planner/operations/composite/maintenance_branch/condition.rs ;;
                 composite_replacement.rs) counter=src/planner/operations/composite/replacement_stage/condition.rs ;;
-                *) counter=src/planner/operations/composite/action_stage/condition.rs ;;
+                composite_action.rs) counter=src/planner/operations/composite/action_stage/condition.rs ;;
+                *) counter=src/planner/operations/composite/metadata_stage/condition.rs ;;
             esac
             mkdir -p "project/$(dirname "$counter")"
             cp "$root/$counter" "project/$counter"
@@ -215,8 +217,8 @@ for harness in "$@"; do
           "$source_file" == composite_bucket.rs || "$source_file" == composite_raw_pin.rs ||
           "$source_file" == composite_branch_gate.rs || "$source_file" == composite_maintenance.rs ||
           "$source_file" == reviewed_stage_conditions.rs ||
-
-          "$source_file" == composite_replacement.rs || "$source_file" == composite_action.rs ]]; then
+          "$source_file" == composite_replacement.rs || "$source_file" == composite_action.rs ||
+          "$source_file" == composite_metadata.rs ]]; then
         environment=(env RUSTFLAGS=--edition=2024)
     fi
     timeout --kill-after=5s 600s "${environment[@]}" kani-driver "verification/$source_file" \

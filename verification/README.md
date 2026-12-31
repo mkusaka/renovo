@@ -2716,3 +2716,41 @@ docs-only follow-up proves focused native142/142, Clippy, fixed pnpm
 rehearsals on five cases (three observed four-path candidates, two
 observed two-path candidates). It does not claim actual exhaustive
 N=66 workspace exercise or general dependency graph resolution.
+
+### Composite metadata timestamp bounds (production direct)
+
+The native-verified production include
+`src/planner/operations/composite/metadata_stage/condition.rs` at C's
+fixed commit `abf16110d2fc1779acc25438fa2ec905a0f340cfdbd57591c4f7d9f1a9d98fb3`
+SHA-256 `eea72ae84858491bf3f6b8aaae1c4d16a43a354ab5693dcd0c1460825b19cd08`
+is directly included by [the new harness](composite_metadata.rs),
+SHA-256 `aa614624a698c7196498a979c479f6e112eb47b8353754271f3157894435e749`.
+Its native source independently passed 601/601 with 13 documented
+skips and Clippy, and actual fixed source/native 240 + 34 + 19 decisions.
+The exact official Rust1.101 standalone compile/test exercised both
+production and independent concrete tests, 2/2 success.
+
+Kani0.69.0/CBMC6.11.0 using the SHA-checked official archive and exact
+pinned beta compiler, `composite_metadata_timestamp` unwind2,
+**0/8 failed**, success rc0, solver0.21108663s. Over arbitrary full-width
+u64 now/ts, a valid timestamp is strictly later than the millennium
+and no later than now or strictly below the next-day upper boundary,
+with independent widened arithmetic. The lower and representable
+upper equality boundaries are excluded, while u64::MAX after
+millennium at the maximum clock remains valid without overflow.
+This is an arithmetic/predicate claim only, not proof of release
+provenance, metadata completeness, timestamp authenticity, or repository
+execution.
+
+[Exact successful console](evidence/composite-metadata-timestamp.log.gz)
+is deterministic gzip of the original log bytes, decompressed SHA-256
+`d50f71c8db1323cc1d936c2778072b6e0169c75c90f101ae64fae0f04e7ea6db`.
+The first local wrapper invocation omitted the explicit already-pinned
+archive environment and was stopped before the actual solver; no result
+is claimed from that setup attempt. The independent bounded four-row
+first-maximum/fallback check has concrete tests but was not attempted
+symbolically in this short slot; `composite_metadata_bounded_fold`
+remains unregistered and unproved. The new CI list includes only
+the independently successful timestamp harness, and retry replay
+includes the concrete tests. The existing production feature source
+above is required at composition and is not duplicated by this proof.
