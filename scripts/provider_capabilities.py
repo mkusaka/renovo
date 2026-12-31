@@ -32,11 +32,11 @@ LOCK = {
     "bun": ("lockfile.md", "verified Bun graph/leaf profiles"),
     "cargo": ("lockfile.md", "offline Cargo worker and selected graph checks"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
-    "gomod": ("go-leaf-local-branch.md", "verified Go checksum history and exact reviewed local leaf branch; generic stage/restore and workspace held"),
+    "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
     "pip_requirements": ("lockfile.md", "reviewed pip hash-set preview and original hash controls; general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal and direct lock guard; registry and additional module scopes held"),
-    "nuget": ("nuget.md", "explicit single-project reviewed leaf local branch and receipt-bound recovery; bounded graph-preserving lock verification; generic stage/restore held"),
+    "nuget": ("nuget.md", "explicit single-project reviewed leaf branch, recovery and stage observation; graph-preserving verified local branch; generic stage/restore held"),
 }
 
 # The enum is deliberately small. Other pinned versioning modules require

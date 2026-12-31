@@ -51,15 +51,27 @@ not a generic manifest-only bypass.
 
 Generic `stage-check` and `restore-local` still hold Go artifact changes;
 local withdrawal remains available and its durable recovery ref prevents
-a subsequent ordinary repeat from re-creating the branch. A future
-explicit receipt-bound recovery or actual remote stage needs its own
-independent authorization and verification.
+a subsequent ordinary repeat from re-creating the branch. The separately
+typed `restore-go-leaf-sums GROUP BASE_SHA TREE COMMIT` re-verifies the
+complete original leaf receipt and restores only the exact recovered
+local candidate. It requires current HEAD, the exact direct recovery
+ref and no live competing candidate (including symbolic aliases),
+the actual tree and sole parent, and the unchanged reviewed committed
+roster. The complete raw diff must equal the expected modified paths
+with unchanged regular-file modes, and both candidate blobs must equal
+the sealed independently reconstructed pair. That includes an unchanged
+sum when all new checksums already existed. The existing atomic
+HEAD/recovery/direct-branch ref transaction completes the local restore;
+generic recovery and remote staging authority are not expanded.
+The exact restored candidate can again be inspected by the separate
+[read-only reviewed stage check](reviewed-local-stage.md), but actual
+remote stage still requires independent authorization and verification.
 
 ## Reproducible boundary comparison
 
 ```sh
 python3 -B scripts/go_leaf_oracle.py --go /trusted/go/bin/go \
-  --binary target/release/renovo --branch
+  --binary target/release/renovo --branch --restore --stage-check
 ```
 
 The fixture independently uses the fixed official Go SDK 1.27.5, a
@@ -69,7 +81,9 @@ mode compares four SHA-1/SHA-256 disposable Git layouts against the
 existing independently produced manifest and checksum pairs, checks the
 exact committed bytes, same-commit retries, dirty index/worktree
 preservation, generic stage and restore holds, and withdrawal/recovery
-behavior. It then independently replays the actual Go module commands
+behavior. The optional receipt-bound recovery also inspects the exact
+restored candidate, repeats its same commit and verifies generic stage
+remains held. It independently replays the actual Go module commands
 against the exact committed result in a fresh local-only directory
 and requires no resulting manifest or checksum changes. The historic
 pre-existing-target case checks the valid unchanged sum and one-file
@@ -103,3 +117,28 @@ files, extra modules, foreign sources, path aliases, nonregular entries
 and wrong base/receipt/committed bytes, with staged and dirty state
 preserved. This is local branch/receipt evidence, not external stage,
 general Go graph or package execution evidence.
+
+### Explicit Go recovery verification
+
+The later exact native source `fbc7bba1` coexists with the receipt-bound
+local stage check and reviewed graph-preserving NuGet branch. Fresh
+official Rust 1.101.0 focused Nextest passed 96/96 across thirteen
+binaries (548 filtered/historical skips); focused all-feature Clippy,
+formatting and diff checks passed. Native debug SHA-256 was
+`2968e22a0936a0ad300fa217eef41add7da6cf8eff2d5341505b5be3cd3cd8cc`.
+
+The actual official Go 1.27.5 `--branch --stage-check --restore`
+replay retained the four independent/native/frozen pair comparisons,
+four exact branches and fresh committed verification repeats, same
+commit retries, history preservation and one unchanged sum result.
+All four live reviewed stage checks succeeded (one with the unchanged
+sum), all four withdrawn reviewed checks and ordinary republish
+attempts held, and all four explicit receipt-bound recoveries restored
+exactly the selected prior commit. Each restored candidate passed
+reviewed stage again, the generic stage still held, and each local
+branch retry returned that same commit. All four generic restores of
+the withdrawn candidates had held before explicit recovery. The old
+root and separate tidy controls also remained intact. Native tests
+hold wrong receipt, stale HEAD, incorrect tree/parent/mode/content,
+missing/extra changes and conflicting/symbolic recovery refs. This
+does not enable remote staging or general Go resolution.

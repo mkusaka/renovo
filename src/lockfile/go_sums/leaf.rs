@@ -522,3 +522,38 @@ pub fn branch(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value,
     let published = crate::git::create_go_leaf_branch(base, &proposal).map_err(|_| ERROR)?;
     serde_json::to_value(published).map_err(|_| ERROR)
 }
+
+/// Read-only inspection of a live local candidate against the complete
+/// leaf receipt. Even a valid result grants no generic staging authority.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Go reviewed local stage check failed";
+    let proposal = checked(input, name, base)?;
+    let files =
+        crate::git::check_go_leaf_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(
+        serde_json::json!({"files":files,"tree":tree,"commit":commit,"revision":base,
+        "reviewed_only":true,"remote_stage":false}),
+    )
+}
+
+/// Recheck the original sealed receipt and exact recovered candidate before
+/// restoring only its local content-addressed branch. The generic recovery
+/// policy and remote stage authority remain unchanged.
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Go leaf restoration failed";
+    let proposal = checked(input, name, base)?;
+    crate::git::restore_go_leaf(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
+}

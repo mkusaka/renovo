@@ -2762,3 +2762,21 @@ resource digests and the complete response roster; no network or
 publication authority. See [Maven review](maven-review.md). The
 production implementation, source oracle and tests remained
 byte-identical in the subsequent integration. Hosted gate pending.
+
+The next independent verified-artifact slice preserves the E source
+and exact local-only authority separation. A fresh dedicated official
+target compiled the three proposal/branch families and passed 96/96
+selected tests with focused Clippy, then froze native binary SHA-256
+`2968e22a0936a0ad300fa217eef41add7da6cf8eff2d5341505b5be3cd3cd8cc`.
+The fixed .NET SDK 10.0.405 verified four reviewed NuGet leaf stage
+observations and restored observations, four new graph-preserving
+local candidate branch pairs with independent frozen restores, retry
+and withdrawal, and a changed-topology hold. Fixed Go 1.27.5 verified
+four receipt-bound stage observations and local restores, including
+the unchanged historical sum case, with generic authority held.
+No remote stage, generic restore or wider solver grant is introduced.
+The existing named independent SDK gates are extended to cover the
+new modes; this integrated candidate's hosted checks remain separate.
+See [reviewed local stage](reviewed-local-stage.md),
+[Go reviewed scope](go-leaf-local-branch.md) and
+[NuGet graph branches](nuget-graph-local-branch.md).

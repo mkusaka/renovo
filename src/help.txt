@@ -73,6 +73,8 @@ Preview and verification
   review-digest
   review-docker-digest
   stage-check BASE TREE COMMIT
+  stage-check-go-leaf-sums GROUP BASE TREE COMMIT
+  stage-check-nuget-lock GROUP BASE TREE COMMIT
   verify-bun GROUP BASE_SHA
   verify-bun-graph
   verify-bundler
@@ -136,6 +138,7 @@ Local Git writes
   branch-npm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
   branch-npm-update GROUP BASE_SHA
   branch-npm-verified GROUP BASE_SHA
+  branch-nuget-graph GROUP BASE_SHA
   branch-nuget-lock GROUP BASE_SHA
   branch-pip-hashes GROUP BASE_SHA
   branch-pnpm GROUP BASE_SHA
@@ -146,6 +149,7 @@ Local Git writes
   branch-yarn GROUP BASE_SHA
   branch-yarn-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
   migrate-branch PATH BASE_SHA
+  restore-go-leaf-sums GROUP BASE_SHA TREE COMMIT
   restore-local BASE TREE COMMIT
   restore-nuget-lock GROUP BASE_SHA TREE COMMIT
   withdraw-local BASE TREE COMMIT

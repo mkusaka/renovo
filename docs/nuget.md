@@ -353,7 +353,10 @@ unchanged. A change of topology, a new transitive version, a central
 package-version graph or a multi-target lock needs a separate restore
 and review. A direct-wins NuGet warning is not permission to relax the
 incoming constraint gate. This mode is not a general-purpose resolver
-and cannot create a Git branch or publish a PR.
+and the read-only verifier cannot create a Git branch or publish a PR.
+The separate [explicit reviewed local graph branch](nuget-graph-local-branch.md)
+requires the same sealed graph receipt and full committed project
+layout; it does not grant generic stage or recovery authority.
 
 The independent graph fixture includes a direct package, two transitive
 levels, a different version requiring a new transitive resolution,

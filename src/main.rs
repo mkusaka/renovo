@@ -438,6 +438,7 @@ fn run() -> Result<(), String> {
                     | "branch-nuget-lock"
                     | "verify-terraform-provider-lock"
                     | "verify-nuget-graph"
+                    | "branch-nuget-graph"
                     | "verify-go-leaf-sums"
                     | "branch-go-leaf-sums"
                     | "verify-swift-lock"
@@ -539,6 +540,9 @@ fn run() -> Result<(), String> {
             Some("verify-nuget-graph") => {
                 output(&renovo::lockfile::nuget::graph::verify(&bytes, name, base)?)
             }
+            Some("branch-nuget-graph") => {
+                output(&renovo::lockfile::nuget::graph::branch(&bytes, name, base)?)
+            }
             Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
                 &bytes,
                 name,
@@ -614,7 +618,16 @@ fn run() -> Result<(), String> {
             &planner::migrate::create_branch(path, base).map_err(|_| "migration branch failed")?,
         );
     }
-    if command == Some("restore-nuget-lock") && args.len() == 5 {
+    if matches!(
+        command,
+        Some(
+            "restore-nuget-lock"
+                | "restore-go-leaf-sums"
+                | "stage-check-nuget-lock"
+                | "stage-check-go-leaf-sums"
+        )
+    ) && args.len() == 5
+    {
         let name = args[1].to_str().ok_or("invalid group")?;
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
         let mut bytes = zeroize::Zeroizing::new(Vec::new());
@@ -626,13 +639,22 @@ fn run() -> Result<(), String> {
         if bytes.len() > LIMIT {
             return Err("oversized transaction".into());
         }
-        return output(&renovo::lockfile::nuget::restore(
-            &bytes,
-            name,
-            arg(2)?,
-            arg(3)?,
-            arg(4)?,
-        )?);
+        let (base, tree, commit) = (arg(2)?, arg(3)?, arg(4)?);
+        return output(&match command {
+            Some("restore-nuget-lock") => {
+                renovo::lockfile::nuget::restore(&bytes, name, base, tree, commit)
+            }
+            Some("restore-go-leaf-sums") => {
+                renovo::lockfile::go_sums::leaf::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-nuget-lock") => {
+                renovo::lockfile::nuget::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-go-leaf-sums") => {
+                renovo::lockfile::go_sums::leaf::stage_check(&bytes, name, base, tree, commit)
+            }
+            _ => return Err("invalid command".into()),
+        }?);
     }
     if matches!(command, Some("withdraw-local" | "restore-local")) && args.len() == 4 {
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");

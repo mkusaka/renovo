@@ -142,7 +142,7 @@ def scenarios():
            {NESTED: project(OLD), **shadow}, {NESTED: project(NEW), **shadow})
 
 
-def branch_replay(root, binary, label, request, after, project_file, lock_path, *, reviewed_restore=False):
+def branch_replay(root, binary, label, request, after, project_file, lock_path, *, reviewed_restore=False, reviewed_stage=False):
     # A separate disposable committed input roster. No generated SDK obj,
     # package cache, feed config or external source is placed in the Git tree.
     directory = root / label
@@ -198,8 +198,15 @@ def branch_replay(root, binary, label, request, after, project_file, lock_path, 
     require(repeat["created"] is False and repeat["commit"] == commit)
     require(git("status", "--porcelain") == original_status and git("write-tree") == original_tree
             and git("rev-parse", "HEAD") == base)
+    if reviewed_stage:
+        checked=native(["stage-check-nuget-lock","leaf",base,tree,commit],body)
+        require(checked==dict(files=2,tree=tree,commit=commit,revision=base,
+                              reviewed_only=True,remote_stage=False))
     native(["stage-check", base, tree, commit], hold=b"renovo: remote state differs from approval\n")
     require(native(["withdraw-local", base, tree, commit])["restored"] is False)
+    if reviewed_stage:
+        native(["stage-check-nuget-lock","leaf",base,tree,commit],body,
+               hold=b"renovo: NuGet reviewed local stage check failed\n")
     native(["restore-local", base, tree, commit], hold=b"renovo: NuGet lock verification required\n")
     require(git("rev-parse", f"refs/renovo/recovery/{base}/{tree}") == commit)
     require(git("status", "--porcelain") == original_status and git("write-tree") == original_tree
@@ -209,6 +216,10 @@ def branch_replay(root, binary, label, request, after, project_file, lock_path, 
         require(restored == dict(restored=True, commit=commit))
         require(git("rev-parse", f"refs/heads/renovo/{base}/{tree}") == commit)
         require(f"refs/renovo/recovery/{base}/{tree}" not in git("show-ref"))
+        if reviewed_stage:
+            checked=native(["stage-check-nuget-lock","leaf",base,tree,commit],body)
+            require(checked==dict(files=2,tree=tree,commit=commit,revision=base,
+                                  reviewed_only=True,remote_stage=False))
         native(["stage-check", base, tree, commit], hold=b"renovo: remote state differs from approval\n")
         again = native(["branch-nuget-lock", "leaf", base], body)
         require(again["created"] is False and again["commit"] == commit)
@@ -217,7 +228,7 @@ def branch_replay(root, binary, label, request, after, project_file, lock_path, 
     return candidate
 
 
-def replay(root, dotnet, binary, *, branch=False, reviewed_restore=False):
+def replay(root, dotnet, binary, *, branch=False, reviewed_restore=False, reviewed_stage=False):
     require(not reviewed_restore or branch)
     env, config, packages = prepare(root, dotnet)
     for number, (project_file, lock_path, before_input, after_input) in enumerate(scenarios()):
@@ -267,7 +278,7 @@ def replay(root, dotnet, binary, *, branch=False, reviewed_restore=False):
                hold=b"renovo: invalid NuGet leaf transaction\n")
         if branch:
             candidate = branch_replay(root, binary, prefix + "-git", request, after, project_file, lock_path,
-                                      reviewed_restore=reviewed_restore)
+                                      reviewed_restore=reviewed_restore, reviewed_stage=reviewed_stage)
             require(restore(root, dotnet, env, config, prefix + "-branch-frozen", candidate,
                             lock_path, locked=True, project_file=project_file) == after)
     result = dict(sdk=SDK, independent_locks=8, byte_matches=4, frozen_restores=4, holds=8)
@@ -276,6 +287,10 @@ def replay(root, dotnet, binary, *, branch=False, reviewed_restore=False):
                       generic_stage_holds=4, local_withdrawals=4, generic_restore_holds=4)
     if reviewed_restore:
         result.update(reviewed_local_restores=4, restored_stage_holds=4, restored_commit_retries=4)
+    if reviewed_stage:
+        result.update(reviewed_local_stage_checks=4, withdrawn_reviewed_stage_holds=4)
+        if reviewed_restore:
+            result.update(restored_reviewed_stage_checks=4)
     return result
 
 
@@ -285,12 +300,13 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--branch", action="store_true", help="also check the explicit reviewed local branch")
     parser.add_argument("--restore", action="store_true", help="also check exact receipt-bound local restore (requires --branch)")
+    parser.add_argument("--stage-check", action="store_true", help="also check exact receipt-bound local stage observation (requires --branch)")
     args = parser.parse_args()
-    if args.restore and not args.branch:
-        parser.error("--restore requires --branch")
+    if (args.restore or args.stage_check) and not args.branch:
+        parser.error("--restore or --stage-check requires --branch")
     try:
         with tempfile.TemporaryDirectory() as root:
-            result = replay(Path(root), args.dotnet.resolve(strict=True), args.binary.resolve(strict=True), branch=args.branch, reviewed_restore=args.restore)
+            result = replay(Path(root), args.dotnet.resolve(strict=True), args.binary.resolve(strict=True), branch=args.branch, reviewed_restore=args.restore, reviewed_stage=args.stage_check)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "NuGet leaf replay failed\n")

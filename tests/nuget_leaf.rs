@@ -439,6 +439,20 @@ fn unknown_or_uncontained_msbuild_paths_and_unreviewed_controls_hold() {
     held(root.path(), &no_restore);
 }
 
+fn invoke_no_input(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap()
+}
+
 fn git_bytes(root: &Path, args: &[&str]) -> Vec<u8> {
     let output = Command::new("git")
         .current_dir(root)
@@ -601,20 +615,30 @@ fn explicit_leaf_branches_bind_complete_committed_proposals_and_preserve_worktre
         assert_eq!(git(root, &["status", "--porcelain"]), status);
         assert_eq!(git(root, &["write-tree"]), index);
         assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
-        let stage = invoke(root, &["stage-check", &base, &tree, commit], &json!({}));
+        let reviewed = ok(invoke(
+            root,
+            &["stage-check-nuget-lock", "trial", &base, &tree, commit],
+            &input,
+        ));
+        assert_eq!(
+            reviewed,
+            json!({"files":2,"revision":base,"tree":tree,"commit":commit,
+                                    "reviewed_only":true,"remote_stage":false})
+        );
+        let stage = invoke_no_input(root, &["stage-check", &base, &tree, commit]);
         assert_eq!(stage.status.code(), Some(1));
         assert!(stage.stdout.is_empty());
         assert_eq!(
             stage.stderr,
             b"renovo: remote state differs from approval\n"
         );
-        let withdraw = ok(invoke(
+        let withdraw = ok(invoke_no_input(
             root,
             &["withdraw-local", &base, &tree, commit],
-            &json!({}),
         ));
         assert_eq!(withdraw["restored"], false);
-        let restore = invoke(root, &["restore-local", &base, &tree, commit], &json!({}));
+        stage_held(root, &input, &base, &tree, commit, STAGE_HOLD);
+        let restore = invoke_no_input(root, &["restore-local", &base, &tree, commit]);
         assert_eq!(restore.status.code(), Some(1));
         assert!(restore.stdout.is_empty());
         assert_eq!(
@@ -645,7 +669,17 @@ fn explicit_leaf_branches_bind_complete_committed_proposals_and_preserve_worktre
             commit
         );
         assert!(!git(root, &["show-ref"]).contains(&format!("refs/renovo/recovery/{base}/{tree}")));
-        let stage = invoke(root, &["stage-check", &base, &tree, commit], &json!({}));
+        let reviewed = ok(invoke(
+            root,
+            &["stage-check-nuget-lock", "trial", &base, &tree, commit],
+            &input,
+        ));
+        assert_eq!(
+            reviewed,
+            json!({"files":2,"revision":base,"tree":tree,"commit":commit,
+                                    "reviewed_only":true,"remote_stage":false})
+        );
+        let stage = invoke_no_input(root, &["stage-check", &base, &tree, commit]);
         assert_eq!(stage.status.code(), Some(1));
         assert!(stage.stdout.is_empty());
         assert_eq!(
@@ -795,10 +829,9 @@ fn explicit_restore_requires_fresh_receipts_actual_recovery_identity_and_base() 
     let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
     // No recovery ref yet. An explicit restore cannot replace an existing branch.
     restore_held(root, &input, &base, &tree, commit, RESTORE_HOLD);
-    ok(invoke(
+    ok(invoke_no_input(
         root,
         &["withdraw-local", &base, &tree, commit],
-        &json!({}),
     ));
     for (pointer, value) in [
         ("/trusted/0/leaf", json!(false)),
@@ -887,6 +920,10 @@ fn explicit_restore_refuses_extra_missing_mode_changed_or_different_candidate_by
                 ],
             )
         };
+        let live = format!("refs/heads/renovo/{base}/{tree}");
+        git(root, &["update-ref", &live, &commit]);
+        stage_held(root, &input, &base, &tree, &commit, STAGE_HOLD);
+        git(root, &["update-ref", "-d", &live, &commit]);
         git(
             root,
             &[
@@ -901,4 +938,91 @@ fn explicit_restore_refuses_extra_missing_mode_changed_or_different_candidate_by
             "{mode}"
         );
     }
+}
+
+const STAGE_HOLD: &[u8] = b"renovo: NuGet reviewed local stage check failed\n";
+
+fn stage_held(root: &Path, input: &Value, base: &str, tree: &str, commit: &str, diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let result = invoke(
+        root,
+        &["stage-check-nuget-lock", "trial", base, tree, commit],
+        input,
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(result.stderr, diagnostic);
+    assert!(result.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
+#[test]
+fn reviewed_stage_check_requires_live_exact_ref_fresh_receipts_and_current_head() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut input = request(None);
+    let base = initialize(root, &mut input, "sha256");
+    let branch = ok(invoke(root, &["branch-nuget-lock", "trial", &base], &input));
+    let commit = branch["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    let successful = || {
+        ok(invoke(
+            root,
+            &["stage-check-nuget-lock", "trial", &base, &tree, commit],
+            &input,
+        ))
+    };
+    assert_eq!(successful()["remote_stage"], false);
+    for (pointer, value) in [
+        ("/trusted/0/leaf", json!(false)),
+        ("/trusted/0/content_hash", json!("invalid")),
+        ("/archives/0/nupkg_base64", json!("UEsDBA==")),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut bad = input.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        stage_held(root, &bad, &base, &tree, commit, RECEIPT_HOLD);
+    }
+    stage_held(root, &input, &base, &base, commit, STAGE_HOLD);
+    stage_held(root, &input, &base, &tree, &base, STAGE_HOLD);
+    stage_held(root, &input, &base, "HEAD", commit, STAGE_HOLD);
+    stage_held(
+        root,
+        &input,
+        &base,
+        &tree,
+        &"0".repeat(base.len()),
+        STAGE_HOLD,
+    );
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    git(root, &["update-ref", &recovery, commit]);
+    stage_held(root, &input, &base, &tree, commit, STAGE_HOLD);
+    git(root, &["update-ref", "-d", &recovery, commit]);
+    // Even a resolving symbolic candidate alias or a dangling symbolic
+    // recovery name is not the required single direct live ref.
+    let live = format!("refs/heads/renovo/{base}/{tree}");
+    let alias = "refs/heads/fixture-stage-alias";
+    git(root, &["update-ref", alias, commit]);
+    git(root, &["update-ref", "-d", &live, commit]);
+    git(root, &["symbolic-ref", &live, alias]);
+    stage_held(root, &input, &base, &tree, commit, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &live]);
+    git(root, &["update-ref", &live, commit]);
+    git(root, &["update-ref", "-d", alias, commit]);
+    git(
+        root,
+        &["symbolic-ref", &recovery, "refs/heads/absent-recovery"],
+    );
+    stage_held(root, &input, &base, &tree, commit, STAGE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &recovery]);
+    assert_eq!(successful()["files"], 2);
+    // A correct tree/commit from an old HEAD is not an approval at the
+    // new committed base, even though its content-addressed branch exists.
+    write(root, "README.md", "later base\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "later"]);
+    stage_held(root, &input, &base, &tree, commit, STAGE_HOLD);
 }

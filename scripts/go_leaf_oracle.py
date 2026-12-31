@@ -173,7 +173,7 @@ def observe(root, go, proxy, label, manifest, sums=None, tidy=False):
     return result
 
 
-def branch_replay(root, go, proxy, binary, case, index):
+def branch_replay(root, go, proxy, binary, case, index, *, reviewed_stage=False, reviewed_restore=False):
     """Create only a local disposable candidate; generic stage/restore remain held."""
     repo = root / ("branch-" + case["name"])
     repo.mkdir()
@@ -239,18 +239,37 @@ def branch_replay(root, go, proxy, binary, case, index):
     # fresh local-only cache. No Git checkout of proposed code occurs.
     frozen=observe(root,go,proxy,"branch-frozen-"+case["name"],candidate[manifest],candidate[lock])
     require(frozen==dict(mod=candidate[manifest],sums=candidate[lock]))
+    if reviewed_stage:
+        checked=native(["stage-check-go-leaf-sums","go-leaf",base,tree,commit],request)
+        require(checked==dict(files=len(changed),revision=base,tree=tree,commit=commit,
+                              reviewed_only=True,remote_stage=False))
     native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
     withdrawn=native(["withdraw-local",base,tree,commit])
     require(withdrawn["restored"] is False)
+    if reviewed_stage:
+        native(["stage-check-go-leaf-sums","go-leaf",base,tree,commit],request,
+               hold=b"renovo: Go reviewed local stage check failed\n")
     native(["restore-local",base,tree,commit],hold=b"renovo: Go module artifact verification required\n")
     require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}").decode().strip()==commit)
     native(["branch-go-leaf-sums","go-leaf",base],request,hold=b"renovo: Go leaf branch publication failed\n")
+    if reviewed_restore:
+        restored=native(["restore-go-leaf-sums","go-leaf",base,tree,commit],request)
+        require(restored==dict(restored=True,commit=commit))
+        require(git("rev-parse",f"refs/heads/renovo/{base}/{tree}").decode().strip()==commit)
+        require(f"refs/renovo/recovery/{base}/{tree}" not in git("show-ref").decode())
+        if reviewed_stage:
+            checked=native(["stage-check-go-leaf-sums","go-leaf",base,tree,commit],request)
+            require(checked==dict(files=len(changed),revision=base,tree=tree,commit=commit,
+                                  reviewed_only=True,remote_stage=False))
+        native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+        repeated=native(["branch-go-leaf-sums","go-leaf",base],request)
+        require(repeated["created"] is False and repeated["commit"]==commit)
     require(git("status","--porcelain")==status and git("write-tree")==index_tree
             and git("rev-parse","HEAD").decode().strip()==base)
     return len(changed)==1
 
 
-def replay(root, go, binary=None, *, branch=False):
+def replay(root, go, binary=None, *, branch=False, reviewed_stage=False, reviewed_restore=False):
     version = subprocess.run([go, "version"], cwd=root, env={"GOTOOLCHAIN": "local"},
                              check=True, capture_output=True, timeout=20)
     require(version.stdout.decode().split()[2] == SDK)
@@ -300,13 +319,21 @@ def replay(root, go, binary=None, *, branch=False):
     metrics.update(native_byte_matches=4, native_verified_repeats=4, ordinary_holds=4,
                    empty_replans=4, stale_holds=4, complete_sums=4)
     if branch:
-        unchanged_sums=sum(branch_replay(root,go,proxy,binary,case,index)
+        unchanged_sums=sum(branch_replay(root,go,proxy,binary,case,index,reviewed_stage=reviewed_stage,reviewed_restore=reviewed_restore)
                            for index,case in enumerate(fixtures))
         require(unchanged_sums==1)
         metrics.update(reviewed_local_branches=4, branch_exact_pairs=4, same_commit_retries=4,
                        branch_frozen_repeats=4, unchanged_sum_branches=unchanged_sums,
                        generic_stage_holds=4, withdrawals=4, generic_restore_holds=4,
                        withdrawn_republish_holds=4)
+        if reviewed_stage:
+            metrics.update(reviewed_local_stage_checks=4,withdrawn_reviewed_stage_holds=4,
+                           unchanged_sum_stage_checks=unchanged_sums)
+        if reviewed_restore:
+            metrics.update(reviewed_local_restores=4,restored_generic_stage_holds=4,
+                           restored_same_commit_retries=4)
+            if reviewed_stage:
+                metrics.update(restored_reviewed_stage_checks=4)
     return metrics
 
 
@@ -315,14 +342,18 @@ def main():
     parser.add_argument("--go", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--branch", action="store_true", help="also compare explicit reviewed local Git branches")
+    parser.add_argument("--stage-check", action="store_true", help="also compare read-only reviewed local candidates")
+    parser.add_argument("--restore", action="store_true", help="also compare exact receipt-bound local Go recovery")
     args = parser.parse_args()
     if args.branch and args.binary is None:
         parser.error("--branch requires --binary")
+    if (args.stage_check or args.restore) and not args.branch:
+        parser.error("--stage-check or --restore requires --branch")
     try:
         require(load(CAPTURE.read_bytes()) == fixture_document())
         with tempfile.TemporaryDirectory() as directory:
             result = replay(Path(directory), args.go.resolve(strict=True),
-                            args.binary.resolve(strict=True) if args.binary else None, branch=args.branch)
+                            args.binary.resolve(strict=True) if args.binary else None, branch=args.branch, reviewed_stage=args.stage_check, reviewed_restore=args.restore)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Go leaf checksum replay failed\n")

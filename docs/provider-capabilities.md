@@ -67,7 +67,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
-| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [verified Go checksum history and exact reviewed local leaf branch; generic stage/restore and workspace held](go-leaf-local-branch.md) |
+| gomod | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go, golang-version | go, golang-version | [verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held](go-leaf-local-branch.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
 | haskell-cabal | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hackage | None recorded | Unclassified |
@@ -96,7 +96,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and lock-only reviews, shared pnpm local branch and bounded Yarn preview](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf local branch and receipt-bound recovery; bounded graph-preserving lock verification; generic stage/restore held](nuget.md) |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf branch, recovery and stage observation; graph-preserving verified local branch; generic stage/restore held](nuget.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |

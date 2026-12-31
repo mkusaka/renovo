@@ -3,6 +3,7 @@ import argparse
 import base64
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -136,7 +137,72 @@ def mixed_fixture(root, dotnet):
     return env, config, deps, blobs, locks
 
 
-def replay(root, dotnet, binary=None, graph=False):
+def graph_branch_replay(root, binary, label, request, patch, index):
+    # Actual local Git candidate, using only the independently reviewed
+    # original pair. No SDK cache/obj/feed metadata enters the repository.
+    directory=root/label
+    directory.mkdir()
+    def write(path,raw):
+        dest=directory/path
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(raw.encode())
+    for path,source in request["files"].items():
+        write(path,source)
+    write("README.md","base\n")
+    write("notes.txt","base\n")
+    git_env=dict(PATH=os.environ["PATH"],HOME=str(root/"home"),GIT_CONFIG_NOSYSTEM="1",
+                 GIT_CONFIG_GLOBAL=os.devnull,GIT_TERMINAL_PROMPT="0")
+    def git_bytes(*args):
+        out=subprocess.run(["git","-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+                            "-c","commit.gpgSign=false",*args],cwd=directory,env=git_env,
+                           capture_output=True,check=True,timeout=30)
+        return out.stdout
+    def git(*args):
+        return git_bytes(*args).decode().strip()
+    def native(args,body=None,hold=None):
+        out=subprocess.run([binary,*args],cwd=directory,env={"PATH":os.environ["PATH"]},
+                          input=json.dumps(body).encode() if body is not None else b"",
+                          capture_output=True,timeout=30)
+        if hold:
+            require(out.returncode==1 and not out.stdout and out.stderr==hold)
+            return None
+        require(not out.returncode and not out.stderr)
+        return json.loads(out.stdout)
+    git("init","-q","-b","main","--object-format="+("sha1" if index%2==0 else "sha256"))
+    git("add",".")
+    git("commit","-qm","independent graph review")
+    base=git("rev-parse","HEAD")
+    body=dict(request,revision=base)
+    for path in patch:
+        write(path,"dirty reviewed input\n")
+    write("README.md","dirty readme\n")
+    write("notes.txt","staged note\n")
+    git("add","notes.txt")
+    status,index_tree=git("status","--porcelain"),git("write-tree")
+    first=native(["branch-nuget-graph","graph",base],body)
+    require(first["created"] is True)
+    commit=first["commit"]
+    tree=git("rev-parse",commit+"^{tree}")
+    require(git("rev-parse",commit+"^")==base and first["branch"]==f"renovo/{base}/{tree}")
+    require(set(git("diff","--name-only",base,commit).splitlines())==set(patch))
+    candidate={}
+    for path,original in body["files"].items():
+        observed=git_bytes("show",f"{commit}:{path}").decode()
+        require(observed==patch.get(path,original))
+        candidate[path]=observed
+    repeated=native(["branch-nuget-graph","graph",base],body)
+    require(repeated["created"] is False and repeated["commit"]==commit)
+    native(["stage-check",base,tree,commit],hold=b"renovo: remote state differs from approval\n")
+    require(native(["withdraw-local",base,tree,commit])["restored"] is False)
+    native(["restore-local",base,tree,commit],hold=b"renovo: NuGet lock verification required\n")
+    require(git("rev-parse",f"refs/renovo/recovery/{base}/{tree}")==commit)
+    native(["branch-nuget-graph","graph",base],body,hold=b"renovo: NuGet graph branch publication failed\n")
+    require(git("status","--porcelain")==status and git("write-tree")==index_tree
+            and git("rev-parse","HEAD")==base)
+    return candidate
+
+
+def replay(root, dotnet, binary=None, graph=False, *, branch=False):
     env, config, packages, blobs, locks = fixtures(root, dotnet)
     mixed_root = root / "mixed"
     mixed_env, mixed_config, mixed_deps, mixed_blobs, mixed_locks = mixed_fixture(mixed_root, dotnet)
@@ -156,6 +222,7 @@ def replay(root, dotnet, binary=None, graph=False):
 
     leaf_hold = b"renovo: invalid NuGet leaf transaction\n"
     graph_hold = b"renovo: invalid NuGet graph transaction\n"
+    branch_count=0
     for source, target, direct in [(OLD, NEW, False), (OLD, CHANGED, False),
                                    (OLD, NEW, True), (BOUNDED_OLD, BOUNDED_NEW, False)]:
         before = locks[source, direct]
@@ -187,6 +254,8 @@ def replay(root, dotnet, binary=None, graph=False):
                                           dependencies=packages[TOP, target])])
         if target == CHANGED:
             invoke("verify-nuget-graph", request, "graph", leaf.REVISION, hold=graph_hold)
+            if branch:
+                invoke("branch-nuget-graph", request, "graph", leaf.REVISION, hold=graph_hold)
             continue
         patch = invoke("verify-nuget-graph", request, "graph", leaf.REVISION)
         require(patch == locks[target, direct])
@@ -195,6 +264,11 @@ def replay(root, dotnet, binary=None, graph=False):
                              patch, LOCK, locked=True) == patch)
         invoke("verify-nuget-graph", dict(request, files=patch), "graph", leaf.REVISION,
                hold=graph_hold)
+        if branch:
+            candidate=graph_branch_replay(root,binary,f"graph-local-{target}-{direct}",request,patch,branch_count)
+            require(leaf.restore(root,dotnet,env,config,f"graph-local-frozen-{target}-{direct}",
+                                 candidate,LOCK,locked=True)==candidate)
+            branch_count+=1
     source = mixed_locks[OLD]
     desc = dict(manager="nuget", datasource="nuget", file=leaf.PROJECT, name=TOP, current=OLD)
     snapshot = dict(files=source, config="{}", releases={f"nuget:{TOP}": [NEW]})
@@ -210,15 +284,25 @@ def replay(root, dotnet, binary=None, graph=False):
         invoke("verify-nuget-lock", dict(data, trusted=[dict(receipt, leaf=asserted)]),
                "graph", leaf.REVISION, hold=leaf_hold)
     if graph:
-        patch = invoke("verify-nuget-graph", dict(data, trusted=[dict(receipt, framework=FRAMEWORK,
-                                        dependencies=mixed_deps)]), "graph", leaf.REVISION)
+        request=dict(data, trusted=[dict(receipt, framework=FRAMEWORK,dependencies=mixed_deps)])
+        patch = invoke("verify-nuget-graph", request, "graph", leaf.REVISION)
         require(patch == mixed_locks[NEW] and not invoke("plan", dict(snapshot, files=patch))["groups"])
         require(leaf.restore(mixed_root, dotnet, mixed_env, mixed_config, "mixed-native-frozen",
                              patch, LOCK, locked=True) == patch)
+        if branch:
+            candidate=graph_branch_replay(mixed_root,binary,"mixed-local",request,patch,branch_count)
+            require(leaf.restore(mixed_root,dotnet,mixed_env,mixed_config,"mixed-local-frozen",
+                                 candidate,LOCK,locked=True)==candidate)
+            branch_count+=1
     metrics.update(leaf_holds=10, extract_matches=5, ordinary_holds=5)
     if graph:
         metrics.update(graph_byte_matches=4, graph_frozen=4, replans_empty=4,
                        changed_graph_hold=1, stale_graph_holds=3)
+    if branch:
+        require(branch_count==4)
+        metrics.update(reviewed_local_graph_branches=4,branch_exact_pairs=4,branch_frozen=4,
+                       branch_retries=4,generic_stage_holds=4,withdrawals=4,
+                       generic_restore_holds=4,withdrawn_republish_holds=4,changed_graph_branch_hold=1)
     return metrics
 
 
@@ -227,12 +311,15 @@ def main():
     parser.add_argument("--dotnet", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--graph", action="store_true")
+    parser.add_argument("--branch",action="store_true",help="also compare explicit reviewed graph local branches")
     args = parser.parse_args()
+    if args.branch and (not args.graph or args.binary is None):
+        parser.error("--branch requires --graph and --binary")
     try:
         require(not args.graph or args.binary is not None)
         with tempfile.TemporaryDirectory() as root:
             result = replay(Path(root), args.dotnet.resolve(strict=True),
-                            args.binary.resolve(strict=True) if args.binary else None, args.graph)
+                            args.binary.resolve(strict=True) if args.binary else None, args.graph, branch=args.branch)
         print(json.dumps(result, sort_keys=True))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "NuGet graph replay failed\n")

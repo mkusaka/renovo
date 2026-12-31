@@ -742,3 +742,22 @@ pub fn restore(
     crate::git::restore_nuget_leaf(base, tree, commit, &proposal).map_err(|_| ERROR)?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+/// Read-only inspection of a live local candidate against the complete
+/// receipt. This is deliberately not an approval for generic remote stage.
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "NuGet reviewed local stage check failed";
+    let proposal = checked_leaf(input, name, base)?;
+    let files =
+        crate::git::check_nuget_leaf_stage(base, tree, commit, &proposal).map_err(|_| ERROR)?;
+    Ok(
+        serde_json::json!({"files":files,"tree":tree,"commit":commit,"revision":base,
+        "reviewed_only":true,"remote_stage":false}),
+    )
+}

@@ -321,6 +321,17 @@ fn sealed_go_branch_exact_pair_and_history_preserve_unrelated_state() {
         let retry = accepted(branch(root, &request, base));
         assert_eq!(retry["created"], false);
         assert_eq!(retry["commit"], commit);
+        let checked = accepted(invoke(
+            root,
+            &["stage-check-go-leaf-sums", "go-leaf", base, &tree, commit],
+            &request,
+        ));
+        restore_held(root, &request, base, &tree, commit, RESTORE_HOLD);
+        assert_eq!(
+            checked,
+            json!({"files":expected_paths.len(),"revision":base,"tree":tree,"commit":commit,
+                                    "reviewed_only":true,"remote_stage":false})
+        );
         let stage = invoke_no_input(root, &["stage-check", base, &tree, commit]);
         assert_eq!(stage.status.code(), Some(1));
         assert_eq!(
@@ -333,6 +344,7 @@ fn sealed_go_branch_exact_pair_and_history_preserve_unrelated_state() {
             &["withdraw-local", base, &tree, commit],
         ));
         assert_eq!(withdrawn["restored"], false);
+        stage_held(root, &request, base, &tree, commit, STAGE_HOLD);
         let restore = invoke_no_input(root, &["restore-local", base, &tree, commit]);
         assert_eq!(restore.status.code(), Some(1));
         assert_eq!(restore.stderr, ARTIFACT_HOLD);
@@ -345,6 +357,38 @@ fn sealed_go_branch_exact_pair_and_history_preserve_unrelated_state() {
             commit
         );
         branch_held(root, &request, base, BRANCH_HOLD);
+        let recovered = accepted(invoke(
+            root,
+            &["restore-go-leaf-sums", "go-leaf", base, &tree, commit],
+            &request,
+        ));
+        assert_eq!(recovered, json!({"restored":true,"commit":commit}));
+        assert_eq!(
+            git(
+                root,
+                &["rev-parse", &format!("refs/heads/renovo/{base}/{tree}")]
+            ),
+            commit
+        );
+        assert!(!git(root, &["show-ref"]).contains(&format!("refs/renovo/recovery/{base}/{tree}")));
+        assert_eq!(
+            accepted(invoke(
+                root,
+                &["stage-check-go-leaf-sums", "go-leaf", base, &tree, commit],
+                &request
+            )),
+            checked
+        );
+        let generic = invoke_no_input(root, &["stage-check", base, &tree, commit]);
+        assert_eq!(generic.status.code(), Some(1));
+        assert_eq!(
+            generic.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        assert!(generic.stdout.is_empty());
+        let retry = accepted(branch(root, &request, base));
+        assert_eq!(retry["created"], false);
+        assert_eq!(retry["commit"], commit);
         assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
         assert_eq!(git(root, &["status", "--porcelain"]), status);
         assert_eq!(git(root, &["write-tree"]), index_tree);
@@ -472,4 +516,219 @@ fn symlink_anywhere_in_the_selected_go_tree_is_held() {
     request["revision"] = base.clone().into();
     fs::remove_file(root.join("linked-doc")).unwrap();
     branch_held(root, &request, &base, BRANCH_HOLD);
+}
+
+const STAGE_HOLD: &[u8] = b"renovo: Go reviewed local stage check failed\n";
+
+fn stage_held(
+    root: &Path,
+    request: &Value,
+    base: &str,
+    tree: &str,
+    commit: &str,
+    diagnostic: &[u8],
+) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let out = invoke(
+        root,
+        &["stage-check-go-leaf-sums", "go-leaf", base, tree, commit],
+        request,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stderr, diagnostic);
+    assert!(out.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
+#[test]
+fn go_reviewed_stage_holds_forged_raw_diff_and_unchanged_sum_drift() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let doc = fixture();
+    // This exact pre-existing target case requires only a manifest diff;
+    // the unchanged sum is nonetheless part of the immutable review.
+    let case = &doc["cases"][2];
+    let input = init(root, case, "sha1");
+    let base = input["revision"].as_str().unwrap();
+    let patch = &case["expected"];
+    for mode in [
+        "extra",
+        "sum-bytes",
+        "sum-mode",
+        "manifest-mode",
+        "wrong-manifest",
+        "wrong-parent",
+        "missing",
+    ] {
+        git(root, &["reset", "--hard", base]);
+        if mode != "missing" {
+            write(root, "go.mod", patch["go.mod"].as_str().unwrap());
+        }
+        if mode == "extra" {
+            write(root, "README.md", "unreviewed extra change\n");
+        }
+        if mode == "sum-bytes" {
+            write(
+                root,
+                "go.sum",
+                &format!("{}extra\n", patch["go.sum"].as_str().unwrap()),
+            );
+        }
+        if mode == "wrong-manifest" {
+            write(
+                root,
+                "go.mod",
+                &patch["go.mod"]
+                    .as_str()
+                    .unwrap()
+                    .replace("v1.1.0", "v1.2.0"),
+            );
+        }
+        git(root, &["add", "."]);
+        if mode == "sum-mode" || mode == "manifest-mode" {
+            git(
+                root,
+                &[
+                    "update-index",
+                    "--chmod=+x",
+                    if mode == "sum-mode" {
+                        "go.sum"
+                    } else {
+                        "go.mod"
+                    },
+                ],
+            );
+        }
+        let tree = git(root, &["write-tree"]);
+        let commit = if mode == "wrong-parent" {
+            git(root, &["commit-tree", &tree, "-m", "wrong parent"])
+        } else {
+            git(root, &["commit-tree", &tree, "-p", base, "-m", "forged"])
+        };
+        let reference = format!("refs/heads/renovo/{base}/{tree}");
+        git(root, &["update-ref", &reference, &commit]);
+        stage_held(root, &input, base, &tree, &commit, STAGE_HOLD);
+        git(root, &["update-ref", "-d", &reference, &commit]);
+        let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+        git(root, &["update-ref", &recovery, &commit]);
+        restore_held(root, &input, base, &tree, &commit, RESTORE_HOLD);
+        assert!(!git(root, &["show-ref"]).contains(&reference));
+        git(root, &["update-ref", "-d", &recovery, &commit]);
+    }
+}
+
+#[test]
+fn reviewed_go_stage_rejects_wrong_receipts_identity_and_head() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let doc = fixture();
+    let input = init(root, &doc["cases"][0], "sha256");
+    let base = input["revision"].as_str().unwrap();
+    let published = accepted(branch(root, &input, base));
+    let commit = published["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    let mut wrong = input.clone();
+    wrong["trusted"][0]["leaf"] = false.into();
+    stage_held(root, &wrong, base, &tree, commit, BAD);
+    stage_held(root, &input, base, base, commit, STAGE_HOLD);
+    stage_held(root, &input, base, &tree, base, STAGE_HOLD);
+    stage_held(root, &input, base, "HEAD", commit, STAGE_HOLD);
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    git(root, &["update-ref", &recovery, commit]);
+    stage_held(root, &input, base, &tree, commit, STAGE_HOLD);
+    git(root, &["update-ref", "-d", &recovery, commit]);
+    assert_eq!(
+        accepted(invoke(
+            root,
+            &["stage-check-go-leaf-sums", "go-leaf", base, &tree, commit],
+            &input
+        ))["files"],
+        2
+    );
+    write(root, "README.md", "new head\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "moved"]);
+    stage_held(root, &input, base, &tree, commit, STAGE_HOLD);
+}
+
+const RESTORE_HOLD: &[u8] = b"renovo: Go leaf restoration failed\n";
+
+fn restore_held(
+    root: &Path,
+    request: &Value,
+    base: &str,
+    tree: &str,
+    commit: &str,
+    diagnostic: &[u8],
+) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let out = invoke(
+        root,
+        &["restore-go-leaf-sums", "go-leaf", base, tree, commit],
+        request,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stderr, diagnostic);
+    assert!(out.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
+#[test]
+fn explicit_go_restore_rechecks_complete_receipts_recovery_ref_and_head() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let doc = fixture();
+    let input = init(root, &doc["cases"][2], "sha256");
+    let base = input["revision"].as_str().unwrap();
+    let published = accepted(branch(root, &input, base));
+    let commit = published["commit"].as_str().unwrap();
+    let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    restore_held(root, &input, base, &tree, commit, RESTORE_HOLD);
+    accepted(invoke_no_input(
+        root,
+        &["withdraw-local", base, &tree, commit],
+    ));
+    for (pointer, value) in [
+        ("/trusted/0/leaf", json!(false)),
+        ("/trusted/0/zip_sum", json!("invalid")),
+        ("/trusted/2/files_base64/leaf.go", json!("!")),
+        ("/revision", json!("b".repeat(base.len()))),
+    ] {
+        let mut wrong = input.clone();
+        *wrong.pointer_mut(pointer).unwrap() = value;
+        restore_held(root, &wrong, base, &tree, commit, BAD);
+    }
+    restore_held(root, &input, base, base, commit, RESTORE_HOLD);
+    restore_held(root, &input, base, &tree, base, RESTORE_HOLD);
+    restore_held(root, &input, base, "HEAD", commit, RESTORE_HOLD);
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    let candidate = format!("refs/heads/renovo/{base}/{tree}");
+    // A live competing candidate and a resolving symbolic recovery ref
+    // cannot stand in for the original direct recovery object.
+    git(root, &["update-ref", &candidate, commit]);
+    restore_held(root, &input, base, &tree, commit, RESTORE_HOLD);
+    git(root, &["update-ref", "-d", &candidate, commit]);
+    let alias = "refs/heads/fixture-go-recovery-alias";
+    git(root, &["update-ref", alias, commit]);
+    git(root, &["update-ref", "-d", &recovery, commit]);
+    git(root, &["symbolic-ref", &recovery, alias]);
+    restore_held(root, &input, base, &tree, commit, RESTORE_HOLD);
+    git(root, &["symbolic-ref", "--delete", &recovery]);
+    git(root, &["update-ref", &recovery, commit]);
+    git(root, &["update-ref", "-d", alias, commit]);
+    // A later HEAD does not permit restoring against the old root even
+    // while the recovery ref still points at its exact historical tree.
+    write(root, "README.md", "later\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "later"]);
+    restore_held(root, &input, base, &tree, commit, RESTORE_HOLD);
+    assert_eq!(git(root, &["rev-parse", &recovery]), commit);
 }

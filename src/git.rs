@@ -5,6 +5,7 @@ mod gradle_companion;
 mod nuget;
 mod nuget_leaf;
 mod pnpm_workspace;
+mod reviewed_stage;
 mod solver_companions;
 mod terraform;
 use crate::publish::VerifiedPatch;
@@ -132,6 +133,22 @@ pub(crate) fn create_nuget_leaf_branch(
     )
 }
 
+/// Separate local-only graph-preserving NuGet proposal. The same closed
+/// project layout is necessary, but this authority must independently
+/// verify the graph receipt rather than reuse the leaf assertion.
+pub(crate) fn create_nuget_graph_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::graph::GraphProposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_graph(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified graph-preserving NuGet dependencies\n",
+    )
+}
+
 /// Separate local-only branch for an independently reviewed standalone Go
 /// module. The generic artifact guards are not weakened or bypassable by
 /// a raw file map; the sealed checksum proposal and immutable roster agree.
@@ -146,6 +163,26 @@ pub(crate) fn create_go_leaf_branch(
         proposal.originals(),
         b"Update verified Go leaf dependencies\n",
     )
+}
+
+/// Read-only candidate inspection. Generic GitHub staging still uses the
+/// ordinary guarded approved_entries path, never these typed observations.
+pub(crate) fn check_nuget_leaf_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::LeafProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Nuget(proposal))
+}
+
+pub(crate) fn check_go_leaf_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::leaf::GoLeafProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Go(proposal))
 }
 
 fn create_checked_branch(
@@ -944,6 +981,7 @@ enum CandidateMove<'a> {
     Withdraw,
     GenericRestore,
     ReviewedNugetRestore(&'a crate::lockfile::nuget::LeafProposal),
+    ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
 }
 
 pub(crate) fn restore_nuget_leaf(
@@ -957,6 +995,20 @@ pub(crate) fn restore_nuget_leaf(
         tree,
         commit,
         CandidateMove::ReviewedNugetRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_go_leaf(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::leaf::GoLeafProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedGoRestore(proposal),
     )
 }
 
@@ -1037,6 +1089,13 @@ fn move_candidate_checked(
             // creating a new object or publishing a different commit.
             nuget_leaf::check(base, proposal)?;
             nuget_leaf::check_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedGoRestore(proposal) => {
+            // The exact selected pair and every original tracked boundary
+            // are independently reviewed again. A valid Go candidate may
+            // have only one modified path if both target sums pre-existed.
+            go_leaf::check(base, proposal)?;
+            reviewed_stage::check_go_candidate(&index, base, commit, proposal)?;
         }
     }
     let transaction = format!(

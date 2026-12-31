@@ -1,6 +1,6 @@
 //! Close the actual tracked input roster for an explicit NuGet leaf branch.
 //! No MSBuild execution, implicit import evaluation or generic staging authority.
-use crate::lockfile::nuget::LeafProposal;
+use crate::lockfile::nuget::{LeafProposal, graph::GraphProposal};
 use std::{
     collections::{BTreeMap, BTreeSet},
     iter,
@@ -100,7 +100,7 @@ fn eligible(
     }
     if files.contains_key(path) {
         // Every supplied path was independently parsed and selected by the
-        // sealed leaf verifier. The Git capture additionally binds its bytes.
+        // sealed single-project verifier. The Git capture additionally binds its bytes.
         // No reviewed file can be hidden inside another reserved input path.
         return folded
             .rsplit_once('/')
@@ -110,15 +110,41 @@ fn eligible(
 }
 
 pub(super) fn check(base: &str, proposal: &LeafProposal) -> Result<(), String> {
-    let files = proposal.originals();
-    let changes = proposal.changes();
+    check_layout(
+        base,
+        proposal.project(),
+        proposal.lock(),
+        proposal.originals(),
+        proposal.changes(),
+    )
+}
+
+pub(super) fn check_graph(base: &str, proposal: &GraphProposal) -> Result<(), String> {
+    check_layout(
+        base,
+        proposal.project(),
+        proposal.lock(),
+        proposal.originals(),
+        proposal.changes(),
+    )
+}
+
+// The common immutable boundary is private; callers must enter through
+// one of the separate sealed leaf/graph proposal wrappers above.
+fn check_layout(
+    base: &str,
+    project: &str,
+    lock: &str,
+    files: &Files,
+    changes: &Files,
+) -> Result<(), String> {
     if !(2..=10).contains(&files.len())
         || changes.len() != 2
-        || !changes.contains_key(proposal.project())
-        || !changes.contains_key(proposal.lock())
-        || !files.contains_key(proposal.project())
-        || !files.contains_key(proposal.lock())
-        || !lock_name(proposal.lock())
+        || !changes.contains_key(project)
+        || !changes.contains_key(lock)
+        || !files.contains_key(project)
+        || !files.contains_key(lock)
+        || !lock_name(lock)
     {
         return Err(BAD.into());
     }

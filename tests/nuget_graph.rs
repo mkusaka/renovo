@@ -111,6 +111,7 @@ fn invoke(root: &Path, args: &[&str], input: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(root)
         .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
         // Keep profiling artifacts out of the disposable project.
         .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .args(args)
@@ -247,4 +248,306 @@ fn lock_graph_must_be_complete_reachable_acyclic_and_canonical() {
         data["files"][LOCK] = altered.into();
         held(root, &data);
     }
+}
+
+const BRANCH_HOLD: &[u8] = b"renovo: NuGet graph branch publication failed\n";
+const GRAPH_HOLD: &[u8] = b"renovo: invalid NuGet graph transaction\n";
+const LEAF_HOLD: &[u8] = b"renovo: invalid NuGet leaf transaction\n";
+const NESTED: &str = "src/app/App.csproj";
+const INHERITED: &str = "locks/App.packages.lock.json";
+const CENTRAL: &str = "<Project><PropertyGroup><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><NuGetLockFilePath>$(MSBuildThisFileDirectory)locks/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath></PropertyGroup></Project>";
+
+fn git_bytes(root: &Path, args: &[&str]) -> Vec<u8> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgSign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}");
+    output.stdout
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    String::from_utf8(git_bytes(root, args))
+        .unwrap()
+        .trim()
+        .to_owned()
+}
+
+fn write(root: &Path, path: &str, source: &str) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, source).unwrap();
+}
+
+fn no_input(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap()
+}
+
+fn init(root: &Path, data: &mut Value, object: &str) -> String {
+    git(
+        root,
+        &[
+            "init",
+            "-q",
+            "-b",
+            "main",
+            &format!("--object-format={object}"),
+        ],
+    );
+    for (path, source) in data["files"].as_object().unwrap() {
+        write(root, path, source.as_str().unwrap());
+    }
+    write(root, "README.md", "fixture\n");
+    write(root, "notes.txt", "fixture\n");
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "base"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    data["revision"] = base.clone().into();
+    base
+}
+
+fn ok(out: Output) -> Value {
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stderr.is_empty());
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn branch(root: &Path, data: &Value, base: &str) -> Output {
+    invoke(root, &["branch-nuget-graph", "graph", base], data)
+}
+
+fn branch_held(root: &Path, data: &Value, base: &str, diagnostic: &[u8]) {
+    let refs = git(root, &["show-ref"]);
+    let status = git(root, &["status", "--porcelain"]);
+    let index = git(root, &["write-tree"]);
+    let out = branch(root, data, base);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stderr, diagnostic);
+    assert!(out.stdout.is_empty());
+    assert_eq!(git(root, &["show-ref"]), refs);
+    assert_eq!(git(root, &["status", "--porcelain"]), status);
+    assert_eq!(git(root, &["write-tree"]), index);
+}
+
+fn custom_request() -> Value {
+    let mut data = request(false);
+    let source = data["files"][FILE].as_str().unwrap().replace(
+        "</PropertyGroup>",
+        "<NuGetLockFilePath>locks/App.lock.json</NuGetLockFilePath></PropertyGroup>",
+    );
+    let lock = data["files"][LOCK].clone();
+    data["files"] = json!({(FILE):source,"locks/App.lock.json":lock});
+    data
+}
+
+fn inherited_request() -> Value {
+    let mut data = request(true);
+    let source = data["files"][FILE].as_str().unwrap().replace(
+        "<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>",
+        "",
+    );
+    let lock = data["files"][LOCK].clone();
+    data["files"] = json!({(NESTED):source,"Directory.Build.props":CENTRAL,(INHERITED):lock});
+    data["group"]["updates"][0]["dep"]["file"] = NESTED.into();
+    data["trusted"][0]["file"] = NESTED.into();
+    data
+}
+
+#[test]
+fn graph_local_branches_preserve_exact_graph_and_closed_props_and_dirty_state() {
+    for (object, mut data, manifest, lock_path) in [
+        ("sha1", request(false), FILE, LOCK),
+        ("sha256", request(true), FILE, LOCK),
+        ("sha1", custom_request(), FILE, "locks/App.lock.json"),
+        ("sha256", inherited_request(), NESTED, INHERITED),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let base = init(root, &mut data, object);
+        let expected = ok(invoke(root, &["verify-nuget-graph", "graph", &base], &data));
+        let old_rows: Value =
+            serde_json::from_str(data["files"][lock_path].as_str().unwrap()).unwrap();
+        let new_rows: Value = serde_json::from_str(expected[lock_path].as_str().unwrap()).unwrap();
+        for transitive_or_untouched in [MIDDLE, DEEP] {
+            assert_eq!(
+                old_rows["dependencies"]["net10.0"][transitive_or_untouched],
+                new_rows["dependencies"]["net10.0"][transitive_or_untouched]
+            );
+        }
+        write(root, manifest, "dirty manifest\n");
+        write(root, lock_path, "dirty lock\n");
+        if data["files"].get("Directory.Build.props").is_some() {
+            write(
+                root,
+                "Directory.Build.props",
+                "<Project><Import Project=\"dirty.props\"/></Project>",
+            );
+        }
+        write(root, "README.md", "dirty readme\n");
+        write(root, "notes.txt", "staged note\n");
+        git(root, &["add", "notes.txt"]);
+        let status = git(root, &["status", "--porcelain"]);
+        let index = git(root, &["write-tree"]);
+        let result = ok(branch(root, &data, &base));
+        assert_eq!(result["created"], true);
+        let commit = result["commit"].as_str().unwrap();
+        let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        assert_eq!(git(root, &["show", "-s", "--format=%P", commit]), base);
+        assert_eq!(result["branch"], format!("renovo/{base}/{tree}"));
+        for (path, original) in data["files"].as_object().unwrap() {
+            let actual = git_bytes(root, &["show", &format!("{commit}:{path}")]);
+            assert_eq!(
+                actual,
+                expected
+                    .get(path)
+                    .unwrap_or(original)
+                    .as_str()
+                    .unwrap()
+                    .as_bytes()
+            );
+        }
+        let actual = git(root, &["diff", "--name-only", &base, commit]);
+        let mut changed = vec![manifest, lock_path];
+        changed.sort_unstable();
+        assert_eq!(actual.lines().collect::<Vec<_>>(), changed);
+        let again = ok(branch(root, &data, &base));
+        assert_eq!(again["created"], false);
+        assert_eq!(again["commit"], commit);
+        // Even an explicit leaf assertion is not a way around the graph
+        // receipt. It cannot publish this graph through the legacy mode.
+        for leaf_assertion in [true, false] {
+            let mut fake = data.clone();
+            fake["trusted"] = json!([{"file":manifest,"package":TOP,"version":"1.1.0","content_hash":NEW_HASH,"leaf":leaf_assertion}]);
+            let out = invoke(root, &["branch-nuget-lock", "graph", &base], &fake);
+            assert_eq!(out.status.code(), Some(1));
+            assert_eq!(out.stderr, LEAF_HOLD);
+            assert!(out.stdout.is_empty());
+        }
+        let stage = no_input(root, &["stage-check", &base, &tree, commit]);
+        assert_eq!(stage.status.code(), Some(1));
+        assert_eq!(
+            stage.stderr,
+            b"renovo: remote state differs from approval\n"
+        );
+        assert!(stage.stdout.is_empty());
+        let withdrawn = ok(no_input(root, &["withdraw-local", &base, &tree, commit]));
+        assert_eq!(withdrawn["restored"], false);
+        let restored = no_input(root, &["restore-local", &base, &tree, commit]);
+        assert_eq!(restored.status.code(), Some(1));
+        assert_eq!(
+            restored.stderr,
+            b"renovo: NuGet lock verification required\n"
+        );
+        assert!(restored.stdout.is_empty());
+        assert_eq!(
+            git(
+                root,
+                &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")]
+            ),
+            commit
+        );
+        branch_held(root, &data, &base, BRANCH_HOLD);
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), base);
+        assert_eq!(git(root, &["status", "--porcelain"]), status);
+        assert_eq!(git(root, &["write-tree"]), index);
+    }
+}
+
+#[test]
+fn graph_branch_rejects_unreported_committed_controls_and_mismatched_graph_receipts() {
+    for extra in [
+        "Other.csproj",
+        "sub/Other.fsproj",
+        "Directory.Build.props",
+        "sub/Directory.Build.targets",
+        "NuGet.Config",
+        "global.json",
+        "other.packages.lock.json",
+        "packages.config",
+        "obj/project.assets.json",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut data = request(false);
+        init(root, &mut data, "sha1");
+        write(root, extra, "unreviewed tracked fixture\n");
+        git(root, &["add", "--", extra]);
+        git(root, &["commit", "-qm", "hidden"]);
+        let base = git(root, &["rev-parse", "HEAD"]);
+        data["revision"] = base.clone().into();
+        fs::remove_file(root.join(extra)).unwrap();
+        ok(invoke(root, &["verify-nuget-graph", "graph", &base], &data));
+        branch_held(root, &data, &base, BRANCH_HOLD);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut data = request(true);
+    let base = init(root, &mut data, "sha256");
+    let mut independently_other = request(false);
+    independently_other["revision"] = base.clone().into();
+    ok(invoke(
+        root,
+        &["verify-nuget-graph", "graph", &base],
+        &independently_other,
+    ));
+    branch_held(root, &independently_other, &base, BRANCH_HOLD);
+    let mut bad = data.clone();
+    bad["trusted"][0]["dependencies"][MIDDLE] = "[2.1.0]".into();
+    branch_held(root, &bad, &base, GRAPH_HOLD);
+    let mut incoming = data.clone();
+    incoming["group"]["updates"] = json!([{"dep":{"file":FILE,"manager":"nuget","datasource":"nuget","name":MIDDLE,"current":"2.0.0"},"next":"2.1.0"}]);
+    incoming["trusted"] = json!([{"file":FILE,"package":MIDDLE,"version":"2.1.0","content_hash":MID_NEW_HASH,"framework":"net10.0","dependencies":{(DEEP):"[3.0.0]"}}]);
+    incoming["archives"] = json!([{"package":MIDDLE,"version":"2.1.0","nupkg_base64":MID_ARCHIVE}]);
+    branch_held(root, &incoming, &base, GRAPH_HOLD);
+    write(root, "README.md", "new HEAD\n");
+    git(root, &["add", "README.md"]);
+    git(root, &["commit", "-qm", "moved"]);
+    branch_held(root, &data, &base, BRANCH_HOLD);
+}
+
+#[cfg(unix)]
+#[test]
+fn graph_branch_rejects_nonregular_committed_tree_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut data = request(false);
+    init(root, &mut data, "sha1");
+    std::os::unix::fs::symlink("README.md", root.join("link")).unwrap();
+    git(root, &["add", "link"]);
+    git(root, &["commit", "-qm", "hidden link"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+    data["revision"] = base.clone().into();
+    fs::remove_file(root.join("link")).unwrap();
+    branch_held(root, &data, &base, BRANCH_HOLD);
 }

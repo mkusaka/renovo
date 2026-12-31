@@ -347,10 +347,32 @@ fn validate(project: &Project, records: &Records) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Verify only graph-preserving direct updates. Independently attested
-/// dependency maps must be identical to the old record; existing incoming
-/// constraints must still match the new version. Graph changes remain held.
-pub fn verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+/// The independently verified graph receipt also seals the complete
+/// original roster and exact reconstructed pair. A leaf assertion or
+/// arbitrary caller-supplied replacement map cannot construct it.
+pub(crate) struct GraphProposal {
+    project: String,
+    lock: String,
+    originals: Files,
+    changes: Files,
+}
+
+impl GraphProposal {
+    pub(crate) fn project(&self) -> &str {
+        &self.project
+    }
+    pub(crate) fn lock(&self) -> &str {
+        &self.lock
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+
+fn checked_graph(input: &[u8], name: &str, base: &str) -> Result<GraphProposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -440,14 +462,35 @@ pub fn verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static st
         return Err(BAD);
     }
     validate(&expected, &records)?;
-    serde_json::to_value(Files::from([
-        (file.clone(), edited),
-        (
-            expected.lock.clone(),
-            render(&expected.framework, &records)?,
-        ),
-    ]))
-    .map_err(|_| BAD)
+    let project = file.clone();
+    let lock = expected.lock.clone();
+    let changes = Files::from([
+        (project.clone(), edited),
+        (lock.clone(), render(&expected.framework, &records)?),
+    ]);
+    Ok(GraphProposal {
+        project,
+        lock,
+        originals: request.files,
+        changes,
+    })
+}
+
+/// Verify only graph-preserving direct updates. Independently attested
+/// dependency maps must be identical to the old record; existing incoming
+/// constraints must still match the new version. Graph changes remain held.
+pub fn verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    serde_json::to_value(checked_graph(input, name, base)?.changes).map_err(|_| BAD)
+}
+
+/// Create only an explicit local branch from the sealed graph-preserving
+/// proposal and exact closed committed project. Ordinary/stage/restore
+/// authority and graph-changing updates remain held.
+pub fn branch(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    const ERROR: &str = "NuGet graph branch publication failed";
+    let proposal = checked_graph(input, name, base)?;
+    let published = crate::git::create_nuget_graph_branch(base, &proposal).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
 }
 
 #[cfg(test)]
