@@ -69,6 +69,8 @@ Run the focused checks from the repository root, followed by the
 ```sh
 python3 -B scripts/provider_inventory.py
 python3 -B scripts/dependency_review.py
+python3 -B scripts/contract_acceptance.py --binary target/debug/renovo
+python3 -B scripts/upstream_refresh_replay.py
 cargo nextest run --locked --test provider_matrix --test provider_boundaries --test provider_interop
 ```
 

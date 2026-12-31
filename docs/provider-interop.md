@@ -761,3 +761,52 @@ extractions, one group and two edits. A stale edit and unsupported forms
 were rejected. This verifies the bridge protocol independently of the
 pinned manager imports. The full reference stage remains necessary for
 claims about Renovate behavior.
+
+## AC-02/AC-06 independent contract checkpoint
+
+The existing v1 provider protocol and versioned plan report are exercised in
+one actual read-only replay, `python3 -B scripts/contract_acceptance.py --binary
+/path/to/renovo`. The fixed mixed fixture's schema-1 report is consumed by an
+independent Python comparison against the exact two update identities, source
+paths, checked-file roster, group and per-manager workspace jobs. Reordered
+JSON object inputs and repeated input yield identical serialized plan bytes;
+`plan-evidence` preserves the same report fields while adding explicit
+completeness. Ordinary patch bytes independently match both provider edit
+replies, and the changed snapshot replans to zero groups. This tests an actual
+wire consumer, not a new authority-bearing plan import.
+
+Actual optimized integrated source
+`0db511b94dfb25358bcdb0ee65ab2c68f0b4397b1ca0ad89491e6864721e6a26`,
+CLI SHA-256 `c5628edbf92aa0283f203334a21a131f5ecf59f5b2db03ceb7dd511cd4c10c39`:
+18 strict v1 exchanges; 16 malformed/schema/operation boundary exchanges; six
+additional exact version or declaration/path identity rejection replies;
+three repeat byte comparisons; two exact patch files and empty replan. Exact
+schema-1 plan SHA-256
+`f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`.
+The independent npm and requirements Python peers both agreed with the CLI;
+a deliberately drifting peer failed with the expected diagnostic and no
+report. Native and independent requirements metadata inventories agreed.
+An unsupported provider configuration is rejected; only an explicitly
+supplied trusted executable path participates in `check-provider`. Python
+fixed consumer tests passed two, including schema type/version, path and
+identity corruption. These are real process exchanges with empty environment
+and temporary storage, not an OS filesystem or mutable publication grant.
+
+The actual full corrected official Rust execution (same production bytes)
+passed 1,863 tests with 34 documented skips, including the provider inventory,
+registration, native and independent Rust/Python client/process regression
+suites. The repaired integrated Python suite passed 912 (before adding the
+new replay tests). Actual locked registry dependency/declared-license review
+passed 95 normal/98 fuzz components; all normal external dependencies are
+checksum-pinned Rust registry components and the only local normal package is
+Renovo. Neither the actual CLI plan/editor nor the native provider launches
+Renovate or uses a Node runtime. Node is an explicitly separate pinned source
+comparison tool, and a trusted external Python peer is a voluntary protocol
+consumer, not a production dependency. Manager/datasource support breadth
+remains a different acceptance criterion (AC-10).
+
+The [contributor path](../CONTRIBUTING.md) requires narrow static registration,
+correct identity/byte/negative tests, inventory regeneration and independent
+contract replay. The existing full reference workflow now runs the new actual
+contract replay beside the pinned upstream peer. AC-02 and AC-06 have local
+exact acceptance evidence; final integrated main revalidation remains separate.
