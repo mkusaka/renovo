@@ -77,7 +77,7 @@ def actual(root,tree,public,prior_path,binary):
     row['response_catalogs_sha256']=digest(json.dumps(row['responses'],ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
     _,_,files=inputs(tree,public)[PROJECT]
     request=payload(PROJECT,files,tree.read_text(),prior,(root/'lib/data/monorepo.json').read_text(),row,catalog['now'])
-    assert request['observed']['origin']=='synthetic_finite'
+    require(request['observed']['origin']=='synthetic_finite')
     native=invoke(binary,request)
     compare(native['candidates'],request,case)
     totals=compare_literal(native,case)
