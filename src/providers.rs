@@ -28,6 +28,7 @@ pub mod elm;
 pub(crate) mod go_companion;
 mod go_tools;
 pub mod hermit;
+pub(crate) mod hex;
 mod json_check;
 mod literal;
 pub(crate) mod mise;
@@ -1151,7 +1152,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         }
         Some("cpanfile") => (("cpanfile", "cpan"), &*literal::CPAN),
         Some(name) if name.ends_with(".typ") => (("typst", "typst"), &*literal::TYPST),
-        Some("rebar.config") => (("rebar", "hex"), &*literal::REBAR),
+        Some("rebar.config") => return hex::extract(file, content),
         Some("setup.cfg") => return Ok(text::setup_cfg(file, content)),
         Some(name)
             if name.ends_with(".in")
@@ -1163,7 +1164,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some("MODULE.bazel") => (("bazel-module", "bazel"), &*literal::BAZEL),
         Some("Package.swift") => (("swift", "github-tags"), &*literal::SWIFT),
         Some("Podfile") => (("cocoapods", "pod"), &*literal::POD),
-        Some("mix.exs") => (("mix", "hex"), &*literal::MIX),
+        Some("mix.exs") => return hex::extract(file, content),
         Some(name) if name.ends_with(".gemspec") => (("gemspec", "rubygems"), &*literal::GEMSPEC),
         Some(name) if name.ends_with(".sbt") => return Ok(literal::sbt(file, content)),
         Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
@@ -1284,6 +1285,12 @@ pub(crate) fn edit_scoped(
     }
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
+    }
+    if matches!(dep.manager.as_str(), "mix" | "rebar") && dep.datasource == "hex" {
+        let replacement = hex::replacement(&dep.current, &update.next)?;
+        let mut output = content.to_owned();
+        output.replace_range(found.span, &replacement);
+        return Ok(output);
     }
     if matches!(dep.manager.as_str(), "npm" | "bun")
         && dep.datasource == "npm"

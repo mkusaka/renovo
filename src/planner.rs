@@ -623,6 +623,12 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
     {
         return floor;
     }
+    if matches!(dep.manager.as_str(), "mix" | "rebar")
+        && dep.datasource == "hex"
+        && let Some(raw) = s.strip_prefix("== ")
+    {
+        return ("== ", raw);
+    }
     if s.starts_with("~>") || (dep.manager == "bundler" && s.starts_with(">=")) {
         let raw = s[2..].trim_start_matches([' ', '\t']);
         return (&s[..s.len() - raw.len()], raw);
@@ -1283,6 +1289,7 @@ fn plan_eligible(
                 ("bazel-module", "bazel") => Versioning::BazelModule,
                 ("devbox", "devbox") => Versioning::Devbox,
                 ("elm", "elm-package" | "github-tags") => Versioning::Elm,
+                ("mix" | "rebar", "hex") => Versioning::Hex,
                 // The pinned ordinary Go datasource defaults to SemVer.
                 // The distinct gomod profile requires an explicit choice.
                 _ => cfg.versioning,
@@ -1355,7 +1362,8 @@ fn plan_eligible(
                 && dep.manager == "elm"
                 && dep.datasource == "github-tags"
                 && dep.name == "elm/compiler";
-            dep.manager != manager
+            let hex = matches!(mode, Versioning::Hex) && dep.manager == "rebar";
+            (dep.manager != manager && !hex)
                 || (dep.datasource != datasource && !compiler)
                 || !mode.literal_prefix(prefix)
                 || mode.current(raw).is_none()
@@ -1389,6 +1397,10 @@ fn plan_eligible(
         }
         if matches!(mode, Versioning::Devbox) && !literal_scopes::devbox_generic(&dep.name) {
             return Err("Devbox tool-specific versioning requires an independent profile".into());
+        }
+        let hex_literal = matches!(mode, Versioning::Hex);
+        if hex_literal {
+            literal_index.hex(files, dep)?;
         }
         let cargo_literal = matches!(mode, Versioning::Cargo);
         if cargo_literal {
@@ -2178,6 +2190,8 @@ fn plan_eligible(
                     } else {
                         format_pin(prefix, &range.lower_bound(&next), *precision, "")
                     }
+                } else if hex_literal {
+                    format!("== {next}")
                 } else if composer_caret {
                     format!("^{}", literal_scopes::caret_replacement(&next))
                 } else if cargo_requirement && *precision == 2 && next.major != current.major {

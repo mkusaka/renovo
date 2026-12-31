@@ -260,7 +260,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | hashicorp | Present | [canonical stable Terraform provider literals only](../scripts/ecosystem_literal_oracle.py) |
 | helm | Present | [canonical stable Helm chart literals only](../scripts/ecosystem_literal_oracle.py) |
 | hermit | Not classified as a separate mode | Unclassified separate comparator |
-| hex | Not classified as a separate mode | Unclassified separate comparator |
+| hex | Present | [unlocked canonical exact Mix and Rebar declarations; observed equality replacement; ranges and aliases held](../scripts/hex_literal_oracle.py) |
 | ivy | Not classified as a separate mode | Unclassified separate comparator |
 | julia | Not classified as a separate mode | Unclassified separate comparator |
 | kubernetes-api | Not classified as a separate mode | Unclassified separate comparator |

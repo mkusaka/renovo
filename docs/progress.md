@@ -2807,3 +2807,18 @@ uses 20 current metadata observations, nine synthetic controls and
 35 mocked lookup calls; it does not claim broader registry, target
 metadata or native replacement execution. See
 [replacement source boundary](best-practices-replacement-scope.md).
+
+The independent Hex slice passed a fresh selected official regression
+suite and focused Clippy, fixed actual source 28 profiles/26
+declarations/30 transformations, 32 exact native comparisons and
+16 exact byte edits (20 deliberate scope holds, two empty wrong-scope
+extractions). The older fixed ecosystem reference remained 21/42
+exact. Both previous/new preview sets passed 21/21; the corrected Mix
+fixture changes its input digest only, no normalized report output,
+and all other 20 entries are identical. Tested immutable binary
+SHA-256 `29b4346bb353fc1d3774dc94f145e3169841ee2743bcae3bf9bc28311d7ece9c`.
+See [Hex review](hex-literal-reference.md). Related Julia source-only
+identity/General metadata/compat evidence has seven declarations,
+six datasource profiles and 13 lookup profiles/16 transformations,
+all exact against the pinned actual source. No Julia native scope
+is claimed yet. See [Julia source boundary](julia-identity-reference.md).

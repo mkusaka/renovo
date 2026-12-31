@@ -37,6 +37,7 @@ pub(super) struct Index {
     composer: BTreeMap<String, BTreeMap<String, String>>,
     composer_locks: Option<BTreeSet<String>>,
     bazel_config_dirs: Option<BTreeSet<String>>,
+    hex: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 fn composer_manifest(body: &str) -> Result<BTreeMap<String, String>, String> {
@@ -77,6 +78,36 @@ fn composer_manifest(body: &str) -> Result<BTreeMap<String, String>, String> {
 }
 
 impl Index {
+    pub(super) fn hex(&mut self, files: Option<&Files>, dep: &Dependency) -> Result<(), String> {
+        const HOLD: &str =
+            "Hex exact profile requires an unlocked canonical Mix or Rebar declaration";
+        let files = files.ok_or(HOLD)?;
+        if !self.hex.contains_key(&dep.file) {
+            let targets = crate::providers::solver_companions::ExtendedTargets::new(
+                std::iter::once(dep.file.as_str()),
+            );
+            if files.keys().any(|path| targets.conflicts(path)) {
+                return Err(HOLD.into());
+            }
+            let body = files.get(&dep.file).ok_or(HOLD)?;
+            let mut values = BTreeMap::new();
+            for row in crate::providers::hex::declarations(&dep.file, body)? {
+                if row.manager != dep.manager
+                    || row.datasource != "hex"
+                    || !crate::providers::hex::exact(&row.current)
+                    || values.insert(row.name, row.current).is_some()
+                {
+                    return Err(HOLD.into());
+                }
+            }
+            self.hex.insert(dep.file.clone(), values);
+        }
+        if self.hex.get(&dep.file).and_then(|rows| rows.get(&dep.name)) != Some(&dep.current) {
+            return Err(HOLD.into());
+        }
+        Ok(())
+    }
+
     pub(super) fn composer(
         &mut self,
         files: Option<&Files>,

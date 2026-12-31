@@ -1,0 +1,367 @@
+{
+  "extracted": [
+    [
+      "Fixture",
+      "Fixture=00000000-0000-4000-8000-000000000001",
+      "=1.2.3",
+      "julia",
+      "deps",
+      null
+    ],
+    [
+      "Weak",
+      "Weak=00000000-0000-4000-8000-000000000005",
+      "1.2",
+      "julia",
+      "weakdeps",
+      null
+    ],
+    [
+      "Extra",
+      "Extra=00000000-0000-4000-8000-000000000006",
+      "^1.2.3",
+      "julia",
+      "test",
+      null
+    ],
+    [
+      "Dates",
+      "Dates=00000000-0000-4000-8000-000000000002",
+      "1.0",
+      "julia",
+      "deps",
+      "unsupported"
+    ],
+    [
+      "Local",
+      "Local=00000000-0000-4000-8000-000000000003",
+      "1.0",
+      "julia",
+      "deps",
+      "path-dependency"
+    ],
+    [
+      "Git",
+      "Git=00000000-0000-4000-8000-000000000004",
+      "1.0",
+      "julia",
+      "deps",
+      "git-dependency"
+    ],
+    [
+      "CompatOnly",
+      "CompatOnly",
+      "1.2.3",
+      "julia",
+      "compat",
+      null
+    ]
+  ],
+  "lookups": [
+    {
+      "current": "1.2.3",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "1.3.0",
+          "=1.3.0",
+          "minor",
+          false
+        ],
+        [
+          "2.0.0",
+          "=2.0.0",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.2.3",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "1.3.0",
+          "= 1.3.0",
+          "minor",
+          false
+        ],
+        [
+          "2.0.0",
+          "= 2.0.0",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.3.0",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "2.0.0",
+          "1.2.3, 2",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.3.0",
+      "range": "replace",
+      "skip": null,
+      "updates": [
+        [
+          "2.0.0",
+          "2.0.0",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.2.3",
+      "range": "bump",
+      "skip": null,
+      "updates": [
+        [
+          "1.3.0",
+          "1.3.0",
+          "minor",
+          false
+        ],
+        [
+          "2.0.0",
+          "2.0.0",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.3.0",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "2.0.0",
+          "1.2, 2",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.2.4",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "1.3.0",
+          "~1.2.3, ~1.3",
+          "minor",
+          false
+        ],
+        [
+          "2.0.0",
+          "~1.2.3, ~2.0",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.3.0",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "2.0.0",
+          "^1.2.3, ^2",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "0.2.4",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "0.3.1",
+          "0.2.3, 0.3",
+          "minor",
+          false
+        ],
+        [
+          "1.0.2",
+          "0.2.3, 1",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.2.3",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "2.0.0",
+          "=2.0.0",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": null,
+      "range": "widen",
+      "skip": null,
+      "updates": [],
+      "warnings": 1
+    },
+    {
+      "current": "1.2.3",
+      "range": "widen",
+      "skip": null,
+      "updates": [
+        [
+          "2.0.0",
+          "1.2.3, 2",
+          "major",
+          false
+        ]
+      ],
+      "warnings": 0
+    },
+    {
+      "current": "1.2.3",
+      "range": "widen",
+      "skip": null,
+      "updates": [],
+      "warnings": 0
+    }
+  ],
+  "registry": [
+    [
+      "exact",
+      [
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/info.json",
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/versions.json"
+      ],
+      [
+        [
+          "1.2.3",
+          false,
+          "2026-12-01T00:00:00.000Z"
+        ],
+        [
+          "1.2.4",
+          true,
+          "2026-12-02T00:00:00.000Z"
+        ],
+        [
+          "1.3.0",
+          false,
+          null
+        ]
+      ],
+      "https://example.invalid/source",
+      "src"
+    ],
+    [
+      "casefold",
+      [
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/info.json",
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/versions.json"
+      ],
+      [
+        [
+          "1.2.3",
+          false,
+          "2026-12-01T00:00:00.000Z"
+        ],
+        [
+          "1.2.4",
+          true,
+          "2026-12-02T00:00:00.000Z"
+        ],
+        [
+          "1.3.0",
+          false,
+          null
+        ]
+      ],
+      null,
+      null
+    ],
+    [
+      "wrong",
+      [
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/info.json",
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/versions.json"
+      ],
+      null,
+      null,
+      null
+    ],
+    [
+      "missing",
+      [
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/info.json",
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/versions.json"
+      ],
+      null,
+      null,
+      null
+    ],
+    [
+      "name-only",
+      [
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/info.json",
+        "https://juliaregistries.github.io/GeneralMetadata.jl/api/Fixture/versions.json"
+      ],
+      [
+        [
+          "1.2.3",
+          false,
+          "2026-12-01T00:00:00.000Z"
+        ],
+        [
+          "1.2.4",
+          true,
+          "2026-12-02T00:00:00.000Z"
+        ],
+        [
+          "1.3.0",
+          false,
+          null
+        ]
+      ],
+      null,
+      null
+    ],
+    [
+      "custom-held",
+      [],
+      null,
+      null,
+      null
+    ]
+  ]
+}

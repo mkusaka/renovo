@@ -100,6 +100,7 @@ pub(super) enum Versioning {
     BazelModule,
     Devbox,
     Elm,
+    Hex,
     Loose,
     Docker,
     #[serde(rename = "docker-rounded")]
@@ -152,6 +153,7 @@ impl Versioning {
             Self::BazelModule => Some(("bazel-module", "bazel")),
             Self::Devbox => Some(("devbox", "devbox")),
             Self::Elm => Some(("elm", "elm-package")),
+            Self::Hex => Some(("mix", "hex")),
             _ => None,
         }
     }
@@ -162,6 +164,7 @@ impl Versioning {
             Self::Composer => matches!(prefix, "" | "^"),
             Self::GithubActions => matches!(prefix, "" | "v"),
             Self::Gomod => prefix == "v",
+            Self::Hex => matches!(prefix, "" | "== "),
             _ => prefix.is_empty(),
         }
     }
@@ -181,7 +184,8 @@ impl Versioning {
             | Self::Composer
             | Self::BazelModule
             | Self::Devbox
-            | Self::Elm => npm_pin(raw).map(|v| (v, 3)),
+            | Self::Elm
+            | Self::Hex => npm_pin(raw).map(|v| (v, 3)),
             Self::Maven | Self::Gradle | Self::GithubActions => js_numeric(raw),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
@@ -205,7 +209,8 @@ impl Versioning {
             | Self::Composer
             | Self::BazelModule
             | Self::Devbox
-            | Self::Elm => npm_pin(raw),
+            | Self::Elm
+            | Self::Hex => npm_pin(raw),
             Self::Maven | Self::Gradle => js_numeric(raw).map(|(version, _)| version),
             Self::GithubActions => {
                 let value = raw.strip_prefix(prefix)?;

@@ -1,5 +1,5 @@
 //! Additional unmodeled lock artifacts from the pinned Bazel/Conan/Swift/
-//! Devbox managers. Only known path forms are held; no solver is executed.
+//! Devbox/Mix/Rebar managers. Only known path forms are held; no solver is executed.
 use std::collections::BTreeSet;
 
 fn basename(path: &str) -> &str {
@@ -24,6 +24,8 @@ enum Marker {
     Conan,
     Swift,
     Devbox,
+    Mix,
+    Rebar,
 }
 
 fn marker(path: &str) -> Option<Marker> {
@@ -38,6 +40,10 @@ fn marker(path: &str) -> Option<Marker> {
         Some(Marker::Swift)
     } else if name.eq_ignore_ascii_case("devbox.lock") {
         Some(Marker::Devbox)
+    } else if name.eq_ignore_ascii_case("mix.lock") {
+        Some(Marker::Mix)
+    } else if name.eq_ignore_ascii_case("rebar.lock") {
+        Some(Marker::Rebar)
     } else {
         None
     }
@@ -53,6 +59,8 @@ pub(crate) struct Targets<'a> {
     conan: BTreeSet<&'a str>,
     devbox: BTreeSet<&'a str>,
     swift: bool,
+    mix: BTreeSet<&'a str>,
+    rebar: BTreeSet<&'a str>,
 }
 
 impl<'a> Targets<'a> {
@@ -70,6 +78,10 @@ impl<'a> Targets<'a> {
                 targets.conan.insert(dir);
             } else if name.eq_ignore_ascii_case("devbox.json") {
                 targets.devbox.insert(dir);
+            } else if name.eq_ignore_ascii_case("mix.exs") {
+                targets.mix.insert(dir);
+            } else if name.eq_ignore_ascii_case("rebar.config") {
+                targets.rebar.insert(dir);
             } else if name.eq_ignore_ascii_case("Package.swift") {
                 // Only the actual supported manifest basename is claimed.
                 // A name such as Package.swift.backup is not this input.
@@ -80,7 +92,12 @@ impl<'a> Targets<'a> {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.bazel.is_empty() && self.conan.is_empty() && self.devbox.is_empty() && !self.swift
+        self.bazel.is_empty()
+            && self.conan.is_empty()
+            && self.devbox.is_empty()
+            && !self.swift
+            && self.mix.is_empty()
+            && self.rebar.is_empty()
     }
 
     pub(crate) fn conflicts(&self, path: &str) -> bool {
@@ -97,6 +114,23 @@ impl<'a> Targets<'a> {
                     } else {
                         let prefix = &path[..=dir.len()];
                         self.conan
+                            .range(prefix..)
+                            .next()
+                            .is_some_and(|root| root.starts_with(prefix))
+                    }
+            }
+            Some(marker @ (Marker::Mix | Marker::Rebar)) => {
+                let targets = match marker {
+                    Marker::Mix => &self.mix,
+                    _ => &self.rebar,
+                };
+                // Both pinned extractors read sibling or ancestor lockfiles.
+                targets.contains(dir)
+                    || if dir.is_empty() {
+                        !targets.is_empty()
+                    } else {
+                        let prefix = &path[..=dir.len()];
+                        targets
                             .range(prefix..)
                             .next()
                             .is_some_and(|root| root.starts_with(prefix))

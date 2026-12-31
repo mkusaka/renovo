@@ -1236,6 +1236,7 @@ fn run() -> Result<(), String> {
                 "bazel-module",
                 "devbox",
                 "elm",
+                "hex",
             ],
             evidence: ReportWithEvidence {
                 report,
@@ -1282,7 +1283,7 @@ struct ReportWithEvidence<'a> {
 #[derive(serde::Serialize)]
 struct ProjectedDefaultsReport<'a> {
     scope: &'static str,
-    additional_supported_default_versionings: [&'static str; 13],
+    additional_supported_default_versionings: [&'static str; 14],
     #[serde(flatten)]
     evidence: ReportWithEvidence<'a>,
 }

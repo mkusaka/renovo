@@ -96,7 +96,7 @@
   },
   "provider-matrix.json": {
     "command": "plan",
-    "input": "046e794bdb820c5567c2b7d021b2f320b7aeeefbb22bda16b9ff44a97d8c272f",
+    "input": "16946bef5b476b6c4980e17e79f6620e27679c256fbe246c9d6fbe2c86edc75c",
     "output": "98f5cd5982ed82af9f31a68f1df9290afbe6be900cd332d970bad21635a98207"
   },
   "scm-manager-replay.json": {

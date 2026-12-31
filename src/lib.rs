@@ -20,6 +20,10 @@ impl Update {
     pub(crate) fn requested_release(&self) -> &str {
         if self.dep.manager == "cargo" {
             self.next.strip_prefix('=').unwrap_or(&self.next)
+        } else if self.dep.datasource == "hex"
+            && matches!(self.dep.manager.as_str(), "mix" | "rebar")
+        {
+            self.next.strip_prefix("== ").unwrap_or(&self.next)
         } else {
             &self.next
         }

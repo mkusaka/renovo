@@ -142,7 +142,8 @@ fn raw_projection_adopts_only_unconfigured_ecosystem_defaults() {
                 "composer",
                 "bazel-module",
                 "devbox",
-                "elm"
+                "elm",
+                "hex"
             ])
         );
         assert_eq!(updates(&report).is_empty(), config == "{}");

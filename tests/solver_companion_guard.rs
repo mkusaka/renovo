@@ -805,6 +805,8 @@ fn extended_artifact_names_are_not_ordinary_custom_manifest_updates() {
         "x/Package.resolved",
         "x/OtherPackage.resolved",
         "devbox.lock",
+        "mix.lock",
+        "nested/rebar.lock",
     ];
     let source = "version=1.2.3\n";
     let dir = tempfile::tempdir().unwrap();
@@ -1014,5 +1016,61 @@ fn unity_editor_generic_candidate_staging_and_restore_cannot_claim_pair_authorit
             .replace("2022.3.11f1", "2022.3.12f1")
             .replace("abcdef123456", "abcdee123456");
         stage_restore(root, &base, path, &next, HOLD);
+    }
+}
+
+const MIX_HEX: &str = "defmodule Sample.MixProject do\n  defp deps do\n    [\n      {:widget, \"1.2.3\"}\n    ]\n  end\nend\n";
+const REBAR_HEX: &str = "{deps, [\n  {widget, \"1.2.3\"}\n]}.\n";
+
+#[test]
+fn hex_ancestor_and_hidden_lock_ownership_holds_ordinary_writes() {
+    for (object, path, source, marker) in [
+        ("sha1", "apps/a/mix.exs", MIX_HEX, "mix.lock"),
+        ("sha256", "apps/a/mix.exs", MIX_HEX, "apps/mix.lock"),
+        (
+            "sha1",
+            "apps/a/rebar.config",
+            REBAR_HEX,
+            "apps/a/rebar.lock",
+        ),
+        ("sha256", "apps/a/rebar.config", REBAR_HEX, "rebar.lock"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, path, source);
+        write(root, marker, "{}\n");
+        let base = init(root, object);
+        let omitted = sample(path, source, "hex:widget");
+        let mut complete = omitted.clone();
+        complete["files"][marker] = json!("{}\n");
+        assert_eq!(
+            ok(cli(root, &["plan"], Some(&complete)))["groups"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        hold(cli(root, &["patch", "weekly"], Some(&complete)), HOLD);
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&complete)),
+            HOLD,
+        );
+        fs::remove_file(root.join(marker)).unwrap();
+        hold(
+            cli(root, &["branch", "weekly", &base], Some(&omitted)),
+            LAYOUT,
+        );
+        stage_restore(root, &base, path, &source.replace("1.2.3", "1.4.5"), LAYOUT);
+    }
+    for (path, source, unrelated) in [
+        ("apps/a/mix.exs", MIX_HEX, "apps/a-other/mix.lock"),
+        ("apps/a/rebar.config", REBAR_HEX, "apps/a/child/rebar.lock"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut input = sample(path, source, "hex:widget");
+        input["files"][unrelated] = json!("{}\n");
+        let output = ok(cli(root, &["patch", "weekly"], Some(&input)));
+        assert_eq!(output[path], source.replace("1.2.3", "1.4.5"));
     }
 }

@@ -44,7 +44,7 @@
     "MODULE.bazel": "bazel_dep(name = \"widget\", version = \"1.2.3\")\n",
     "Package.swift": "    .package(url: \"https://github.com/org/widget.git\", from: \"1.2.3\"),\n",
     "Podfile": "  pod 'Widget/Core', '~> 1.2.3'\n",
-    "mix.exs": "    {:widget, \"~> 1.2.3\"},\n",
+    "mix.exs": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:widget, \"~> 1.2.3\"},\n    ]\n  end\nend\n",
     "sample.gemspec": "  spec.add_runtime_dependency 'widget', '1.2.3'\n",
     "build.sbt": "libraryDependencies += \"org.example\" % \"sample\" % \"1.2.3\" % Test\n",
     "conanfile.txt": "[requires]\nwidget/1.2.3\n",

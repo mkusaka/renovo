@@ -10,12 +10,6 @@ pub(super) static BAZEL: LazyLock<Regex> = LazyLock::new(|| {
 ).expect("Bazel module dependency")
 });
 
-pub(super) static MIX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-    r#"(?m)^[ \t]*\{[ \t]*:([a-z][a-z0-9_]*)[ \t]*,[ \t]*"((?:~> )?[0-9][0-9a-zA-Z.+-]*)"[ \t]*\},?[ \t]*(?:#[^\n]*)?\r?$"#
-).expect("Hex dependency")
-});
-
 pub(super) static SWIFT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
     r#"(?m)^[ \t]*\.package\([ \t]*url:[ \t]*"https://github\.com/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+?)(?:\.git)?"[ \t]*,[ \t]*(?:exact|from):[ \t]*"([0-9][0-9a-zA-Z.+-]*)"[ \t]*\),?[ \t]*(?://[^\n]*)?\r?$"#
@@ -163,10 +157,6 @@ pub(super) static CPAN: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(super) static TYPST: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^[ \t]*#import[ \t]+"@preview/([a-z0-9-]+):([0-9][0-9a-zA-Z.+-]*)"[ \t]*(?::[ \t]*(?:\*|[A-Za-z0-9_, -]+))?[ \t]*(?://[^\n]*)?\r?$"#).expect("Typst preview package")
-});
-
-pub(super) static REBAR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?m)^[ \t]*\{[ \t]*([a-z][a-zA-Z0-9_]*)[ \t]*,[ \t]*"([0-9][0-9a-zA-Z.+-]*)"[ \t]*\},?[ \t]*(?:%[^\n]*)?\r?$"#).expect("Rebar package pair")
 });
 
 pub(super) static JENKINS: LazyLock<Regex> = LazyLock::new(|| {
