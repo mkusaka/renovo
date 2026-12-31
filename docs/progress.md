@@ -3440,3 +3440,29 @@ dependency review. This is a genuine branch failure, not a canceled
 check and not an assertion failure. It was not put on main. The
 subsequent corrected tip retains all prior commits and will require its
 own complete candidate CI before normal fast-forward.
+
+At 21:07:41.160 UTC exact provider/Cargo group `44d079fa` was normally
+fast-forwarded after its full candidate CI test actually passed. The
+subsequent corrected combined candidate `471cb8dc`, run 53037473982,
+completed ordinary Clippy, Nextest and Python stages but failed the new
+ordinary Bundler source fixture during the existing offline worker step:
+11 worker tests passed and one failed
+(`bundler_metadata_only_exact_pair_and_range_maintenance`). The existing
+log filter retained the failed test identity/count, not the precise
+diagnostic; no cause beyond that observed failure is asserted. Do not
+fast-forward this red candidate. The next candidate will preserve its
+commits and the same-run bounded ordinary diagnostic and require actual
+success, with no worker skip or human-only artifact publication.
+
+The next integrated ordinary source `2de7f553fc4a44432563c6cd8ca38e213b2e1dc4546db38fe6743505cbf7c725`
+includes the exact original Pi graph/lifecycle. Its full official
+all-target/all-feature Clippy passed with warnings denied, 53.03s;
+doc gate zero tests passed; ten selected ordinary graph and metadata
+library tests passed (610 filtered by the explicit selection).
+The prior complete disk-bounded 1,879 ordinary tests and 35 documented
+skips belong to the previous production source. C's exact typed Pi
+native gate independently passed 661/661 +13 skips and strict Clippy,
+and A replayed the same exact local branch with seven scoped ordinary
+lifecycle observations and no remote operations. A optimized baseline
+build for normal npm performance is ongoing; final exact whole-suite
+revalidation remains required.
