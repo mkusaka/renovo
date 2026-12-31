@@ -349,3 +349,42 @@ pub fn restore(
         .map_err(|_| "NuGet central package restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str =
+        include_str!("../../../fixtures/nuget-cpm-source/sdk-10.0.405.reference.json");
+
+    #[test]
+    fn exact_central_source_and_old_schema_two_rows() {
+        let fixture = serde_json::from_str::<serde_json::Value>(FIXTURE).unwrap();
+        for label in ["before", "after"] {
+            let files = &fixture[label];
+            let project_source = files[PROJECT].as_str().unwrap();
+            let props = files[PROPS].as_str().unwrap();
+            let source = files[LOCK].as_str().unwrap();
+            let (framework, refs) = project(project_source).unwrap();
+            let versions = central(props, &refs).unwrap();
+            let records = old_records(source, &framework, &versions).unwrap();
+            assert_eq!(render(&framework, &records).unwrap(), source);
+            assert!(
+                old_records(
+                    &source.replace("\"version\": 2", "\"version\": 1"),
+                    &framework,
+                    &versions
+                )
+                .is_err()
+            );
+            assert!(
+                project(&project_source.replace(
+                    "Include=\"Demo.Leaf\"",
+                    "Include=\"Demo.Leaf\" Version=\"1.0.0\""
+                ))
+                .is_err()
+            );
+            assert!(central(&props.replace("Include=\"aa\"", "Include=\"AA\""), &refs).is_err());
+        }
+    }
+}
