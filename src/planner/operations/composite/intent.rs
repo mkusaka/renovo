@@ -41,6 +41,37 @@ pub(super) struct Trusted {
 }
 
 impl Trusted {
+    pub(super) fn maintenance_runtime(&self) -> (&'static str, &str) {
+        let family = match self.runtime {
+            Runtime::YarnClassic => "yarn_classic",
+            Runtime::Pnpm => "pnpm",
+        };
+        (family, &self.runtime_version)
+    }
+
+    pub(super) fn maintenance_option_in_trusted_policy(&self, name: &str) -> bool {
+        name == "yarnDedupeHighest"
+            && self.runtime == Runtime::YarnClassic
+            && self.allowed_options.iter().any(|allowed| allowed == name)
+    }
+
+    pub(super) fn maintenance_merge_review(
+        &self,
+        policy: &groups::MergePolicy,
+    ) -> Result<MergeIntent, String> {
+        // Maintenance has a branch-level requested policy, not a fabricated
+        // dependency member, candidate update or authority to merge anything.
+        reviewed_flags(
+            [MergeFlags {
+                automerge: policy.automerge,
+                platform: policy.platform_automerge,
+                pr: policy.automerge_type == groups::MergeType::Pr,
+            }],
+            self.automerge,
+        )
+        .map_err(str::to_owned)
+    }
+
     pub(super) fn normalize(&mut self, profile: &Profile) -> Result<(), String> {
         let version = stable(&self.runtime_version).ok_or(INVALID)?;
         if self.allowed_options.len() > POST_UPDATE.len()

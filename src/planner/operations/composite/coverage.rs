@@ -119,10 +119,25 @@ fn presentation(key: &str) -> bool {
     )
 }
 
+pub(super) fn original_lock_path(config_sha256: &str) -> Option<&'static str> {
+    match config_sha256 {
+        ESLINT_CONFIG => Some("yarn.lock"),
+        PI_CONFIG => Some("pnpm-lock.yaml"),
+        _ => None,
+    }
+}
+
 /// The two exact original profiles are reviewed source evidence. A caller
 /// cannot supply arbitrary rule text and label it the pinned complete preset.
 impl Catalog {
     pub(super) fn parse(raw_config: &str, raw_rules: &str) -> Result<Self, String> {
+        Self::compile(&Self::verified_rows(raw_config, raw_rules)?)
+    }
+
+    // A fixed source stage may establish rule non-applicability without
+    // compiling every ordinary dependency matcher. Share exact raw digest,
+    // duplicate-key and ordered catalog validation before either path.
+    pub(super) fn verified_rows(raw_config: &str, raw_rules: &str) -> Result<Vec<Value>, String> {
         if raw_rules.len() > MAX_CATALOG {
             return Err(INVALID.into());
         }
@@ -135,11 +150,13 @@ impl Catalog {
             return Err(INVALID.into());
         }
         let Unique(value) = serde_json::from_str::<Unique<true>>(raw_rules).map_err(|_| INVALID)?;
-        let rows = value.as_array().ok_or(INVALID)?;
+        let Value::Array(rows) = value else {
+            return Err(INVALID.into());
+        };
         if rows.len() != count {
             return Err(INVALID.into());
         }
-        Self::compile(rows)
+        Ok(rows)
     }
 
     fn compile(rows: &[Value]) -> Result<Self, String> {

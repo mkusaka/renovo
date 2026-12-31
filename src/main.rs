@@ -135,6 +135,14 @@ fn run() -> Result<(), String> {
             io::stdin().lock(),
         )?);
     }
+    if command == Some("inspect-best-practices-maintenance-branch") && args.len() == 1 {
+        let error = "invalid or unsupported maintenance branch inspection";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(
+            &planner::operations::composite::maintenance_branch::inspect(request)
+                .map_err(|_| error)?,
+        );
+    }
     if command == Some("inspect-best-practices-raw-pin-stage") && args.len() == 1 {
         let error = "invalid or unsupported raw pin stage inspection";
         let request = snapshot(io::stdin().lock(), error)?;

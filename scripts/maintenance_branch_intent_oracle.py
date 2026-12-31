@@ -60,7 +60,8 @@ for(const {id,raw,manifest,locks} of samples){
   if(flat.some(u=>u.updateType!=='lockFileMaintenance')||result.branches.some(b=>b.upgrades.some(u=>u.updateType!=='lockFileMaintenance')))
     throw Error('ordinary dependency update in maintenance-only case');
   const manager=getManagerConfig(config,'npm');
-  const sourceRuleDigest=createHash('sha256').update(JSON.stringify(canonical(resolved.packageRules??[]))).digest('hex');
+  const sourceRuleText=JSON.stringify(canonical(resolved.packageRules??[]));
+  const sourceRuleDigest=createHash('sha256').update(sourceRuleText).digest('hex');
   const absentSelectors=['matchDatasources','matchPackageNames','matchDepNames','matchDepTypes','matchSourceUrls','matchCurrentValue'];
   const noMatch={missing_identity:0,other_literal_manager:0,distinct_lockfile_update:0,unresolved:[]};
   for(const [i,rule] of (resolved.packageRules??[]).entries()){
@@ -93,7 +94,7 @@ for(const {id,raw,manifest,locks} of samples){
     options:u.postUpdateOptions??[],dashboard_approval:u.dependencyDashboardApproval??null,pr_approval:u.dependencyDashboardPrApproval??null,
     concurrent:u.prConcurrentLimit??null,hourly:u.prHourlyLimit??null,
     manager_data_locks:Object.fromEntries(Object.entries(u.managerData??{}).filter(([k])=>['npmLock','pnpmLockFile','yarnLock'].includes(k)))});
-  rows.push({id,trace,root_enabled:config.lockFileMaintenance.enabled,root_schedule:config.lockFileMaintenance.schedule,
+  rows.push({id,trace,catalog_text:id==='eslint-plugin-with-tsc-error'||id==='pi-speed-mode'?sourceRuleText:null,root_enabled:config.lockFileMaintenance.enabled,root_schedule:config.lockFileMaintenance.schedule,
     flat:flat.map(projection),branches:result.branches.map(b=>({branch:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,
       upgrades:b.upgrades.length,enabled:b.enabled??null,schedule:b.schedule,timezone:b.timezone??'UTC',
       automerge:b.automerge,platform:b.platformAutomerge,type:b.automergeType,update_not_scheduled:b.updateNotScheduled,recreate_when:b.recreateWhen,
@@ -181,6 +182,7 @@ def validate(observed):
         equal([b["automerge"],b["platform"],b["type"],b["options"],b["concurrent"],b["hourly"]], [auto,platform,"pr",opts,*quota])
         equal([b["min_age"],b["min_age_package_manager"],b["min_age_package_manager_sync"],b["passed_manager_age_ms"]], [age,"3 days",False,None])
         equal([b["dashboard_approval"],b["pr_approval"]],[False,False])
+        equal(digest(r["catalog_text"]),rules_hash)
         equal(r["trace"],dict(catalog_count=rule_count,catalog_sha256=rules_hash,first=[],second=[],
               known_no_match=dict(missing_identity=missing,other_literal_manager=other,distinct_lockfile_update=1,unresolved=[])))
     equal(rows["weekly-no-lock"]["flat"][0]["manager_data_locks"],{})

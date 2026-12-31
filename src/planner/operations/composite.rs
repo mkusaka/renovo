@@ -6,6 +6,7 @@ mod bucket;
 mod condition;
 mod coverage;
 mod intent;
+pub mod maintenance_branch;
 pub mod raw_pin;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{

@@ -2780,3 +2780,30 @@ new modes; this integrated candidate's hosted checks remain separate.
 See [reviewed local stage](reviewed-local-stage.md),
 [Go reviewed scope](go-leaf-local-branch.md) and
 [NuGet graph branches](nuget-graph-local-branch.md).
+
+Exact original-policy composite candidate #225 subsequently passed
+1731/1731 selected official Rust tests (34 environment skips),
+Python 850/850 and actual interrupted native recovery; normal main
+fast-forward to `0257e661` was read back at 16:37 UTC. Prior Elm
+main CI and both native architectures passed; Reference verify and
+coverage and the Maven 54+3/104 stage passed, but its remaining
+comparison and fuzz jobs were cancelled by the next main update.
+They are not recorded as successes or regressions.
+
+The next independent maintenance policy mode uses the same exact
+original ReviewBasis and real Yarn/pnpm lock graph, but no fake
+dependency or ordinary update group. Fresh dedicated Ohm selected
+596/596 (13 environment skips), focused Clippy, 22 actual source/native
+schedule comparisons, two trusted policy controls and 22 negative
+controls passed; the previous patch, non-major, major, separate and
+raw pin-stage comparisons remained exact. The native immutable binary
+SHA-256 is `0ae0daaa63cde98f7672a50947a432b69fa79fad1e1f7a81e3ae6bfbef790373`.
+The actual fixed two-original plus synthetic source also verified
+15 profiles and 143 schedule observations. Manager enforcement and
+artifact execution remain unknown/false. See
+[maintenance intent](best-practices-maintenance-branch.md).
+The separate replacement source-only proof of absence/applicability
+uses 20 current metadata observations, nine synthetic controls and
+35 mocked lookup calls; it does not claim broader registry, target
+metadata or native replacement execution. See
+[replacement source boundary](best-practices-replacement-scope.md).

@@ -47,6 +47,7 @@ Configuration and inspection
   inspect-best-practices-candidate-groups
   inspect-best-practices-composite
   inspect-best-practices-raw-pin-stage
+  inspect-best-practices-maintenance-branch
   preview-best-practices-commit-table
   inspect-best-practices-post-update
   inspect-best-practices-replacements
