@@ -70,3 +70,34 @@ Exact production `28762a09962be6300f69429cfd3eaf50d9e155a2ba7f31185f86a0742b583f
 Actual local create1 + idempotent retry1 (same live commit), stage checks2, typed withdraw/restore1 (same commit), seven ordinary hold controls: wrong local base, synthetic source basis, non-current-only case, wrong independent approval, stage while withdrawn, republish while withdrawn, and original generic marker guard. All succeeded in exact same reconstructed original full tree, no checkout/source runtime/download/registry/provider/remote activity. This is exact source-selected current-locked graph and disposable local Git candidate evidence, **not** whole repository artifact completion, registry/archive authenticity or SCM external authority. Exact `cargo +ohm fmt --all --check`, targeted Nextest lib and six planner/best-practices targets **661/661 passed +13 skipped**, matching Clippy `-D warnings` passed with unused future Yarn wrapper test-only rather than suppressing a production lint. Immutable local tested binary SHA `564ceb06a091698babc45e11bf7a9c188dc6247d1dc0bacab87daa5f76da1a04`.
 
 Next: A attaches independently scoped ordinary lifecycle rehearsal to this exact local typed receipt/commit while live, then existing root-state evidence verifies no remote/provider writes. C/E independently implement the separate ESLint definitelytyped2 source graph/local fixture component using the fixed SHA1 tree/selection, preserving working Pi API/digest/receipt and generic guards. E standalone fixed dedupe tool current candidate byte no-op is separate evidence, not a verified original unversioned post-update worker or whole artifact. The mixed 9-pin + Action group requires separately source-bound tag/digest and authority, then actual complete ordinary target graph/runtime/maintenance/SCM boundaries remain. No AC closure merely from Pi fixture success.
+
+### Exact original Pi local receipt to ordinary lifecycle decisions
+
+The integration owner reran the complete original Pi typed graph and Git
+lifecycle on the independently verified immutable native executable
+`564ceb06a091698babc45e11bf7a9c188dc6247d1dc0bacab87daa5f76da1a04`.
+The source base, entire original SHA-256 tree and independent local base
+matched the separate receipt. Target tree
+`acc9d4f31666234722dfa377646382df53f5eb478fc9a5b250b619e97d1786c7`;
+actual local commit
+`58c3ba28683f57ea02b04c3417e96b0fb690ec87906eb8fec6d91cd3a284daee`.
+Three current locked pins, exact two changed paths and 18 unchanged,
+two stage checks, one idempotent branch retry and one withdrawal/restore;
+the callback independently left local refs, HEAD, index and original
+tree unchanged.
+
+The callback reused that actual local commit and exact original source
+group, selected declarations and raw config in the ordinary offline
+lifecycle command. With actual original whole-artifact scope still
+incomplete, it returned `hold_incomplete`. In a deliberately scoped
+single-branch synthetic ledger it returned create, hourly-limit hold,
+unchanged existing local head, unchanged idempotent dashboard and
+cleanup intent; incomplete existing scope again held. The actual source
+requests managed PR automerge, but the independent adapter's trusted
+automerge permission is false, so the report retains the source mode
+while denying action. No remote SCM communication or writes took place.
+
+These are seven ordinary intent observations attached to one actual local
+receipt, not complete source-wide lifecycle authorization. The integrated
+reference now invokes this same typed local lifecycle and callback after
+the source candidate/literal comparisons.
