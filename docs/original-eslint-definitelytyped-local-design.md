@@ -85,3 +85,32 @@ also includes a synthetic Action member: do not fabricate its real
 resolved digest or call that full branch complete without a distinct
 actual Action artifact receipt. No package download, runtime or remote
 operation is authorized from this design.
+
+### Actual fixed standalone highest observation
+
+The existing independently pinned yarn-deduplicate 6.0.2 standalone
+executable in its verified five-package tool closure and fixed Node
+24.22.3 was run on copies of both exact original pin projected lock
+texts in fresh no-route user/network namespaces, with Node filesystem
+permissions restricted to the tool and owned scratch. No package
+download, installation, lifecycle script, original checkout or remote
+action occurred. Both standalone highest operations were **exact byte
+no-ops**, and each repeat was also byte-identical: nine-pin branch
+`6674db7cdf7fcc4624a3ac36eaeea7d0130bc56ed2f4d514a3fb31049aca2ee6`;
+definitelyTyped two-pin branch
+`96ee28537db07b0609ce6cd33cd8583d63dbefa9ce78205a913d92125b21187b`.
+
+The exact native structural graph inspection before and after both
+operations accepted, with identical observations: direct 14, records
+206, selectors 239, edges 272, wildcard peers 3, SHA-512 integrity 178
+and legacy SHA-1 integrity 28. The current stricter native dedupe
+receipt scope cannot treat those legacy integrity records as complete
+verified SHA-512 archive receipts. The
+[fixed observed report](../tests/support/original_yarn_pin_dedupe.reference.json)
+records the bounded standalone result; the actual raw output report
+SHA-256 was
+`8da96cf3d269e92c51b74fe481b1c0dd0aee26bd7cbfb6c5bafe058fd60b48ab`.
+The standalone result removes a transform difference in that fixed
+projection, not original Renovate's unversioned npx tool selection,
+subsequent real Yarn install/frozen acceptance, package provenance or
+full original post-update artifact completion.
