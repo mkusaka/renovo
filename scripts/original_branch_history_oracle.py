@@ -67,7 +67,7 @@ def main():
                       args.public_root.resolve(), args.supplied_source_json.resolve())
     raw = (json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
     if args.verify:
-        equal(args.verify.read_bytes(), raw)
+        require(args.verify.read_bytes() == raw)
     else:
         with args.output.open("xb") as f:
             f.write(raw)
