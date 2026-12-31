@@ -28,16 +28,16 @@ PUBLIC = {
 # Record an independently reviewable *narrower* lock contract, not a yes/no
 # claim about complete lock generation. Runtime evidence is revision-bound.
 LOCK = {
-    "npm": ("lockfile.md", "npm offline worker, verified selected leaf and typed standalone lock-only local recovery, shared pnpm local branch and typed reviewed closed Yarn dedupe local recovery"),
-    "bun": ("lockfile.md", "verified Bun graph/leaf profiles"),
+    "npm": ("lockfile.md", "npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held"),
+    "bun": ("bun-private-typed-verified.md", "prior graph/leaf profiles and actual fixed private-mirror paired/maintenance typed local lifecycle; general registry/remote held"),
     "cargo": ("lockfile.md", "offline Cargo worker, selected graph checks and reviewed standalone default-caret lock-only local lifecycle"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
     "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
     "haskell-cabal": ("pvp-cabal-reference.md", "reviewed single Cabal range widening; project/freeze companion holds; no solver"),
     "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
-    "helmv3": ("helm-lock-audit.md", "read-only exact ordered HTTPS digest and explicit authority-bound lock pair with independent archive bytes; artifact and publication authority held"),
-    "pep621": ("uv-leaf-lock-reference.md", "strict read-only uv local relative-mirror and separate actual private HTTPS pair; distinguish absent/present lock hashes and independent receipts, no artifact/solver or publication authority"),
+    "helmv3": ("helm-https-typed-local-design.md", "prior ordered HTTPS digest/archive receipt and actual frozen two-file typed local lifecycle; independent earlier solver, runtime/publication authority held"),
+    "pep621": ("uv-leaf-lock-reference.md", "read-only relative-mirror pair and actual fixed private HTTPS synthetic solver plus typed local pair lifecycle; hosted namespace preflight remains failed; public registry/remote held"),
     "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held"),
     "nuget": ("nuget.md", "explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held"),

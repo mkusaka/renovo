@@ -32,7 +32,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | bitrise | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | bitrise | None recorded | Unclassified |
 | buildkite | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | buildpacks | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | buildpacks-registry, docker | None recorded | Unclassified |
-| bun | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [verified Bun graph/leaf profiles](lockfile.md) |
+| bun | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [prior graph/leaf profiles and actual fixed private-mirror paired/maintenance typed local lifecycle; general registry/remote held](bun-private-typed-verified.md) |
 | bun-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | rubygems | [offline Bundler worker and selected leaf checks](lockfile.md) |
 | cake | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
@@ -75,7 +75,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | helm-values | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | helmfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | helmsman | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | [read-only exact ordered HTTPS digest and explicit authority-bound lock pair with independent archive bytes; artifact and publication authority held](helm-lock-audit.md) |
+| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | [prior ordered HTTPS digest/archive receipt and actual frozen two-file typed local lifecycle; independent earlier solver, runtime/publication authority held](helm-https-typed-local-design.md) |
 | hermit | [Link inventory and proposed marker transition](../tests/hermit.rs) | None recorded | None recorded | Unclassified |
 | homeassistant-manifest | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | homebrew | [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs) | None recorded | None recorded | Unclassified |
@@ -95,13 +95,13 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
-| npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, verified selected leaf and typed standalone lock-only local recovery, shared pnpm local branch and typed reviewed closed Yarn dedupe local recovery](lockfile.md) |
+| npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held](lockfile.md) |
 | nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [explicit single-project reviewed leaf and graph local branches, receipt-bound recoveries and stage observations; generic stage/restore held](nuget.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | paket | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
-| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [strict read-only uv local relative-mirror and separate actual private HTTPS pair; distinguish absent/present lock hashes and independent receipts, no artifact/solver or publication authority](uv-leaf-lock-reference.md) |
+| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [read-only relative-mirror pair and actual fixed private HTTPS synthetic solver plus typed local pair lifecycle; hosted namespace preflight remains failed; public registry/remote held](uv-leaf-lock-reference.md) |
 | pep723 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip-compile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held](lockfile.md) |
