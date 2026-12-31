@@ -131,6 +131,10 @@ for(const c of cases){
   setPlatformApi('local');
   const cfg={...root,baseBranch:'main',branchName:p.group.name,
     automerge:p.source_automerge, rebaseWhen:root.rebaseWhen,
+    // The original default has no keepUpdatedLabel. The existing pinned
+    // positive source spec explicitly configures this label for the scoped
+    // keep-updated cases; do not infer that the original root enabled it.
+    keepUpdatedLabel:f.keep_updated?'keep-updated':root.keepUpdatedLabel,
     upgrades:p.members.map(m=>({packageFile:m.file,rangeStrategy:'replace'}))};
   const pr={number:7,sourceBranch:p.group.name,state:'open',title:'ordinary scoped local receipt',
             labels:f.keep_updated?[cfg.keepUpdatedLabel]:[]};
@@ -145,7 +149,9 @@ console.log(JSON.stringify(results));
 def source_reference(reference, profiles):
     p = subprocess.run(["node","--permission","--allow-fs-read=.","--input-type=module","-e",PROBE],
         cwd=reference, env={"PATH":os.environ["PATH"],"RENOVATE_X_IGNORE_RE2":"true","LOG_LEVEL":"fatal"},
-        input=json.dumps(dict(profiles=profiles,cases=CASES)).encode(),capture_output=True,check=True,timeout=120)
+        input=json.dumps(dict(profiles=profiles,cases=CASES)).encode(),capture_output=True,timeout=60)
+    if p.returncode:
+        raise ValueError("ordinary pinned source replay failed: " + p.stderr.decode(errors="replace")[:2000])
     actual = load(p.stdout)
     expected = [dict(name=c["name"],effective_mode=c["expected"]["effective_mode"],reuse=c["action"]!="rebase")
                 for c in CASES if not c["expected"]["pending"]]
