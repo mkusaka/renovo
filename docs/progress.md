@@ -3254,3 +3254,26 @@ throughput+2.89%, CPU−7.41%, p50+0.82%; one mixed-colocated CPU+4.48%
 and adverse tail sample remain recorded, no universal improvement
 claim. Separate sampled observed memory and timing limitations in
 [benchmark evidence](benchmark.md).
+
+
+Independent whole-original explicit source-catalog raw stage now actual
+verified: all14 original canonical caret declarations over both profiles
+and five finite joint scenarios each: 70 native raw rows, 70 source pin
+proposals, 61 final ordinary candidates, 137 source-admitted releases,
+zero current-vs-installed drift in this joint matrix and zero differences.
+The older29 explicit current controls retain seven actual raw-current
+conflicts, 20 negative/identity controls, four legacy exact default
+byte controls. Ohm606/606 +13 documented skips, Clippy exact, immutable
+SHA256 `9ce02df4b42bd4d57bec5b863123425a9a0ee946fb4f0152b1350a96e169cea2`.
+Old default raw29/7/53/35/20 and explicit ordinary247/428/35+1/87/28
++six legacy-byte controls separately reran; no unsafe installed-lock
+authority or admitted prerelease expansion. The read-only opt-in
+catalog shares validated exact metadata/current but intentionally
+reviews raw pin/current conflicts as separate from installed ordinary
+selection. The dedicated new raw comparator also invokes the actual
+full original joint source capture, including source branch priority
+and all preview digest validation, so the same full source capture
+is not redundantly repeated in the reference lane. Old raw standalone
+negative and stage checks remain separate. Actual combined native
+branch membership, in-memory raw literal edits, target graph and
+provider/worker/SCM authority remain separate.

@@ -164,3 +164,66 @@ Pure production `raw_pin/condition.rs` source SHA-256:
 `e6292bfc17381f6dbc915ed5252b802a2af47de35e1ecd785987ea239f0709f5`.
 Follow-up Kani/Verus proof properties are tracked separately; the actual
 source/native differential above is not an assertion of formal proof.
+
+## Opt-in explicit raw source metadata (whole fixed root caret scope)
+
+The separate raw-pin stage now accepts the **same** optional
+`source_catalog` shape as the ordinary source metadata mode. It verifies
+same-basis observation and freshness policy, raw source identity, exact
+legacy stable projection, latest present/absent/unobserved, publication
+and deprecation/stability fields, and ordered raw release records. The
+legacy stage remains the default, with unchanged response shape and bytes.
+The full raw source review is returned with each explicit declaration,
+including the difference between its raw current and independently
+observed installed lock. The raw pin lane is specifically allowed to
+report a verified canonical stable source-current conflict; the ordinary
+installed-lock stage is not changed. It **never** admits an advancing
+prerelease into the existing canonical stable raw replace algorithm,
+including a conflicting raw current with an admitted prerelease. Stale,
+unknown, mismatched, missing or unsupported evidence holds or rejects; no
+pin or ordinary preview is derived from a withheld explicit metadata row.
+
+Unlike feeding a prefiltered list to the old raw stage, the full observed
+catalog is retained and checked first. Actual raw-current resolution and
+admitted source metadata rows feed the existing age/bucket/replace/no-op
+projection. The selected release and proposed literal floor remain
+separate; source lockfile update flags and artifact/provider authority
+are not inferred. This is an independently reviewed raw stage, not whole
+branch grouping or combined runtime/artifact completeness.
+
+The fixed original joint source oracle documents all 14 root caret dev
+identities (11 ESLint, 3 Pi), all 10 simultaneous finite source scenarios,
+and the source's actual full lookup and branch outcomes. An independent
+native comparator is prepared for those **70 raw pin lookups / 70 pins /
+61 final ordinary lookups (0 raw-current conflicts in the joint finite
+catalog)** and the
+older **29 raw-source rows /7 actual raw-current conflicts**, with explicit
+freshness/latest/deprecation, missing metadata, admitted prerelease,
+conflict+prerelease, source-basis and raw-order controls. Existing
+immutable legacy raw-pin response bytes are checked rather than assuming
+new metadata processing preserves the old mode.
+
+```sh
+python3 -B scripts/original_full_raw_pin_native_oracle.py RENOVATE_ROOT PUBLIC_CORPUS --sources fixtures/best-practices-audit/public-npm-current-sources.reference.json --binary target/debug/renovo --old-binary OLD_VERIFIED_RENOVO
+```
+
+Exact Ohm 1.100.0-18 targeted Nextest on 2026-12-31 passed
+**606/606 +13 environment-dependent skips**; Clippy `-D warnings` passed.
+Actual pinned source/native opt-in comparison: **70 source rows /70 pins /
+61 ordinary /137 admitted filters /0 joint raw-current conflicts**, the
+prior 29 actual source rows and 7 independently observed raw-current
+conflicts, 20 negative/identity controls, 4 exact older legacy response
+byte checks, **zero differences**. The new production getter unit covers
+conflict+admitted prerelease and stale/unknown presence separately.
+Immutable checked binary SHA-256
+`9ce02df4b42bd4d57bec5b863123425a9a0ee946fb4f0152b1350a96e169cea2`.
+Actual joint source-only evidence is in `docs/original-full-lifecycle-source.md`;
+native whole-source branch membership and the independent runtime/lock
+artifact/worker/SCM authority boundaries remain open.
+
+The same immutable explicit raw-source binary separately passed the full
+prior default raw-pin source comparison (29 rows, 7 current conflicts,
+53 source candidate checks, 35 final ordinary updates, 20 negative
+controls) and prior explicit ordinary source catalog (247/428/35+1 hold/
+87 member rows, 28 controls and 6 older exact bytes), with no prior behavior
+weakened.

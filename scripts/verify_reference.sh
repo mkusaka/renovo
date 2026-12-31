@@ -278,7 +278,10 @@ if [[ -n ${3:-} ]]; then
   compare_stage scripts/pi_package_manager_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/original_peer_engine_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/original_workflow_inventory_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
-  compare_stage scripts/original_full_lifecycle_scope_oracle.py "$work" "$work/public/corpus"
+  # The raw catalog comparator invokes and independently validates the exact
+  # same full source extraction/joint branch oracle before native comparison.
+  # Do not replay that expensive identical source capture twice.
+  compare_stage scripts/original_full_raw_pin_native_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replacements_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_abandonment_oracle.py "$work" --public "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \

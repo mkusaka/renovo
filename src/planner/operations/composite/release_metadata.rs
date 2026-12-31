@@ -332,6 +332,23 @@ impl Review {
     pub(super) fn admits(&self, version: &str) -> bool {
         self.admitted.contains(version)
     }
+
+    /// A raw pin review intentionally represents a current different from
+    /// the independently installed lock. Never promote this exception to
+    /// the ordinary installed-lock stage, and never admit prereleases into
+    /// the existing canonical stable raw pin/replace algorithm.
+    pub(super) fn raw_pin_current(&self) -> Option<(&str, bool)> {
+        let current = self.raw_lookup_current.as_deref()?;
+        if !matches!(
+            self.status,
+            Status::Reviewed | Status::HeldRawCurrentConflict
+        ) || stable(current).is_none()
+            || self.admitted.iter().any(|v| stable(v).is_none())
+        {
+            return None;
+        }
+        Some((current, self.raw_current_observed?))
+    }
 }
 
 fn filter_label(status: condition::Filter) -> &'static str {
@@ -586,6 +603,41 @@ pub(super) fn inspect(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raw_pin_current_may_report_conflict_but_not_admitted_prerelease_or_unknown() {
+        let mut review = Review {
+            status: Status::HeldRawCurrentConflict,
+            input_sha256: String::new(),
+            response_observed_at: Some(0),
+            response_age_seconds: Some(0),
+            latest_status: "observed_absent",
+            latest_version: None,
+            policy: None,
+            raw_lookup_current: Some("1.0.1".into()),
+            raw_current_conflicts_installed: Some(true),
+            raw_current_observed: Some(true),
+            raw_current_deprecated: Some(false),
+            raw_current_stable: Some(true),
+            filtered_rows: Vec::new(),
+            executable: false,
+            admitted: BTreeSet::from(["1.1.0".into()]),
+        };
+        assert_eq!(review.raw_pin_current(), Some(("1.0.1", true)));
+        review.admitted.insert("1.2.0-alpha.1".into());
+        assert_eq!(review.raw_pin_current(), None);
+        review.admitted.remove("1.2.0-alpha.1");
+        review.status = Status::HeldStaleResponse;
+        assert_eq!(review.raw_pin_current(), None);
+        review.status = Status::Reviewed;
+        review.raw_lookup_current = Some("1.0.0+build".into());
+        assert_eq!(review.raw_pin_current(), None);
+        review.raw_lookup_current = Some("1.0.0".into());
+        review.raw_current_observed = Some(false);
+        assert_eq!(review.raw_pin_current(), Some(("1.0.0", false)));
+        review.raw_current_observed = None;
+        assert_eq!(review.raw_pin_current(), None);
+    }
+
     #[test]
     fn candidate_metadata_rank_has_explicit_canonical_domain() {
         assert!(rank("2.0.0-alpha.1").is_some());

@@ -4,8 +4,8 @@
 //! literal manifest range, and raw pin may conflict with actual lock.
 mod condition;
 use super::{
-    Catalog, Coverage, DependencyKey, INVALID, Observed, Origin, Profile, ReviewBasis, age,
-    checked_with, fingerprint, groups, ranges, stable,
+    Catalog, Coverage, DependencyKey, INVALID, Observed, Origin, Policy, Profile, ReviewBasis,
+    Scope, age, checked_with, fingerprint, groups, ranges, release_metadata, stable,
 };
 use crate::{Dependency, lockfile::Strict, planner::time::Age};
 use condition::{Core, Kind};
@@ -20,6 +20,8 @@ pub struct Request {
     schema: u8,
     profile: Profile,
     observed: Observed,
+    #[serde(default)]
+    source_catalog: Option<release_metadata::Mode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -35,6 +37,7 @@ enum Status {
     HeldUnsupportedPreLookup,
     HeldIncompleteCandidateRuleCoverage,
     HeldMissingFiniteReleaseCatalog,
+    HeldExplicitSourceMetadata,
 }
 
 #[derive(Debug, Serialize)]
@@ -88,6 +91,8 @@ struct DeclarationReport {
     configured_range_strategy: Option<&'static str>,
     ordinary_range_strategy: Option<&'static str>,
     pre_lookup_source_coverage: Coverage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_metadata_review: Option<release_metadata::Review>,
     pin: Option<Pin>,
     candidates: Vec<Candidate>,
     intermediate: Vec<Ordinary>,
@@ -109,6 +114,8 @@ pub struct Report {
     registry_availability_verified: bool,
     artifact_complete: bool,
     executable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_catalog: Option<release_metadata::Summary>,
     outside_review: BTreeSet<&'static str>,
     declarations: Vec<DeclarationReport>,
 }
@@ -188,6 +195,8 @@ fn projection(
     locked: &str,
     observation: &super::Observation,
     now: u64,
+    explicit_source_catalog: bool,
+    source_metadata_review: Option<release_metadata::Review>,
 ) -> Result<DeclarationReport, String> {
     let pre = policy.catalog.evaluate_raw_pin(
         &key.dependency,
@@ -217,6 +226,7 @@ fn projection(
         configured_range_strategy: None,
         ordinary_range_strategy: None,
         pre_lookup_source_coverage: pre,
+        source_metadata_review,
         pin: None,
         candidates: Vec::new(),
         intermediate: Vec::new(),
@@ -258,7 +268,7 @@ fn projection(
     }
     row.configured_range_strategy = Some("pin");
     row.ordinary_range_strategy = Some("replace");
-    if observation.releases.is_empty() {
+    if observation.releases.is_empty() && !explicit_source_catalog {
         row.stage_status = Status::HeldMissingFiniteReleaseCatalog;
         return Ok(row);
     }
@@ -273,13 +283,28 @@ fn projection(
             Ok((core(&version), satisfying, release))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let current = condition::lookup_current(
-        actual,
-        released
-            .iter()
-            .filter_map(|(version, satisfies, _)| satisfies.then_some(*version)),
-    );
-    let current_present = released.iter().any(|(version, _, _)| *version == current);
+    let (current, current_present) = if explicit_source_catalog {
+        let Some((current, present)) = row
+            .source_metadata_review
+            .as_ref()
+            .and_then(release_metadata::Review::raw_pin_current)
+        else {
+            row.stage_status = Status::HeldExplicitSourceMetadata;
+            return Ok(row);
+        };
+        (core(&stable(current).ok_or(INVALID)?), present)
+    } else {
+        let current = condition::lookup_current(
+            actual,
+            released
+                .iter()
+                .filter_map(|(version, satisfies, _)| satisfies.then_some(*version)),
+        );
+        (
+            current,
+            released.iter().any(|(version, _, _)| *version == current),
+        )
+    };
     let conflicts = current != actual;
     row.lookup_current = Some(label(current));
     row.lookup_current_in_finite_catalog = Some(current_present);
@@ -323,7 +348,18 @@ fn projection(
             row.candidates.push(candidate);
             continue;
         }
-        if mode == Versioning::Node
+        if explicit_source_catalog
+            && !row
+                .source_metadata_review
+                .as_ref()
+                .is_some_and(|metadata| metadata.admits(&release.version))
+        {
+            candidate.status = "filtered_explicit_source_metadata";
+            row.candidates.push(candidate);
+            continue;
+        }
+        if !explicit_source_catalog
+            && mode == Versioning::Node
             && !crate::node_lts::candidate_allowed(
                 current.0,
                 current_present,
@@ -436,17 +472,44 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         return Err(INVALID.into());
     }
     request.observed.normalize()?;
+    if let Some(mode) = request.source_catalog.as_mut() {
+        mode.normalize(&request.profile.basis)?;
+    }
     let profile = &request.profile;
     let graph = profile.lock_index()?;
     let policy = RawPolicy::new(profile)?;
     let Strict(manifest) = serde_json::from_str(&profile.manifest).map_err(|_| INVALID)?;
-    let observation_sha256 = fingerprint(&request.observed)?;
+    let observation_sha256 = match &request.source_catalog {
+        Some(mode) => mode.observation_hash(&request.observed)?,
+        None => fingerprint(&request.observed)?,
+    };
+    let source_catalog_summary = request
+        .source_catalog
+        .as_ref()
+        .map(release_metadata::Mode::summary)
+        .transpose()?;
+    let source_policy = request
+        .source_catalog
+        .as_ref()
+        .map(|_| Policy::new(profile, Scope::SeparateBuckets))
+        .transpose()?;
+    let source_declarations = request
+        .source_catalog
+        .as_ref()
+        .map(release_metadata::Mode::declarations)
+        .unwrap_or_default();
     let observed = &request.observed;
     let mut requested: BTreeMap<_, _> = observed
         .declarations
         .iter()
         .map(|obs| ((obs.dep_type.clone(), obs.dep_name.clone()), obs))
         .collect();
+    if source_declarations
+        .keys()
+        .any(|key| !requested.contains_key(key))
+    {
+        return Err(INVALID.into());
+    }
     let mut ordinary_counts = BTreeMap::<String, usize>::new();
     ranges::visit(&profile.manifest, |section, _, package, _| {
         if matches!(section, "dependencies" | "devDependencies") {
@@ -483,7 +546,31 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
                 name: package.into(),
             },
         };
-        declarations.push(projection(&policy, key, locked, obs, observed.now)?);
+        let metadata = match (
+            source_policy.as_ref(),
+            source_declarations.get(&(dep_type.to_owned(), name.to_owned())),
+            request.source_catalog.as_ref(),
+        ) {
+            (Some(source_policy), Some(evidence), Some(mode)) => Some(release_metadata::inspect(
+                source_policy,
+                &key,
+                locked,
+                obs,
+                evidence,
+                observed.now,
+                mode.max_age(),
+            )?),
+            _ => None,
+        };
+        declarations.push(projection(
+            &policy,
+            key,
+            locked,
+            obs,
+            observed.now,
+            request.source_catalog.is_some(),
+            metadata,
+        )?);
         Ok(())
     })?;
     if !requested.is_empty() {
@@ -503,9 +590,14 @@ pub fn inspect(mut request: Request) -> Result<Report, String> {
         registry_availability_verified: false,
         artifact_complete: false,
         executable: false,
+        source_catalog: source_catalog_summary,
         outside_review: BTreeSet::from([
             "non_caret_or_prerelease_values",
-            "unobserved_registry_tags_and_deprecation",
+            if request.source_catalog.is_some() {
+                "actual_registry_metadata_authenticity"
+            } else {
+                "unobserved_registry_tags_and_deprecation"
+            },
             "other_versioning_and_range_strategies",
             "peer_optional_and_other_managers",
             "replacement_alias_digest_and_lockfile_only",
