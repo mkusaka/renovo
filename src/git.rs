@@ -175,7 +175,7 @@ pub(crate) fn checked_original_fixture_refs(
     expected: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, String>, String> {
     let bad = "original local fixture ref roster mismatch";
-    if original_pin_lock_path(base, source_tree).is_none() {
+    if original_pin_lock_path(base, source_tree).is_none() || !matches!(expected.len(), 2 | 3) {
         return Err(bad.into());
     }
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
@@ -185,9 +185,15 @@ pub(crate) fn checked_original_fixture_refs(
     {
         return Err(bad.into());
     }
+    // At most three refs are expected. Reading a fourth is sufficient to
+    // distinguish an extra ref without enumerating an unrelated repository.
     let raw = git(
         index,
-        &["for-each-ref", "--format=%(refname) %(objectname)"],
+        &[
+            "for-each-ref",
+            "--count=4",
+            "--format=%(refname) %(objectname)",
+        ],
         b"",
     )?;
     let mut actual = BTreeMap::new();
