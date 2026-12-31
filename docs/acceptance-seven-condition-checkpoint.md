@@ -149,3 +149,49 @@ Reference/architecture results remain pending or running; old runs continue
 under unchanged runner, permission and billing settings. External
 human-required review/signing/publishing/provisioning remain excluded
 rather than completed.
+
+### Recovery and priority checkpoint (2026-12-31 19:13 UTC)
+
+The executor briefly disconnected during independent integration. Reattached
+the same authorized workspace, verified the preserved staged uv changes,
+finished wrapper/catalog integration, and verified exact native module
+hashes before committing the pending local candidate. Conan #273 and the
+five-commit non-production evidence group #275 both completed actual test
+jobs; main normally fast-forwarded through Conan c8115d… (19:13:37 UTC) to
+436ac943… (19:13:41 UTC). Both report 1793/1793 Rust tests, 34 documented
+skips, Python873/881 respectively, and an identical actual package and
+interrupted-publication recovery result (exit72, wrong identity refused,
+restore succeeded, no retry rename, unchanged source). The older 19baa
+Reference104 fully completed actual comparison, verification, coverage
+and fuzz; latest exact-main gates are still independent.
+
+User priority: urgently address the known Node owner-lock structural
+stage/recovery mismatch before the remainder of the queued feature
+commits. Eight isolated synthetic fixtures (four known canonical owner
+locks, visible versus omitted input snapshots) demonstrated that the
+documented local manifest-only pending branch could subsequently pass
+generic stage and generic restore with its immutable committed lock
+unchanged. Preserve pending patch/local branch as non-publishable
+manifest proposals and withdrawal as safety/recovery. Generic stage and
+generic restore must require the known same-owner committed lock to
+appear in the exact changed path set; paired and no-owner prior
+contracts and shared/mixed/workspace cases remain regression gates.
+This is structural changed-path coverage, not verified dependency
+graph authenticity or a newly authorized remote operation. A pending
+user candidate stays pending; only independently reviewed paired
+regeneration should be offered, no real-environment write is implied.
+Actual new exact guard replay of the same eight cases and normal controls
+remains required (implementation/tests in progress). The candidate starts
+from the already-verified evidence base and is prioritized before
+unrelated queued feature refs. Future queued commits retain the guard
+in their new descendants.
+
+The independently verified UV local and HTTPS pair gates distinguish
+absent/present lock SHA-256 binding; HTTPS actual private TLS had six
+hash-bound wheel records and no size fields, only two Linux archives
+requested. This is not public registry or artifact runtime authorization.
+C branch/source literal reconciliation and A bounded GitLab native
+scope are separate pending verification. The previous all-18-open
+acceptance judgment and exclusions for external-human-required
+distribution/provisioning remain unchanged. Continue engineering and
+record actual evidence; do not promote incomplete acceptance.
