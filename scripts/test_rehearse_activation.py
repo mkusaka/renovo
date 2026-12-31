@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 import errno
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -13,6 +14,51 @@ from unittest.mock import patch
 import rehearse_activation
 
 from rehearse_activation import public_inputs
+
+
+RECEIPT_BOUNDARY = """
+import io
+import json
+import os
+from pathlib import Path
+import sys
+from unittest.mock import patch
+
+from activate import switch_stream
+from release_checks import check
+from test_release_checks import ReleaseChecks
+
+root = Path(sys.argv[1])
+before, candidate, boundary = sys.argv[2:]
+observations = ReleaseChecks()
+observations.setUp()
+replace = os.replace
+sync = os.fsync
+
+def replace_selector(source, destination):
+    if boundary == "before rename":
+        os._exit(71)
+    replace(source, destination)
+    if boundary == "after rename":
+        os._exit(72)
+
+def sync_selection(fd):
+    sync(fd)
+    if boundary == "after sync" and os.readlink(root / "current") == candidate:
+        assert os.path.samestat(os.fstat(fd), root.stat())
+        os._exit(73)
+
+with patch("activate.validate_deployment"), patch("activate.service_uid"), \
+        patch("rollout_shadow.validate", return_value={"cases": 16}), \
+        patch("release_checks.check", side_effect=lambda rev: check(rev, observations.fetch)), \
+        patch("activate.os.replace", side_effect=replace_selector), \
+        patch("activate.os.fsync", side_effect=sync_selection):
+    receipt = switch_stream(root, before, io.BytesIO(b"candidate"), len(b"candidate"), candidate,
+                            policy=object(), shadow=object(), promote=observations.sha)
+if boundary != "complete":
+    raise AssertionError("the requested interruption point was not reached")
+print(json.dumps(receipt))
+"""
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux activation")
@@ -118,6 +164,77 @@ class ReleaseRecovery(unittest.TestCase):
                 self.assertEqual(review.call_count, 3)
                 self.assertEqual(current(install), selected)
                 self.assertFalse(list(install.glob("pending-*")))
+
+
+    def test_receipt_loss_boundaries_require_fresh_expected_selection_and_review(self):
+        from activate import current, switch, switch_stream
+        from release_checks import check
+        from test_release_checks import ReleaseChecks
+
+        observations = ReleaseChecks()
+        observations.setUp()
+        revision = observations.sha
+        candidate = rehearse_activation.digest(b"candidate")
+        for boundary, code in (("before rename", 71), ("after rename", 72),
+                               ("after sync", 73), ("complete", 0)):
+            with self.subTest(boundary=boundary), TemporaryDirectory() as directory:
+                install = Path(directory)
+                before = switch(install, "empty", b"previous")["current"]
+                process = subprocess.run(
+                    [sys.executable, "-B", "-c", RECEIPT_BOUNDARY,
+                     str(install), before, candidate, boundary],
+                    cwd=Path(__file__).resolve().parent, env={},
+                    capture_output=True, timeout=15,
+                )
+                self.assertEqual(process.returncode, code, process.stderr)
+                self.assertFalse(process.stderr)
+                if boundary == "complete":
+                    receipt = json.loads(process.stdout)
+                    self.assertEqual((receipt["previous"], receipt["current"]), (before, candidate))
+                    self.assertEqual(receipt["checks"]["revision"], revision)
+                    self.assertEqual(receipt["shadow"], {"cases": 16})
+                else:
+                    self.assertEqual(process.stdout, b"")
+                selected = before if boundary == "before rename" else candidate
+                stale = candidate if selected == before else before
+                self.assertEqual(current(install), selected)
+                self.assertEqual((install / candidate).read_bytes(), b"candidate")
+                pending = list(install.glob("pending-*"))
+                self.assertEqual(len(pending), int(boundary == "before rename"))
+                if pending:
+                    self.assertEqual(os.readlink(pending[0]), candidate)
+
+                def promote(expected, binary):
+                    return switch_stream(install, expected, io.BytesIO(binary), len(binary),
+                                         rehearse_activation.digest(binary), policy=object(),
+                                         shadow=object(), promote=revision)
+
+                with patch("activate.validate_deployment"), patch("activate.service_uid"), \
+                        patch("rollout_shadow.validate", return_value={"cases": 16}) as shadow, \
+                        patch("release_checks.check", side_effect=lambda rev: check(rev, observations.fetch)) as review:
+                    with self.assertRaises(ValueError):
+                        promote(stale, b"candidate")
+                    shadow.assert_not_called()
+                    review.assert_not_called()
+                    self.assertEqual(current(install), selected)
+
+                    third = rehearse_activation.digest(b"third")
+                    self.assertEqual(promote(selected, b"third")["current"], third)
+                    with self.assertRaises(ValueError):
+                        promote(selected, b"candidate")
+                    self.assertEqual(current(install), third)
+                    shadow.assert_called_once()
+                    review.assert_called_once_with(revision)
+
+                    recovered = promote(third, b"candidate")
+                    self.assertEqual((recovered["previous"], recovered["current"]), (third, candidate))
+                    self.assertEqual(recovered["checks"]["revision"], revision)
+                    self.assertEqual(recovered["shadow"], {"cases": 16})
+                    self.assertEqual(shadow.call_count, 2)
+                    self.assertEqual(review.call_count, 2)
+                    self.assertEqual(current(install), candidate)
+                    self.assertEqual((install / third).read_bytes(), b"third")
+                    self.assertFalse(list(install.glob("pending-*")))
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-based rehearsal")

@@ -672,6 +672,15 @@ mode and content digest. A different hard link, a staging symlink or
 an unexpected link count blocks activation. Unrelated entries are never
 removed. The normal checks still run before any pointer change.
 
+An interruption just before replacement can leave a pending selector.
+The name `pending-<binary-sha256>` is reserved for that target inside
+the private installation. A later attempt to select the same binary
+repeats the ordinary checks before reusing this entry. Only a singly
+linked symlink owned by the service account with the exact target digest
+is eligible. An unexpected entry blocks replacement and stays in place.
+A different target has a different reserved name. Older random pending
+names and unrelated files are left untouched.
+
 The subprocess integration test exits immediately after the real hard
 link and separately after the real pointer replacement. Before replacement
 the previous binary remains current. After replacement a stale expected

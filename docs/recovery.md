@@ -69,3 +69,28 @@ No test here authenticates a real signature, proves a target filesystem
 survives power loss or authorizes promotion. Follow the
 [release procedure](release.md) for the independent source, signature,
 deployment and shadow checks before any real switch.
+
+## Selector interruption and dispatch review
+
+To exercise the process boundary and the composed review on Linux, run
+
+```sh
+PYTHONPATH=scripts python3 -B -m unittest -v \
+  test_rehearse_activation.ReleaseRecovery.test_receipt_loss_boundaries_require_fresh_expected_selection_and_review \
+  test_release_cli.ReleaseClients.test_dispatch_cli_rechecks_both_native_receipts_and_hosted_attempt
+```
+
+The first test interrupts real temporary pointer changes before replacement,
+after replacement and after directory sync. A fourth invocation returns
+normally. It checks stale retries, a competing third selection and a
+freshly reviewed retry. The pending pointer left before replacement can
+be reused only after validating the target and repeating the required
+reviews. The [selector model](../verification/activation_retry.smt2)
+also considers a restart that loses an unsynced pointer change.
+
+The second test joins two inert archives, native receipts, a real clean
+SHA-256 checkout and simulated GitHub CLI replies in one subprocess.
+It accepts a later verification attempt for a complete signing pair,
+rejects a run that changes during review and rejects an inconsistent
+inventory before the first remote query. It makes no network requests
+and creates no real signatures.

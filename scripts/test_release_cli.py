@@ -59,7 +59,7 @@ class ReleaseClients(unittest.TestCase):
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                         GIT_TERMINAL_PROMPT="0")
 
-    def invoke(self, args, responses, calls, *, error=None, **env):
+    def invoke(self, args, responses, calls, *, error=None, stdin=b"", **env):
         log = self.root / "calls"
         log.write_text("")
         (self.root / "responses").write_text(json.dumps(responses))
@@ -67,7 +67,7 @@ class ReleaseClients(unittest.TestCase):
         # Allow for process startup under contention without changing the
         # deadlines on individual requests in the release implementation.
         result = subprocess.run([sys.executable, *args], cwd=self.checkout, env=self.env | env,
-                                input=b"", capture_output=True, timeout=90)
+                                input=stdin, capture_output=True, timeout=90)
         self.assertEqual([json.loads(line) for line in log.read_text().splitlines()], calls)
         self.assertEqual(list((self.root / "private").iterdir()), [])
         if error:
@@ -159,6 +159,51 @@ class ReleaseClients(unittest.TestCase):
 
 
         return sha, archives, digests, binaries, calls, verified
+
+    def test_dispatch_cli_rechecks_both_native_receipts_and_hosted_attempt(self):
+        from candidate_jobs import DISPATCH
+        from package import inventory
+
+        self.git("init", "--template=", "-q", "-b", "main", "--object-format=sha256")
+        sha, archives, digests, binaries, verification, verified = self.candidate(b"Dispatch")
+        pair = dict(revision=sha, sha256=digests, signing_run=dict(id=101, attempt=2))
+        raw = (json.dumps(pair, sort_keys=True) + "\n").encode()
+        pin = hashlib.sha256(raw).hexdigest()
+        bom = inventory((self.checkout / "Cargo.lock").read_text())
+        sbom = hashlib.sha256((json.dumps(bom, indent=2, sort_keys=True) + "\n").encode()).hexdigest()
+        receipts = []
+        for arch in ("x86_64", "aarch64"):
+            path = self.root / (arch + ".json")
+            path.write_text(json.dumps(dict(schema=1, arch=arch, archive_sha256=digests[arch],
+                                            binary_sha256=binaries[arch], sbom_sha256=sbom)))
+            receipts.append(path)
+        args = ["-B", SCRIPTS / "review_dispatch.py", archives, sha, "101",
+                "--approved-pair", pin, "--build-receipts", *receipts]
+        repo = dict(id=1516288288, full_name=REPO)
+        run = dict(id=101, run_attempt=3, head_sha=sha, head_branch="main", repository=repo,
+                   head_repository=repo, event="workflow_dispatch", workflow_id=472729722,
+                   path=".github/workflows/candidate.yml", status="completed", conclusion="success")
+        jobs = []
+        for index, (name, labels) in enumerate(DISPATCH.items(), 1):
+            steps = [dict(number=n, name=label, status="completed", conclusion="success")
+                     for n, label in enumerate(labels, 1)]
+            jobs.append(dict(id=1000 + index, name=name, head_sha=sha, steps=steps, run_id=101,
+                             run_attempt=3 if name.startswith("verify") else 2,
+                             status="completed", conclusion="success"))
+        probe = [run, dict(total_count=8, jobs=jobs), run]
+        prefix = ["api", "--hostname", "github.com", "--method", "GET"]
+        endpoint = f"repos/{REPO}/actions/runs/101"
+        queries = [prefix + [endpoint + suffix] for suffix in ("", "/jobs?filter=latest&per_page=100", "")]
+        calls = queries + verification + queries
+        replies = probe + [verified(101), verified(101)] + probe
+        report = self.invoke(args, replies, calls, stdin=raw)
+        self.assertEqual(report, dict(schema=1, revision=sha, run_id=101, run_attempt=3,
+                                      signing_attempt=2, verified_jobs=8, verified_architectures=2))
+        failure = "Signed dispatch evidence could not be confirmed"
+        replies[-1] = dict(run, run_attempt=4)
+        self.invoke(args, replies, calls, stdin=raw, error=failure)
+        receipts[1].write_text(json.dumps(dict(json.loads(receipts[1].read_bytes()), sbom_sha256="1"*64)))
+        self.invoke(args, [], [], stdin=raw, error=failure)
 
     def test_both_private_archive_copies_require_successful_attestation_commands(self):
         self.git("init", "--template=", "-q", "-b", "main")

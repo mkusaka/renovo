@@ -22,3 +22,4 @@ verify_model fifo_progress 5 3
 verify_model batch_stalls 5 3
 verify_model approval_window 7 4
 verify_model recovery_move 5 4
+verify_model activation_retry 8 7

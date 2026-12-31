@@ -144,6 +144,41 @@ class Activation(unittest.TestCase):
         with self.assertRaises(ValueError):
             switch(self.root, self.first, b"second")
 
+    def test_interrupted_selector_reuses_only_the_exact_private_link(self):
+        key = hashlib.sha256(b"second").hexdigest()
+        pending = self.root / ("pending-" + key)
+        unrelated = self.root / ("pending-" + "a" * 32)
+        unrelated.symlink_to(key)
+        pending.write_bytes(b"unrelated")
+        with self.assertRaises(ValueError):
+            switch(self.root, self.first, b"second")
+        self.assertEqual(pending.read_bytes(), b"unrelated")
+        pending.unlink()
+        for name in (self.first, "./" + key, "absent"):
+            pending.symlink_to(name)
+            with self.assertRaises(ValueError):
+                switch(self.root, self.first, b"second")
+            self.assertEqual(os.readlink(pending), name)
+            self.assertEqual(current(self.root), self.first)
+            pending.unlink()
+        pending.symlink_to(key)
+        alias = self.root / "alias"
+        os.link(pending, alias, follow_symlinks=False)
+        with self.assertRaises(ValueError):
+            switch(self.root, self.first, b"second")
+        self.assertTrue(os.path.samestat(alias.lstat(), pending.lstat()))
+        alias.unlink()
+        marker = pending.lstat()
+        with patch("activate.os.replace", side_effect=OSError):
+            with self.assertRaises(OSError):
+                switch(self.root, self.first, b"second")
+        self.assertTrue(os.path.samestat(marker, pending.lstat()))
+        self.assertEqual(current(self.root), self.first)
+        self.assertEqual(switch(self.root, self.first, b"second")["current"], key)
+        self.assertTrue(os.path.samestat(marker, (self.root / "current").lstat()))
+        self.assertFalse(pending.is_symlink())
+        self.assertEqual(os.readlink(unrelated), key)
+
     def test_interrupted_change(self):
         with patch("activate.os.replace", side_effect=OSError):
             with self.assertRaises(OSError):

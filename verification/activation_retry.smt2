@@ -1,0 +1,117 @@
+; Abstract selector state across two serialized activation attempts.
+; Identities stand for verified binaries. Zero denotes the empty selection.
+; An ambiguous restart may recover either selector until directory fsync.
+; No filesystem guarantees, digest verification or external approvals are proved.
+(set-logic QF_LIA)
+(declare-const prior Int)
+(declare-const target Int)
+(declare-const expected Int)
+(declare-const approved Bool)
+(declare-const cut Int)
+(declare-const survived Bool)
+(assert (and (>= prior 0) (> target 0) (>= expected 0)))
+; 0 before replacement, 1 after replacement before successful sync,
+; 2 after sync without acknowledgement, 3 successful acknowledgement.
+(assert (<= 0 cut 3))
+(define-fun eligible ((seen Int) (want Int) (ok Bool)) Bool
+  (and (= seen want) ok))
+(define-fun first () Bool (eligible prior expected approved))
+(define-fun replaced () Bool (and first (distinct prior target) (>= cut 1)))
+(define-fun visible () Int (ite replaced target prior))
+(define-fun durable () Bool (and first (>= cut 2)))
+(define-fun recovered () Int (ite (or durable survived) visible prior))
+(define-fun receipt () Bool (and first (= cut 3)))
+
+; A cooperating third writer may change the selection between attempts.
+(declare-const writer Bool)
+(declare-const other Int)
+(assert (and (> other 0) (distinct other prior) (distinct other target)))
+(define-fun observed () Int (ite writer other recovered))
+(declare-const retryExpected Int)
+(declare-const renewed Bool)
+(assert (>= retryExpected 0))
+(define-fun retry () Bool (eligible observed retryExpected renewed))
+(define-fun renameAgain () Bool (and retry (distinct observed target)))
+(define-fun final () Int (ite renameAgain target observed))
+
+; A mismatch or failed review cannot move the selector or produce a receipt.
+(push)
+(assert (not first))
+(assert (or receipt replaced (distinct recovered prior)))
+(check-sat)
+(pop)
+; A receipt implies a synced, recoverable selection.
+(push)
+(assert receipt)
+(assert (or (not durable) (distinct recovered target)))
+(check-sat)
+(pop)
+; Losing only the response after a completed sync cannot undo selection.
+(push)
+(assert (and first (= cut 2)))
+(assert (or receipt (distinct recovered target)))
+(check-sat)
+(pop)
+; Replaying the original precondition after a visible switch is stale.
+(push)
+(assert (and replaced (= recovered target) (= retryExpected prior)))
+(assert (or retry (distinct final observed)))
+(check-sat)
+(pop)
+; A third writer is protected from any retry based on either old identity.
+(push)
+(assert (and writer (or (= retryExpected prior) (= retryExpected target))))
+(assert (or retry (distinct final other)))
+(check-sat)
+(pop)
+; Retries require fresh review even if the target is already selected.
+(push)
+(assert (and (= observed target) (not renewed)))
+(assert (or retry renameAgain (distinct final observed)))
+(check-sat)
+(pop)
+; A completed, freshly reviewed retry converges from either recovery state.
+(push)
+(assert (and (not writer) (= retryExpected observed) renewed))
+(assert (or (not retry) (distinct final target)
+            (and (= observed target) renameAgain)))
+(check-sat)
+(pop)
+
+; An idempotent request still reaches sync and can emit a new receipt.
+(push)
+(assert (and (= prior target) (or replaced (and receipt (not durable)))))
+(check-sat)
+(pop)
+
+; Reachability controls: both outcomes of a lost sync, lost response,
+; an intervening writer, a rejected new review, and an ordinary success.
+(push)
+(assert (and replaced (= cut 1) (= recovered prior) (= retryExpected prior) renameAgain))
+(check-sat)
+(pop)
+(push)
+(assert (and replaced (= cut 1) (= recovered target) retry (not renameAgain)))
+(check-sat)
+(pop)
+(push)
+(assert (and replaced (= cut 2) (not receipt) retry (not renameAgain)))
+(check-sat)
+(pop)
+(push)
+(assert (and receipt writer renewed (= retryExpected target) (not retry)))
+(check-sat)
+(pop)
+(push)
+(assert (and replaced (= cut 2) (= observed target) (= retryExpected target)
+             (not renewed) (not retry)))
+(check-sat)
+(pop)
+(push)
+(assert (and (= prior 0) receipt replaced (not writer) (= recovered target)))
+(check-sat)
+(pop)
+(push)
+(assert (and (= prior target) receipt (not replaced) durable))
+(check-sat)
+(pop)

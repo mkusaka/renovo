@@ -245,12 +245,23 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
             installed(target)
             require(current(directory) == previous)
         if key != previous:
-            pending = directory / ("pending-" + secrets.token_hex(16))
-            pending.symlink_to(key)
+            # A process can exit between symlink and replacement. Reserve
+            # one name per target so repeated attempts bound the leftovers.
+            pending = directory / ("pending-" + key)
+            created = False
+            try:
+                pending.symlink_to(key)
+                created = True
+            except FileExistsError:
+                info = pending.lstat()
+                require(stat.S_ISLNK(info.st_mode) and info.st_uid == os.geteuid()
+                        and info.st_nlink == 1 and os.readlink(pending) == key)
             try:
                 os.replace(pending, directory / "current")
-            finally:
-                pending.unlink(missing_ok=True)
+            except OSError:
+                if created:
+                    pending.unlink(missing_ok=True)
+                raise
         # A previous invocation may have exited after rename but before
         # syncing the directory. A matching link is not a durable receipt.
         os.fsync(fd)

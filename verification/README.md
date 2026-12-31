@@ -885,3 +885,29 @@ only pre- and post-states. It gives no guarantee about crashes, symbolic
 refs, visibility during a write or concurrent worktree administration.
 The [public replay](../scripts/public_branches.py) checks the final ref
 state after competing CLI requests in both directions.
+
+### Selector recovery across an interrupted activation
+
+[The activation model](activation_retry.smt2) follows two serialized
+calls to [the switch](../scripts/activate.py) and an optional intervening
+writer with a distinct binary. Zero denotes an empty installation.
+An attempt must observe its expected selector and pass a fresh review.
+The model distinguishes interruption before replacement, loss of the
+final directory sync, loss of the acknowledgement after sync, and success.
+For a replacement without a confirmed sync, either the old or new pointer
+may be recovered. A retry observes the resulting selection independently.
+
+Eight counterexample queries check refusal, receipt durability, lost
+acknowledgement, stale expectations, competing writers, renewed review,
+convergence and idempotence. Seven satisfiable queries exercise both
+outcomes of the interrupted sync, lost acknowledgement, contention,
+review refusal, initial installation and a same-binary request. Run
+`bash verification/models.sh` to check the expected answer sequence.
+
+The model assumes atomic replacement and that a successful directory
+sync makes the pointer durable. It assumes both retained executables
+are valid. An implementation must still validate those files, the
+approvals and the checkout. The model cannot detect an intervening
+change away from and back to the same digest, or establish how a real
+filesystem handles a crash. The [Linux tests](../scripts/test_rehearse_activation.py)
+exercise the switch separately with injected failures.

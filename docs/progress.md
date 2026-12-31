@@ -2361,3 +2361,20 @@ passed all 27 stages. The separate pinned comparison suite completed
 with the reviewed Cargo toolchain and pnpm 11.29.1 after correcting the
 local tool paths. Passing these checks does not establish production
 capacity, a signed pair or deployment approval.
+
+### Recovery after lost responses
+
+The [selector model](../verification/activation_retry.smt2) passed eight
+counterexample queries and seven reachability controls locally. The full
+Z3 suite passed 44 obligations and 34 controls. The process test covers
+four interruption or completion points and a third writer. The dispatch
+CLI test uses a clean temporary Git checkout, two inert archives and
+simulated GitHub responses. It rejects a changed run attempt and a native
+receipt with a mismatched inventory.
+
+A separate disposable local run used the approved 16-pair public npm
+corpus and two Ohm release builds. Twelve exits immediately before the
+selector replacement reused a single pending link inode. After a fresh
+review the replacement consumed that link, and the rollback restored
+the earlier executable. This tests process exit on one host. Filesystem
+power loss, a production restart and a real signed dispatch remain open.
