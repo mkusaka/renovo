@@ -18,6 +18,7 @@ pub mod metadata_stage;
 pub mod ordinary_source_branch;
 pub mod original_historical_range;
 pub mod original_tree_pins;
+pub mod original_whole_lifecycle;
 pub mod raw_pin;
 mod release_metadata;
 pub use release_metadata::package_manager::{
