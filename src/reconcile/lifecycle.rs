@@ -369,14 +369,15 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             if input.created_last_hour.is_some() {
                 return Err("ambiguous lifecycle hourly usage".into());
             }
-            let created_this_hour = crate::planner::operations::limits::source_utc_hour_count(
-                observation.now,
-                &observation.created_prs,
-            )
-            .map_err(str::to_owned)?;
+            let (hour_start, created_this_hour) =
+                crate::planner::operations::limits::source_utc_hour_usage(
+                    observation.now,
+                    &observation.created_prs,
+                )
+                .map_err(|_| "invalid source UTC-hour observation")?;
             Some(SourceUtcHourUsage {
                 now: observation.now,
-                hour_start: observation.now / 3600 * 3600,
+                hour_start,
                 created_this_hour,
             })
         }

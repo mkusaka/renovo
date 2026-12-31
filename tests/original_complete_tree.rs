@@ -1010,3 +1010,87 @@ fn frozen_original_eslint_whole_lifecycle_controller() {
 fn frozen_original_pi_whole_lifecycle_controller() {
     check_whole_original_lifecycle(PI);
 }
+
+// Pinned pr_limits_oracle source timestamps: strict UTC-hour start, inclusive
+// now and distinct creation events even when their timestamps repeat. Only
+// the typed original group is represented in this deliberately scoped
+// ordinary synthetic lifecycle ledger; no live PRs or provider actions.
+fn check_original_source_utc_hour(project: &str) {
+    use renovo::reconcile::lifecycle;
+    const HOUR: u64 = 1_704_067_200;
+    const NOW: u64 = HOUR + 1800;
+    let source = &frozen()["projects"][project];
+    let receipt = &source["expected_pin_receipt"];
+    let selected = array(&receipt["selected"]);
+    let updates = selected
+        .iter()
+        .map(|row| {
+            let fields = array(row);
+            json!({"dep":{"file":"package.json","manager":"npm","datasource":"npm",
+                      "name":fields[0],"current":fields[1]},"next":fields[2]})
+        })
+        .collect::<Vec<_>>();
+    let group = json!({"name":receipt["source_branch"],"updates":updates});
+    let current = receipt["local_base"].clone();
+    let config = &source["profile"]["config"];
+    assert_eq!(
+        sha(text(config).as_bytes()),
+        text(&receipt["config_sha256"])
+    );
+    let snapshot = json!({
+        "base":current,"complete":true,"desired":[group],"open":[],
+        "policy":{"dependencyDashboard":true,"automerge":false,"prConcurrentLimit":0,"prHourlyLimit":0},
+        "repository_lifecycle_policy":{"base":current,"config":config,"config_sha256":receipt["config_sha256"]},
+    });
+    // Independently observed event arrays from the fixed-source quota oracle.
+    // Scope concurrent usage here is intentionally zero, isolating hourly
+    // behavior against the exact original root config.
+    for (times, count) in [
+        (vec![], 0),
+        (vec![HOUR - 1, HOUR, HOUR + 1], 1),
+        (vec![HOUR + 1, NOW], 2),
+        (vec![HOUR + 1], 1),
+        (vec![HOUR + 1, HOUR + 1, NOW], 3),
+    ] {
+        let mut req = snapshot.clone();
+        req["source_utc_hour_observation"] = json!({"now":NOW,"created_prs":times});
+        let actual =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(
+            actual["source_utc_hour_usage"],
+            json!({
+                "now":NOW,"hour_start":HOUR,"created_this_hour":count
+            })
+        );
+        let expected = if project == PI && count >= 2 {
+            "hold_quota"
+        } else {
+            "create"
+        };
+        assert_eq!(actual["decisions"][0]["action"], expected);
+        let mut legacy = snapshot.clone();
+        legacy["created_last_hour"] = json!(count);
+        let old = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&legacy).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert!(old.get("source_utc_hour_usage").is_none());
+        let mut comparable = actual;
+        comparable
+            .as_object_mut()
+            .unwrap()
+            .remove("source_utc_hour_usage");
+        assert_eq!(old, comparable);
+    }
+}
+
+#[test]
+fn frozen_original_eslint_source_utc_hour_quota() {
+    check_original_source_utc_hour(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_source_utc_hour_quota() {
+    check_original_source_utc_hour(PI);
+}
