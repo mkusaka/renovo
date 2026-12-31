@@ -137,7 +137,7 @@ def roster(repo, revision):
     return out
 
 
-def actual(root, tree, public, supplied, binary):
+def actual(root, tree, public, supplied, binary, observe=None):
     source,rows,files=checked(tree,public)[PI]
     prior=read_prior(supplied)
     q=payload_for(files,root,tree,prior,'common_currents')
@@ -165,6 +165,10 @@ def actual(root, tree, public, supplied, binary):
         equal(invoke(binary,repo,'stage-check-original-tree-pins',q,digest,target_tree,commit),expected_stage)
         retry=invoke(binary,repo,'branch-original-tree-pins',q,digest);equal(retry['local'],dict(branch=local['branch'],commit=commit,created=False))
         equal(root_state(repo),initial)
+        if observe is not None:
+            before_observation=refs(repo)
+            ordinary_lifecycle=observe(repo,approved,exact,target_tree)
+            equal(refs(repo),before_observation);equal(root_state(repo),initial)
         live=refs(repo)
         # Ordinary stale/unsupported scope and mismatched local approval held.
         for variant in ('wrong_base','source_basis','ready_case'):
@@ -190,7 +194,10 @@ def actual(root, tree, public, supplied, binary):
         generic=dict(schema=1,candidate_manifest=pair['package.json'],candidate_lock=pair['pnpm-lock.yaml'])
         invoke(binary,repo,'verify-pnpm-dev-pins',generic,'--head',LOCAL_BASE,'--selected',valid=False)
         equal(refs(repo),live);equal(root_state(repo),initial)
-        return dict(revision=REVISION,source_base=SOURCE_BASE,original_tree=SOURCE_TREE,local_base=LOCAL_BASE,source_branch=BRANCH,verified_pins=3,repeat_pins=0,changed_paths=sorted(pair),unchanged_paths=18,source_manifest_sha256=MANIFEST_SHA,reviewed_lock_sha256=LOCK_SHA,review_sha256=digest,local_candidate_tree=target_tree,create=1,idempotent_retry=1,withdraw_restore=1,stage_checks=2,ordinary_hold_controls=7,head_index_unchanged=True,tool_and_app_graph_unchanged=True,workspace_marker_unchanged=True,actual_registry_verified=False,whole_artifact_complete=False,remote_stage=False)
+        report=dict(revision=REVISION,source_base=SOURCE_BASE,original_tree=SOURCE_TREE,local_base=LOCAL_BASE,source_branch=BRANCH,verified_pins=3,repeat_pins=0,changed_paths=sorted(pair),unchanged_paths=18,source_manifest_sha256=MANIFEST_SHA,reviewed_lock_sha256=LOCK_SHA,review_sha256=digest,local_candidate_tree=target_tree,create=1,idempotent_retry=1,withdraw_restore=1,stage_checks=2,ordinary_hold_controls=7,head_index_unchanged=True,tool_and_app_graph_unchanged=True,workspace_marker_unchanged=True,actual_registry_verified=False,whole_artifact_complete=False,remote_stage=False)
+        if observe is not None:
+            report['ordinary_lifecycle']=ordinary_lifecycle
+        return report
 
 
 def main():
