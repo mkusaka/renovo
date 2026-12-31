@@ -19,6 +19,7 @@ from original_complete_tree_native_oracle import native as tree_native, SOURCE_S
 from original_complete_tree_candidates_native_oracle import native as tree_candidates
 from original_complete_tree_literals_native_oracle import native as tree_literals, SOURCE_SHA as LITERAL_SHA
 from original_tree_pin_lifecycle_oracle import actual as tree_pin_lifecycle
+from original_eslint_tree_pin_lifecycle_oracle import actual as eslint_pin_lifecycle
 from original_pi_lifecycle_operations import observe as original_pi_operations
 from original_eslint_historical_major_native import native as historical_eslint
 
@@ -72,6 +73,9 @@ def main():
                 observe=lambda repo,approved,exact,target_tree:original_pi_operations(
                     a.binary.resolve(),repo,approved,exact,target_tree))
             print(json.dumps({"original_tree_pin_lifecycle":operation},sort_keys=True),flush=True)
+            eslint_operation=eslint_pin_lifecycle(a.root,tree,a.public,prior,
+                ROOT/"tests/support/original_yarn_pin_dedupe.reference.json",a.binary)
+            print(json.dumps({"original_eslint_tree_pin_lifecycle":eslint_operation},sort_keys=True),flush=True)
             historical=historical_eslint(a.root,tree,a.public,prior,a.binary)
             print(json.dumps({"historical_original_eslint_major":historical},sort_keys=True),flush=True)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
