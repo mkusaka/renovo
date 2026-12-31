@@ -3423,3 +3423,20 @@ an assertion failure. A-owned regenerable package build outputs only
 were reclaimed. The same 205 integration targets plus library are
 being run in two disk-bounded batches, with exact target list and
 separate lint/doc gate; no stopped independent work was resumed.
+
+The disk-bounded ordinary test suite completed 1242/1242 and 637/637,
+35 documented skips in total (205 integration targets and the library).
+The exact integrated source had an item-order Clippy lint in
+`release_metadata.rs`; moving the helpers before the test module changes
+no function body or test. A second ordinary Clippy run advanced to a
+byte-string notation lint in the previously completed receipt unit
+source; the notation-only change preserves the same three byte values.
+No stopped sanitizer or independent scope was restarted. Final ordinary
+lint/doc remain separately pending on the corrected tip.
+
+Candidate group `f109ca48` (run 53036902457) actually failed at its
+ordinary Clippy step with the first item-order diagnostic, after fmt and
+dependency review. This is a genuine branch failure, not a canceled
+check and not an assertion failure. It was not put on main. The
+subsequent corrected tip retains all prior commits and will require its
+own complete candidate CI before normal fast-forward.
