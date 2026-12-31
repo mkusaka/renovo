@@ -11,7 +11,6 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import re
 import tarfile
 import urllib.request
 import urllib.error
@@ -25,6 +24,7 @@ from public_yarn_graph import proposal as historical_pair
 PACKAGE='compare-versions'
 MAX_COMPRESSED=2*1024*1024
 MAX_LOGICAL_TAR=8*1024*1024
+CAPTURE_SHA='027e07ea86048d661974d73fbfcd1b48d1783151fbe97fd5570d6d8ea9ccb7de'
 PINNED={
     '3.6.0':('1a5689913685e5a87637b8d3ffca75514ec41d62','sha512-W6Af2Iw1z4CB7q4uU4hv646dW9GQuBM+YpC0UvUCWSD8w90SJjp+ujJuXaEMtAXBtSqGfMPuFOVn4/+FlaqfBA=='),
     '6.1.0':('3f2131e3ae93577df111dba133e6db876ffe127a','sha512-LNZQXhqUvqUTotpZ00qLSaify3b4VFD588aRr8MKFw4CMUr98ytzCW5wDH5qx/DEY5kCDXcbcRuCqL0szEf2tg=='),
@@ -99,10 +99,32 @@ def capture(tree,public):
     return dict(schema=1,revision=REVISION,package=PACKAGE,source_commit=source['commit'],source_tree=source['tree'],public_historical_pr=historical[0],public_historical_head=historical[1],original_manifest_sha256=hashlib.sha256(files['package.json'].encode()).hexdigest(),original_lock_sha256=hashlib.sha256(files['yarn.lock'].encode()).hexdigest(),historical_manifest_sha256=hashlib.sha256(manifest.encode()).hexdigest(),historical_lock_sha256=hashlib.sha256(lock.encode()).hexdigest(),archives=evidence,archive_sri_verified=True,archive_runtime_executed=False,package_installed=False,actual_release_timestamp_latest_verified=False,source_post_update_complete=False,artifact_complete=False,remote_stage=False)
 
 
+def verify_captured(tree,public,path):
+    raw=path.read_bytes();equal(hashlib.sha256(raw).hexdigest(),CAPTURE_SHA);witness=load(raw)
+    source,_,files=checked(tree,public)[ESLINT]
+    historical=next(c for c in MAJORS if c[0]==35);manifest,lock=historical_pair(files,historical)
+    equal([witness['source_commit'],witness['source_tree'],witness['historical_manifest_sha256'],witness['historical_lock_sha256']], [source['commit'],source['tree'],hashlib.sha256(manifest.encode()).hexdigest(),hashlib.sha256(lock.encode()).hexdigest()])
+    records=[lock_record(files['yarn.lock'],'3.6.0'),lock_record(lock,'6.1.0')]
+    for record,entry in zip(records,witness['archives'],strict=True):
+        equal({k:entry[k]for k in record},record)
+        archive=base64.b64decode(entry['tgz_base64'],validate=True);require(0<len(archive)<=MAX_COMPRESSED)
+        equal([len(archive),hashlib.sha256(archive).hexdigest(),hashlib.sha1(archive).hexdigest(),'sha512-'+base64.b64encode(hashlib.sha512(archive).digest()).decode()], [entry['compressed_bytes'],entry['archive_sha256'],record['sha1'],record['integrity']])
+        equal(package_metadata(archive,record),entry['metadata']);require(entry['metadata']['script_free_leaf'])
+    require(witness['archive_sri_verified'] and not any(witness[k]for k in ('archive_runtime_executed','package_installed','actual_release_timestamp_latest_verified','source_post_update_complete','artifact_complete','remote_stage')))
+    return witness
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    for arg in ('tree-json','public-root','output'):p.add_argument('--'+arg,required=True,type=Path)
-    a=p.parse_args();r=capture(a.tree_json,a.public_root);a.output.write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(dict(package=PACKAGE,archives=[{k:x[k]for k in ('version','compressed_bytes','archive_sha256','metadata')}for x in r['archives']],archive_sri_verified=True,artifact_complete=False),indent=2))
+    p.add_argument('--tree-json',required=True,type=Path);p.add_argument('--public-root',required=True,type=Path)
+    mode=p.add_mutually_exclusive_group(required=True);mode.add_argument('--fetch',action='store_true');mode.add_argument('--verify-captured',type=Path)
+    p.add_argument('--output',type=Path)
+    a=p.parse_args()
+    if a.fetch:
+        require(a.output is not None);r=capture(a.tree_json,a.public_root);a.output.write_text(json.dumps(r,indent=2)+'\n')
+    else:
+        require(a.output is None);r=verify_captured(a.tree_json,a.public_root,a.verify_captured)
+    print(json.dumps(dict(package=PACKAGE,archives=[{k:x[k]for k in ('version','compressed_bytes','archive_sha256','metadata')}for x in r['archives']],archive_sri_verified=True,artifact_complete=False),indent=2))
 
 
 if __name__=='__main__':main()
