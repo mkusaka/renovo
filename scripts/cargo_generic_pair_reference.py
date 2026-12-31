@@ -105,9 +105,10 @@ def run_case(binary, fixture, object_format, case):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--before", type=Path, required=True)
+    parser.add_argument("--before", type=Path)
     parser.add_argument("--after", type=Path)
     args = parser.parse_args()
+    require(args.before is not None or args.after is not None)
     path = Path(__file__).resolve().parent.parent / "tests/support/cargo_lock_only_caret_review.json"
     fixture = json.loads(path.read_bytes())
     cases = (
@@ -120,9 +121,11 @@ def main():
     rows = {}
     for object_format in ("sha1", "sha256"):
         for case in cases:
-            before = run_case(args.before.resolve(strict=True), fixture, object_format, case)
-            require(before == ([1, 0] if case in mode_negative else [0, 0]))
-            row = {"before": before}
+            row = {}
+            if args.before:
+                before = run_case(args.before.resolve(strict=True), fixture, object_format, case)
+                require(before == ([1, 0] if case in mode_negative else [0, 0]))
+                row["before"] = before
             if args.after:
                 after = run_case(args.after.resolve(strict=True), fixture, object_format, case)
                 require(after == ([0, 0] if case in positive else [1, 1]))

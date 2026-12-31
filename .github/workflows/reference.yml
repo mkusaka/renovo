@@ -68,6 +68,7 @@ jobs:
           toolchain_bin=$(dirname "$(rustup which cargo)")
           PATH="$toolchain_bin:$PATH" python3 -B scripts/cargo_lock_boundary_oracle.py --cargo "$toolchain_bin/cargo" --binary target/release/renovo
           PATH="$toolchain_bin:$PATH" python3 -B scripts/cargo_lock_only_caret_reference.py --cargo "$toolchain_bin/cargo" --rustc "$toolchain_bin/rustc" --check-capture tests/support/cargo_lock_only_caret.json --review-binary target/release/renovo
+          python3 -B scripts/cargo_generic_pair_reference.py --after target/release/renovo
       - name: Measure accepted and rejected provider inventories
         run: |
           for pass in 1 2 3; do
