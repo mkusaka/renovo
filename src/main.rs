@@ -230,6 +230,46 @@ fn run() -> Result<(), String> {
                 .map_err(|_| error)?,
         );
     }
+    if let Some(
+        mode @ ("verify-original-tree-pins"
+        | "branch-original-tree-pins"
+        | "stage-check-original-tree-pins"
+        | "withdraw-original-tree-pins"
+        | "restore-original-tree-pins"),
+    ) = command
+    {
+        use planner::operations::composite::original_tree_pins as pins;
+        let error = "invalid original exact source-tree pin request";
+        let wanted = match mode {
+            "verify-original-tree-pins" => 1,
+            "branch-original-tree-pins" => 2,
+            _ => 4,
+        };
+        if args.len() != wanted {
+            return Err(error.into());
+        }
+        let request = snapshot(io::stdin().lock(), error)?;
+        if mode == "verify-original-tree-pins" {
+            return output(&pins::verify(request)?);
+        }
+        let expected = args[1].to_str().ok_or(error)?;
+        if mode == "branch-original-tree-pins" {
+            return output(&pins::branch(request, expected)?);
+        }
+        let tree = args[2].to_str().ok_or(error)?;
+        let commit = args[3].to_str().ok_or(error)?;
+        return if mode == "stage-check-original-tree-pins" {
+            output(&pins::stage_check(request, expected, tree, commit)?)
+        } else {
+            output(&pins::move_reviewed(
+                request,
+                expected,
+                tree,
+                commit,
+                mode == "restore-original-tree-pins",
+            )?)
+        };
+    }
     if command == Some("inspect-best-practices-original-complete-tree-literals") && args.len() == 1
     {
         let error = "invalid or unsupported original complete-tree literal artifact review";

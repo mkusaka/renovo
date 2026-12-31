@@ -8,6 +8,7 @@ pub mod cargo;
 pub mod go_sums;
 pub mod gradle;
 mod graph;
+pub(crate) use graph::OriginalPinsProjection;
 pub(crate) use graph::ReviewedPins;
 pub mod helm;
 pub mod homebrew;

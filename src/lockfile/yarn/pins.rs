@@ -167,3 +167,28 @@ pub fn review_branch(
     super::super::graph::review_branch(input, project, selected, base, "yarn.lock", expected)
         .ok_or("development pin review branch rejected")
 }
+
+/// Exact source-selected current-only branch component. No Git writes,
+/// artifact solver or general original policy/publication authority.
+// The finite original Yarn source branch caller follows the independent
+// Pi gate. Keep this wrapper and its graph tests test-only until it is used
+// by that separately reviewed production scope.
+#[cfg(test)]
+pub(crate) fn reviewed_original_pins(
+    manifest: &str,
+    lock: &str,
+    config: &str,
+    selector: &[(String, String, String)],
+    exact_candidate_manifest: &str,
+) -> Result<crate::lockfile::OriginalPinsProjection, &'static str> {
+    super::super::graph::original_pins(
+        manifest,
+        lock,
+        config,
+        selector,
+        exact_candidate_manifest,
+        "yarn.lock",
+        project,
+    )
+    .ok_or(BAD)
+}

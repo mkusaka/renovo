@@ -59,18 +59,18 @@ impl Step {
     }
 }
 #[derive(Debug, Serialize)]
-struct ChangedFile {
-    path: String,
-    before_sha256: String,
-    after_sha256: String,
-    contents: String,
+pub(super) struct ChangedFile {
+    pub(super) path: String,
+    pub(super) before_sha256: String,
+    pub(super) after_sha256: String,
+    pub(super) contents: String,
 }
 #[derive(Debug, Serialize)]
-struct LiteralBranch {
-    branch: String,
-    source_literal_sequence_complete: bool,
+pub(super) struct LiteralBranch {
+    pub(super) branch: String,
+    pub(super) source_literal_sequence_complete: bool,
     steps: Vec<Step>,
-    changed_files: Vec<ChangedFile>,
+    pub(super) changed_files: Vec<ChangedFile>,
     lock_worker_executed: bool,
     actual_registry_verified: bool,
     artifact_complete: bool,
@@ -81,10 +81,10 @@ struct LiteralBranch {
 pub struct Report {
     schema: u8,
     scope: &'static str,
-    candidates: complete_tree_candidate::Report,
+    pub(super) candidates: complete_tree_candidate::Report,
     // Keep the internally generated typed artifact rows for later checked
     // receipt handoff; serialized snapshots never substitute for them.
-    source_literal_artifact_witness: Vec<LiteralBranch>,
+    pub(super) source_literal_artifact_witness: Vec<LiteralBranch>,
     finite_complete_tree_literal_review_complete: bool,
     all_source_literal_sequences_complete: bool,
     artifact_complete: bool,
@@ -496,6 +496,12 @@ fn review_branch(
 /// No source report, plan, arbitrary span or caller-owned preimage is accepted.
 /// Failure to independently review all input candidates holds the entire stage.
 pub fn inspect(request: complete_tree_candidate::Request) -> Result<Report, String> {
+    Ok(inspect_with_files(request)?.0)
+}
+
+pub(super) fn inspect_with_files(
+    request: complete_tree_candidate::Request,
+) -> Result<(Report, BTreeMap<String, String>), String> {
     let (candidates, files) = complete_tree_candidate::inspect_with_files(request)?;
     let complete = candidates.finite_complete_tree_source_candidate_complete;
     let mut source_literal_artifact_witness = Vec::new();
@@ -508,16 +514,19 @@ pub fn inspect(request: complete_tree_candidate::Request) -> Result<Report, Stri
         && source_literal_artifact_witness
             .iter()
             .all(|b| b.source_literal_sequence_complete);
-    Ok(Report {
-        schema: 1,
-        scope: "original_complete_tree_typed_literal_artifact_review",
-        candidates,
-        source_literal_artifact_witness,
-        finite_complete_tree_literal_review_complete: complete,
-        all_source_literal_sequences_complete,
-        artifact_complete: false,
-        executable: false,
-    })
+    Ok((
+        Report {
+            schema: 1,
+            scope: "original_complete_tree_typed_literal_artifact_review",
+            candidates,
+            source_literal_artifact_witness,
+            finite_complete_tree_literal_review_complete: complete,
+            all_source_literal_sequences_complete,
+            artifact_complete: false,
+            executable: false,
+        },
+        files,
+    ))
 }
 
 #[cfg(test)]

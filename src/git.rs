@@ -12,6 +12,7 @@ mod solver_companions;
 mod terraform;
 mod terraform_mirror;
 mod yarn_dedupe;
+use crate::planner::operations::composite::original_tree_pins::ReviewedOriginalPins;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
 use std::{
@@ -119,6 +120,73 @@ pub(crate) fn create_pnpm_workspace_branch(
 ) -> Result<Published, String> {
     pnpm_workspace::check(proposal.patch().revision(), proposal.originals())?;
     create_checked_branch(proposal.patch(), proposal.originals())
+}
+
+/// Read-only exact original source-tree boundary. The dedicated original Pi
+/// receipt has a distinct inert local parent and independently reconstructed
+/// complete tree; the top tree identifies every untouched blob and mode.
+/// This is not the generic direct-pin project guard.
+pub(crate) fn check_original_pin_tree(
+    base: &str,
+    source_tree: &str,
+    originals: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let error = "original pin fixture tree mismatch";
+    if base.len() != 64
+        || source_tree.len() != 64
+        || originals.len() != 2
+        || !originals.contains_key("package.json")
+        || !originals.contains_key("pnpm-lock.yaml")
+    {
+        return Err(error.into());
+    }
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    if oid(index, &["rev-parse", "--verify", "HEAD"], b"")? != base
+        || oid(index, &["rev-parse", "--verify", "HEAD^{tree}"], b"")? != source_tree
+    {
+        return Err(error.into());
+    }
+    let selected = originals.keys().cloned().collect::<Vec<_>>();
+    if &read_blobs(index, base, &selected, 8 * 1024 * 1024)? != originals
+        || oid(index, &["rev-parse", "--verify", "HEAD"], b"")? != base
+    {
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// Only a sealed received and approved original graph/literal receipt can
+/// enter the private-index creator; no ordinary/shared guard is broadened.
+pub(crate) fn create_original_pin_branch(
+    proposal: &ReviewedOriginalPins,
+) -> Result<Published, String> {
+    check_original_pin_tree(
+        proposal.base(),
+        proposal.source_tree(),
+        proposal.originals(),
+    )?;
+    create_tree_branch(
+        proposal.base(),
+        proposal.changes(),
+        proposal.originals(),
+        b"Pin original Pi development dependencies to locked versions\n",
+    )
+}
+
+pub(crate) fn check_original_pin_stage(
+    tree: &str,
+    commit: &str,
+    proposal: &ReviewedOriginalPins,
+) -> Result<(), String> {
+    let count = reviewed_stage::check(
+        proposal.base(),
+        tree,
+        commit,
+        reviewed_stage::Pair::OriginalPins(proposal),
+    )?;
+    (count == 2)
+        .then_some(())
+        .ok_or_else(|| "original pin changed path mismatch".into())
 }
 
 /// Separate local-only branch for an authenticated single-project NuGet
@@ -1386,6 +1454,8 @@ enum CandidateMove<'a> {
     ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
     ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
     ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
+    ReviewedOriginalPinsWithdraw(&'a ReviewedOriginalPins),
+    ReviewedOriginalPinsRestore(&'a ReviewedOriginalPins),
     ReviewedYarnDedupeRestore(&'a crate::lockfile::yarn::dedupe::DedupeProposal),
 }
 
@@ -1557,13 +1627,32 @@ pub(crate) fn restore_cargo_lock_only(
     )
 }
 
+/// This exact original-tree path rechecks the same reviewed pair before
+/// withdrawal or recovery; generic restoration remains unchanged.
+pub(crate) fn move_original_pin(
+    tree: &str,
+    commit: &str,
+    proposal: &ReviewedOriginalPins,
+    restore: bool,
+) -> Result<(), String> {
+    let action = if restore {
+        CandidateMove::ReviewedOriginalPinsRestore(proposal)
+    } else {
+        CandidateMove::ReviewedOriginalPinsWithdraw(proposal)
+    };
+    move_candidate_checked(proposal.base(), tree, commit, action)
+}
+
 fn move_candidate_checked(
     base: &str,
     tree: &str,
     commit: &str,
     action: CandidateMove<'_>,
 ) -> Result<(), String> {
-    let restore = !matches!(&action, CandidateMove::Withdraw);
+    let restore = !matches!(
+        &action,
+        CandidateMove::Withdraw | CandidateMove::ReviewedOriginalPinsWithdraw(_)
+    );
     if !matches!(base.len(), 40 | 64)
         || ![base, tree, commit].iter().all(|id| {
             id.len() == base.len()
@@ -1689,6 +1778,18 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNpmLockOnlyRestore(proposal) => {
             check_npm_lock_only(base, proposal)?;
             reviewed_stage::check_npm_lock_only_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedOriginalPinsRestore(proposal)
+        | CandidateMove::ReviewedOriginalPinsWithdraw(proposal) => {
+            check_original_pin_tree(
+                proposal.base(),
+                proposal.source_tree(),
+                proposal.originals(),
+            )?;
+            if proposal.base() != base {
+                return Err("original pin base mismatch".into());
+            }
+            reviewed_stage::check_original_pin_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedYarnDedupeRestore(proposal) => {
             yarn_dedupe::check(base, proposal)?;

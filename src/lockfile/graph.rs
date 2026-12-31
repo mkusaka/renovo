@@ -152,6 +152,131 @@ fn project_policy(
     })
 }
 
+/// Pure exact side of an original source branch's current-only root pins.
+/// A trusted internal source evaluator supplies the selected membership
+/// and exact literal candidate, not an arbitrary report or user subset.
+/// This contains no Git authority or artifact provenance assertion.
+pub(crate) struct OriginalPinsProjection {
+    preview: Preview,
+    repeat_pins: usize,
+    projection_sha256: String,
+}
+
+impl OriginalPinsProjection {
+    pub(crate) fn manifest(&self) -> &str {
+        &self.preview.manifest
+    }
+    pub(crate) fn lock(&self) -> &str {
+        &self.preview.lock
+    }
+    pub(crate) fn pins(&self) -> usize {
+        self.preview.pins
+    }
+    pub(crate) fn repeat_pins(&self) -> usize {
+        self.repeat_pins
+    }
+    pub(crate) fn projection_sha256(&self) -> &str {
+        &self.projection_sha256
+    }
+}
+
+fn stable_pin(value: &str) -> Option<semver::Version> {
+    let parsed = semver::Version::parse(value).ok()?;
+    (parsed.pre.is_empty() && parsed.build.is_empty() && parsed.to_string() == value)
+        .then_some(parsed)
+}
+
+/// Verify the original source-selected *branch component*, independently
+/// reconstructing the entire existing graph with the canonical pin
+/// projector. The evaluator and future committed tree proof separately
+/// authenticate the source policy, selected branch and complete roster.
+pub(super) fn original_pins(
+    manifest: &str,
+    lock: &str,
+    config: &str,
+    selector: &[(String, String, String)],
+    exact_candidate_manifest: &str,
+    lockfile: &str,
+    project: Projection,
+) -> Option<OriginalPinsProjection> {
+    use sha2::{Digest, Sha256};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    if !(1..=256).contains(&selector.len())
+        || manifest.len() > 1024 * 1024
+        || lock.len() > 8 * 1024 * 1024
+        || config.len() > 1024 * 1024
+        || exact_candidate_manifest.len() > 1024 * 1024
+    {
+        return None;
+    }
+    let mut natural_exclusions = BTreeSet::new();
+    crate::planner::operations::ranges::dev_pin_source(config, manifest, &mut natural_exclusions)?;
+    let mut expected = super::parse(manifest).ok()?;
+    let dev = expected.get_mut("devDependencies")?.as_object_mut()?;
+    let mut selected = BTreeMap::<&str, (&str, &str)>::new();
+    for (name, current, target) in selector {
+        if natural_exclusions.contains(name)
+            || dev.get(name)?.as_str()? != current
+            || stable_pin(current.strip_prefix(['^', '~'])?).is_none()
+            || stable_pin(target).is_none()
+            || selected.insert(name, (current, target)).is_some()
+        {
+            return None;
+        }
+    }
+    let excluded = dev
+        .keys()
+        .filter(|name| !selected.contains_key(name.as_str()))
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    for (&name, &(_, target)) in &selected {
+        *dev.get_mut(name)? = serde_json::Value::String(target.to_owned());
+    }
+    // Bind complete actual source literal bytes and every unrelated
+    // manifest field; the projector separately binds the full lock graph.
+    if super::parse(exact_candidate_manifest).ok()? != expected {
+        return None;
+    }
+    let preview = project(manifest, lock, &excluded)?;
+    if preview.pins != selector.len() || preview.manifest != exact_candidate_manifest {
+        return None;
+    }
+    let repeat = project(&preview.manifest, &preview.lock, &excluded)?;
+    if repeat.pins != 0 || repeat.manifest != preview.manifest || repeat.lock != preview.lock {
+        return None;
+    }
+    // This digest is a component binding, not a branch or publication
+    // approval. Future caller binds the complete immutable tree, source
+    // identity and branch selection in its own supervisor digest.
+    let mut digest = Sha256::new();
+    let mut field = |value: &str| {
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value.as_bytes());
+    };
+    for value in [
+        "renovo-original-node-pins-v1",
+        lockfile,
+        config,
+        manifest,
+        lock,
+        &preview.manifest,
+        &preview.lock,
+    ] {
+        field(value);
+    }
+    for (name, (current, target)) in selected {
+        field(name);
+        field(current);
+        field(target);
+    }
+    Some(OriginalPinsProjection {
+        preview,
+        repeat_pins: repeat.pins,
+        projection_sha256: format!("{:x}", digest.finalize()),
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Candidate {
@@ -418,5 +543,125 @@ mod tests {
         assert!(rewrite_bounded(source, edits(), expected.len() - 1).is_none());
         let overlap = vec![(&source[5..8], "a"), (&source[6..7], "b")];
         assert!(rewrite_bounded(source, overlap, source.len()).is_none());
+    }
+}
+
+#[cfg(test)]
+mod original_source_pin_tests {
+    use super::OriginalPinsProjection;
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    const YARN_MANIFEST: &str =
+        r#"{"description":"^1.0.0","devDependencies":{"alpha":"^1.0.0","extra":"~0.1.0"}}"#;
+    const PNPM_MANIFEST: &str = r#"{"description":"^1.0.0","devDependencies":{"alpha":"^1.0.0","extra":"~0.1.0"},"packageManager":"pnpm@12.26.0"}"#;
+    const CONFIG: &str = r#"{"extends":["config:best-practices"]}"#;
+    const EXCLUDED: &str = r#"{"extends":["config:best-practices"],"packageRules":[{"matchDepNames":["alpha"],"rangeStrategy":"bump"}]}"#;
+    const TOOL: &str = "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.26.0\n        version: 12.26.0\n\npackages:\n\n  pnpm@12.26.0:\n    hasBin: true\n\nsnapshots:\n\n  pnpm@12.26.0: {}\n\n---\n";
+
+    fn yarn() -> String {
+        let hash = STANDARD.encode([42; 64]);
+        let fragment = "ab".repeat(20);
+        format!(
+            "# Example lockfile\n# yarn lockfile v1\n\nalpha@^1.0.0:\n  version \"1.2.3\"\n  resolved \"https://registry.yarnpkg.com/alpha/-/alpha-1.2.3.tgz#{fragment}\"\n  integrity sha512-{hash}\n\nextra@~0.1.0:\n  version \"0.1.3\"\n  resolved \"https://registry.yarnpkg.com/extra/-/extra-0.1.3.tgz#{fragment}\"\n  integrity sha512-{hash}\n"
+        )
+    }
+
+    fn pnpm() -> String {
+        let hash = STANDARD.encode([42; 64]);
+        format!(
+            "{TOOL}lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n    devDependencies:\n      alpha:\n        specifier: ^1.0.0\n        version: 1.2.3\n      extra:\n        specifier: ~0.1.0\n        version: 0.1.3\n\npackages:\n\n  alpha@1.2.3:\n    resolution: {{integrity: sha512-{hash}}}\n\n  extra@0.1.3:\n    resolution: {{integrity: sha512-{hash}}}\n\nsnapshots:\n\n  alpha@1.2.3: {{}}\n\n  extra@0.1.3: {{}}\n"
+        )
+    }
+
+    fn check(
+        projection: &OriginalPinsProjection,
+        manifest: &str,
+        expected_lock: &str,
+        pins: usize,
+    ) {
+        assert_eq!(projection.manifest(), manifest);
+        assert_eq!(projection.lock(), expected_lock);
+        assert_eq!(projection.pins(), pins);
+        assert_eq!(projection.repeat_pins(), 0);
+        assert_eq!(projection.projection_sha256().len(), 64);
+    }
+
+    #[test]
+    fn source_selected_members_are_exact_complete_and_bind_raw_graph() {
+        let selected = [("alpha".into(), "^1.0.0".into(), "1.2.3".into())];
+        type Project = fn(
+            &str,
+            &str,
+            &str,
+            &[(String, String, String)],
+            &str,
+        ) -> Result<OriginalPinsProjection, &'static str>;
+        for (manifest, lock, function, expected_lock) in [
+            (
+                YARN_MANIFEST,
+                yarn(),
+                crate::lockfile::yarn::pins::reviewed_original_pins as Project,
+                yarn().replace("alpha@^1.0.0", "alpha@1.2.3"),
+            ),
+            (
+                PNPM_MANIFEST,
+                pnpm(),
+                crate::lockfile::pnpm::pins::reviewed_original_pins as Project,
+                pnpm().replace("specifier: ^1.0.0", "specifier: 1.2.3"),
+            ),
+        ] {
+            let candidate = manifest.replace(r#""alpha":"^1.0.0""#, r#""alpha":"1.2.3""#);
+            let first = function(manifest, &lock, CONFIG, &selected, &candidate).unwrap();
+            check(&first, &candidate, &expected_lock, 1);
+            let repeat = function(manifest, &lock, CONFIG, &selected, &candidate).unwrap();
+            assert_eq!(first.projection_sha256(), repeat.projection_sha256());
+            let two = [
+                selected[0].clone(),
+                ("extra".into(), "~0.1.0".into(), "0.1.3".into()),
+            ];
+            let both_candidate = candidate.replace("~0.1.0", "0.1.3");
+            let both = function(manifest, &lock, CONFIG, &two, &both_candidate).unwrap();
+            let reversed = [two[1].clone(), two[0].clone()];
+            assert_eq!(
+                both.projection_sha256(),
+                function(manifest, &lock, CONFIG, &reversed, &both_candidate)
+                    .unwrap()
+                    .projection_sha256()
+            );
+            assert_ne!(first.projection_sha256(), both.projection_sha256());
+            assert!(function(manifest, &lock, EXCLUDED, &selected, &candidate).is_err());
+            assert!(
+                function(
+                    manifest,
+                    &lock,
+                    CONFIG,
+                    &selected,
+                    &format!("{candidate}\n")
+                )
+                .is_err()
+            );
+            assert!(function(manifest, &lock, CONFIG, &selected, &both_candidate).is_err());
+            assert!(
+                function(
+                    manifest,
+                    &lock,
+                    CONFIG,
+                    &[selected[0].clone(), selected[0].clone()],
+                    &candidate
+                )
+                .is_err()
+            );
+            let wrong = [("alpha".into(), "^1.0.0".into(), "1.3.0".into())];
+            assert!(
+                function(
+                    manifest,
+                    &lock,
+                    CONFIG,
+                    &wrong,
+                    &candidate.replace("1.2.3", "1.3.0")
+                )
+                .is_err()
+            );
+        }
     }
 }
