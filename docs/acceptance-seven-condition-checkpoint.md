@@ -299,3 +299,40 @@ native versioning denominator therefore remains 21 explicit plus nine
 narrow reviewed and 28 unclassified. **All 18 acceptance rows remain
 open overall**; external human-required operations remain excluded,
 not completed.
+
+### Actual compatibility and integration checkpoint (19:46 UTC)
+
+Yarn c6de3bde… branch CI280 (1805/1805 +34, Python881) and Pi
+packageManager 00512ec6… CI281 (1806/1806 +34, Python881) independently
+passed the exact packaged recovery path and were normally fast-forwarded
+to main at 19:45:22.748 and 19:45:28.366 UTC. Current main is
+00512ec61c32964ece30ceb89cad582761a8899678761eac57bdafd678227379;
+its own longer workflows are separate, not assumed green. New npm batch
+and Rust-channel candidates are independently queued with existing CI
+settings unchanged.
+
+C supplied-seven source/native joint review passed all ten actual fixed
+scenarios, 221 flattened /103 source branches /195 retained /26 drops,
+120 shared response observations, 16 controls; official 655/655 +13,
+Clippy/fmt. The two earlier Pi inventory diagnostics were corrected in
+separate exact source checks; no source comparison was weakened. This
+is not complete public repository coverage or executable authority. The
+new exact whole-tree metadata and dependency-related blob preservation
+shows the previous supplied-file boundary was narrower; source-only
+whole-tree extraction found 50 declarations (41 lookup eligible,
+nine explicit extraction skips), compared with the prior 30/28/2.
+These denominators remain separate. Full-tree native scope is still open.
+
+Actual independent Typst native review passed 623/623 +13, Clippy/fmt,
+24 source profiles/24 proposals, 10 admitted native profiles/12 exact
+proposals, 14 explicit scope holds, 26 negatives and three age controls.
+The versioning denominator is now 21 explicitly present automatic modes,
+10 narrowly reviewed projections, 27 unclassified of 58. No broad raw
+coercion, registry transport, Typst runtime or artifact authority.
+The exact mandatory source/native replay is connected locally; combined
+integrated Rust/Python, optimized build and latest hosted gates are still
+separate. Independent full 33-model dual-solver actual result is now
+443 UNSAT obligations/258 SAT controls, both pinned solvers byte-identical;
+registration and integrated test follow. All 18 acceptance rows remain
+Open overall; the seven condition classes and external-person-required
+exclusions are unchanged.
