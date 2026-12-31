@@ -3391,3 +3391,35 @@ four local branches/stage/recovery checks across the two object formats,
 and unchanged committed authority/runtime inputs. See
 [bundled actual evidence](bun-private-typed-verified.md). This supplies
 bounded real artifact compatibility, not permission to deploy or publish.
+
+Complete original-tree literal compatibility is independently verified on
+source `6d57f73aabb25bcd9b408302cfaee66412628709591b74573e19762ddb20b1a8`,
+immutable native SHA-256
+`cc0244eeb6a11c2bd2628816e288a1eb5f33d0ef77a7d1b26c6aa6cc243c391f`:
+79 branches, 168 steps, 158 changes, 89 changed file instances, 78
+completed literal sequences, nine held maintenance worker steps, one
+actual source Docker literal failure, six ordinary scope controls,
+zero differences. Official 660/660 plus 13 documented skips and
+Clippy/fmt. Full native literal output is now integrated with the
+same fresh pinned source oracle.
+
+Each original repository's complete 20-blob tree was independently
+recreated in a disposable Git object store (exact ESLint SHA1 and Pi
+SHA256 root tree), including the previously unmaterialized 21 public
+files. Independent acquisition matched every byte. Source commit and
+local fixture base remain separate identities. Current-pin source
+branches were connected to exact graph projections: ESLint separate
+9/2 pin components and Pi3, all three source manifest digests match
+the native projection, six projected local branch/repeat cases.
+Captured original nested/marker scopes still hold the generic
+committed pin route. The narrow complete-original Pi pin route is
+under development; it will not remove generic workspace controls.
+The ESLint postUpdateOptions dedupe requirement remains independently
+held, and a synthetic Action digest is not a real registry receipt.
+
+The first ordinary integrated all-target Nextest compile was stopped
+by actual tmpfs exhaustion at link time (exit101, no tests ran), not
+an assertion failure. A-owned regenerable package build outputs only
+were reclaimed. The same 205 integration targets plus library are
+being run in two disk-bounded batches, with exact target list and
+separate lint/doc gate; no stopped independent work was resumed.
