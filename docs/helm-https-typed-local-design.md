@@ -75,3 +75,37 @@ require broader exact receipts.
 The local component is not complete until official targeted Rust,
 Clippy and independent exact local lifecycle pass. No broader Helm
 manager, installed runtime or full chart artifact publication claim.
+
+## Actual native and independent local lifecycle result
+
+Exact production source `ed617f16`, test candidate
+`db78b6e2f09d28aa673bc81d1c812c46a67eb2f152d146be9b934f38829603c4`
+was built using official Rust 1.101.0 from a fresh isolated E target.
+Nextest **637/637** plus 13 pre-existing skips, targeted Clippy
+with `-D warnings` passed. The independent local replay first found a
+test-only root snapshot expectation error (the ordinary fixture has
+exactly two working-tree files, not zero); correction `6884b1d4`
+and same native executable replay passed.
+
+Immutable executable SHA256
+`c7a5c3c226080284ed3f817af6b041102c7092234c7ac172e9e48ea5f8f056d0`.
+Independent raw result
+[fixture](../tests/support/helm_https_local_actual.reference.json)
+SHA256 `c1e785094cfc48e04ec0a0659d232a8d04a7dba5fc7d816aa9b7e261a7ab907e`.
+
+For both Git object formats independently derived exact candidate tree
+hashes matched the actual typed native branch:
+
+| Format | Tree |
+|---|---|
+| SHA1 | `16c7f189b565a5019fca2b786a34ada8e7bdc80b` |
+| SHA256 | `191af8e6e79a5e4f25e5c104a11bdbba50cd574d75a1a087671b76962f929c65` |
+
+Two create/idempotent retry/withdraw/restore lifecycles, four typed
+stage checks, ten ordinary unsupported-scope holds, exact source and
+target content, unchanged HEAD/index and exact closed two-file roster
+passed. The distinct read-only valid-timestamp case remains valid but
+outside the frozen typed local scope. No additional Helm solver or
+registry was run for this local comparison; the earlier actual fixed
+solver/archives remain independently documented. Every runtime, source,
+archive-metadata, artifact, publication and remote flag remains false.

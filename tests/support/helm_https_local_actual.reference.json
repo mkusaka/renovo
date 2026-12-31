@@ -1,0 +1,33 @@
+{
+  "archive_metadata_verified": false,
+  "artifact_verified": false,
+  "fixture_sha256": "7c8d9370d9b3fb1fddcd673665db5b62e6f19be025eed9d59c34d7860d102526",
+  "native_sha256": "c7a5c3c226080284ed3f817af6b041102c7092234c7ac172e9e48ea5f8f056d0",
+  "publication_authorized": false,
+  "remote_stage": false,
+  "results": [
+    {
+      "created": 1,
+      "head_index_unchanged": true,
+      "idempotent_retry": 1,
+      "object_format": "sha1",
+      "ordinary_holds": 5,
+      "tree": "16c7f189b565a5019fca2b786a34ada8e7bdc80b",
+      "typed_restore": 1,
+      "typed_stages": 2
+    },
+    {
+      "created": 1,
+      "head_index_unchanged": true,
+      "idempotent_retry": 1,
+      "object_format": "sha256",
+      "ordinary_holds": 5,
+      "tree": "191af8e6e79a5e4f25e5c104a11bdbba50cd574d75a1a087671b76962f929c65",
+      "typed_restore": 1,
+      "typed_stages": 2
+    }
+  ],
+  "reviewed_chart_lock_pair": true,
+  "runtime_verified": false,
+  "source_verified": false
+}
