@@ -8,6 +8,7 @@ mod coverage;
 mod intent;
 pub mod maintenance_branch;
 pub mod raw_pin;
+pub mod replacement_stage;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{
     Dependency, Update,
@@ -412,7 +413,7 @@ fn prefix(value: &str) -> (&str, &str) {
 }
 
 impl Profile {
-    fn lock_index(&self) -> Result<DirectRanges, String> {
+    fn validate_basis(&self) -> Result<(), String> {
         let basis = &self.basis;
         if !valid_base(&basis.base)
             || self.config.len() > MAX_TEXT
@@ -429,7 +430,15 @@ impl Profile {
         {
             return Err(INVALID.into());
         }
-        match basis.lock_path.as_str() {
+        if !matches!(basis.lock_path.as_str(), "yarn.lock" | "pnpm-lock.yaml") {
+            return Err(INVALID.into());
+        }
+        Ok(())
+    }
+
+    fn lock_index(&self) -> Result<DirectRanges, String> {
+        self.validate_basis()?;
+        match self.basis.lock_path.as_str() {
             "yarn.lock" => DirectRanges::yarn(&self.manifest, &self.lock),
             "pnpm-lock.yaml" => DirectRanges::pnpm(&self.manifest, &self.lock),
             _ => None,

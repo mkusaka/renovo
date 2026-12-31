@@ -159,6 +159,24 @@ impl Catalog {
         Ok(rows)
     }
 
+    pub(super) fn compile_verified_rows(rows: &[Value]) -> Result<Self, String> {
+        Self::compile(rows)
+    }
+
+    pub(super) fn known_absent_group_identity(&self, coverage: &Coverage) -> bool {
+        let fields = ["groupName", "groupSlug"];
+        !fields.iter().any(|key| {
+            coverage
+                .effective
+                .get(*key)
+                .is_some_and(|value| !value.is_null())
+        }) && !coverage.conditional_rules.iter().any(|row| {
+            fields
+                .iter()
+                .any(|key| self.rules[row.index].effects.contains_key(*key))
+        })
+    }
+
     fn compile(rows: &[Value]) -> Result<Self, String> {
         let mut rules = Vec::with_capacity(rows.len());
         let mut cache = BTreeMap::<String, Option<usize>>::new();
