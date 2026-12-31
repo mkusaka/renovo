@@ -207,7 +207,7 @@ def inputs(tree,public):
         result[project]=(repo,rows,files)
     return result
 
-def witness_catalogs(project,prior):
+def witness_catalogs(project,prior,checkout_v1_digest=None):
     cases=prior['results'][project]['reports'];out=[]
     now=cases[0]['now'];pi=project=='pi-speed-mode'
     for source_name,witness_name in [('current_only','common_currents'),('all_ready','all_ready'),('mixed_ready_pending','mixed_age')]:
@@ -238,7 +238,7 @@ def witness_catalogs(project,prior):
             responses[docker]=dict(sourceUrl='https://github.com/zizmorcore/zizmor',registryUrl='https://ghcr.io',releases=[rel(t,i,newDigest=digest_claim(docker,t,True)) for i,t in enumerate(versions)])
             versions=['v24.19.0']+(['v24.19.1','v24.20.0'] if advance else [])
         else:
-            add_tag('github-tags|actions/checkout','v1')
+            add_tag('github-tags|actions/checkout','v1',checkout_v1_digest if source_name=='current_only' else None)
             versions=['v14.15.0']+(['v14.15.1','v14.16.0','v15.0.0'] if advance else [])
         response=responses.setdefault('node-version|node',dict(sourceUrl='https://github.com/nodejs/node',releases=[]))
         existing={r['version'] for r in response['releases']}
@@ -314,7 +314,9 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None):
+    if checkout_v1_digest is not None:
+        require(prior is not None and len(checkout_v1_digest)==40 and all(c in "0123456789abcdef" for c in checkout_v1_digest))
     if collect_artifacts:require(prior is not None)
     verify(root);results={}
     for project,(repo,rows,files) in inputs(tree,public).items():
@@ -324,7 +326,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False):
                 target=d/filename;require(target.is_relative_to(d));target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(contents.encode())
             probe=d/'.complete-tree-probe.json';inp=dict(dir=dirname,config=files['renovate.json5'],allFiles=sorted(rows),captured=sorted(files))
             if prior is not None:
-                inp['now'],inp['catalogCases']=witness_catalogs(project,prior)
+                inp['now'],inp['catalogCases']=witness_catalogs(project,prior,checkout_v1_digest)
             if collect_artifacts:inp['collectArtifacts']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
