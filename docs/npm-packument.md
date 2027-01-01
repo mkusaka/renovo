@@ -170,3 +170,25 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Wider owner sets
+
+The optional `--owners` source comparison adds four pinned archive
+bodies (`next`, `vue`, `webpack` and `typescript`) to `q` and
+`coffeelint`. A synthetic 2018-09-01 UTC clock puts all six historical
+catalogues in the past. The five manifests contain 3, 4, 5, 6 and 6
+exact declarations in dependencies and devDependencies. They include
+non-alphabetical order, one missing final newline, mixed age thresholds,
+an above-latest current and already-current siblings.
+
+The same original worker looks up every owner, edits the source buffer
+in extraction order and scans the fresh file. Repeating with the
+selection fields alone gives 96 in-memory HTTP substitutes in total.
+The separate schema-2 fixture retains the actual ordered release rows
+and deprecation notices instead of repeating 2,109 versions and dates.
+Reconstructing the projection must reproduce the exact selection data
+passed to the source. The original two archived observations must also
+match the earlier fixture. This comparison does not change that fixture,
+invoke a registry, install dependencies, or write a branch.
+
+Wider source verification is pending.

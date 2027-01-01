@@ -1,6 +1,6 @@
 """Pinned ordinary npm package metadata, selection, local edit and fresh scan.
 
-The two historical bodies are real files in the reference archive. The
+The two (or, with --owners, six) bodies are historical archives. The
 package.json files, clock and HTTP cache-control header are controlled.
 The worker executes only the pinned source modules, not a package manager,
 repository code, lock worker or network transport.
@@ -25,6 +25,16 @@ FIXTURES = {
     "q": "eee25e0e1f2726ecd87d7aefe1b7e2e25630fb37ccf2db5f56e5ccca102eebae",
     "coffeelint": "0581d387c2529573638a31a38eb9b809b288551572a47ab52df7e27af552f3ea",
 }
+OWNER_FIXTURES = {
+    **FIXTURES,
+    "next": "73015804d74a78d33c60fb6e85751f5d67c31f24acb22fd543d0c0a00b360bbc",
+    "vue": "ae6880ac6fb7957f5d3283db0a18c113670d048dd88b6c9bbb8e7ba79f819385",
+    "webpack": "f31ddd5d0ba64a3f76e384862afd65ad1d1d705e396fc7572c2e71d4bd32365a",
+    "typescript": "eeccec1b532e1d1a61903ff6c146eacc597a25b26a40b3a52e7238c4298a65d1",
+}
+OWNER_COUNTS = Counter(q=4, coffeelint=5, next=5, vue=4, webpack=4, typescript=2)
+PREVIOUS = Path(__file__).resolve().parents[1] / "fixtures/npm-packument.reference.json"
+PREVIOUS_SHA = "3ad8895cf10b966b2979bcc30c0d5bc4266b99b5e6a0f83934d90fabe39b0df7"
 SPECS = {
     "lib/modules/datasource/npm/common.ts":
         "c3a18b027a6d307acfb6bdfb76ca2d530dc51b0b1092c15421db66e682f47f4c",
@@ -89,11 +99,40 @@ def cases():
         yield dict(label=label, now=NOW + second, config=config, manifest=manifest)
 
 
-def bodies(root):
+def owner_cases():
+    now = int(datetime.fromisoformat("2018-09-01T00:00:00+00:00").timestamp())
+    # Mix declaration order, age holds and already-current siblings.
+    for label, direct, dev, age in (
+        ("three-age",
+         {"q": "1.4.0", "next": "4.2.2"}, {"coffeelint": "1.14.2"}, "864 days"),
+        ("four-reverse",
+         {"next": "4.2.2", "vue": "2.5.15"},
+         {"webpack": "3.8.0", "coffeelint": "1.15.1"}, None),
+        ("five-above-latest",
+         {"q": "2.0.0", "next": "4.2.3", "vue": "2.5.13"},
+         {"coffeelint": "1.16.0", "webpack": "3.8.0"}, None),
+        ("six-age",
+         {"q": "1.4.0", "next": "4.2.2", "vue": "2.5.15"},
+         {"typescript": "2.9.1", "webpack": "3.8.0", "coffeelint": "1.15.1"}, "45 days"),
+        ("six-at-latest",
+         {"q": "1.4.1", "next": "4.2.3", "vue": "2.5.16"},
+         {"typescript": "3.0.1", "webpack": "3.8.1", "coffeelint": "1.16.0"}, None),
+    ):
+        doc = dict(name="demo", private=True, dependencies=direct, devDependencies=dev)
+        config = dict(groupName="exact npm pins", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        manifest = json.dumps(doc, indent=2) + ("" if label == "four-reverse" else "\n")
+        yield dict(label=label, now=now, config=config, manifest=manifest)
+
+
+def bodies(root, *, owners=False):
     result = {}
-    for name, file in FILES.items():
+    fixtures = OWNER_FIXTURES if owners else FIXTURES
+    for name, digest in fixtures.items():
+        file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
-        require(sha(raw) == FIXTURES[name])
+        require(sha(raw) == digest)
         body = load(raw)
         require(body["name"] == name)
         for version, entry in body["versions"].items():
@@ -232,7 +271,7 @@ def check_catalog(name, body, receipt):
     raw = receipt["raw"]
     tags = body["dist-tags"]
     require(raw["tags"] == tags and tags["latest"] in body["versions"])
-    # Neither observed latest is package-wide deprecated. Only literal
+    # No observed latest is package-wide deprecated. Only literal
     # non-empty notices flag individual older releases in these bodies.
     require(not body["versions"][tags["latest"]].get("deprecated"))
     expected = [dict(version=version, published=body["time"][version],
@@ -259,9 +298,31 @@ def check_observation(obs, name, dep_type, current, body, fresh):
     return ready
 
 
-def check(inputs, compact, report):
-    require(len(inputs) == len(report["rows"]) == 9)
-    require(report["requests"] == 44)
+def owner_projection(data):
+    # In the wider fixture, store each version and date once. Retain the
+    # actual datasource array order and the notices behind its bool flags.
+    result = {}
+    for name, observation in data["observed"]["catalogs"].items():
+        raw = observation["raw"]
+        notices = data["deprecation_notices"][name]
+        versions, times = {}, {}
+        for release in raw["releases"]:
+            version = release["version"]
+            require(version not in versions)
+            item = dict(name=name, version=version)
+            if release["deprecated"]:
+                item["deprecated"] = notices[version]
+            versions[version] = item
+            times[version] = release["published"]
+        require(set(notices) == {v for v in versions if "deprecated" in versions[v]})
+        result[name] = {"name": name, "versions": versions, "time": times,
+                        "dist-tags": raw["tags"]}
+    return result
+
+
+def check(inputs, compact, report, *, owners=False):
+    require(len(inputs) == len(report["rows"]) == (5 if owners else 9))
+    require(report["requests"] == (96 if owners else 44))
     require(set(report["catalogs"]) == set(compact))
     for name, body in compact.items():
         check_catalog(name, body, report["catalogs"][name])
@@ -285,17 +346,18 @@ def check(inputs, compact, report):
                 edits.append(dict(depIndex=index, after=text))
             check_observation(fresh, name, dep_type, target[name], compact[name], True)
         require(row["edits"] == edits and row["after"] == text)
-    require(counts == Counter(q=5, coffeelint=6))
+    require(counts == (OWNER_COUNTS if owners else Counter(q=5, coffeelint=6)))
 
 
-def capture(root, node):
+def capture(root, node, *, owners=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
     for path, digest in SPECS.items():
         require(sha((root / path).read_bytes()) == digest)
-    originals = bodies(root)
+    fixtures = OWNER_FIXTURES if owners else FIXTURES
+    originals = bodies(root, owners=owners)
     compact = {key: projection(body) for key, body in originals.items()}
-    inputs = list(cases())
+    inputs = list(owner_cases() if owners else cases())
     payload = dict(registry=REGISTRY, header=HEADER, packageFile=PACKAGE_FILE,
                    originals=originals, compact=compact, cases=inputs)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
@@ -309,25 +371,39 @@ def capture(root, node):
         raise ValueError(run.stderr.decode(errors="replace")[-1800:])
     report = load(run.stdout)
     try:
-        check(inputs, compact, report)
+        check(inputs, compact, report, owners=owners)
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(report)) from exc
-    return dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
-                upstream_specs_sha256=SPECS, upstream_packuments_sha256=FIXTURES,
-                synthetic_cache_control=HEADER, package_file=PACKAGE_FILE,
-                packuments=compact, cases=inputs, observed=report,
-                live_registry=False, project_code=False, tool_execution=False, stage=False)
+    result = dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
+                  upstream_specs_sha256=SPECS, upstream_packuments_sha256=fixtures,
+                  synthetic_cache_control=HEADER, package_file=PACKAGE_FILE,
+                  cases=inputs, observed=report,
+                  live_registry=False, project_code=False, tool_execution=False, stage=False)
+    if not owners:
+        return {**result, "packuments": compact}
+    prior = PREVIOUS.read_bytes()
+    require(sha(prior) == PREVIOUS_SHA)
+    original = load(prior)["observed"]["catalogs"]
+    require({k: report["catalogs"][k] for k in FIXTURES} == original)
+    result.update(schema=2, previous_sha256=PREVIOUS_SHA, deprecation_notices={
+        name: {v: item["deprecated"] for v, item in body["versions"].items()
+               if "deprecated" in item}
+        for name, body in compact.items()
+    })
+    require(owner_projection(result) == compact)
+    return result
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reference-root", required=True, type=Path)
     cli.add_argument("--node", required=True, type=Path)
+    cli.add_argument("--owners", action="store_true", help="observe three to six direct pins")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
-    result = capture(args.reference_root.resolve(), args.node.resolve())
+    result = capture(args.reference_root.resolve(), args.node.resolve(), owners=args.owners)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)
