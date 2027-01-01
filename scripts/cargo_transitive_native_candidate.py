@@ -12,7 +12,6 @@ from compare import load, require
 from cargo_transitive_source_candidate import TOP, OLD, NEW, replay
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/cargo-transitive-sdk-1.101.0.reference.json"
-BAD = b"renovo: invalid or unsupported Cargo transitive pair\n"
 
 
 def request(source, base):
@@ -22,7 +21,10 @@ def request(source, base):
                 trusted=[dict(row, source_complete=True, yanked=False) for row in source["recorded_receipts"]])
 
 
-def native_capture(binary, source, object_format, cargo=None, rustc=None):
+def native_capture(binary, source, object_format, cargo=None, rustc=None, *, topology=False):
+    kind = "topology" if topology else "transitive"
+    other = "transitive" if topology else "topology"
+    bad_message = f"renovo: invalid or unsupported Cargo {kind} pair\n".encode()
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-native-") as temp:
         root = Path(temp)
         project, home = root / "project", root / "home"
@@ -52,8 +54,9 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None):
         base=git("rev-parse","HEAD").decode().strip()
         req=request(source,base)
         expected={"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]}
-        verify=["verify-cargo-transitive-pair","weekly",base]
+        verify=[f"verify-cargo-{kind}-pair","weekly",base]
         require(native(verify,req)==expected)
+        native([f"verify-cargo-{other}-pair","weekly",base],req,hold=f"renovo: invalid or unsupported Cargo {other} pair\n".encode())
         controls=(
             lambda x:x["trusted"].pop(),
             lambda x:x["trusted"][0].update(source_complete=False),
@@ -68,13 +71,13 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None):
             lambda x:x["group"]["updates"][0]["dep"].update(current=NEW),
         )
         for mutate in controls:
-            bad=copy.deepcopy(req);mutate(bad);native(verify,bad,hold=BAD)
+            bad=copy.deepcopy(req);mutate(bad);native(verify,bad,hold=bad_message)
         (project/"README.md").write_text("dirty\n")
         (project/"src/lib.rs").write_bytes(b"// staged independent file\n")
         git("add","src/lib.rs")
         status=git("status","--porcelain")
         index=git("write-tree")
-        branch=["branch-cargo-transitive-pair","weekly",base]
+        branch=[f"branch-cargo-{kind}-pair","weekly",base]
         published=native(branch,req)
         commit=published["commit"]
         tree=git("rev-parse",commit+"^{tree}").decode().strip()
@@ -83,8 +86,8 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None):
         actual={path:git("show",commit+":"+path).decode() for path in expected}
         require(actual==expected and git("show",commit+":README.md")==b"base\n" and git("show",commit+":src/lib.rs")==b"")
         require(native(branch,req)==dict(published,created=False))
-        stage=["stage-check-cargo-transitive-pair","weekly",base,tree,commit]
-        restore=["restore-cargo-transitive-pair","weekly",base,tree,commit]
+        stage=[f"stage-check-cargo-{kind}-pair","weekly",base,tree,commit]
+        restore=[f"restore-cargo-{kind}-pair","weekly",base,tree,commit]
         report=native(stage,req)
         require(report==dict(files=2,revision=base,tree=tree,commit=commit,publication_authorized=False))
         native(["withdraw-local",base,tree,commit])
@@ -93,7 +96,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None):
         require(native(stage,req)==report)
         require(git("rev-parse","HEAD").decode().strip()==base and git("status","--porcelain")==status and git("write-tree")==index)
         if cargo is not None:
-            require(load(json.dumps(replay(cargo,rustc,candidate=actual)).encode())==source)
+            require(load(json.dumps(replay(cargo,rustc,candidate=actual,topology=topology)).encode())==source)
         # Additional committed source configuration is outside this finite
         # standalone mode, independent of the unchanged ordinary graph route.
         (project/".cargo").mkdir()
@@ -101,12 +104,12 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None):
         git("add",".cargo");git("commit","-qm","configuration control")
         hidden=git("rev-parse","HEAD").decode().strip()
         hidden_req=dict(req,revision=hidden)
-        require(native(["verify-cargo-transitive-pair","weekly",hidden],hidden_req)==expected)
-        native(["branch-cargo-transitive-pair","weekly",hidden],hidden_req,hold=b"renovo: Cargo transitive publication failed\n")
+        require(native([f"verify-cargo-{kind}-pair","weekly",hidden],hidden_req)==expected)
+        native([f"branch-cargo-{kind}-pair","weekly",hidden],hidden_req,hold=f"renovo: Cargo {kind} publication failed\n".encode())
         return dict(object_format=object_format,actual_branch_frozen=cargo is not None, native_exact=True,
                     changed_paths=sorted(actual), unchanged_committed=True, dirty_index_preserved=True,
                     local_branch=True,retry=True,reviewed_stage_checks=2,withdrawn_hold=True,
-                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls),publication_authorized=False,
+                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls)+int(topology),publication_authorized=False,
                     tree=tree,commit=commit)
 
 
@@ -118,12 +121,15 @@ def main():
     mode.add_argument("--fixed-capture-only",action="store_true")
     parser.add_argument("--rustc",type=Path)
     parser.add_argument("--object-format",choices=("sha1","sha256"),default="sha1")
+    parser.add_argument("--topology",action="store_true")
     args=parser.parse_args()
     require(bool(args.cargo)==bool(args.rustc))
-    raw=FIXTURE.read_bytes()
-    require(hashlib.sha256(raw).hexdigest()=="46145a0e564022fb0a7ed4c35d8507097152fe3d02414613f9811244a0285356")
+    fixture=FIXTURE.with_name("cargo-topology-sdk-1.101.0.reference.json") if args.topology else FIXTURE
+    expected="d87cb543818ef2afbc351d2b80fda006590936c17dac2b9b30d8afe3d93fdd13" if args.topology else "46145a0e564022fb0a7ed4c35d8507097152fe3d02414613f9811244a0285356"
+    raw=fixture.read_bytes()
+    require(hashlib.sha256(raw).hexdigest()==expected)
     print(json.dumps(native_capture(args.binary.resolve(strict=True),load(raw),args.object_format,
-        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None),sort_keys=True))
+        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None,topology=args.topology),sort_keys=True))
 
 
 if __name__=="__main__":

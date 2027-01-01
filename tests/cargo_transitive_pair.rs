@@ -74,3 +74,31 @@ fn noncanonical_or_other_root_shapes_remain_unverified() {
     extra["files"]["other/Cargo.toml"] = "".into();
     assert!(verify(&extra).is_err());
 }
+
+#[test]
+fn ordinary_topology_replacement_actual_distinct_child_bytes() {
+    use renovo::lockfile::cargo::graph::transitive_pair::review_topology;
+    let source: Value = serde_json::from_str(include_str!(
+        "../fixtures/cargo-topology-sdk-1.101.0.reference.json"
+    ))
+    .unwrap();
+    let original = request(&source);
+    let expected =
+        json!({"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]});
+    let check = |value: &Value| {
+        review_topology(&serde_json::to_vec(value).unwrap(), "weekly", BASE)
+            .map(|files| serde_json::to_value(files).unwrap())
+    };
+    assert_eq!(check(&original).unwrap(), expected);
+    assert!(verify(&original).is_err());
+    assert!(check(&request(&fixture())).is_err());
+    let mut reversed = original.clone();
+    reversed["trusted"].as_array_mut().unwrap().reverse();
+    assert_eq!(check(&reversed).unwrap(), expected);
+    let mut absent = original.clone();
+    absent["trusted"].as_array_mut().unwrap().pop();
+    assert!(check(&absent).is_err());
+    let mut wrong = original;
+    wrong["files"]["Cargo.lock"] = source["after"]["lock"].clone();
+    assert!(check(&wrong).is_err());
+}
