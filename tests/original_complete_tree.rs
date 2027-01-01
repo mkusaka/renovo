@@ -2909,3 +2909,82 @@ fn frozen_original_pi_source_branch_limit_distinguishes_existing_branch_without_
         assert_eq!(report["dashboard_update"], Value::Null);
     }
 }
+
+#[test]
+fn frozen_original_pi_singleton_nodenv_ordinary_intent() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let points: Value = serde_json::from_str(include_str!(
+        "../src/planner/operations/composite/original_singleton_nodenv_data.json"
+    ))
+    .unwrap();
+    for row in array(&points) {
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["observation_sha256"] == row["source_observation_sha256"])
+            .unwrap();
+        let group = json!({"name":row["name"],"updates":[{"dep":{"current":row["current"],
+            "datasource":"node-version","file":".node-version","manager":"nodenv","name":"node"},
+            "next":row["target"]}]});
+        let mut req = app_internal_snapshot(PI, scope, point, &[group], json!([]));
+        let run = |req: &Value| {
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(req).unwrap()).unwrap())
+                .unwrap()
+        };
+        let old = run(&req);
+        assert_eq!(old["decisions"][0]["action"], "hold_checks");
+        assert!(
+            old["source_internal_checks_summary"]
+                .get("source_nodenv")
+                .is_none()
+        );
+        req["source_internal_checks"]["include_original_singleton_nodenv"] = json!(true);
+        req["source_group_merge_intents"] = json!(true);
+        let new = run(&req);
+        assert_eq!(new["decisions"][0]["action"], "create");
+        assert_eq!(
+            new["decisions"][0]["source_internal_checks"]["status"],
+            "ready"
+        );
+        assert_eq!(
+            new["decisions"][0]["merge_intent"]["status"],
+            "disabled_by_trusted_policy"
+        );
+        assert_eq!(
+            new["source_internal_checks_summary"]["represented_app_groups"],
+            old["source_internal_checks_summary"]["represented_app_groups"]
+        );
+        assert_eq!(
+            new["source_internal_checks_summary"]["source_nodenv"]["local_artifact_equivalent"],
+            false
+        );
+        let roster = array(&point["source_roster_order"]);
+        let existing: Vec<_> = roster
+            .iter()
+            .filter(|n| **n != row["name"])
+            .take(10)
+            .collect();
+        assert_eq!(existing.len(), 10);
+        let branches: Vec<_> = roster
+            .iter()
+            .map(|n| json!({"source_branch":n,"exists":existing.contains(&n)}))
+            .collect();
+        req["source_branch_capacity"] = json!({"base":scope["local_base"],"source_observation_sha256":point["observation_sha256"],
+            "complete":true,"ordinary_dashboard_request_absent":true,"branches":branches});
+        let held = run(&req);
+        assert_eq!(held["decisions"][0]["action"], "hold_quota");
+        assert_eq!(
+            held["decisions"][0]["source_branch_capacity"]["source_branch_limit"],
+            10
+        );
+        assert_eq!(
+            held["decisions"][0]["source_branch_capacity"]["status"],
+            "branch_limit_reached"
+        );
+        assert_eq!(held["dashboard_update"], Value::Null);
+    }
+}

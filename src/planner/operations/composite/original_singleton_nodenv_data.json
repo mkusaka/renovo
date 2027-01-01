@@ -1,0 +1,32 @@
+[
+  {
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "name": "renovate/node-24.x",
+    "current": "24.19.0",
+    "current_version": "v24.19.0",
+    "kind": "minor",
+    "release": "v24.20.0",
+    "target": "24.20.0",
+    "branch_limit": 10
+  },
+  {
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "name": "renovate/node-26.x",
+    "current": "24.19.0",
+    "current_version": "v24.19.0",
+    "kind": "major",
+    "release": "v26.0.0",
+    "target": "26.0.0",
+    "branch_limit": 10
+  },
+  {
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "name": "renovate/node-24.x",
+    "current": "24.19.0",
+    "current_version": "v24.19.0",
+    "kind": "minor",
+    "release": "v24.20.0",
+    "target": "24.20.0",
+    "branch_limit": 10
+  }
+]

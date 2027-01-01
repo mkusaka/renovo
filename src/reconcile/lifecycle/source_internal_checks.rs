@@ -14,6 +14,8 @@ pub(super) struct Observation {
     expected_observation_sha256: String,
     complete: bool,
     ordinary_unpend_request_absent: bool,
+    #[serde(default)]
+    include_original_singleton_nodenv: bool,
 }
 
 impl Observation {
@@ -38,6 +40,7 @@ impl Observation {
             base,
             config_sha,
             &self.expected_observation_sha256,
+            self.include_original_singleton_nodenv,
         )
     }
 }

@@ -17,6 +17,48 @@ const RAW_SHA: &str = "4f72665824c4bf9e4e8e48d26111c7bf287465559c50997bb408dd764
 const MERGE_DATA: &str = include_str!("original_source_merge_intent_data.json");
 const MERGE_DATA_SHA: &str = "f3643751df1b966bcc9f2699b2885788c1810706e8d2b9bae162bf5328387495";
 
+const NODE_DATA: &str = include_str!("original_singleton_nodenv_data.json");
+const NODE_DATA_SHA: &str = "561dbadc974a8b06faaf4d486af20cb9e54a753082372dc7b6f038a8f3f0e1ec";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NodePoint {
+    source_observation_sha256: String,
+    name: String,
+    current: String,
+    current_version: String,
+    kind: String,
+    release: String,
+    target: String,
+    branch_limit: usize,
+}
+
+fn node_points() -> Result<&'static [NodePoint], &'static str> {
+    static POINTS: OnceLock<Result<Vec<NodePoint>, &'static str>> = OnceLock::new();
+    POINTS
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(NODE_DATA.as_bytes())) != NODE_DATA_SHA {
+                return Err("invalid fixed singleton nodenv source");
+            }
+            let points: Vec<NodePoint> = serde_json::from_str(NODE_DATA)
+                .map_err(|_| "invalid fixed singleton nodenv source")?;
+            if points.len() != 3 {
+                return Err("invalid fixed singleton nodenv roster");
+            }
+            Ok(points)
+        })
+        .as_deref()
+        .map_err(|e| *e)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct NodeSummary {
+    represented_groups: usize,
+    represented_members: usize,
+    local_artifact_equivalent: bool,
+    actual_runtime_verified: bool,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MergePoint {
@@ -148,6 +190,8 @@ pub struct Summary {
     pub(crate) source_roster_order: Vec<String>,
     pub(crate) represented_app_groups: usize,
     pub(crate) represented_app_members: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_nodenv: Option<NodeSummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -158,6 +202,7 @@ pub struct Summary {
 pub(crate) struct Reviewed {
     pub(crate) summary: Summary,
     groups: BTreeMap<String, (Group, bool, Vec<MergeFlags>)>,
+    nodenv_limits: BTreeMap<String, usize>,
 }
 
 impl Reviewed {
@@ -172,6 +217,11 @@ impl Reviewed {
         (expected == group).then_some(*pending)
     }
 
+    pub(crate) fn nodenv_branch_limit(&self, group: &Group) -> Option<usize> {
+        self.pending_for(group)?;
+        self.nodenv_limits.get(&group.name).copied()
+    }
+
     /// Exact member flags only; unrepresented or stale Group identities
     /// are not interpreted as either opt-in or opt-out.
     pub(crate) fn merge_flags_for(
@@ -183,6 +233,9 @@ impl Reviewed {
         };
         if expected != group {
             return Ok(None);
+        }
+        if self.nodenv_limits.contains_key(&group.name) {
+            return Ok(Some(flags)); // already matched the fixed independent member flags
         }
         let seal = self
             .summary
@@ -222,6 +275,7 @@ impl Reviewed {
                 source_roster_order: vec![],
                 represented_app_groups: 0,
                 represented_app_members: 0,
+                source_nodenv: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -229,6 +283,7 @@ impl Reviewed {
                 complete_source_dashboard: false,
             },
             groups: BTreeMap::new(),
+            nodenv_limits: BTreeMap::new(),
         }
     }
 }
@@ -299,6 +354,7 @@ fn check(
     local_base: &str,
     config_sha256: &str,
     expected_observation_sha256: &str,
+    include_original_singleton_nodenv: bool,
 ) -> Result<Reviewed, &'static str> {
     // One ordinary candidate computation for the whole lifecycle snapshot,
     // not one repeated parse/lookup per branch or group.
@@ -361,6 +417,12 @@ fn check(
     }
     let mut groups = BTreeMap::new();
     let mut represented_members = 0;
+    let mut nodenv_limits = BTreeMap::new();
+    let node_points = if include_original_singleton_nodenv {
+        node_points()?
+    } else {
+        &[]
+    };
     for branch in &report.branches {
         if !branch.finite_membership_complete {
             return Err("source_candidate_group_unverified");
@@ -386,6 +448,74 @@ fn check(
                 || expected.member_count != rows.len()
             {
                 return Err("source_candidate_unrepresented_unverified");
+            }
+            if let Some(node) = node_points.iter().find(|n| {
+                n.source_observation_sha256 == report.observation_sha256 && n.name == branch.name
+            }) {
+                let [p] = rows.as_slice() else {
+                    return Err("singleton nodenv group unverified");
+                };
+                if reason != "runtime_tool_graph"
+                    || branch.source_pending()
+                    || p.manager != "nodenv"
+                    || p.file != ".node-version"
+                    || p.datasource.as_deref() != Some("node-version")
+                    || p.name.as_deref() != Some("node")
+                    || p.dep_type.is_some()
+                    || p.current_value.as_deref() != Some(node.current.as_str())
+                    || p.current_version.as_deref() != Some(node.current_version.as_str())
+                    || p.release.as_deref() != Some(node.release.as_str())
+                    || p.value.as_deref() != Some(node.target.as_str())
+                    || p.kind != node.kind
+                    || p.pending
+                    || !p.pending_versions.is_empty()
+                    || p.lockfile_update
+                    || p.digest.is_some()
+                    || p.current_digest.is_some()
+                    || p.new_name.is_some()
+                    || p.new_package_name.is_some()
+                    || p.source_group_name.is_some()
+                    || p.source_group_slug.is_some()
+                    || p.source_minimum_group_size != 1
+                    || !p.source_automerge
+                    || p.source_platform_automerge
+                    || p.source_automerge_type != groups::MergeType::Pr
+                {
+                    return Err("singleton nodenv group unverified");
+                }
+                let group = Group {
+                    name: branch.name.clone(),
+                    updates: vec![Update {
+                        dep: Dependency {
+                            current: node.current.clone(),
+                            datasource: "node-version".to_owned(),
+                            file: ".node-version".to_owned(),
+                            manager: "nodenv".to_owned(),
+                            name: "node".to_owned(),
+                        },
+                        next: node.target.clone(),
+                    }],
+                };
+                if groups
+                    .insert(
+                        group.name.clone(),
+                        (
+                            group,
+                            false,
+                            vec![MergeFlags {
+                                automerge: true,
+                                platform: false,
+                                pr: true,
+                            }],
+                        ),
+                    )
+                    .is_some()
+                    || nodenv_limits
+                        .insert(branch.name.clone(), node.branch_limit)
+                        .is_some()
+                {
+                    return Err("singleton nodenv group unverified");
+                }
             }
             continue;
         }
@@ -445,7 +575,13 @@ fn check(
             return Err("source_candidate_group_unverified");
         }
     }
-    if groups.len() != scenario.groups.len() {
+    let expected_nodes = node_points
+        .iter()
+        .filter(|n| n.source_observation_sha256 == report.observation_sha256)
+        .count();
+    if nodenv_limits.len() != expected_nodes
+        || groups.len() != scenario.groups.len() + expected_nodes
+    {
         return Err("source_candidate_group_unverified");
     }
     Ok(Reviewed {
@@ -456,13 +592,24 @@ fn check(
             source_branch_count: scenario.source_branch_count,
             source_pending_count: source_pending.len(),
             source_roster_order: scenario.source_roster_order.clone(),
-            represented_app_groups: groups.len(),
+            represented_app_groups: scenario.groups.len(),
             represented_app_members: represented_members,
-            unrepresented_source_branches: scenario.unrepresented.clone(),
+            source_nodenv: include_original_singleton_nodenv.then_some(NodeSummary {
+                represented_groups: expected_nodes,
+                represented_members: expected_nodes,
+                local_artifact_equivalent: false,
+                actual_runtime_verified: false,
+            }),
+            unrepresented_source_branches: scenario
+                .unrepresented
+                .iter()
+                .filter(|b| !nodenv_limits.contains_key(&b.source_branch))
+                .cloned()
+                .collect(),
             unrepresented_pending_branches: scenario
                 .unrepresented
                 .iter()
-                .filter(|b| b.source_pending)
+                .filter(|b| b.source_pending && !nodenv_limits.contains_key(&b.source_branch))
                 .map(|b| b.source_branch.clone())
                 .collect(),
             actual_registry_verified: false,
@@ -470,6 +617,7 @@ fn check(
             complete_source_dashboard: false,
         },
         groups,
+        nodenv_limits,
     })
 }
 
@@ -478,12 +626,14 @@ pub(crate) fn review(
     local_base: &str,
     config_sha256: &str,
     expected_observation_sha256: &str,
+    include_original_singleton_nodenv: bool,
 ) -> Reviewed {
     check(
         request,
         local_base,
         config_sha256,
         expected_observation_sha256,
+        include_original_singleton_nodenv,
     )
     .unwrap_or_else(Reviewed::unavailable)
 }
