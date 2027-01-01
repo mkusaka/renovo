@@ -50,7 +50,7 @@ def replay(root,binary,go,sdk_archive,source,object_format):
     base=git("rev-parse","HEAD").decode().strip()
     dep=dict(manager="gomod",datasource="go",file="go.mod",name=TOP,current=OLD)
     req=dict(revision=base,files=before,group=dict(name="go-mvs",updates=[dict(dep=dep,next=NEW)]),trusted=trusted)
-    snapshot=dict(files=before,config="{groupName:'go-mvs'}",releases={f"go:{TOP}":[NEW],f"go:{KEEP}":[OLD],f"go:{MIDDLE}":[OLD]})
+    snapshot=dict(files=before,config="{groupName:'go-mvs'}",releases={f"go:{TOP}":[NEW],f"go:{KEEP}":[OLD],f"go:{MIDDLE}":[OLD],f"go:{DEEP}":[OLD]})
     native(["patch","go-mvs"],snapshot,hold=b"renovo: Go module artifact verification required\n")
     require(native(["verify-go-mvs-multilevel-sums","go-mvs",base],req)==expected)
     native(["verify-go-leaf-sums","go-mvs",base],req,hold=b"renovo: invalid or unsupported Go leaf checksum transaction\n")
