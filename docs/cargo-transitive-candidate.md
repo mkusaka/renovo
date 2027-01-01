@@ -67,3 +67,36 @@ Existing local withdrawal and unrelated files/index preserved. Source-only
 Rust fixture tests and independent native/actual frozen source replay plus
 explicit SDK-free replay both Git formats prepared; no actual native build
 or validation yet, next allocated gate.
+
+## Actual ordinary native gate PASS
+
+Official stable exact production 13f11e4b with bf39f8f4 tests and
+eb8d96ef source comparator: Nextest Cargo transitive/graph/lock-only 44/44,
+strict Clippy/debug PASS, previously implemented lockfile/requirements/types
+12/12. First independent actual compare reached exact candidate bytes and
+actual locked metadata but compared Python in-memory tuple nodes against the
+captured JSON lists. Comparator-only f0e70412 verifies exact JSON wire
+representation; no source/native result expected changed. Final actual
+SHA1 and SHA256 disposable Git native pairs independently reproduce actual
+locked candidate bytes with fixed Cargo (1.101.0), old/new lock2, repeat and
+stale hold and candidate frozen once each. SDK-free fixed-capture replay
+independently passes both formats (no actual SDK claim). Each has 11
+ordinary input holds, exact two changed paths, repeated local create,
+two stage checks, withdrawal then exact restore, hidden config hold,
+unrelated committed/dirty index bytes unchanged. Prior independent actual
+Cargo lock-only source comparison also passes old/new locked2, exact pin
+no-op and stale locked hold, local typed branches/stage/restore 2 each
+and rejected incomplete receipts6. No remote authority/general solver or
+package execution.
+
+Raw SHA256: fixtures/cargo-transitive-native-sha1.reference.json
+8c8ca7b15bbad810073fc51674c3a3c47721eb0d41c978d1a343a17dda9f63c1;
+fixtures/cargo-transitive-native-sha256.reference.json
+964565ef85e62cef463d64c10b7ebd428585156cd5ea233bc29763d2054c0cdb.
+Immutable executable SHA256
+38dac7f0a5167c0dbb4f747c07bd0c62979f04ef8e155ffdb1a6c2c4d78e2afa;
+new gzip /dev/shm/renovo-e-cargo-transitive-immutable.d0MTKf/renovo.gz
+size14530596 SHA256
+c633e68ab81d96db10db93f60df12cd4b5ac3140e04d542710abd67fd3b0247f;
+independent decompression cmp and SHA match, archive rehash after removal
+of exclusively owned compiler output694.8MiB unchanged.
