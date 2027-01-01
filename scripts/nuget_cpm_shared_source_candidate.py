@@ -90,31 +90,43 @@ def capture(root, dotnet):
     env, config, packages = prepare(root, dotnet)
     before = restore_pair(root / "before", dotnet, env, config, OLD)
     after = restore_pair(root / "after", dotnet, env, config, NEW)
-    require(set(before) == set(after))
-    changed = sorted(path for path in before if before[path] != after[path])
-    require(changed == sorted({PROPS} | {lock for lock, _ in OWNERS.values()}))
-    require(all(before[project_file] == after[project_file] for project_file in OWNERS))
-    old = observe(before, OLD, packages)
-    new = observe(after, NEW, packages)
-    for owner in OWNERS:
-        prior, target = old[owner], new[owner]
-        require({k:v for k,v in prior.items() if k != "rows"} == {k:v for k,v in target.items() if k != "rows"})
-        for package, row in prior["rows"].items():
-            other = target["rows"][package]
-            if package != PACKAGE:
-                require(row == other)
-            else:
-                require(set(row) == set(other) and all(row[k] == other[k] for k in row.keys() - {"requested", "resolved", "contentHash"}))
-    require(restore_pair(root / "frozen", dotnet, env, config, NEW, frozen=after) == after)
-    return dict(sdk=SDK, scope="synthetic-shared-two-project-cpm", root_projects=list(OWNERS),
-                reference_locks=4, frozen_restores=2, before=before, after=after,
-                before_sha256={path:sha256(value) for path,value in before.items()},
-                after_sha256={path:sha256(value) for path,value in after.items()},
-                old_observed=old,new_observed=new,changed_paths=changed,
-                unchanged_paths=sorted(OWNERS), native_verification=False, local_lifecycle=False,
-                whole_original_project=False, remote_stage=False,
-                archives=[dict(package=name,version=version,size=len(data),sha256=sha256(data),
-                               content_hash=content_hash(data)) for (name,version),data in sorted(packages.items())])
+    # Always retain actual generated raw source bytes if the bounded
+    # comparison detects an unsupported lock shape. Do not rerun or coerce.
+    observed = dict(sdk=SDK, scope="synthetic-shared-two-project-cpm", root_projects=list(OWNERS),
+                    reference_locks=4, frozen_restores=0, before=before, after=after,
+                    before_sha256={path:sha256(value) for path,value in before.items()},
+                    after_sha256={path:sha256(value) for path,value in after.items()},
+                    source_validation=False, native_verification=False, local_lifecycle=False,
+                    whole_original_project=False, remote_stage=False,
+                    archives=[dict(package=name,version=version,size=len(data),sha256=sha256(data),
+                                   content_hash=content_hash(data)) for (name,version),data in sorted(packages.items())])
+    try:
+        require(set(before) == set(after))
+        changed = sorted(path for path in before if before[path] != after[path])
+        require(changed == sorted({PROPS} | {lock for lock, _ in OWNERS.values()}))
+        require(all(before[project_file] == after[project_file] for project_file in OWNERS))
+        old = observe(before, OLD, packages)
+        new = observe(after, NEW, packages)
+        for owner in OWNERS:
+            prior, target = old[owner], new[owner]
+            require({k:v for k,v in prior.items() if k != "rows"} == {k:v for k,v in target.items() if k != "rows"})
+            for package, row in prior["rows"].items():
+                other = target["rows"][package]
+                if package != PACKAGE:
+                    require(row == other)
+                else:
+                    require(set(row) == set(other) and all(row[k] == other[k] for k in row.keys() - {"requested", "resolved", "contentHash"}))
+        observed.update(old_observed=old,new_observed=new,changed_paths=changed,unchanged_paths=sorted(OWNERS))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        observed["hold"] = "unsupported_actual_shared_lock_shape"
+        return observed
+    try:
+        require(restore_pair(root / "frozen", dotnet, env, config, NEW, frozen=after) == after)
+    except (subprocess.SubprocessError, ValueError, OSError):
+        observed["hold"] = "shared_frozen_restore_unverified"
+        return observed
+    observed.update(source_validation=True, frozen_restores=2)
+    return observed
 
 
 def main():
@@ -124,6 +136,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="renovo-shared-cpm-source-") as directory:
         raw=capture(Path(directory),args.dotnet.resolve(strict=True))
     print(json.dumps(raw,sort_keys=True))
+    if not raw["source_validation"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
