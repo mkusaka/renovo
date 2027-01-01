@@ -181,6 +181,16 @@ if(input.catalogCases){
    if(planned.errors.length||planned.warnings.length)throw Error('source finite branchify error '+JSON.stringify([planned.errors,planned.warnings]));
    const branches=planned.branches.map(b=>({name:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,auto:b.automerge,platform:b.platformAutomerge,mode:b.automergeType,minimum_group_size:b.minimumGroupSize,pending:b.pendingChecks??false,members:b.upgrades.map(update),node_runtime_constraint:getNodeUpdate(b.upgrades)??null}));
    const report={scenario:scenario.name,now:input.now,common_response_count:catalog.size,mocked_response_calls:[...calls],digest_claim_calls:digestCalls,observed,flattened:flat.map(flattened),branches,synthetic_release_catalog:true,actual_registry_verified:false,artifact_complete:false,executable:false};
+   if(input.collectPriority){
+    // Fixed ordinary source branches only. No alert or platform worker.
+    const {sortBranches}=await import('./lib/workers/repository/process/sort.ts');
+    const rows=planned.branches.map(b=>{
+     if(b.isVulnerabilityAlert || !b.branchName || !b.prTitle || !b.updateType || !Number.isSafeInteger(b.prPriority??0))throw Error('nonordinary source branch ordering input');
+     return {source_branch:b.branchName,pr_priority:b.prPriority??0,update_type:b.updateType,pr_title:b.prTitle};
+    });
+    const ordered=planned.branches.slice();sortBranches(ordered);
+    report.source_priority={rows,order:ordered.map(b=>b.branchName)};
+   }
    if(input.collectHistory && scenario.name==='common_currents'){
     // Observe generated values, not a guessed policy from updateType.
     // This does not call prAlreadyExisted or a platform adapter.
@@ -395,7 +405,8 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False):
+    if collect_priority:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_static_body:require(collect_history)
     if collect_history:require(collect_presentation)
     if collect_presentation:
@@ -416,6 +427,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
             if collect_presentation:inp['collectPresentation']=True
             if collect_history:inp['collectHistory']=True
             if collect_static_body:inp['collectStaticBody']=True
+            if collect_priority:inp['collectPriority']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
             if collect_artifacts:permissions.append(f'--allow-fs-write={dirname}')
