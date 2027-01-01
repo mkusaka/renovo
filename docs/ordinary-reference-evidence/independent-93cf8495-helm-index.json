@@ -1,0 +1,421 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "c705e626c31cc274a88f0b4d74ef427e54cd13ccd7838c7d83996f46044082da",
+  "upstream_index_sha256": "170219d3ad0bb12e7b7a4a95a00184cfab9b825dbc03f5fe53aa2676727995d4",
+  "binary_sha256": "f4fc804a491761c24263bf362467ba35807607d44361c20c5eb537c48db6b030",
+  "legacy_binary_sha256": "06d6df0f5eefea71043c76c58a741a7484aebd2c6ae6480750c8947c29c84ad2",
+  "full_commands": 33,
+  "legacy_commands": 68,
+  "inventory_commands": 16,
+  "paired_inventory": {
+    "acs-engine-autoscaler": {
+      "labels": [
+        "0.1.0",
+        "1.0.0",
+        "2.0.0",
+        "2.1.0",
+        "2.1.1",
+        "2.1.2",
+        "2.1.3",
+        "2.1.4",
+        "2.1.5",
+        "2.2.0",
+        "2.2.1",
+        "2.2.2"
+      ],
+      "stdout_sha256": [
+        "6826f44a58ab5697bf6fb002bc32c9938d7d1ea3f55bef1dc885ca38c83e3d35",
+        "6826f44a58ab5697bf6fb002bc32c9938d7d1ea3f55bef1dc885ca38c83e3d35"
+      ]
+    },
+    "aerospike": {
+      "labels": [
+        "0.1.5",
+        "0.1.6",
+        "0.1.7",
+        "0.2.0",
+        "0.2.1",
+        "0.2.3",
+        "0.2.4",
+        "0.2.5",
+        "0.2.6",
+        "0.2.7",
+        "0.2.8"
+      ],
+      "stdout_sha256": [
+        "ee092007ab9bee77758af1276486a614b1b5bd7ee809a93ce233823f444f82e7",
+        "ee092007ab9bee77758af1276486a614b1b5bd7ee809a93ce233823f444f82e7"
+      ]
+    },
+    "airflow": {
+      "labels": [
+        "0.10.0",
+        "0.11.0",
+        "0.12.0",
+        "0.13.0",
+        "0.14.0",
+        "0.15.0",
+        "0.16.0",
+        "0.17.0",
+        "0.17.1",
+        "0.17.2",
+        "0.17.3",
+        "0.17.4",
+        "0.9.0",
+        "0.9.1",
+        "1.0.0",
+        "1.0.1",
+        "2.0.0",
+        "2.0.1",
+        "2.0.2",
+        "2.1.0",
+        "2.2.0",
+        "2.2.1",
+        "2.3.0",
+        "2.4.0",
+        "2.4.1",
+        "2.4.2",
+        "2.4.3",
+        "2.4.4",
+        "2.5.0",
+        "2.6.0",
+        "2.7.0",
+        "2.7.1",
+        "2.8.0",
+        "2.8.1",
+        "2.8.2",
+        "2.8.3",
+        "2.8.4",
+        "2.8.5",
+        "2.8.6"
+      ],
+      "stdout_sha256": [
+        "85312d63f44ff235b3a3627d95dbd87be7f94207601b4f54a5f392cb8957cbc5",
+        "85312d63f44ff235b3a3627d95dbd87be7f94207601b4f54a5f392cb8957cbc5"
+      ]
+    },
+    "ambassador": {
+      "labels": [
+        "1.0.0",
+        "1.1.0",
+        "1.1.1",
+        "1.1.2",
+        "1.1.3",
+        "1.1.4",
+        "1.1.5",
+        "2.0.0",
+        "2.0.1",
+        "2.0.2",
+        "2.1.0",
+        "2.2.0",
+        "2.2.1",
+        "2.2.2",
+        "2.2.3",
+        "2.2.4",
+        "2.2.5",
+        "2.3.0",
+        "2.3.1",
+        "2.4.0",
+        "2.4.1",
+        "2.5.0",
+        "2.5.1",
+        "2.6.0",
+        "2.6.1",
+        "2.6.2",
+        "2.7.0"
+      ],
+      "stdout_sha256": [
+        "6acd86bb174fb424e60293b920fd1263648e680f9c04cfaefc6d7fe6d27ee1c7",
+        "6acd86bb174fb424e60293b920fd1263648e680f9c04cfaefc6d7fe6d27ee1c7"
+      ]
+    }
+  },
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "label": "acs-current",
+      "result": {
+        "selected": null,
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "acs-raw-deprecated",
+      "result": {
+        "selected": "2.2.2",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "a2c42712e5e192f84ef799cf76dda4b1d6023c8054d292d81d593fdee01b2e69",
+          "8fbd6ac94168eafde8ad826a2a5056356ce2a83723987c3cb4a6520b1c98ec20",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "2.2.2",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "a2c42712e5e192f84ef799cf76dda4b1d6023c8054d292d81d593fdee01b2e69",
+          "8fbd6ac94168eafde8ad826a2a5056356ce2a83723987c3cb4a6520b1c98ec20",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "acs-major",
+      "result": {
+        "selected": "2.2.2",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "dc519ee3014ceda2697c7f668e1c1eb6dda8da3d07c1486cef9d531abbf56f03",
+          "8fbd6ac94168eafde8ad826a2a5056356ce2a83723987c3cb4a6520b1c98ec20",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "2.2.2",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "dc519ee3014ceda2697c7f668e1c1eb6dda8da3d07c1486cef9d531abbf56f03",
+          "8fbd6ac94168eafde8ad826a2a5056356ce2a83723987c3cb4a6520b1c98ec20",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "acs-bound",
+      "result": {
+        "selected": "2.2.1",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.1\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "883f51dd89d52cd71a121bcf047dbbb299fde8aa99c2c7d8fb7ab6d55c43fdc9",
+          "0cc1cacbbe813d53456dee8a858f7332765217a9ce766b0c74bb9ffa08023ff3",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "2.2.1",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.1\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "883f51dd89d52cd71a121bcf047dbbb299fde8aa99c2c7d8fb7ab6d55c43fdc9",
+          "0cc1cacbbe813d53456dee8a858f7332765217a9ce766b0c74bb9ffa08023ff3",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "aerospike-current",
+      "result": {
+        "selected": null,
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "aerospike-patch",
+      "result": {
+        "selected": "0.2.8",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "380fbe4b6af257d44c4a2f22d91463c4f464b45869f0abdbd13ef75abdaef790",
+          "3a9f56c936672a4332ef7db0c24eeeafe2a67acb55e202b17b1c4aa9d9db3651",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "0.2.8",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "380fbe4b6af257d44c4a2f22d91463c4f464b45869f0abdbd13ef75abdaef790",
+          "3a9f56c936672a4332ef7db0c24eeeafe2a67acb55e202b17b1c4aa9d9db3651",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "aerospike-minor",
+      "result": {
+        "selected": "0.2.8",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "f677320ae8c103a2208a612f56b583eccfee6727c43104ca53cc07751c61414a",
+          "3a9f56c936672a4332ef7db0c24eeeafe2a67acb55e202b17b1c4aa9d9db3651",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "0.2.8",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "f677320ae8c103a2208a612f56b583eccfee6727c43104ca53cc07751c61414a",
+          "3a9f56c936672a4332ef7db0c24eeeafe2a67acb55e202b17b1c4aa9d9db3651",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "aerospike-age",
+      "result": {
+        "selected": "0.2.7",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.7\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "064ddc88086e4871c74440ab193d2201e6a1c16b265ac39b8d754c2b7eb8ab18",
+          "7845bc321e6ad0b17efc704d8b9136e3926b2755175a7713d113758804491834",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "0.2.8"
+      ],
+      "legacy": {
+        "selected": "0.2.7",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.7\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "064ddc88086e4871c74440ab193d2201e6a1c16b265ac39b8d754c2b7eb8ab18",
+          "7845bc321e6ad0b17efc704d8b9136e3926b2755175a7713d113758804491834",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "airflow-before",
+      "result": {
+        "selected": null,
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "2.8.6"
+      ],
+      "legacy": {
+        "selected": "2.8.6",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "5aec0841fa8121e006c8a990dbda64db598c60c89eb8b854c7e3c174eacfb8f4",
+          "bd4352917d739e4b93d79f5943065baa8a43692af9db3c635c80f06eae5c9e11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "airflow-after",
+      "result": {
+        "selected": "2.8.6",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "5aec0841fa8121e006c8a990dbda64db598c60c89eb8b854c7e3c174eacfb8f4",
+          "bd4352917d739e4b93d79f5943065baa8a43692af9db3c635c80f06eae5c9e11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "2.8.6",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "5aec0841fa8121e006c8a990dbda64db598c60c89eb8b854c7e3c174eacfb8f4",
+          "bd4352917d739e4b93d79f5943065baa8a43692af9db3c635c80f06eae5c9e11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "airflow-no-buffer",
+      "result": {
+        "selected": "2.8.6",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "5aec0841fa8121e006c8a990dbda64db598c60c89eb8b854c7e3c174eacfb8f4",
+          "bd4352917d739e4b93d79f5943065baa8a43692af9db3c635c80f06eae5c9e11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "2.8.6",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "5aec0841fa8121e006c8a990dbda64db598c60c89eb8b854c7e3c174eacfb8f4",
+          "bd4352917d739e4b93d79f5943065baa8a43692af9db3c635c80f06eae5c9e11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "airflow-older",
+      "result": {
+        "selected": "2.8.5",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "b6a678ffd7cd77445f319261a34601d1c94205b5eaba574a03cd5c6ca1b611a4",
+          "d5edf2cc33469d28d13f650293b1740ce26a14b408822f58a1ddd0f07ba7e530",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "2.8.6"
+      ],
+      "legacy": {
+        "selected": "2.8.6",
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "stdout_sha256": [
+          "b691dfa64068ee5c9f670ea293b0f5523734de84c61956083d1b8cb821ef72dc",
+          "bd4352917d739e4b93d79f5943065baa8a43692af9db3c635c80f06eae5c9e11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    }
+  ],
+  "pending_reporting_checked": false,
+  "digest_reporting_checked": false,
+  "live_registry": false,
+  "tool_execution": false,
+  "downloaded_charts": false,
+  "lock_worker": false,
+  "stage": false
+}
