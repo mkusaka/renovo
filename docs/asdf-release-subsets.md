@@ -110,4 +110,59 @@ python3 -B scripts/asdf_mixed_releases_native.py --include-subsets \
   --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native verification is pending.
+## Native verification (2027-01-01 UTC)
+
+[Independent CLI evidence](ordinary-reference-evidence/independent-87fac929-asdf-release-subsets.json)
+SHA-256 `b315157702889434de9c8570efc496732139fa26a70025809ac339f85ce26444`.
+
+The 24 smaller snapshots selected all 36 ready source pins. Each grouped
+patch matched the exact final source buffer and re-planning found no more
+ready updates. The tests also replayed the intermediate state of every
+pair. They checked that the single Terragrunt age buffer does not depend
+on a Node index and that an unrelated Terraform page does not take over
+a separate asdf label-only pin. The three pending source decisions were
+preserved as observations, not claims about pending-report formatting.
+
+The old release and candidate returned identical stdout for the original
+four supplied snapshots (12 pairs), and for the three earlier GitHub,
+Node and setup-action suites (108 pairs). The documented two-tool example
+reproduced the same plan, patch and fresh stdout digests as its recorded
+case. Label-only stdout also matched in 10 original and 66 subset
+pairs. The original age profile and each of the three age subsets with
+Node.js had a plan only: the old label input has no publication time for
+Node 16.0.0 and both binaries reported
+`node-version:node: missing release timestamp` without a ready group.
+No date was invented. The remaining label-only profiles each had a
+plan, patch and replan. Counting both binaries, the four original and 24 smaller
+cases, earlier controls and example took **467 CLI invocations**.
+This is a functional comparison, not a benchmark.
+
+* Candidate `87fac92968dde302a55b9d7da6ca8f271cf0e18af6500522bc2b4d1f3bbc0407`, source tree `5f6354404619540e8dc0a327b3f6323c3fce977e72ab35c9eb614128b41653ff`.
+  Production change from `6b85172abf02df2d716ace8352b974bde9b84848f74f8a80e5e653f7c48fa315`:
+  `src/planner/release_owners.rs` only. Candidate debug CLI SHA-256
+  `51f3a16529b49d4bd3e77c650cf01da3ed407a1b535166d0a36349678784a0a2`; local gzip archive SHA-256
+  `d24bf9d30b2f4659b9a18e9eab35ace9f1fd4d6e4ee54e18ded31ae62d763a99`.
+* Previous optimized CLI from `581e6ad6a3b6f4e4c5481ca5af3a4b879eeb0cbd801d05e0d3867401e0b33896`.
+  Release SHA-256 `476b2907042c318a7022d9a3c6b95b52cf6c860ff7a41e4cb53727007337d0f0`; gzip SHA-256
+  `5d17fdd4c8c7060985b6a70c012d9ade23b73ff7dc8a02583589644c0dd41dd7`. Relative to the candidate's base,
+  the additional NuGet repository and closed-history changes did not
+  alter the ordinary planner, providers, registry, snapshot model,
+  Cargo manifests, or the earlier source comparators.
+* Both archived binaries were restored and checked by byte comparison
+  and SHA-256. The candidate archive was checked again after cleaning
+  only the dedicated compiler target. The recorded interval is
+  2027-01-01T05:18:36Z to 2027-01-01T05:24:14Z.
+
+Stable Rust 1.101.0, mold 3.1.0, one build job, no incremental compilation
+or debug symbols. Formatting, all 33 tests in six selected binaries (no
+skips), and strict all-target Clippy passed:
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test asdf_mixed_releases --test actions_runtime_pages \
+  --test github_release_literals --test node_literal_index \
+  --test planner_manager_age --test provider_matrix \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
