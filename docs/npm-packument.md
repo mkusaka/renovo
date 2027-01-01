@@ -1046,4 +1046,64 @@ python3 -B scripts/npm_packument_native.py --aliases \
   --reference-root "$REFERENCE" --binary "$BINARY"
 ```
 
-Local npm alias native verification is pending.
+### Observed native results
+
+[Independent CLI record](ordinary-reference-evidence/independent-f8d2f224-npm-alias.json)
+SHA-256 `84b6bf259e29feaede203b7e1fa4544c34c2fe41309d87fd65598a96304c8ea8`.
+
+Both complete and projected historical responses produced the same
+ready selections, exact file bytes and fresh plans as the source
+on all twelve examples. Each form took 38 CLI commands including
+the three intermediate file states. The largest input with all
+archived fields used 308,479 bytes. A separate Rust check verified
+the resolved release for each of 16 declarations before and after
+editing. Another held only the scoped optional dependency using
+its local name, package name and section together.
+
+The independent three-section replay changed only the three
+version tails. For example, `@demo/lint` remained the local key
+for `npm:coffeelint@1.16.0` while the project version stayed
+`1.4.0`. A subsequent plan selected no update. The two pending
+source observations also produced no ready edit. The CLI does not
+report the upstream pending reasons.
+
+Supplied metadata and old labels gave different choices in
+5 of the twelve manifests. That compares inputs, not binaries.
+For `promise`, the historical latest tag held the update at
+`npm:q@1.4.1`; the same labels without that tag selected
+`npm:q@2.0.3`. With identical label-only inputs both binaries
+matched on 33 stdout pairs and three inventory pairs.
+Sixteen prior control profiles matched on 1,411 more pairs:
+871 for the seven previous npm profiles, 396 for GitHub releases,
+Node, setup actions, asdf and PyPI, 93 for Cargo sparse, and 51
+for HTML. The 2,974 CLI invocations include a repeated old HTML
+inventory and the separate three-section example. This comparison
+does not measure speed or cover live registry access.
+
+* Candidate `f8d2f2242c1291dff5bbf77d2b2deb46db13a8df95766d210bb5567ba56c4f9a`,
+  source tree `2b6cca6367c51ed1e6d861b889527380d205b34072fbaf1e5bd7c9ef0850a977`,
+  debug CLI SHA-256 `d83377717dbee613a27ac78caf7b08c237eca03c94b78adae605c25b7e4248c4`,
+  gzip SHA-256 `23634f21747e76945d8aab78e12350b6d3207635e510288dc5c04d28dcd87e8c`.
+* Baseline `cffdf5d2292d4f813711958d3fa057a328b021a42292d5cb7a15a5d0835657c7`,
+  source tree `c3a2a84a07c9562ac6d6dd99311ea7880e93d977af31538651232eb117385919`,
+  release CLI SHA-256 `cc54ffb203904ee551dd648b4da4941c5580a684e5fcddba158bb8fadcb723aa`,
+  gzip SHA-256 `257ab3eb801bd4708b0be4d22bc39f47f2dc1ec4ef2b5219f2a6799f0a98fd81`.
+* Both archives were restored and compared byte for byte. The
+  candidate was rechecked after compiler cleanup. The native gate
+  ran from 2027-01-01T18:20:00Z to 2027-01-01T18:29:26Z.
+
+Stable Rust 1.101.0, mold, one build job, no debug symbols or
+incremental compilation. Formatting, 104 selected tests in 17 suites
+(none skipped) and strict all-target Clippy passed.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features --test npm_alias --test planner_alias_ignore \
+  --test html_cdnjs --test registry_matrix --test crate_sparse \
+  --test cargo_requirements --test planner_cargo_types \
+  --test npm_packument --test pypi_project --test planner_current_age --test planner_python_types \
+  --test planner_manager_age --test provider_matrix --test asdf_mixed_releases \
+  --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
