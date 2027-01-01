@@ -48,6 +48,9 @@ impl Proposal {
 type PackageKey = (String, String);
 type Metadata = (String, BTreeMap<String, String>);
 fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    checked_inner(input, name, base).map_err(|_| BAD)
+}
+fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -259,4 +262,117 @@ pub fn restore(
     crate::git::restore_nuget_cpm_package_graph(base, tree, commit, &proposal)
         .map_err(|_| "NuGet central package graph restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FIXTURE: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/package-graph-sdk-10.0.405.reference.json"
+    );
+
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+
+    fn model(files: &Files, lock: &str) -> Project {
+        let owners = super::super::roster::owner_paths(files).unwrap();
+        let mut all = BTreeSet::new();
+        let mut refs = BTreeSet::new();
+        for (path, l) in owners {
+            let (_, members) = project(&files[&path]).unwrap();
+            all.extend(members.iter().cloned());
+            if l == lock {
+                refs = members;
+            }
+        }
+        let versions = central(&files[PROPS], &all).unwrap();
+        Project {
+            framework: "net10.0".into(),
+            lock: lock.into(),
+            packages: refs
+                .into_iter()
+                .map(|name| {
+                    (
+                        name.to_ascii_lowercase(),
+                        Package {
+                            version: versions[&name].clone(),
+                            name,
+                        },
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn old() -> Files {
+        serde_json::from_value(fixture()["before"].clone()).unwrap()
+    }
+
+    #[test]
+    fn actual_cpm_package_graph_roundtrips_old_and_new_all_owners() {
+        let fixture = fixture();
+        for phase in ["before", "after"] {
+            let files: Files = serde_json::from_value(fixture[phase].clone()).unwrap();
+            for lock in super::super::roster::owner_paths(&files).unwrap().values() {
+                let model = model(&files, lock);
+                let rows = original_version(&model, &files[lock], 2).unwrap();
+                assert_eq!(
+                    render_version(&model.framework, &rows, 2).unwrap(),
+                    files[lock]
+                );
+                assert!(original_version(&model, &files[lock], 1).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn actual_cpm_package_graph_rejects_wrong_direct_role() {
+        let files = old();
+        let lock = "src/worker/packages.lock.json";
+        let model = model(&files, lock);
+        assert!(
+            original_version(
+                &model,
+                &files[lock].replace("Transitive", "CentralTransitive"),
+                2
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn actual_cpm_package_graph_rejects_incompatible_dependency_constraint() {
+        let files = old();
+        let lock = "src/worker/packages.lock.json";
+        let model = model(&files, lock);
+        assert!(original_version(&model, &files[lock].replace("[2.0.0]", "[4.0.0]"), 2).is_err());
+    }
+
+    #[test]
+    fn actual_cpm_package_graph_rejects_cycle_or_missing_reachable_record() {
+        let files = old();
+        let lock = "src/worker/packages.lock.json";
+        let model = model(&files, lock);
+        let mut rows = original_version(&model, &files[lock], 2).unwrap();
+        rows.get_mut("demo.middle")
+            .unwrap()
+            .1
+            .dependencies
+            .insert("Demo.Top".into(), "1.0.0".into());
+        assert!(validate(&model, &rows).is_err());
+        let mut rows = original_version(&model, &files[lock], 2).unwrap();
+        rows.remove("demo.deep");
+        assert!(validate(&model, &rows).is_err());
+    }
+
+    #[test]
+    fn actual_cpm_package_graph_rejects_unreachable_retained_record() {
+        let files = old();
+        let lock = "src/worker/packages.lock.json";
+        let model = model(&files, lock);
+        let mut rows = original_version(&model, &files[lock], 2).unwrap();
+        rows.get_mut("demo.top").unwrap().1.dependencies.clear();
+        assert!(validate(&model, &rows).is_err());
+    }
 }
