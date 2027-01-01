@@ -191,4 +191,35 @@ passed to the source. The original two archived observations must also
 match the earlier fixture. This comparison does not change that fixture,
 invoke a registry, install dependencies, or write a branch.
 
-Wider source verification is pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed wider decisions](../fixtures/npm-packument-owners.reference.json)
+SHA-256 `e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96`.
+Source-only driver commit `a3ec67bbcb5e9e92504ccd3f2a5693529b4341f160f5ae66ed77c38426baebb8`.
+An earlier attempt at 56eb56ba stopped in the Python validator:
+the per-file owner list shadowed the mode flag. All 44 source
+observations from that attempt matched the old fixture, but the
+wider probe had not run. The fix only renamed that local list.
+Old fixture verified byte for byte, 2027-01-01T08:39:38Z to 2027-01-01T08:39:47Z.
+Wider capture 2027-01-01T08:39:47Z to 2027-01-01T08:39:54Z, 96 in-memory requests. Both forms
+agreed: 4 files changed with 15 edits in one pass, then 3
+pending updates and no ready changes on the fresh scans.
+
+* In the three-owner file, the 864-day age rule held `next` at
+  4.2.2. It still allowed `q` 1.4.1 and `coffeelint` 1.15.0.
+* The reverse-order four-owner file changed all four declarations
+  without adding a trailing newline. The five-owner file advanced
+  `q` from 2.0.0 to 2.0.3 above its latest tag, changed `vue` and
+  `webpack`, and preserved both unchanged siblings.
+* With a 45-day minimum, the six-owner file advanced all six,
+  including `typescript` 2.9.1 to 2.9.2, deferring 3.0.1. The other
+  six-owner file already used every latest tag and did not change.
+  The fresh scans retained the three pending candidates: `next`
+  4.2.3, `coffeelint` 1.16.0, and `typescript` 3.0.1.
+
+```sh
+python3 -B scripts/npm_packument_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --owners --verify fixtures/npm-packument-owners.reference.json
+```
+
+Wider native verification is pending.
