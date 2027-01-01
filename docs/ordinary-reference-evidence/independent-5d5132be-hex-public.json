@@ -1,0 +1,510 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "ea56916c24f224ee8bb84db57b6d64fcc41b1c529310466a002c4f123f47b904",
+  "upstream_body_sha256": "35ed2142688fd2aff5c8da5219fae0a81ae8792a9f9e18424b17586d1ef56e8d",
+  "binary_sha256": "3d89eb7b6135dc90364660937936b70258ed410f3ecabaebad1cf9ecc2c3c66a",
+  "legacy_binary_sha256": "f4fc804a491761c24263bf362467ba35807607d44361c20c5eb537c48db6b030",
+  "full_commands": 56,
+  "legacy_commands": 116,
+  "inventory_commands": 4,
+  "paired_inventory": {
+    "labels": [
+      "0.1.1",
+      "0.2.0",
+      "0.3.0",
+      "0.4.0",
+      "0.5.0",
+      "0.6.0",
+      "0.7.0",
+      "1.0.0",
+      "1.1.0",
+      "1.2.0",
+      "1.2.1",
+      "2.0.0",
+      "2.1.0",
+      "2.2.0",
+      "2.3.0",
+      "2.3.1",
+      "2.4.1",
+      "2.4.2",
+      "2.5.1",
+      "2.5.2"
+    ],
+    "stdout_sha256": [
+      "16aa4bc5f1302fabcd7dfe598045c010ca0a3c3194152ab2db1b832cfe53e166",
+      "16aa4bc5f1302fabcd7dfe598045c010ca0a3c3194152ab2db1b832cfe53e166"
+    ]
+  },
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "label": "mix-current",
+      "result": {
+        "selected": null,
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-patch",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-explicit",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "08ae00e5c42b16c7f55323a4220d94ec3b2b9eb27a4393e6cb84d6c1fb2276cf",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "08ae00e5c42b16c7f55323a4220d94ec3b2b9eb27a4393e6cb84d6c1fb2276cf",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-minor",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "41f57d3366a16099e2a8322bfaceecc28f3ee31470591f756238dd5f9f9657d5",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "41f57d3366a16099e2a8322bfaceecc28f3ee31470591f756238dd5f9f9657d5",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-major",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "d8977cf364dbf58f05f0e55975ec27c46e1951e82ca467bf69210ddb09ff2fad",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "d8977cf364dbf58f05f0e55975ec27c46e1951e82ca467bf69210ddb09ff2fad",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-retirement",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "9a33fb427422998072473ef49e19caa234ddb9077450ed7bf95578543230a0cc",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "9a33fb427422998072473ef49e19caa234ddb9077450ed7bf95578543230a0cc",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-before",
+      "result": {
+        "selected": null,
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"2.5.1\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "2.5.2"
+      ],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-after",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-older",
+      "result": {
+        "selected": "== 2.5.1",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.1\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "285211f9d154a00ebf7b42f6e12b6b49eff43507a4c19013184b4fb96548d205",
+          "3ee61d18909903931556176e9595b324aed313d9fc8aae515f2a95641522ece1",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "2.5.2"
+      ],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "41f57d3366a16099e2a8322bfaceecc28f3ee31470591f756238dd5f9f9657d5",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "mix-zero",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "defmodule Fixture.MixProject do\n  use Mix.Project\n  defp deps do\n    [\n      {:certifi, \"== 2.5.2\"}\n    ]\n  end\nend\n",
+        "stdout_sha256": [
+          "6c62ef1b03840efa5f5cc3a00e8affbba6726f714973323fcaf4366da09dd29e",
+          "55f899215bc115aae24c564d605e1b761c32a2cd1c34e25d6f0f2908fadff2db",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-current",
+      "result": {
+        "selected": null,
+        "after": "{deps, [\n  {certifi, \"2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "{deps, [\n  {certifi, \"2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-patch",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-explicit",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "010252b80f033bad91b2833e2b036f86c6e6444c5efda8cd9dee2803393f3a93",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "010252b80f033bad91b2833e2b036f86c6e6444c5efda8cd9dee2803393f3a93",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-minor",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "2c99ea271c2782ab8a40028a76d6ddd5c2a682dcc0d2886b3a68aaf95cc9f3f1",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "2c99ea271c2782ab8a40028a76d6ddd5c2a682dcc0d2886b3a68aaf95cc9f3f1",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-major",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "fb6f3fd551905e06d894764bbd99062db98619d2aca85b25ffa97dda19264c61",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "fb6f3fd551905e06d894764bbd99062db98619d2aca85b25ffa97dda19264c61",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-retirement",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "c8de70dd7a7c58c02ede2520a547a2fe4ac3a7bab0191080077890906d7b7c66",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "c8de70dd7a7c58c02ede2520a547a2fe4ac3a7bab0191080077890906d7b7c66",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-before",
+      "result": {
+        "selected": null,
+        "after": "{deps, [\n  {certifi, \"2.5.1\"}\n]}.\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "2.5.2"
+      ],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-after",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-older",
+      "result": {
+        "selected": "== 2.5.1",
+        "after": "{deps, [\n  {certifi, \"== 2.5.1\"}\n]}.\n",
+        "stdout_sha256": [
+          "82731432ceeca906136e5f5a1391e4fd26f915cfbcb14b5df52a836bff3888ef",
+          "463b1aeaae46f8d59c8b27f483e16fa7c7736ebb768189e0e8c690e040840264",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "2.5.2"
+      ],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "2c99ea271c2782ab8a40028a76d6ddd5c2a682dcc0d2886b3a68aaf95cc9f3f1",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "rebar-zero",
+      "result": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "== 2.5.2",
+        "after": "{deps, [\n  {certifi, \"== 2.5.2\"}\n]}.\n",
+        "stdout_sha256": [
+          "5ce38a8bb3235fbd6b57a8bb772b62f1dbaf776e9287f9aab7179da0327157f3",
+          "b97a7cc2fef8c9657d264382ca8398505b457825b45cc154613d9a5c8695b275",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    }
+  ],
+  "pending_reporting_checked": false,
+  "live_registry": false,
+  "tool_execution": false,
+  "project_code": false,
+  "lock_worker": false,
+  "stage": false
+}

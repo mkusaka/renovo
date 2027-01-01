@@ -1,0 +1,14 @@
+{
+  "native": {
+    "bodies": 4,
+    "source_branches": 72,
+    "source_occurrences": 100,
+    "represented_groups": 36,
+    "synthetic_unrepresented": 36,
+    "pending": 7,
+    "closed": 4,
+    "quota": 5,
+    "existing": 20
+  },
+  "external_operations": 0
+}

@@ -1,0 +1,731 @@
+{
+  "excluded_executable_identity_keys": [
+    "binary_sha256",
+    "legacy_binary_sha256"
+  ],
+  "previous_profiles": 106,
+  "identical_except_executable_keys": 65,
+  "only_runtime_commit_identity_differences": 41,
+  "rows": [
+    {
+      "profile": "actions-runtime-source",
+      "prior_sha256": "9a2c10bec3638a8c5eaf55b89d13690ec31ad2536aad6f68b84bd9541dd50c7d",
+      "current_sha256": "9a2c10bec3638a8c5eaf55b89d13690ec31ad2536aad6f68b84bd9541dd50c7d",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "actions-runtime",
+      "prior_sha256": "ff7bd4cb8e2d27a9bb15963ab1b6340671808f3678c1a07508e5af0095daf59a",
+      "current_sha256": "c64fda74a22f633f185ab650c16a3029127fa3473cf2653d57d8b2ba1a409a99",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "asdf-mixed-source",
+      "prior_sha256": "b21cc59e49cbedb2d393514f0945d59c6f5b350f8057b2881e3d21f022615b1b",
+      "current_sha256": "b21cc59e49cbedb2d393514f0945d59c6f5b350f8057b2881e3d21f022615b1b",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "asdf-subset-source",
+      "prior_sha256": "3eb45fb72cfe01f90de7087093132c1d38ee792254faa3f2d0f1b7842c28713a",
+      "current_sha256": "3eb45fb72cfe01f90de7087093132c1d38ee792254faa3f2d0f1b7842c28713a",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "asdf-subset",
+      "prior_sha256": "ec3def806ed1a2cb5b6fc07165b21ecb153af23f23894eba61dc0de0fb1a7d6b",
+      "current_sha256": "ecf7fdf6ee3cace5b6582e59b6f060657945fdfa90898853a036e4194f5f10be",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "cargo-grouped-sha1",
+      "prior_sha256": "ccd7e615a61452878d8392ed932082ddebb073eec3d8639326dd6f6cfd66e28c",
+      "current_sha256": "1094c46455c8cd1203372b204f787a45554b865425e23b9fa91c32e17d5d7e7d",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-grouped-sha256",
+      "prior_sha256": "98e1a73ed72190e0e7b35bf8d8352d4aabd08ee5dbef504e287ea6b032df4f73",
+      "current_sha256": "7c680e1502cf6da34fe16ea9334c7426f3405147954bd387aa082031fc35031e",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-overlap-sha1",
+      "prior_sha256": "2306c857fcd4a8ccce0495423e2666d3a89ba19389dd7b3b38ebb1f3100c8efc",
+      "current_sha256": "1a713acf97aa36e2167e2637f1073905c8d32e6254a9463cbf01997929a8f396",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-overlap-sha256",
+      "prior_sha256": "3575e8d9b75c1c1db5d26a4fd4927768a38867ae41924643d6a388a8d69d9fa0",
+      "current_sha256": "b18735dcf2afb28e8703fcf035fc0cf0e34695915f162875080faac44fceda81",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-topology-sha1",
+      "prior_sha256": "5893582d95b1abaa597faf60247bdd872300688ef142c7128571b7e714d9a12a",
+      "current_sha256": "d8f30ebafef4752b88c4edc2802fe2015c3cfe993c784e032a4d59f89c934e81",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-topology-sha256",
+      "prior_sha256": "0670c27eb413ee2913ffc5d68efae5368636ae5162d19978c9bbc30338d9cd6e",
+      "current_sha256": "55e81cc4b88117bd3732afc0694afa6ef074e171b834442fee9f17d0b479d3b0",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-transitive-sha1",
+      "prior_sha256": "87dc23f033162b794ed9f18ec4ad38788050e8df14f7e0cf7872fe79b4ff18a5",
+      "current_sha256": "8e7be65b286488f8c61bc05ae84ef3f4d66dc1d0d66efd4639b0b17fd828ab0d",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cargo-transitive-sha256",
+      "prior_sha256": "2cf0a4a43db3f8c9a7860857fa539fefc63e96820f59e52571c46868a102e790",
+      "current_sha256": "30fd9c3fb33d6165cb36b576bf5fcc5296ef387b052443185a92863e1c04f428",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "combined-dashboard-source",
+      "prior_sha256": "3f580a7850de6ce63aa49740f2cae463b5dc20019007acdbc220b9e4fb20f990",
+      "current_sha256": "3f580a7850de6ce63aa49740f2cae463b5dc20019007acdbc220b9e4fb20f990",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "combined-dashboard",
+      "prior_sha256": "177f7546bf527dca1918973982aa282a808eec9f1ea214a1e4efb41c764bb4fb",
+      "current_sha256": "177f7546bf527dca1918973982aa282a808eec9f1ea214a1e4efb41c764bb4fb",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "combined-ordinary",
+      "prior_sha256": "a73e6c93971923da5b2330b33972dba305a78673651e5c39f3a2cb34645f2c79",
+      "current_sha256": "a73e6c93971923da5b2330b33972dba305a78673651e5c39f3a2cb34645f2c79",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "cpm-grouped-package-topology-sha1",
+      "prior_sha256": "a56aa66d51e78118f935f3b54ece5f3f341e8b892e7fa792fe67023af252180d",
+      "current_sha256": "e6736d5c558eb32aea2b1a80c99efb8835ce35e2458205a49557aa5a89af3d26",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-grouped-package-topology-sha256",
+      "prior_sha256": "ac13eb9272228cfb9467bab21a1fcfab7e84677fea9d16ac9cbb5cee219a5815",
+      "current_sha256": "20d436dca8c426613e61e99a0a328bc6ad98c765f9bc7675fd2e2211e8e0587f",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-package-graph-sha1",
+      "prior_sha256": "eb977f2fc19ad61fa938181c25527bbe0574f6c8a14c4db18745fae341d9a590",
+      "current_sha256": "29b68af224decb826465428179a7a669cf9ce915a6d8b684c96e1f65179ac0e4",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-package-graph-sha256",
+      "prior_sha256": "31f7a8228db5fa767793c7f0a2815868a3d808e160281d5432e8db72ba71ffeb",
+      "current_sha256": "67376f561f4f873b489332d38a5f87fd71edac7931addf6c86a891d75933cfb3",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-package-topology-sha1",
+      "prior_sha256": "13817a20112453557a49c1a69c00484ec5e7acc8848ed798b8bf9825d02a552f",
+      "current_sha256": "e2dc67b61df70d5180f1e0441d80e88aab789e54a6e3b8d54008ba35740baae5",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-package-topology-sha256",
+      "prior_sha256": "b0ef64e7564fef24c937044a74d464d36296b5f9443ef9bd00eeb4a66c5c63f5",
+      "current_sha256": "b4b65447f2d68ddda252979b460a63de9009473846fc1a0840c1af1d1cc8f0ea",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-chain-sha1",
+      "prior_sha256": "38ad61c4b602a881e8ac4047aeae45d98888f8740bf1b2b129c8c11cc7e4b2b9",
+      "current_sha256": "faf6580217e3188ea5946014effa9b48858a0272615a58473536b637b0995663",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-chain-sha256",
+      "prior_sha256": "072729984a9fdbbcfe8a21d484fcd63779f629d0912ea4549613a4f787c1ee32",
+      "current_sha256": "d9a3c0f5e2a79ff7f5b54e6d5ee4ddc6abbc21fd45012da18c2b2f14bdb402dc",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-fanout-sha1",
+      "prior_sha256": "81a7536946a5cc0f2c4d6b183115f753c051842ecd4b94d7e93c282f1549b9c4",
+      "current_sha256": "78a11b3f3ba7b13c311eb0532ef6704a24e8bb6dc17010b18e93c56c57654abc",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-fanout-sha256",
+      "prior_sha256": "7b71e108fd321a144c4cfba621137fd444216a91877996e961debc6c67a7d270",
+      "current_sha256": "6e4b1bc3800ea3ce4aa99333bd7abe7826e12938de99eece36bd005fc092b5c2",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-graph-sha1",
+      "prior_sha256": "0091ea19b685f7891b478288e78f432c47e92457bb82e71eab7d989370bcc56b",
+      "current_sha256": "918a4eed95dacaec7ecdf4868363e494da2a05b2b26e3f58bc94f47553904fee",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-graph-sha256",
+      "prior_sha256": "68c7fc9f8ba132feca096c8943269e89c0c2d94922935cccf60845e001407f47",
+      "current_sha256": "504c804f9f1b171dbd6c1685fc76f4e2bcda02e45b4edeab83027718c29e4e06",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-package-topology-sha1",
+      "prior_sha256": "014ebbb3411f6c4f2b434fefc86f2f6a103ff60a7eae29588383d757a13f1005",
+      "current_sha256": "1fbc7bb5c06ba6555fb33292d9daffb0a463743bb1e28899e4b2112d4e240171",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-project-package-topology-sha256",
+      "prior_sha256": "d7f5771c2420c56745e86eba84136a302777544ac1a545b9bed1688c1054753d",
+      "current_sha256": "b9fc752ec19746685ea8a0eb220ea18f09a3836b2448fc81e6db1632d75373d8",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-repository-sha1",
+      "prior_sha256": "81670236b280d31f3d3468bae1e31a7d5c1a98b49465e1d2efd2a44230eb55af",
+      "current_sha256": "c8937ec86081fe51f6de396d516c033a3bce69760392bb5ac9ecc17640baf2a1",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-repository-sha256",
+      "prior_sha256": "c95933849df3e0b98f38b5b7df890c1103deed2e03351438df2b85f50cdc3036",
+      "current_sha256": "8f86bd0115916c5e7999ebab251abfba68622eb1795e3f937de1b37148dfda22",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-roster-sha1",
+      "prior_sha256": "fd9f0a4f8ed3948b71937ec5134de38189b198b151f14a5a282b13199292bfd9",
+      "current_sha256": "4e6c473e17f37ca5673dd032cb8aa108ed9cb97e112728ae53854285676db8a8",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-roster-sha256",
+      "prior_sha256": "184eda4363a0d74024bffca0a2aac8cb193a3d72f042e52117a1e1d39503793c",
+      "current_sha256": "1fb6b64525edd967e3a8756483eb86c0819b2376327a7543d2a35355a31a0a24",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-sha1",
+      "prior_sha256": "d2b463d02ba3101dc66b0b6eec8c4d0cb7b9f4c9f20c4815cd1939d6d5203121",
+      "current_sha256": "59b07ca3ee8dec0cf1c5a677620a0fba30affd3c3fc7132c477672d502ce8031",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-sha256",
+      "prior_sha256": "40654af278c0fd3b28c5e3558fe9e3f7ffb4a8ab0ecb2debf9458b68a60623c4",
+      "current_sha256": "e3a8071eb2951affc9a782c0a7defe4752cb5fd091f7e5169524ffbe8c4477e0",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-shared-sha1",
+      "prior_sha256": "cf765d0cf666418a8ae4effd06aac26b334a47dd2cb0288c9f48f7eaaa679907",
+      "current_sha256": "87f1907baeba51744528a0d11c7674f8d665f5c663b351ac873afe458558cc2c",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "cpm-shared-sha256",
+      "prior_sha256": "e02bd7446865b6c0f7c4b06a8165732a1992e99951c6532279a0c1fcd40ab9ad",
+      "current_sha256": "32f424a577c59441f7b4a3490873f305ab78cca1e94f05692b4a8c38bd6a8eef",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "crate-sparse-source",
+      "prior_sha256": "fb6963acad05ddc6dc3309490ba7441dce4b5eeef1062e348bae5bc80f171905",
+      "current_sha256": "fb6963acad05ddc6dc3309490ba7441dce4b5eeef1062e348bae5bc80f171905",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "crate-sparse",
+      "prior_sha256": "367441dae9ad9b94e08b2ca7fbf4bdc97c5409113983db8fb9aaad079aa53fe0",
+      "current_sha256": "474bf0b97f2957f40f2465f82088c7246b018aeb645d0135c6234c6fb5f7482b",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "extension-history",
+      "prior_sha256": "dc0881c05bb40186c9831445c39fbf30c4df491f93a9f54caec6d4f3007d793f",
+      "current_sha256": "dc0881c05bb40186c9831445c39fbf30c4df491f93a9f54caec6d4f3007d793f",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "github-release",
+      "prior_sha256": "d7ac5f6d61d67f3fbaf34af8ac9e8c51b3e112b453328de97aa427fbd32a235b",
+      "current_sha256": "3952105d2d56c379c2a63b70563e4b4216299fd0b33124de15afe31c7b1e2f99",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "go-mvs-multilevel-sha1",
+      "prior_sha256": "307b12012f77f99e40457ef6c3ab07e03f4fb77fde8d2c32315aa2f85e85f964",
+      "current_sha256": "f34b8c14b09e2e9f172afe86a1d1be579107fc06fdaf4c3127bef2258d996c0a",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "go-mvs-multilevel-sha256",
+      "prior_sha256": "07c0335b17e1bfc68f3bc4cf1d7128f6e3c3842215f834f87314160651d05487",
+      "current_sha256": "cd2ff9572a36ac610e8c96b51e64aec2476371986045a7820f5fe12f396bd05b",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "go-mvs-sha1",
+      "prior_sha256": "e8df4995ec07666d0800bbd38f2d539a048a64051daccc6e58320910d8420787",
+      "current_sha256": "7c5444430baf14678461c83e010303334c831c33caf4176ffb315ef9e18ee9d6",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "go-mvs-sha256",
+      "prior_sha256": "29ada61dfc62490ba23ea1c18b3bd9c8d49cb12694f46ba3d1226d14fdd41e58",
+      "current_sha256": "e222ccff82485b77bb27baefa86ddc21022bfa633952e7fd6e2916bd39594d43",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "helm-index-source",
+      "prior_sha256": "e3c359cfac9fe3423306045080c658ca872cd111a7255638cfa22af205a1acd2",
+      "current_sha256": "e3c359cfac9fe3423306045080c658ca872cd111a7255638cfa22af205a1acd2",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "helm-index",
+      "prior_sha256": "58344b574f43eb8f6c6cdb784ed9c9ed0081ebdf304cf0e2b402ccebc37e5768",
+      "current_sha256": "53a22ffa4394a5ad37d42b22166309e7597e1fa458478c54c887b331e3acd899",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "html-cdnjs-source",
+      "prior_sha256": "574338a0cf849bcb54209c07f073cb338f3b2628ea3ecf1708d7b00a3591cf9a",
+      "current_sha256": "574338a0cf849bcb54209c07f073cb338f3b2628ea3ecf1708d7b00a3591cf9a",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "html-cdnjs",
+      "prior_sha256": "d986286e32bc79bf8179d520b13896ed21e8a9dc0e73a61b9744aa5f903a2545",
+      "current_sha256": "508a1b3b1ab065a1ce163c9d1cedf25db47e0376ba700c657ceff388cc22f3bc",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "mixed-app-node",
+      "prior_sha256": "a36a17417b13760e9e06027714984f621a7aa86c38a43916591e1541687d360c",
+      "current_sha256": "a36a17417b13760e9e06027714984f621a7aa86c38a43916591e1541687d360c",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "mixed-pin",
+      "prior_sha256": "57981c91bcfb970ec854c93cb4f41307ece08d732c3c8b9d2edf15930cd1db26",
+      "current_sha256": "57981c91bcfb970ec854c93cb4f41307ece08d732c3c8b9d2edf15930cd1db26",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "node-literal-index",
+      "prior_sha256": "ccef3a62f42ba81ee4dc886795877f6a90d6b84bac91518986c7edebf861cd7c",
+      "current_sha256": "cdf0c3834233e7bfe3f19a84e3049ba4d33d2d94c272a89d7ec7e9e1cbdb1ed7",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "non-cpm-grouped-package-topology-sha1",
+      "prior_sha256": "a10666632c13963762cf7337183e0a1dbf655788b82032c9a2552dc2f958d83e",
+      "current_sha256": "24111c19f635b37b59e31c9e2bb69c642f43dcce6aafc9ab87e58bece709fd53",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "non-cpm-grouped-package-topology-sha256",
+      "prior_sha256": "dc453c394122416b786800c363c32190d860606d5041491119a36d0f582218ab",
+      "current_sha256": "f68b6ebb355a8ee1c5f75c4aef41963f9d05a238bfcbe75f4aeaa0f3701a00c6",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "non-cpm-package-topology-sha1",
+      "prior_sha256": "fb16417579b5ce024d27a7ed2b5b27735ed670fdfc2a55420f210cbe06e459cb",
+      "current_sha256": "b9abc8d929106245b83235387bc0130239b95e1dea14786ffd8577cdcce46d81",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "non-cpm-package-topology-sha256",
+      "prior_sha256": "b84133f978196ece709ad1486063207db9e89a0700947126d51b67d68f9377f3",
+      "current_sha256": "8a52ff134bcf8c641963abea687a94efe7535a66ac4c9253ad839cea59ea1d72",
+      "different_runtime_commit_identity_fields": [
+        "/commit"
+      ]
+    },
+    {
+      "profile": "non-cpm-static-package-topology-sha1",
+      "prior_sha256": "bc187c771c979ac6bc3db83b783d60792b5c664886ed3c19db87bc1a683e540f",
+      "current_sha256": "66dce638501d5065df865db6ac311f238707b6fe427839712a732afadb685c15",
+      "different_runtime_commit_identity_fields": [
+        "/explicit-custom/commit",
+        "/inherited-nearest/commit"
+      ]
+    },
+    {
+      "profile": "non-cpm-static-package-topology-sha256",
+      "prior_sha256": "08a3e768edc7b03460206eb39f391e501e8ecbf17db5d1749c065d258254bcf0",
+      "current_sha256": "7e22156cc4aed4cd2169b9314f7b6d8f76ef3a5ab8b22ffc068a397d16c22ec9",
+      "different_runtime_commit_identity_fields": [
+        "/explicit-custom/commit",
+        "/inherited-nearest/commit"
+      ]
+    },
+    {
+      "profile": "npm-packument-aliases-source",
+      "prior_sha256": "d74d0aefc11803b09495bacb5f612692135bef865efd723b25431197f8fed8ad",
+      "current_sha256": "d74d0aefc11803b09495bacb5f612692135bef865efd723b25431197f8fed8ad",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-aliases",
+      "prior_sha256": "bf7fe6b56ad78a6bda7122aa718efd19d4aecba38e5c19d7ba81e00954ce13af",
+      "current_sha256": "37afd87713fcb6f68946eea31b5855fa37d79057f5ae6b1cf1d28749829809a3",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-deno-source",
+      "prior_sha256": "895c1dbcd614a6354ba23a0d0e936a37bb5017c2630006df616ab3095ffc005e",
+      "current_sha256": "895c1dbcd614a6354ba23a0d0e936a37bb5017c2630006df616ab3095ffc005e",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-deno",
+      "prior_sha256": "b02c0451ef4d766950daf02abcce1e9dc625346414f407cdd4e0eda6cf12a64e",
+      "current_sha256": "bddd9856c13308591910125dd155cd3cbd7aa6d132a693e382e919e8f732dd70",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-multi-source",
+      "prior_sha256": "06016e917ce93b5a7ffaf840a52c53e75a8f0f45e167d0fda5c84b884fea8b77",
+      "current_sha256": "06016e917ce93b5a7ffaf840a52c53e75a8f0f45e167d0fda5c84b884fea8b77",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-multi",
+      "prior_sha256": "167ed9b4160d9dafeab4ad535d18dd0ba53bc993cc576e9ae86af6034e664cdd",
+      "current_sha256": "51758e10ec6e5debd81d4e2a4f9fe7d6375e38ca7e49b46b3dce237582ec6159",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-optional-source",
+      "prior_sha256": "8eab0dbd8c967f8fb81a5c87f3356f74f06e8a85864beae1aba47b3fec663ef2",
+      "current_sha256": "8eab0dbd8c967f8fb81a5c87f3356f74f06e8a85864beae1aba47b3fec663ef2",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-optional",
+      "prior_sha256": "74216669a3c80fd6dd8504c3dee815fc731d7224323482138bfff7460b6f224a",
+      "current_sha256": "1fe7056cb997e3617c7ae077199650173797d6596667ae1d4e184cd981c88c8b",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-owners-source",
+      "prior_sha256": "9fd506cda0b1128553a09059cf22074c6e44ba3838a23b118f4b7fce2e6998d1",
+      "current_sha256": "9fd506cda0b1128553a09059cf22074c6e44ba3838a23b118f4b7fce2e6998d1",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-owners",
+      "prior_sha256": "cc61e6e66c19936866fecd203554d51bb3dbb3e6c6ab1d59d61b6bbd0d37cb40",
+      "current_sha256": "1f1c6b25bfebcb541f60f03378a368c2bb6a736ad786f280f71b49b6cc6d256b",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-ranges-source",
+      "prior_sha256": "a84443898a393caf6086045174ba706b9244ee0f06d7305f16f5d79bc203006a",
+      "current_sha256": "a84443898a393caf6086045174ba706b9244ee0f06d7305f16f5d79bc203006a",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-ranges",
+      "prior_sha256": "ab7cf67e1a6c33644d306cbacf0f61ced8a4f523ab67651e41cb72b5a2b52161",
+      "current_sha256": "f079e0478d5e173cf89e7008a64bd7a840ec621ada9482c9c9ae4f95edffe893",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-scoped-source",
+      "prior_sha256": "598d51bf74d55c753a7a2dc9416c5d653a7225b1d1376b4354e9ce006ad31d3c",
+      "current_sha256": "598d51bf74d55c753a7a2dc9416c5d653a7225b1d1376b4354e9ce006ad31d3c",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-scoped",
+      "prior_sha256": "ba706b9662dc19f27ac361aa13a312dc1bfaa5d4bd21124bf31b8a3c2ed97af3",
+      "current_sha256": "0fbd58bf93d589c5f205aec408a02485605c7ffb7a673a62ba698be6bfff0180",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument-source",
+      "prior_sha256": "7265240dff0a255f680abe7c8f4a945f6e3ee5884d796e7cf62b3694f2d7aee5",
+      "current_sha256": "7265240dff0a255f680abe7c8f4a945f6e3ee5884d796e7cf62b3694f2d7aee5",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "npm-packument",
+      "prior_sha256": "129e68d235e87d1314752a6b9d99ba0cd54b09685243e0aae255e877aff205eb",
+      "current_sha256": "552b1bca78d17ba2e2e72d07c953d949a1d9b671fb4c2e1773c1bd1b2b6f9017",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "package-manager",
+      "prior_sha256": "f98af8f3c0eb0076c8c29ca4360a092b33a5cf064926dc196cdb7bb22b851de4",
+      "current_sha256": "f98af8f3c0eb0076c8c29ca4360a092b33a5cf064926dc196cdb7bb22b851de4",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "pure-actions",
+      "prior_sha256": "74f1d401c5b6b82ea6dc92fb9e661c51dc70bb92869fdab59b84f5f7569d006e",
+      "current_sha256": "74f1d401c5b6b82ea6dc92fb9e661c51dc70bb92869fdab59b84f5f7569d006e",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "pypi-project-multiple-source",
+      "prior_sha256": "bb98608528f240460216607032fa8cdbce4307d28f4b90553310d27dee88badd",
+      "current_sha256": "bb98608528f240460216607032fa8cdbce4307d28f4b90553310d27dee88badd",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "pypi-project-multiple",
+      "prior_sha256": "995e6e3d4b79552e5496c2600c1f9be9a9afe37185122df00363b5e6e2e9ea2f",
+      "current_sha256": "b437d159ea12d376d9fe16cc0411a2c312392e192138337da740ccab9c0f60eb",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "pypi-project-source",
+      "prior_sha256": "e89556d4121cb5279cb7393673c1607c04e266809f4d844c5838d16f92ef8b66",
+      "current_sha256": "e89556d4121cb5279cb7393673c1607c04e266809f4d844c5838d16f92ef8b66",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "regex-ordinary",
+      "prior_sha256": "a88ee4450be8efdab9d3fdd6b023d937ea6a1790c7a9355e78cb02e3f1ccb410",
+      "current_sha256": "a88ee4450be8efdab9d3fdd6b023d937ea6a1790c7a9355e78cb02e3f1ccb410",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "remaining-ordinary",
+      "prior_sha256": "89c62b383029465445c333852002fd107253b4c5bd36c18f3fbad8aea3507e62",
+      "current_sha256": "89c62b383029465445c333852002fd107253b4c5bd36c18f3fbad8aea3507e62",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "singleton-nodenv",
+      "prior_sha256": "1a8addbf2e00d81c69eae9923989b2e1b84973cafa21f5ce38d45b735fa29138",
+      "current_sha256": "1a8addbf2e00d81c69eae9923989b2e1b84973cafa21f5ce38d45b735fa29138",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-advanced-dashboard-reference",
+      "prior_sha256": "b5978b34ddca7ba83ec795821f028a4f6a5adf0ceca273407e4a6b74139ec057",
+      "current_sha256": "b5978b34ddca7ba83ec795821f028a4f6a5adf0ceca273407e4a6b74139ec057",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-advanced-dashboard",
+      "prior_sha256": "3c016b53de2904996966d9245da58e7b43aeef53f089fc7c3c09d6a0a3048734",
+      "current_sha256": "3c016b53de2904996966d9245da58e7b43aeef53f089fc7c3c09d6a0a3048734",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-advanced-refresh-reference",
+      "prior_sha256": "6d07b5abba4a4e1dc77fbe441d4eab66ff4c90ffdfb201db2609ea26ae2b2387",
+      "current_sha256": "6d07b5abba4a4e1dc77fbe441d4eab66ff4c90ffdfb201db2609ea26ae2b2387",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-advanced-refresh",
+      "prior_sha256": "6eed864b318bc935ab0a82aa5133a5c30397576f8d1487f039131384ad36af6c",
+      "current_sha256": "6eed864b318bc935ab0a82aa5133a5c30397576f8d1487f039131384ad36af6c",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-all-app-closed-reference",
+      "prior_sha256": "d47e63aea467c42a5cafdadfbaa044258a309c5c5a8956f8d38cd6a6603a7d6a",
+      "current_sha256": "d47e63aea467c42a5cafdadfbaa044258a309c5c5a8956f8d38cd6a6603a7d6a",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-all-app-closed",
+      "prior_sha256": "38a88bca9191bbbe9fae4c9cd62a8921536d9ebe9a7e03c4b7d0ddb088f36fe3",
+      "current_sha256": "38a88bca9191bbbe9fae4c9cd62a8921536d9ebe9a7e03c4b7d0ddb088f36fe3",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-all-app-manual-stop-reference",
+      "prior_sha256": "7f7fce6b3190a0e9bee6dcd4c913477d1f46ea86f56a052e22f61c1c9c158469",
+      "current_sha256": "7f7fce6b3190a0e9bee6dcd4c913477d1f46ea86f56a052e22f61c1c9c158469",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-all-app-manual-stop",
+      "prior_sha256": "ba3971888782d4ad810a39b859dc07b2e7d1ba2ba577bb6f53e24ae6cca92606",
+      "current_sha256": "ba3971888782d4ad810a39b859dc07b2e7d1ba2ba577bb6f53e24ae6cca92606",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-app-internal-checks",
+      "prior_sha256": "4cb5190986960ee36927febbbea12143b794df9b57e4897bc07a2e4cb0bb18b1",
+      "current_sha256": "4cb5190986960ee36927febbbea12143b794df9b57e4897bc07a2e4cb0bb18b1",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-auto-rebase",
+      "prior_sha256": "9763019f51ad6a5775c2449fa53946398b061e2765da4ffbcd6754f0684ae7fd",
+      "current_sha256": "9763019f51ad6a5775c2449fa53946398b061e2765da4ffbcd6754f0684ae7fd",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-branch-capacity-reference",
+      "prior_sha256": "3af0fa9141b22c732b8e899d14eef9ea577e814c5700d672fd31a1a748fbe335",
+      "current_sha256": "3af0fa9141b22c732b8e899d14eef9ea577e814c5700d672fd31a1a748fbe335",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-branch-capacity",
+      "prior_sha256": "1a06c8bd32d9aba22794da3ae6e20b875120f144fbf6691d4d7312af469fb0db",
+      "current_sha256": "1a06c8bd32d9aba22794da3ae6e20b875120f144fbf6691d4d7312af469fb0db",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-closed-history",
+      "prior_sha256": "8f750adc46c11f288336d955202c4c7896958066f95f2e0a9b4ab392a495c6f9",
+      "current_sha256": "8f750adc46c11f288336d955202c4c7896958066f95f2e0a9b4ab392a495c6f9",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-dashboard-body",
+      "prior_sha256": "6c3f35e9f05df205424c13d196bf32765125894ff9fbae009c1f76d6fb19b641",
+      "current_sha256": "6c3f35e9f05df205424c13d196bf32765125894ff9fbae009c1f76d6fb19b641",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-dashboard-refresh",
+      "prior_sha256": "e4202619af51104ec86bc81c543d8253f5b9749f17a10baeebca44c9b0e6b0fd",
+      "current_sha256": "e4202619af51104ec86bc81c543d8253f5b9749f17a10baeebca44c9b0e6b0fd",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-hour",
+      "prior_sha256": "162e4060eb6be82f8a91effe5b38056b8050a4be0f7496e7243efab36a1d2103",
+      "current_sha256": "162e4060eb6be82f8a91effe5b38056b8050a4be0f7496e7243efab36a1d2103",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-internal-checks",
+      "prior_sha256": "dc20dab06eb78c3e2ff439f8a0454a4ee90b1286cd6ebc19b5dbde0ddfafb392",
+      "current_sha256": "dc20dab06eb78c3e2ff439f8a0454a4ee90b1286cd6ebc19b5dbde0ddfafb392",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-manual-rebase",
+      "prior_sha256": "cf9fc4f70d5dcd7d3149cf863235e396842bb05122e932c256989b6ebda2ca76",
+      "current_sha256": "cf9fc4f70d5dcd7d3149cf863235e396842bb05122e932c256989b6ebda2ca76",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-merge-intents",
+      "prior_sha256": "54ddb99b2b04d7be752d62ba8b51665a9ee7836729cb90bb4684a4d98b8204e4",
+      "current_sha256": "54ddb99b2b04d7be752d62ba8b51665a9ee7836729cb90bb4684a4d98b8204e4",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-priority-reference",
+      "prior_sha256": "cdd8b329eef15244d0522919554d24250ff5491adbc0c9c21cf9b8180b025121",
+      "current_sha256": "cdd8b329eef15244d0522919554d24250ff5491adbc0c9c21cf9b8180b025121",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-priority",
+      "prior_sha256": "e4ec80b8c53b865bb5bf45a87e17e14731fdb854b86b80985844f5c3b8fdf707",
+      "current_sha256": "e4ec80b8c53b865bb5bf45a87e17e14731fdb854b86b80985844f5c3b8fdf707",
+      "different_runtime_commit_identity_fields": []
+    },
+    {
+      "profile": "source-reference",
+      "prior_sha256": "a75cd0b21fdcbb29f35e7d44f421fbd42f1452c8f989e77380855e2611f83b2f",
+      "current_sha256": "6c870908297d2631a68467131f112600559a58e2afcb08751b4578771547001e",
+      "different_runtime_commit_identity_fields": [
+        "/7/original_tree_pin_lifecycle/ordinary_lifecycle/local_commit"
+      ]
+    },
+    {
+      "profile": "source-stop-updating",
+      "prior_sha256": "612269915fbe9417166f48a591ed2a21c2ceaeb23e70d6653086d513bd46752d",
+      "current_sha256": "612269915fbe9417166f48a591ed2a21c2ceaeb23e70d6653086d513bd46752d",
+      "different_runtime_commit_identity_fields": []
+    }
+  ]
+}

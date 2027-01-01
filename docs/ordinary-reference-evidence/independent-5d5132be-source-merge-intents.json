@@ -1,0 +1,13 @@
+{
+  "native": {
+    "snapshots": 12,
+    "requested": 13,
+    "member_opt_out": 50,
+    "disabled_by_trusted_policy": 13,
+    "represented_members": 114,
+    "pending_held": 14,
+    "stale_groups_held": 3,
+    "existing_rebase_cases": 2
+  },
+  "external_operations": 0
+}
