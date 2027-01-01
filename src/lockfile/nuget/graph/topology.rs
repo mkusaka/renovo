@@ -549,3 +549,83 @@ mod grouped_tests {
         assert!(target_rows(&reviewed.project, &catalog, &mut BTreeSet::new()).is_err());
     }
 }
+
+#[cfg(test)]
+mod static_tests {
+    use super::*;
+    const FIXTURE: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/non-cpm-inherited-custom-topology-sdk-10.0.405.reference.json"
+    );
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+    fn catalog() -> Catalog {
+        fixture()["archives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    (
+                        row["package"].as_str().unwrap().into(),
+                        row["version"].as_str().unwrap().into(),
+                    ),
+                    (
+                        row["content_hash"].as_str().unwrap().into(),
+                        serde_json::from_value(row["dependencies"].clone()).unwrap(),
+                    ),
+                )
+            })
+            .collect()
+    }
+    fn files(case: &str, phase: &str) -> Files {
+        serde_json::from_value(fixture()["cases"][case][phase].clone()).unwrap()
+    }
+    #[test]
+    fn actual_custom_and_inherited_paths_old_target_exact() {
+        let fixture = fixture();
+        let catalog = catalog();
+        for name in ["explicit-custom", "inherited-nearest"] {
+            let mut used = BTreeSet::new();
+            for phase in ["before", "after"] {
+                let source = files(name, phase);
+                let reviewed = reviewed(&source).unwrap();
+                assert_eq!(
+                    reviewed.project.lock,
+                    fixture["cases"][name]["lock_path"].as_str().unwrap()
+                );
+                let rows = target_rows(&reviewed.project, &catalog, &mut used).unwrap();
+                assert_eq!(
+                    render(&reviewed.project.framework, &rows).unwrap(),
+                    reviewed.lock.as_str()
+                );
+            }
+            assert_eq!(used.len(), catalog.len());
+        }
+    }
+    #[test]
+    fn actual_inherited_props_exact_nearest_bound() {
+        let source = files("inherited-nearest", "before");
+        let model = reviewed(&source).unwrap();
+        assert!(model.nearest.is_some());
+        let mut without = source.clone();
+        without.remove("Directory.Build.props");
+        assert!(reviewed(&without).is_err());
+    }
+    #[test]
+    fn actual_custom_explicit_unknown_property_holds() {
+        let mut source = files("explicit-custom", "before");
+        let manifest = source["App.csproj"].replace("locks/App.lock.json", "$(UnknownPath)");
+        source.insert("App.csproj".into(), manifest);
+        assert!(reviewed(&source).is_err());
+    }
+    #[test]
+    fn actual_inherited_unreviewed_import_holds() {
+        let mut source = files("inherited-nearest", "before");
+        source.insert(
+            "Directory.Build.props".into(),
+            "<Project><Import Project=\"unknown.props\"/></Project>".into(),
+        );
+        assert!(reviewed(&source).is_err());
+    }
+}
