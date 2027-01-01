@@ -109,4 +109,57 @@ python3 -B scripts/pypi_project_native.py --include-multiple \
   --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native verification is pending.
+## Native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-e25ea06d-pypi-project-multiple.json)
+SHA-256 `73aca201cffae70aa7858388b3147eb8fe33c6ec52f019453f9d12a94c09df18`.
+
+Both full and compact inputs matched the original source on all 15
+two-pin files: nine with two edits, three with only the second pin
+changed and three unchanged. The cases with two edits also matched
+after starting from the first source edit. The fresh plans had no
+ready changes. The nine pending source observations are retained as
+data, not a check of pending status presentation.
+
+Each form used 60 ordinary commands: 15 initial plans, 12 grouped
+patches, 15 fresh scans and nine intermediate plan/patch pairs.
+The previous and new binaries agreed on 45 two-pin label-only
+command pairs. 12 of the 15 files had different version decisions
+between supplied metadata and labels alone. For example, in the age
+cases the labels include azure-cli-monitor 0.1.6. With its yanked file
+observed, the latest ready update from the clean 0.1.4 is 0.1.5.
+NumPy still advances to 1.5.1 in both modes.
+
+Single-pin regression: 15 files, 42 commands for each form on each
+binary, plus 45 label-only pairs and three inventory pairs. Earlier
+GitHub release, Node, setup-action and asdf inputs matched in 192
+pairs. The two worked examples were each replayed through plan,
+patch and fresh plan. Across those checks: 864 CLI invocations.
+These are functional observations, not performance measurements.
+
+* Candidate `e25ea06dcc240dd9898f44334a4f092e7c3649684bf9ae8cfd9ae7af5784219b`
+  (source tree `651ace744f3c64a0c1037929ba34f010a285020c9627f0c885c554583f4f20bd`),
+  debug CLI SHA-256 `916ef3cfe9c423e3e7b8736b1a709b96921b976e84928bb9622e951c9e79f321`,
+  gzip archive `fc14eac7e5a29e17ebbdd8e07d9d312c36827693af651c0201fdea3c761c6c08`.
+* Baseline `3f670f8d73aafe264d0f9e0a8d767d5ed5389e9ab1698ecc8d21b50ef6973c7c`
+  (source tree `25c1b19765f00bfcf813a6cada05b71437bd2b3a95cd74cb332f33ea71fcabf0`),
+  optimized CLI SHA-256 `b987417367db5eb41c5551247f273ea670d67b4f41590df9e99ccb062bafb97d`,
+  gzip archive `48ed0dd6d7a09f7aa1ae2cdf510a23d70e8a1d8389c5679b6f6b7493dff76e6e`.
+* Both executables matched the restored bytes and SHA-256. The
+  retained candidate archive was checked again after reclaiming
+  compiler output. Native gate 2027-01-01T07:20:54Z to 2027-01-01T07:27:54Z.
+
+Stable Rust 1.101.0, mold, one build job, incremental compilation
+and debug symbols disabled. Formatting, 53 tests in nine selected
+suites (none skipped), and strict all-target Clippy passed. The
+additional package-rule test is native-only, not another source case.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test pypi_project --test planner_current_age --test planner_python_types \
+  --test planner_manager_age --test provider_matrix --test asdf_mixed_releases \
+  --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
