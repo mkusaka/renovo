@@ -60,7 +60,15 @@ def receipt(vendor, name, version, deps):
                 crate_base64=base64.b64encode(blob).decode("ascii"))
 
 
-def replay(cargo, rustc, candidate=None):
+def replay(cargo, rustc, candidate=None, *, topology=False):
+    child_after = "fixture-replacement" if topology else LEAF
+    packages_spec = {
+        (TOP, OLD): {LEAF: "=" + OLD},
+        (TOP, NEW): {child_after: "=" + NEW},
+        (LEAF, OLD): {},
+        (child_after, NEW): {},
+        (KEEP, OLD): {},
+    } if topology else PACKAGES
     require(sha(cargo.read_bytes()) == CARGO_SHA and sha(rustc.read_bytes()) == RUSTC_SHA)
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-") as temp:
         root = Path(temp)
@@ -94,9 +102,10 @@ def replay(cargo, rustc, candidate=None):
         before = manifest(ROOT, "0.1.0", {TOP: OLD, KEEP: "=" + OLD})
         after = manifest(ROOT, "0.1.0", {TOP: NEW, KEEP: "=" + OLD})
         receipts = {(name, ver): receipt(vendor, name, ver, deps)
-                    for (name, ver), deps in PACKAGES.items() if ver == OLD}
+                    for (name, ver), deps in packages_spec.items() if ver == OLD}
 
         def observe(selected):
+            child = LEAF if selected == OLD else child_after
             raw = lock.read_bytes()
             result = run("metadata", "--offline", "--locked", "--format-version", "1")
             require(result.returncode == 0 and lock.read_bytes() == raw)
@@ -104,17 +113,17 @@ def replay(cargo, rustc, candidate=None):
             packages = {row["id"]: row for row in metadata["packages"]}
             require(len(packages) == len(metadata["packages"]) == 4)
             require({(row["name"], row["version"]) for row in packages.values()} ==
-                    {(ROOT, "0.1.0"), (TOP, selected), (LEAF, selected), (KEEP, OLD)})
+                    {(ROOT, "0.1.0"), (TOP, selected), (child, selected), (KEEP, OLD)})
             resolve = metadata["resolve"]
             require(resolve["root"] in packages and packages[resolve["root"]]["name"] == ROOT)
             edges = {packages[node["id"]]["name"]: sorted(packages[dep]["name"] for dep in node["dependencies"])
                      for node in resolve["nodes"]}
-            require(len(resolve["nodes"]) == 4 and edges == {ROOT: sorted((TOP, KEEP)), TOP: [LEAF], LEAF: [], KEEP: []})
+            require(len(resolve["nodes"]) == 4 and edges == {ROOT: sorted((TOP, KEEP)), TOP: [child], child: [], KEEP: []})
             parsed = tomllib.loads(raw.decode("utf-8"))
             rows = parsed["package"]
             require(parsed["version"] == 4 and len(rows) == 4)
             require({(row["name"], row["version"]) for row in rows} ==
-                    {(ROOT, "0.1.0"), (TOP, selected), (LEAF, selected), (KEEP, OLD)})
+                    {(ROOT, "0.1.0"), (TOP, selected), (child, selected), (KEEP, OLD)})
             for row in rows:
                 name, ver = row["name"], row["version"]
                 require(row.get("dependencies", []) == edges[name])
@@ -128,7 +137,7 @@ def replay(cargo, rustc, candidate=None):
         manifest_file.write_text(before)
         require(run("generate-lockfile", "--offline").returncode == 0)
         old = observe(OLD)
-        for (name, ver), deps in PACKAGES.items():
+        for (name, ver), deps in packages_spec.items():
             if ver == NEW:
                 receipts[(name, ver)] = receipt(vendor, name, ver, deps)
         manifest_file.write_text(after)
@@ -137,7 +146,7 @@ def replay(cargo, rustc, candidate=None):
         update = run("update", "--offline", "-p", TOP, "--precise", NEW)
         require(update.returncode == 0 and manifest_file.read_text() == after)
         new = observe(NEW)
-        require(old["lock"] != new["lock"] and old["edges"] == new["edges"])
+        require(old["lock"] != new["lock"] and (old["edges"] != new["edges"] if topology else old["edges"] == new["edges"]))
         require(run("update", "--offline", "-p", TOP, "--precise", NEW).returncode == 0)
         repeated = observe(NEW)
         require(repeated == new and manifest_file.read_text() == after)
@@ -149,11 +158,11 @@ def replay(cargo, rustc, candidate=None):
             lock.write_text(candidate["Cargo.lock"])
             require(observe(NEW) == new and manifest_file.read_text() == after)
         # Existing separate fixture covers lock-only and exact pin semantics. This
-        # source is a manifest+lock ordinary transaction with preserved topology.
+        # source is a manifest+lock ordinary transaction in either separately selected scope.
         return dict(schema=1, cargo_sha256=CARGO_SHA, rustc_sha256=RUSTC_SHA,
                     cargo_version="1.101.0", network_namespace=True, builds=0, registry_requests=0,
                     before=dict(manifest=before, **old), after=dict(manifest=after, **new),
-                    recorded_receipts=list(receipts.values()), unchanged_keep=True, unchanged_graph_topology=True,
+                    recorded_receipts=list(receipts.values()), unchanged_keep=True, unchanged_graph_topology=not topology,
                     stale_locked_hold=1, old_new_locked=2, repeat_byte_noop=1)
 
 
@@ -162,8 +171,9 @@ def main():
     parser.add_argument("--cargo", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--capture", type=Path, required=True)
+    parser.add_argument("--topology", action="store_true", help="separate replacement-child source scope")
     args = parser.parse_args()
-    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True))
+    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology)
     with args.capture.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, sort_keys=True, indent=2)
         handle.write("\n")
