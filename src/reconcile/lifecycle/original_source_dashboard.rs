@@ -16,6 +16,9 @@ const ADVANCED_DATA: &str = include_str!("original_dashboard_advanced_data.json"
 const ADVANCED_DATA_SHA: &str = "a7018295cf0d2a0f206f559359fe6984969304f2fc03d8de6a059c5d2024a7d7";
 const ADVANCED_METADATA_SHA: &str =
     "9ab4f5fe8c21832e6b284e09a7b64bcde5bda40beeb1d1d812882c3c24609957";
+const ADVANCED_PREVIOUS_DATA: &str = include_str!("original_dashboard_advanced_previous_data.json");
+const ADVANCED_PREVIOUS_SHA: &str =
+    "33fc2325c215ff64e3db1f80427969dd4834e243258b1f921fd2420155fb3518";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,13 +69,54 @@ enum BlockedBy {
     Other,
 }
 
-#[derive(Deserialize)]
+#[derive(PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BranchResult {
     source_branch: String,
     result: ResultKind,
     pr_number: Option<u64>,
     blocked_by: Option<BlockedBy>,
+}
+
+/// The advanced previous result is an exact measured synthetic ordinary
+/// ledger, not a claim that any unknown worker actually ran. Cached/fresh
+/// readback is separately compared against its ordinary generated body.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdvancedPrevious {
+    project: String,
+    scenario: String,
+    source_observation_sha256: String,
+    branches: Vec<BranchResult>,
+}
+
+fn advanced_previous_matches(point: &Point, previous: &[BranchResult]) -> bool {
+    static TABLE: OnceLock<Result<Vec<AdvancedPrevious>, &'static str>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        if format!("{:x}", Sha256::digest(ADVANCED_PREVIOUS_DATA.as_bytes()))
+            != ADVANCED_PREVIOUS_SHA
+        {
+            return Err("invalid fixed advanced previous dashboard roster");
+        }
+        let entries: Vec<AdvancedPrevious> = serde_json::from_str(ADVANCED_PREVIOUS_DATA)
+            .map_err(|_| "invalid fixed advanced previous dashboard roster")?;
+        if entries.len() != 4 || entries.iter().map(|p| p.branches.len()).sum::<usize>() != 72 {
+            return Err("invalid fixed advanced previous dashboard roster");
+        }
+        Ok(entries)
+    });
+    table.as_ref().is_ok_and(|entries| {
+        entries
+            .iter()
+            .filter(|entry| {
+                entry.project == point.project
+                    && entry.scenario == point.scenario
+                    && entry.source_observation_sha256 == point.source_observation_sha256
+                    && entry.branches == previous
+            })
+            .count()
+            == 1
+    })
 }
 
 #[derive(Deserialize)]
@@ -810,7 +854,9 @@ pub(super) fn review(
                             })
                     })
             });
-        review.refresh = Some(if previous_complete && !advanced {
+        let previous_source_verified =
+            !advanced || advanced_previous_matches(point, &refresh.previous_branches);
+        review.refresh = Some(if previous_complete && previous_source_verified {
             original_dashboard_refresh::review(
                 &body,
                 &render_body(point, &prior),
