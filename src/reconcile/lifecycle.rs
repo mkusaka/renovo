@@ -562,7 +562,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let fixed_presentations = input
         .source_closed_history
         .as_ref()
-        .map(|_| source_closed_history::fixed_presentations())
+        .map(|observed| source_closed_history::select(observed, source_internal_checks.as_ref()))
         .transpose()?;
     let mut source_history_dashboard_held = false;
     // This finite source intent admits only seven app Groups, not a
@@ -654,7 +654,13 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 .zip(fixed_presentations)
                 .zip(desired.get(decision.group.as_str()))
                 .map(|((observed, presentations), target)| {
-                    source_closed_history::review(&input.base, target, observed, presentations)
+                    source_closed_history::review_selected(
+                        &input.base,
+                        target,
+                        observed,
+                        presentations,
+                        source_internal_checks.as_ref(),
+                    )
                 })
         } else {
             None

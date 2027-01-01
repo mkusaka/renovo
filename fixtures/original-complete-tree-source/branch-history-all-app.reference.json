@@ -1,0 +1,1666 @@
+{
+  "branch_witness_sha256": "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859",
+  "ordinary_source_conditional_cases": 76,
+  "ordinary_source_conditional_cases_sha256": "df227494ef307fdef8cdbb05d64cde81352e3dd102f80a59149e595d9e8e39e4",
+  "platform_history_checked": false,
+  "prior_history_sha256": "8531bd832678600292d5b36b7e440979406d90b0b50a144294997926dfc0d5ac",
+  "prior_priority_sha256": "63448f75c7b5b2dbbd6a7fe6f4d573fd024c570682addd1a44c62355cafea8fd",
+  "projects": {
+    "eslint-plugin-with-tsc-error": {
+      "cases": [
+        {
+          "observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+          "presentation_sha256": "696cf96e42f09febf04579d480d873ab07a0841d1c8f01d2ce998b8bde81900a",
+          "project": "eslint-plugin-with-tsc-error",
+          "represented": [
+            "renovate/definitelytyped"
+          ],
+          "rows": [
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pin-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/definitelytyped"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                }
+              ],
+              "pr_title": "Lock file maintenance",
+              "recreate_closed": true,
+              "recreate_when": "always",
+              "source_branch": "renovate/lock-file-maintenance"
+            }
+          ],
+          "scenario": "common_currents"
+        },
+        {
+          "observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+          "presentation_sha256": "f1d587d28a0aad6af8f0e42a7b28134a8e3f2143c2f25ab70c2ab552e95508bf",
+          "project": "eslint-plugin-with-tsc-error",
+          "represented": [
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/tslib-3.x",
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/typescript-5.x"
+          ],
+          "rows": [
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update actions/checkout action to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/actions-checkout-2.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pin-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update all non-major dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/all-minor-patch"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update typescript-eslint monorepo to v5",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-typescript-eslint-monorepo"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency compare-versions to v4",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/compare-versions-4.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency tslib to v3",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/tslib-3.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/definitelytyped"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update definitelyTyped (major)",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-definitelytyped"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency eslint to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-eslint-monorepo"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency eslint-config-prettier to v9",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/eslint-config-prettier-9.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency eslint-plugin-prettier to v4",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/eslint-plugin-prettier-4.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency husky to v7",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/husky-7.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency lint-staged to v12",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/lint-staged-12.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency prettier to v3",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/prettier-3.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency typescript to v5",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/typescript-5.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                }
+              ],
+              "pr_title": "Lock file maintenance",
+              "recreate_closed": true,
+              "recreate_when": "always",
+              "source_branch": "renovate/lock-file-maintenance"
+            }
+          ],
+          "scenario": "all_ready"
+        },
+        {
+          "observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+          "presentation_sha256": "766c502d6884964d6d7d75c48d886ac11ef0305231fb0316d4e72234e57322ed",
+          "project": "eslint-plugin-with-tsc-error",
+          "represented": [
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/tslib-3.x",
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/typescript-5.x"
+          ],
+          "rows": [
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update actions/checkout action to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/actions-checkout-2.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pin-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update all non-major dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/all-minor-patch"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency @typescript-eslint/eslint-plugin to v5",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-typescript-eslint-monorepo"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency compare-versions to v4",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/compare-versions-4.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency tslib to v3",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/tslib-3.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/definitelytyped"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency @types/eslint to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-definitelytyped"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency eslint to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-eslint-monorepo"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency eslint-config-prettier to v9",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/eslint-config-prettier-9.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency eslint-plugin-prettier to v4",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/eslint-plugin-prettier-4.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency husky to v7",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/husky-7.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency lint-staged to v12",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/lint-staged-12.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency prettier to v3",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/prettier-3.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency typescript to v5",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/typescript-5.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                }
+              ],
+              "pr_title": "Lock file maintenance",
+              "recreate_closed": true,
+              "recreate_when": "always",
+              "source_branch": "renovate/lock-file-maintenance"
+            }
+          ],
+          "scenario": "mixed_age"
+        }
+      ],
+      "commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "tree": "b471052086b802c7adeaeaf07ca51b741f07427f"
+    },
+    "pi-speed-mode": {
+      "cases": [
+        {
+          "observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+          "presentation_sha256": "797c08ae4e773cf2a024f8f5b661300d2cef45e74b1b3d74954315a7e285e031",
+          "project": "pi-speed-mode",
+          "represented": [
+            "renovate/pin-dependencies"
+          ],
+          "rows": [
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin ghcr.io/zizmorcore/zizmor Docker tag to 2bc4ec8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/github-actions-non-major-updates"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pin-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                }
+              ],
+              "pr_title": "Lock file maintenance",
+              "recreate_closed": true,
+              "recreate_when": "always",
+              "source_branch": "renovate/lock-file-maintenance"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre v3.0.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/jdx-jactionlint-replacement"
+            }
+          ],
+          "scenario": "common_currents"
+        },
+        {
+          "observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+          "presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+          "project": "pi-speed-mode",
+          "represented": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "rows": [
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update github-actions non-major updates",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/github-actions-non-major-updates"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update actions/checkout action to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/actions-checkout-8.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update pnpm/action-setup action to v7",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pnpm-action-setup-7.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update actions/setup-node action to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/actions-setup-node-8.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update zizmorcore/zizmor-action action to v1",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/zizmorcore-zizmor-action-1.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update ghcr.io/zizmorcore/zizmor Docker tag to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update Node.js to v24.20.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/node-24.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update Node.js to v26",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/node-26.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pin-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update npm non-major development dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/npm-non-major-development-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency @earendil-works/pi-coding-agent to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/earendil-works-pi-coding-agent-2.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency oxfmt to v1",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/oxfmt-1.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency oxlint to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-oxlint-monorepo"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency typescript to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/typescript-8.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update pnpm to v12.27.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pnpm-12.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update pnpm to v13",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pnpm-13.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                }
+              ],
+              "pr_title": "Lock file maintenance",
+              "recreate_closed": true,
+              "recreate_when": "always",
+              "source_branch": "renovate/lock-file-maintenance"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency jdx/jactionlint to v2.4.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/workflow-tool-versions"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency jdx/jactionlint to v3",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/jdx-jactionlint-3.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/jdx-jactionlint-replacement"
+            }
+          ],
+          "scenario": "all_ready"
+        },
+        {
+          "observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+          "presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+          "project": "pi-speed-mode",
+          "represented": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "rows": [
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update github-actions non-major updates",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/github-actions-non-major-updates"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update actions/checkout action to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/actions-checkout-8.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update pnpm/action-setup action to v7",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pnpm-action-setup-7.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update actions/setup-node action to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/actions-setup-node-8.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update zizmorcore/zizmor-action action to v1",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/zizmorcore-zizmor-action-1.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update ghcr.io/zizmorcore/zizmor Docker tag to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update Node.js to v24.20.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/node-24.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Pin dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pin-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update npm non-major development dependencies",
+              "recreate_closed": true,
+              "recreate_when": "auto",
+              "source_branch": "renovate/npm-non-major-development-dependencies"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency @earendil-works/pi-coding-agent to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/earendil-works-pi-coding-agent-2.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency oxfmt to v1",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/oxfmt-1.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency oxlint to v2",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/major-oxlint-monorepo"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency typescript to v8",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/typescript-8.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update Node.js to v26.1.0-alpha.1",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/node-26.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update pnpm to v12.27.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pnpm-12.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update pnpm to v13",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/pnpm-13.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                },
+                {
+                  "recreate_closed": true,
+                  "recreate_when": "always"
+                }
+              ],
+              "pr_title": "Lock file maintenance",
+              "recreate_closed": true,
+              "recreate_when": "always",
+              "source_branch": "renovate/lock-file-maintenance"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency jdx/jactionlint to v2.4.0",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/workflow-tool-versions"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Update dependency jdx/jactionlint to v3",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/jdx-jactionlint-3.x"
+            },
+            {
+              "base_branch": "main",
+              "branch_prefix": "renovate/",
+              "branch_prefix_old": "renovate/",
+              "members": [
+                {
+                  "recreate_closed": false,
+                  "recreate_when": "auto"
+                }
+              ],
+              "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre",
+              "recreate_closed": false,
+              "recreate_when": "auto",
+              "source_branch": "renovate/jdx-jactionlint-replacement"
+            }
+          ],
+          "scenario": "mixed_age"
+        }
+      ],
+      "commit": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+      "tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4"
+    }
+  },
+  "remote_stage": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "supplied_source_fixture_sha256": "3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da",
+  "tree_fixture_sha256": "5717500517c612f300260b13f0786b73fec233633e99f9facb718c84a3b3a989"
+}

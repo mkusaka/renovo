@@ -2529,3 +2529,58 @@ fn frozen_original_source_member_merge_intent_matches_explicit_policy() {
         }
     }
 }
+
+#[test]
+fn frozen_original_pi_advanced_source_closed_history_uses_actual_recreation_flags() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let point = array(&scope["scenarios"])
+        .iter()
+        .find(|p| p["scenario"] == "all_ready")
+        .unwrap();
+    let names = ["renovate/pin-dependencies", "renovate/oxfmt-1.x"];
+    let groups: Vec<_> = names
+        .iter()
+        .map(|name| {
+            array(&point["groups"])
+                .iter()
+                .find(|g| g["group"]["name"] == *name)
+                .unwrap()["group"]
+                .clone()
+        })
+        .collect();
+    let mut req = app_internal_snapshot(PI, scope, point, &groups, json!([]));
+    let presentation = "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd";
+    req["source_closed_history"] = json!({"base":scope["local_base"],"target_branch":"main",
+        "source_observation_sha256":point["observation_sha256"],"source_presentation_sha256":presentation,"complete":true,
+        "closed":[{"number":17,"branch":names[0],"pr_title":"Pin dependencies","target_branch":"main","state":"closed","readback":"closed","readback_number":17},
+                  {"number":18,"branch":names[1],"pr_title":"Update dependency oxfmt to v1","target_branch":"main","state":"closed","readback":"closed","readback_number":18}]});
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    let pin = array(&report["decisions"])
+        .iter()
+        .find(|r| r["group"] == names[0])
+        .unwrap();
+    let major = array(&report["decisions"])
+        .iter()
+        .find(|r| r["group"] == names[1])
+        .unwrap();
+    assert_eq!(pin["action"], "create");
+    assert_eq!(
+        pin["source_closed_history"]["status"],
+        "source_recreation_allowed"
+    );
+    assert_eq!(pin["source_closed_history"]["recreate_closed"], true);
+    assert_eq!(major["action"], "hold_closed");
+    assert_eq!(
+        major["source_closed_history"]["status"],
+        "matching_closed_pr"
+    );
+    assert_eq!(major["source_closed_history"]["matched_closed_number"], 18);
+    assert_eq!(report["dashboard_update"], Value::Null);
+}

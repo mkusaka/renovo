@@ -14,6 +14,9 @@ const MAX_HISTORY: usize = 4096;
 const PRESENTATION_TABLE: &str = include_str!("source_closed_history_presentations.json");
 const PRESENTATION_TABLE_SHA: &str =
     "222080099b5c9f9f68808f6cceefe0eed5507a9ccfe6843c74846a8f2833a4c3";
+const ALL_APP_PRESENTATIONS: &str = include_str!("source_closed_history_all_app_data.json");
+const ALL_APP_PRESENTATIONS_SHA: &str =
+    "465ae1f7df22b0d5bc1097f992f87bcda399cb7bb28ce5b50adfcc964181787b";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +105,82 @@ pub(super) fn fixed_presentations() -> Result<&'static [VerifiedPresentation], S
         .as_ref()
         .map(Vec::as_slice)
         .map_err(|error| (*error).to_owned())
+}
+
+/// Exact ordinary all-app source data is separate from the four established
+/// legacy entries. It does not change the finite manual-rebase scope.
+fn all_app_presentations() -> Result<&'static [VerifiedPresentation], String> {
+    static TABLE: OnceLock<Result<Vec<VerifiedPresentation>, &'static str>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(ALL_APP_PRESENTATIONS.as_bytes()))
+                != ALL_APP_PRESENTATIONS_SHA
+            {
+                return Err("invalid fixed all-app source presentation witness");
+            }
+            let table: Table = serde_json::from_str(ALL_APP_PRESENTATIONS)
+                .map_err(|_| "invalid fixed all-app source presentation witness")?;
+            if table.schema != 1
+                || table.entries.len() != 38
+                || table.entries.iter().filter(|p| p.recreate_closed).count() != 9
+            {
+                return Err("invalid fixed all-app source presentation witness");
+            }
+            Ok(table.entries)
+        })
+        .as_ref()
+        .map(Vec::as_slice)
+        .map_err(|error| (*error).to_owned())
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Selection {
+    entries: &'static [VerifiedPresentation],
+    typed: bool,
+}
+
+/// Established explicit source observation/presentation IDs always select
+/// the original table. The expanded source table is available only for the
+/// same complete typed source candidate observation, not caller claims.
+pub(super) fn select(
+    observed: &Observation,
+    checked: Option<&crate::planner::operations::composite::original_internal_checks::Reviewed>,
+) -> Result<Selection, String> {
+    let legacy = fixed_presentations()?;
+    let exact_legacy = legacy.iter().any(|entry| {
+        entry.source_observation_sha256 == observed.source_observation_sha256
+            && entry.source_presentation_sha256 == observed.source_presentation_sha256
+    });
+    let typed = !exact_legacy
+        && checked.is_some_and(|reviewed| {
+            reviewed.summary.status == "reviewed_finite_ordinary"
+                && reviewed.summary.source_observation_sha256.as_deref()
+                    == Some(observed.source_observation_sha256.as_str())
+        });
+    Ok(Selection {
+        entries: if typed {
+            all_app_presentations()?
+        } else {
+            legacy
+        },
+        typed,
+    })
+}
+
+pub(super) fn review_selected(
+    base: &str,
+    group: &Group,
+    observed: &Observation,
+    selected: Selection,
+    checked: Option<&crate::planner::operations::composite::original_internal_checks::Reviewed>,
+) -> (Disposition, Review) {
+    if selected.typed && !checked.is_some_and(|reviewed| reviewed.pending_for(group).is_some()) {
+        return (
+            Disposition::HoldIncomplete,
+            Review::new(None, Status::PresentationUnavailable, None),
+        );
+    }
+    review(base, group, observed, selected.entries)
 }
 
 /// Reuse the independently measured presentation only for the two actual
