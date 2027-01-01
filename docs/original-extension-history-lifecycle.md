@@ -1,6 +1,6 @@
 # Fixed original ordinary extension closed/manual/stop lifecycle
 
-Source-only draft; source helper and native verification pending. Previously
+Fixed source helper comparison passed; native verification pending. Previously
 verified fixed aggregate 69 ordinary Groups/155 retained occurrences. Existing
 ordinary app38 and legacy4 closed / legacy2 manual scopes are unchanged.
 This adds exact presentation and label scope for the 31 already-reviewed
@@ -27,7 +27,9 @@ manual/stop request conditions still produce intent only, no actual
 reopen/create/update/label change, PR/SCM/provider/tool/workflow/registry/
 worker execution. No live approval or new runtime/artifact proof.
 
-Source helper expected 62 fixed closed/no-closed cases and 186 ordinary
-manual/title/label/checkbox/no-request/stop combinations; native independent
+The actual fixed source helper comparison passed all 62/62 fixed
+closed/no-closed cases and 186/186 ordinary manual/title/label/checkbox/
+no-request/stop combinations (exit 0, about 17 seconds, external_operations=0).
+Native verification remains pending. Native independent
 closed/history and manual/stop snapshots+actual stale previous Groups
 prepared, and ordinary Rust direct 31 matched closed-history cases.
