@@ -207,7 +207,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes-api | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | maven | [single-page fixture](../tests/registry_matrix.rs) | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
 | nextcloud | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| node-version | [finite synthetic Pi catalog with seven archive-derived Node 24 LTS dates](original-pi-node24-update.md); live transport, exact release times and complete history held | asdf, mise, nodenv, nvm, proto, travis | None recorded |
+| node-version | [supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held | asdf, mise, nodenv, nvm, proto, travis | None recorded |
 | npm | [single-page fixture](../tests/registry_matrix.rs) | asdf, bun, bun-version, cdnurl, deno, html, meteor, mise, npm, proto | bun, npm |
 | nuget | [single-page fixture](../tests/registry_matrix.rs) | cake, dotnet-tools, nuget, paket | None recorded |
 | orb | [single-page fixture](../tests/registry_matrix.rs) | circleci | None recorded |

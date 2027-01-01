@@ -251,7 +251,7 @@ def render(root=ROOT):
         if source == "golang-version":
             page = "[reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held"
         if source == "node-version":
-            page = "[finite synthetic Pi catalog with seven archive-derived Node 24 LTS dates](original-pi-node24-update.md); live transport, exact release times and complete history held"
+            page = "[supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held"
         if source == "rust-version":
             page = "[reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held"
         if source == "aws-eks-addon":

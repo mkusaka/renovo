@@ -27,12 +27,14 @@ from original_eslint_historical_major_native import native as historical_eslint
 from original_eslint_historical_tree_range_oracle import actual as historical_local
 from original_whole_lifecycle_oracle import actual as whole_lifecycle
 from original_pi_node24_local import actual as pi_node24_local
+from original_node_index_native import native as node_index_native
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path);p.add_argument("public",type=Path)
     p.add_argument("--sources",type=Path,default=ROOT/"fixtures/best-practices-audit/public-npm-current-sources.reference.json")
     p.add_argument("--binary",type=Path,required=True)
+    p.add_argument("--legacy-node-binary",type=Path,help="optional immutable preceding ordinary candidate for exact normalized-output comparison")
     a=p.parse_args()
     try:
         # The typed local lifecycle child runs in a disposable Git cwd.
@@ -80,6 +82,9 @@ def main():
             print(json.dumps({"original_tree_pin_lifecycle":operation},sort_keys=True),flush=True)
             node24=pi_node24_local(a.root,tree,a.public,prior,a.binary)
             print(json.dumps({"original_pi_node24_local_lifecycle":node24},sort_keys=True),flush=True)
+            if a.legacy_node_binary is not None:
+                node_index=node_index_native(a.root,tree,a.public,prior,a.binary,a.legacy_node_binary.resolve(strict=True))
+                print(json.dumps({"original_node_index_raw_parity":node_index},sort_keys=True),flush=True)
             eslint_operation=eslint_pin_lifecycle(a.root,tree,a.public,prior,
                 ROOT/"tests/support/original_yarn_pin_dedupe.reference.json",a.binary)
             print(json.dumps({"original_eslint_tree_pin_lifecycle":eslint_operation},sort_keys=True),flush=True)
