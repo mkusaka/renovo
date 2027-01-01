@@ -19,6 +19,7 @@ from freeze_original_internal_checks import RAW_SHA,SOURCE_SHA,group,observation
 
 ROOT=Path(__file__).resolve().parents[1]
 TABLE_SHA="b2785bb4dc65a3aee8668e0395d0a213fcb747fb1fdf43a888c29aca042d1131"
+APP_TABLE_SHA="9c7a7df5579170893edb0f3fec5550d4b221025284e8cdb6105e48c15a4745e2"
 BRANCH_SOURCE="lib/workers/repository/update/branch/index.ts"
 BRANCH_SHA="c0fd84f7cadd62b7f707a6079bb25bb4fa4b375d51b7172de9df03efefc9b986"
 
@@ -145,11 +146,24 @@ def check_snapshot(fixture,scope,control,scenario,mode):
     return req
 
 
+def app_table():
+    return checked(ROOT/"src/planner/operations/composite/original_app_internal_checks_data.json",APP_TABLE_SHA)
+
+
+def app_point(project,scenario):
+    scope,=[s for s in app_table()["scopes"]if s["project"]==project]
+    point,=[p for p in scope["scenarios"]if p["scenario"]==scenario]
+    return point
+
+
 def summary(scope,scenario):
-    mixed=scenario=="mixed_age"
-    return dict(status="reviewed_finite_ordinary",source_observation_sha256=scope[scenario+"_observation_sha256"],
-        source_branch_count=scope["source_branch_count"],source_pending_count=scope["mixed_source_pending_count"] if mixed else 0,
-        represented_app_groups=len(scope["pairs"]),unrepresented_pending_branches=scope["unrepresented_pending_branches"] if mixed else [],
+    point=app_point(scope["project"],scenario)
+    return dict(status="reviewed_finite_ordinary",source_observation_sha256=point["observation_sha256"],
+        source_scenario=scenario,source_branch_count=point["source_branch_count"],
+        source_pending_count=point["source_pending_count"],source_roster_order=point["source_roster_order"],
+        represented_app_groups=len(point["groups"]),represented_app_members=sum(len(g["members"])for g in point["groups"]),
+        unrepresented_source_branches=point["unrepresented"],
+        unrepresented_pending_branches=[b["source_branch"]for b in point["unrepresented"]if b["source_pending"]],
         actual_registry_verified=False,executable=False,complete_source_dashboard=False)
 
 
@@ -157,8 +171,9 @@ def native(binary,fixture,table,controls):
     counts=dict(snapshots=0,ready_groups=0,pending_groups=0,unrepresented_groups=0,existing_ready=0,existing_pending=0)
     for scope,control in zip(table["scopes"],controls,strict=True):
         equal(scope["project"],control["project"])
-        pairs={p["group"]["name"]for p in scope["pairs"]}
         for scenario in ("all_ready","mixed_age"):
+            point=app_point(scope["project"],scenario)
+            pairs={g["group"]["name"]:g for g in point["groups"]}
             for mode in ("create","existing"):
                 req=check_snapshot(fixture,scope,control,scenario,mode)
                 report=evaluate(binary,req)
@@ -167,11 +182,16 @@ def native(binary,fixture,table,controls):
                 old=copy.deepcopy(req);old.pop("source_internal_checks")
                 prior=evaluate(binary,old)
                 if mode=="existing":equal(sorted(r["action"]for r in prior["decisions"]),["rebase","update"])
-                previous={r["group"]:r for r in prior["decisions"]}
+                # Ready groups consume existing quota in their normal order;
+                # earlier pending Groups do not consume a creation slot.
+                ready_old=copy.deepcopy(old)
+                ready_old["desired"]=[g for g in old["desired"] if g["name"] in pairs and not pairs[g["name"]]["pending"]]
+                previous={r["group"]:r for r in evaluate(binary,ready_old)["decisions"]}
                 for item in report["decisions"]:
-                    name=item["group"];known=name in pairs;pending=scenario=="mixed_age" if known else None
+                    name=item["group"];known=name in pairs
+                    pending=pairs[name]["pending"] if known else None
                     equal(item.pop("source_internal_checks"),dict(status="pending" if pending else "ready" if known else "unrepresented",
-                        source_observation_sha256=scope[scenario+"_observation_sha256"],source_pending=pending,executable=False))
+                        source_observation_sha256=point["observation_sha256"],source_pending=pending,executable=False))
                     if pending is False:
                         equal(item,previous[name]);counts["existing_ready" if mode=="existing" else "ready_groups"]+=1
                     else:
@@ -179,7 +199,6 @@ def native(binary,fixture,table,controls):
                         counts["unrepresented_groups" if not known else "existing_pending" if mode=="existing" else "pending_groups"]+=1
                 counts["snapshots"]+=1
     return counts
-
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
