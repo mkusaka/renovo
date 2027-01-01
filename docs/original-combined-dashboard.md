@@ -1,6 +1,6 @@
 # Combined fixed ordinary dashboard and refresh intent
 
-Fixed source helper actual passed; native gate pending. The existing four advanced app-only bodies, twelve
+Fixed source helper and native gate passed. The existing four advanced app-only bodies, twelve
 refresh scenarios, common/historical body defaults and wire remain
 unchanged unless the new `source_dashboard.include_original_extensions`
 is explicitly selected.
@@ -30,7 +30,29 @@ is retained. Six independently observed changed-existing checkbox/body
 hash cases for all 69 represented ordinary source identities are frozen in
 the direct regression fixture SHA256
 f3da5c47222be0c320e292ddacf80743376c8e8752ff7600279aef280adb801b.
-Native actual pending. No actual issue is read or changed;
+Initial Ohm complete-tree ordinary suite 50/50 passed (22 slow,
+0 skipped, run 74b17953-7dfc-40f9-bab8-a7ff62509675). The subsequent
+strict Clippy reported one collapsible-if style warning; only the nested
+if was rewritten as an equivalent let-chain. Its first Ohm targeted
+recompile was interrupted by SIGKILL signal 9, not a semantic test
+failure. A fresh official stable 1.101.0 jobs1 target was then used
+for the final style-only gate: targeted new regression 1/1 (49
+filtered, run 63b0c9ed-33c4-41eb-a20e-e05236fead73), strict lib/bin/test
+Clippy and debug build all passed. Independent native comparison
+passed 18/18 (207 represented/30 synthetic unsupported result records
+across three variants, 6 unchanged/12 would-update).
+
+The initial verified pre-style Ohm debug binary SHA256
+8697ba69f38278266a1bbc70b503f6f94f9c4fcd215cadd18b50747b7295032d
+and archive SHA256
+28fc63231d33cf516d345c258417e34546dbd4aeb515a8cc9a39fc3f6002f807
+(14,604,196 bytes) were preserved. Final official stable debug binary
+SHA256 d9da89fe8c1c379cc1c3586fe51a2e9e71aac264755780ef6557a3fb6082c2a5
+and archive SHA256
+a1ea8d826de5f50f3c30a1fccba2db915e77c0a8372ec73acab89fa1fa26e340
+(14,660,154 bytes) preserved. Both restored hashes and byte-for-byte
+cmp matched. Only own stopped regenerable compiler targets cleaned
+(484.4 and 653.8 MiB). No actual issue is read or changed;
 no provider, project, tool, workflow, registry, worker, or nonordinary
 section execution. Full live dashboard remains false and no authorization
 is derived from the generated body/checkboxes.

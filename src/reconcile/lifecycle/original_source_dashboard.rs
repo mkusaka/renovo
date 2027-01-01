@@ -755,8 +755,8 @@ fn advanced_roster_matches(
         return false;
     }
     let mut represented = 0;
-    if let Some(scope) = combined {
-        if scope.branches.len() != roster.len()
+    if let Some(scope) = combined
+        && (scope.branches.len() != roster.len()
             || scope.known.len() + summary.unrepresented_source_branches.len() != roster.len()
             || scope
                 .branches
@@ -767,10 +767,9 @@ fn advanced_roster_matches(
                     previous.source_branch != branch.source_branch
                         || known != checked.represents_source_name(&branch.source_branch)
                         || (!known && previous != *row)
-                })
-        {
-            return false;
-        }
+                }))
+    {
+        return false;
     }
     for (branch, row) in roster {
         if !checked.represents_source_name(&branch.source_branch) {
