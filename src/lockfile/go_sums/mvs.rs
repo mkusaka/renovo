@@ -348,3 +348,101 @@ pub fn restore(
     crate::git::restore_go_mvs(base, tree, commit, &proposal).map_err(|_| ERROR)?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FIXTURE: &str =
+        include_str!("../../../fixtures/go-mvs-ordinary-sdk-1.27.5.reference.json");
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+    fn catalog_fixture(maximum: &Version) -> Catalog {
+        let data = fixture();
+        let entries = data["receipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                let mut row = row.clone();
+                let map = row.as_object_mut().unwrap();
+                map.remove("archive_sha256");
+                map.remove("archive_size");
+                map.insert("source_complete".into(), serde_json::Value::Bool(true));
+                serde_json::from_value::<Receipt>(row).unwrap()
+            })
+            .collect();
+        catalog(entries, maximum).unwrap()
+    }
+    #[test]
+    fn actual_mvs_old_new_selected_minimum_and_history_match() {
+        let fixture = fixture();
+        let old = Root::parse(fixture["old"]["mod"].as_str().unwrap()).unwrap();
+        let new = Root::parse(fixture["new"]["mod"].as_str().unwrap()).unwrap();
+        let catalog = catalog_fixture(&old.direct.language);
+        let (old_version, old_selected, old_minima) = selection(&old, &catalog).unwrap();
+        let (new_version, new_selected, new_minima) = selection(&new, &catalog).unwrap();
+        assert_eq!(old_version, old.indirect_version);
+        assert_eq!(new_version, new.indirect_version);
+        assert_eq!(old_version, "v1.0.0");
+        assert_eq!(new_version, "v1.1.0");
+        let all: BTreeSet<_> = old_selected.union(&new_selected).cloned().collect();
+        assert_eq!(all.len(), catalog.len());
+        assert!(old_minima.is_subset(&all) && new_minima.is_subset(&all));
+        let mut sums = Sums::parse(
+            fixture["old"]["mod"].as_str().unwrap(),
+            fixture["old"]["sums"].as_str().unwrap(),
+        )
+        .unwrap();
+        for key in &new_selected {
+            let receipt = &catalog[key];
+            sums.insert(&key.0, &key.1, false, &receipt.zip_sum)
+                .unwrap();
+            sums.insert(&key.0, &key.1, true, &receipt.mod_sum).unwrap();
+        }
+        assert_eq!(
+            sums.render().unwrap(),
+            fixture["new"]["sums"].as_str().unwrap()
+        );
+    }
+    #[test]
+    fn actual_mvs_root_direct_indirect_role_exact() {
+        let fixture = fixture();
+        let raw = fixture["old"]["mod"].as_str().unwrap();
+        assert!(Root::parse(&raw.replace(" // indirect", "")).is_err());
+        assert!(Root::parse(&format!("{raw}\nreplace example.invalid/top => ../other\n")).is_err());
+    }
+    #[test]
+    fn actual_mvs_missing_indirect_minimum_holds() {
+        let fixture = fixture();
+        let new = Root::parse(fixture["new"]["mod"].as_str().unwrap()).unwrap();
+        let mut catalog = catalog_fixture(&new.direct.language);
+        catalog.remove(&("example.invalid/middle".into(), "v1.0.0".into()));
+        assert!(selection(&new, &catalog).is_err());
+    }
+    #[test]
+    fn actual_mvs_transitive_nonleaf_or_wrong_path_holds() {
+        let fixture = fixture();
+        let new = Root::parse(fixture["new"]["mod"].as_str().unwrap()).unwrap();
+        let mut catalog = catalog_fixture(&new.direct.language);
+        catalog
+            .get_mut(&("example.invalid/middle".into(), "v1.1.0".into()))
+            .unwrap()
+            .dependencies
+            .insert("example.invalid/other".into(), "v1.0.0".into());
+        assert!(selection(&new, &catalog).is_err());
+    }
+    #[test]
+    fn actual_mvs_metadata_parser_holds_unknown_go_mod() {
+        let ceiling = Version::parse("1.24.0").unwrap();
+        assert!(metadata(b"module example.invalid/top\n\ngo 1.24.0\n\nreplace example.invalid/middle => ../other\n","example.invalid/top",&ceiling).is_err());
+        assert!(
+            metadata(
+                b"module example.invalid/top\n\ngo 1.25.0\n",
+                "example.invalid/top",
+                &ceiling
+            )
+            .is_err()
+        );
+    }
+}
