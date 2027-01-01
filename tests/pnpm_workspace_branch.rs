@@ -509,3 +509,154 @@ fn tracked_symbolic_link_is_not_a_reviewed_workspace_blob() {
     data["revision"] = git(root, &["rev-parse", "HEAD"]).trim().into();
     unchanged(root, &data);
 }
+
+/// Separate ordinary synthetic source variation. Existing fixed SDK
+/// comparisons are independent; this test does not assert an actual pnpm
+/// runtime capture. Two selected exact owners (root/member) move into the
+/// already present target used by an untouched optional member.
+fn root_member_optional_cohort(root_optional: bool) -> (Value, Value) {
+    let root_section = if root_optional {
+        "optionalDependencies"
+    } else {
+        "dependencies"
+    };
+    let root_manifest = |version: &str| {
+        format!(
+            r#"{{"name":"root","private":true,"version":"1.0.0","{root_section}":{{"demo":"{version}"}}}}"#
+        )
+    };
+    let api_manifest = |version: &str| {
+        format!(
+            r#"{{"name":"api","private":true,"version":"1.0.0","optionalDependencies":{{"demo":"{version}"}}}}"#
+        )
+    };
+    let retained = r#"{"name":"web","private":true,"version":"1.0.0","optionalDependencies":{"demo":"1.1.0"}}"#;
+    let old_integrity = format!("sha512-{}==", "A".repeat(86));
+    let importer = |dir: &str, section: &str, version: &str| {
+        format!(
+            "\n  {dir}:\n    {section}:\n      demo:\n        specifier: {version}\n        version: {version}\n"
+        )
+    };
+    let make_lock = |version: &str, old_present: bool| {
+        let mut lock = String::from(
+            "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n",
+        );
+        lock.push_str(&importer(".", root_section, version));
+        lock.push_str(&importer("apps/api", "optionalDependencies", version));
+        lock.push_str(&importer("apps/web", "optionalDependencies", "1.1.0"));
+        lock.push_str("\npackages:\n");
+        if old_present {
+            lock.push_str(&format!(
+                "\n  demo@1.0.0:\n    resolution: {{integrity: {old_integrity}}}\n"
+            ));
+        }
+        lock.push_str(&format!(
+            "\n  demo@1.1.0:\n    resolution: {{integrity: {INTEGRITY}}}\n"
+        ));
+        lock.push_str("\nsnapshots:\n");
+        if old_present {
+            lock.push_str(if root_optional {
+                "\n  demo@1.0.0:\n    optional: true\n"
+            } else {
+                "\n  demo@1.0.0: {}\n"
+            });
+        }
+        lock.push_str(if old_present || root_optional {
+            "\n  demo@1.1.0:\n    optional: true\n"
+        } else {
+            "\n  demo@1.1.0: {}\n"
+        });
+        lock
+    };
+    let files = json!({
+        (ROSTER):"packages:\n  - apps/api\n  - apps/web\n",
+        (LOCK):make_lock("1.0.0",true),
+        "package.json":root_manifest("1.0.0"),
+        (API):api_manifest("1.0.0"),
+        (WEB):retained
+    });
+    let selected = ["package.json", API];
+    let updates:Vec<_>=selected.iter().map(|file|json!({"dep":{"manager":"npm","datasource":"npm","file":file,"name":"demo","current":"1.0.0"},"next":"1.1.0"})).collect();
+    let trusted:Vec<_>=selected.iter().map(|file|json!({"manager":"npm","file":file,"package":"demo","version":"1.1.0","resolved":"https://registry.npmjs.org/demo/-/demo-1.1.0.tgz","integrity":INTEGRITY})).collect();
+    let request = json!({"revision":"a".repeat(40),"files":files,"group":{"name":"trial","updates":updates},
+        "trusted":trusted,"archives":[{"package":"demo","tgz_base64":ARCHIVE}]});
+    let expected = json!({"package.json":root_manifest("1.1.0"),(API):api_manifest("1.1.0"),(LOCK):make_lock("1.1.0",false)});
+    (request, expected)
+}
+
+#[test]
+fn ordinary_root_member_optional_cohort_merges_into_retained_target_lifecycle() {
+    for format in ["sha1", "sha256"] {
+        for root_optional in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path();
+            let (request, expected) = root_member_optional_cohort(root_optional);
+            let data = setup_request(root, request, format);
+            let base = data["revision"].as_str().unwrap();
+            let original_refs = git(root, &["show-ref"]);
+            assert_eq!(
+                accepted(cli(root, "verify-pnpm-workspace", &data)),
+                expected
+            );
+            assert_eq!(git(root, &["show-ref"]), original_refs);
+            // Ordinary unrelated local work persists through a separate candidate.
+            write(root, "README.md", "staged source notes\n");
+            git(root, &["add", "README.md"]);
+            write(root, "README.md", "working source notes\n");
+            let status = git(root, &["status", "--porcelain"]);
+            let index = git(root, &["write-tree"]);
+            let created = accepted(cli(root, "branch-pnpm-workspace", &data));
+            assert_eq!(created["created"], true);
+            let commit = created["commit"].as_str().unwrap();
+            let tree = git(root, &["rev-parse", &format!("{commit}^{{tree}}")])
+                .trim()
+                .to_owned();
+            for (path, body) in expected.as_object().unwrap() {
+                assert_eq!(
+                    git(root, &["show", &format!("{commit}:{path}")]),
+                    body.as_str().unwrap()
+                );
+            }
+            for path in [WEB, ROSTER, "README.md"] {
+                assert_eq!(
+                    git(root, &["show", &format!("{commit}:{path}")]),
+                    git(root, &["show", &format!("{base}:{path}")])
+                );
+            }
+            assert_eq!(
+                git(root, &["diff", "--name-only", base, commit]),
+                "apps/api/package.json\npackage.json\npnpm-lock.yaml\n"
+            );
+            assert_eq!(
+                git(root, &["show", "-s", "--format=%P", commit]).trim(),
+                base
+            );
+            let patch_lock = expected[LOCK].as_str().unwrap();
+            assert_eq!(patch_lock.contains("optional: true"), root_optional);
+            assert_eq!(patch_lock.matches("demo@1.1.0:").count(), 2);
+            let retry = accepted(cli(root, "branch-pnpm-workspace", &data));
+            assert_eq!(retry["created"], false);
+            assert_eq!(retry["commit"], commit);
+            let stage = ["stage-check-pnpm-workspace", "trial", base, &tree, commit];
+            let restore = ["restore-pnpm-workspace", "trial", base, &tree, commit];
+            let observation = json!({"files":3,"tree":tree,"commit":commit,"revision":base,"reviewed_only":true,"remote_stage":false});
+            assert_eq!(accepted(invoke(root, &stage, Some(&data))), observation);
+            assert_eq!(
+                accepted(invoke(root, &["withdraw-local", base, &tree, commit], None))["restored"],
+                false
+            );
+            assert_eq!(
+                accepted(invoke(root, &restore, Some(&data))),
+                json!({"restored":true,"commit":commit})
+            );
+            assert_eq!(accepted(invoke(root, &stage, Some(&data))), observation);
+            assert_eq!(git(root, &["rev-parse", "HEAD"]).trim(), base);
+            assert_eq!(git(root, &["status", "--porcelain"]), status);
+            assert_eq!(git(root, &["write-tree"]), index);
+            assert_eq!(
+                fs::read_to_string(root.join("README.md")).unwrap(),
+                "working source notes\n"
+            );
+        }
+    }
+}
