@@ -720,4 +720,34 @@ python3 -B scripts/npm_packument_source.py \
   --deno --verify fixtures/npm-packument-deno.reference.json
 ```
 
-Deno reference verification is pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed Deno imports](../fixtures/npm-packument-deno.reference.json)
+SHA-256 `ed8026f77d0e37b3084df1eb15c591ef614655125f5b097df95fdcabac9bb5fd`. Driver `5b0f2d6d8ea21157c3d1bcc23676c9071a08424d7aa30c25f4a1db5454ef44f0`.
+
+* Original 44-request comparison: 2027-01-01T13:08:59Z to 2027-01-01T13:09:11Z, byte exact.
+* Wider 96-request comparison: 2027-01-01T13:09:11Z to 2027-01-01T13:09:30Z, byte exact.
+* Scoped 48-request comparison: 2027-01-01T13:09:30Z to 2027-01-01T13:09:42Z, byte exact.
+* Unlocked 92-request comparison: 2027-01-01T13:09:42Z to 2027-01-01T13:09:57Z, byte exact.
+* Optional 64-request comparison: 2027-01-01T13:09:57Z to 2027-01-01T13:10:09Z, byte exact.
+* Deno 48-request comparison: 2027-01-01T13:10:10Z to 2027-01-01T13:10:21Z. Both body formats
+  matched on all eight manifests, with 12 imports across three
+  package names. There were 9 edits in 6 files and 3 proper prefixes.
+  A fresh scan found 3 pending updates and no ready changes.
+
+* All 12 imports used the Deno manager and Deno versioning with the
+  npm datasource. The registry identity was q, not its alias
+  `promise`. From 1.4.0 the source chose 1.4.1, but from 2.0.0 it
+  chose 2.0.3. The unchanged case kept `lock: false`.
+* Five edits affected q, two coffeelint and two @types/helmet.
+  The three-import file retained every alias and its missing final
+  newline. Scoped requests used `@types%2Fhelmet`; manifests kept the
+  literal slash. All 12 strategies resolved from `auto` to
+  `update-lockfile`, but no lockfile existed or was updated.
+* At 442 days coffeelint advanced from 1.14.2 to 1.15.0, not to the
+  deprecated 1.15.1 or age-held 1.16.0. From the deprecated 1.15.1,
+  without the age limit, it reached 1.16.0.
+* In the 90-day case the scoped update stayed pending while q moved
+  to 2.0.3. One second separated the pending and ready outcomes for
+  @types/helmet 0.0.35 in the paired clock cases.
+
+Deno native verification is pending.
