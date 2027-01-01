@@ -577,4 +577,40 @@ whitespace. Use the three archived catalogs from the scoped capture
 rather than a new release sample. The clock pair uses the same
 30-minute buffer as the earlier observations.
 
-Optional source verification is pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed optional declarations](../fixtures/npm-packument-optional.reference.json)
+SHA-256 `f8dc40666e0d2d5bfbfa8eac21d1297a813334aacac28efa42c61851cc037813`. Driver `16677cdb9b2f43b5a6fd112ec55d97eca001be286a064cbc53d1fe000e1ef1c4`.
+
+* Original 44-request comparison: 2027-01-01T12:01:27Z to 2027-01-01T12:01:34Z, byte exact.
+* Wider 96-request comparison: 2027-01-01T12:01:34Z to 2027-01-01T12:01:44Z, byte exact.
+* Scoped 48-request comparison: 2027-01-01T12:01:45Z to 2027-01-01T12:01:54Z, byte exact.
+* Unlocked 92-request comparison: 2027-01-01T12:01:54Z to 2027-01-01T12:02:06Z, byte exact.
+* Optional 64-request comparison: 2027-01-01T12:02:06Z to 2027-01-01T12:02:12Z. Both bodies agreed
+  across ten optional, three direct and three development declarations.
+  The first pass changed 7 files (14 edits); a fresh scan found
+  2 pending updates and no ready changes.
+
+Of the 14 edits, eight belonged to optional dependencies, three to
+direct dependencies and three to development dependencies. There were
+seven nonempty proper edit prefixes in the source sequence.
+
+* The manager visited direct, development and optional sections in
+  that order even when the document had them in reverse order. The
+  intended dependency alone changed. The package version, duplicate
+  description, license, type, scripts and layout were preserved.
+* Both age holds on a fresh scan were for `@types/helmet` 0.0.35. In
+  one file the optional q update still advanced from 2.0.0 to 2.0.3.
+  In the paired-clock cases one second changed the scoped update
+  from pending to ready.
+* In the three-section range case, q `~1.2.0` resolved to 1.2.1 and
+  its 1.4.1 update wrote `~1.4.0`. The fresh lookup resolved 1.4.1.
+  All 16 declarations used the source's automatic strategy, named
+  `update-lockfile` after resolution. There were no lock-only edits.
+
+```sh
+python3 -B scripts/npm_packument_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --optional --verify fixtures/npm-packument-optional.reference.json
+```
+
+Optional native verification is pending.
