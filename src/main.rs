@@ -1547,6 +1547,9 @@ fn run() -> Result<(), String> {
             .map_err(|_| "provider unavailable")?;
         let executable = std::path::Path::new(&args[1 + usize::from(recover)]);
         let input: Input = snapshot(io::stdin().lock(), "invalid snapshot")?;
+        if input.node_index.is_some() {
+            return Err("Node index requires offline plan or patch".into());
+        }
         if input.github_release_pages.is_some() {
             return Err("GitHub release pages require offline plan or patch".into());
         }
@@ -1717,6 +1720,9 @@ fn run() -> Result<(), String> {
         (snapshot(io::stdin().lock(), "invalid snapshot")?, None)
     };
     drop(data);
+    if input.node_index.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("Node index requires offline plan or patch".into());
+    }
     if input.github_release_pages.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("GitHub release pages require offline plan or patch".into());
     }
@@ -1758,6 +1764,20 @@ fn run() -> Result<(), String> {
             &mut input.sources,
         )?;
     }
+    let node_edits = if let Some(index) = input.node_index {
+        let (updated, edits) = policy.with_node_index(
+            index,
+            &deps,
+            &input.files,
+            &mut input.releases,
+            input.time.as_mut(),
+            &mut input.sources,
+        )?;
+        policy = updated;
+        Some(edits)
+    } else {
+        None
+    };
     let dependencies = deps.len();
     let scoped = policy
         .workspace(deps, &input.files)
@@ -1800,8 +1820,11 @@ fn run() -> Result<(), String> {
         if artifacts.is_none() {
             renovo::publish::check_unpaired_solver_companions(group, &input.files)?;
         }
-        let staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
+        let mut staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
         if command == Some("patch") {
+            if let Some(edits) = &node_edits {
+                edits.normalize(group, &input.files, &mut staged)?;
+            }
             return output(&staged);
         }
         let base = args[2].to_str().ok_or("invalid revision")?;
@@ -1862,6 +1885,9 @@ fn run() -> Result<(), String> {
     for group in &groups {
         let jobs = isolation::job_views(group)?;
         let checked_files = renovo::publish::check_plan(group, &input.files, &custom)?;
+        if let Some(edits) = &node_edits {
+            edits.check(group, &input.files, &custom)?;
+        }
         plans.push(Plan {
             display_group_name: display_names
                 .as_ref()

@@ -76,4 +76,60 @@ python3 -B scripts/node_literal_index_source.py \
   --verify fixtures/node-literal-index.reference.json
 ```
 
+## Ordinary offline input
+
+Use this snapshot with `renovo plan`, then the **same input** with
+`renovo patch GROUP`. This example is a smaller illustrative subset,
+not an assertion about the current distribution registry.
+
+```json
+{
+  "files": {".nvmrc": "# local runtime\nv14.15.0 # pinned\n"},
+  "config": "{}",
+  "releases": {},
+  "time": {"now": 1798761600},
+  "node_index": {
+    "registry_url": "https://nodejs.org/dist",
+    "observed_at": 1798761590,
+    "body": "[{\"version\":\"v16.9.0\",\"date\":\"2021-09-07\",\"lts\":false},{\"version\":\"v14.17.6\",\"date\":\"2021-08-30\",\"lts\":\"Fermium\"},{\"version\":\"v14.15.0\",\"date\":\"2020-10-27\",\"lts\":\"Fermium\"}]"
+  }
+}
+```
+
+`node_index` is one supplied JSON response **string**, not a URL to
+request. Its shape follows the original Pi distribution observation.
+Each recognized `.node-version` or `.nvmrc` must have a single exact
+numeric triple, optionally with a leading v. Only NVM accepts comments.
+An unsupported sibling such as an asdf Node consumer, a second input for
+`node-version:node`, an unobserved current release or a conflicting file
+is not a partial success. Unrelated ordinary label inputs and
+[GitHub release pages](github-release-literals.md) can coexist.
+
+The index must contain unique v-prefixed numeric triples, within the
+512 KiB and 4,096-row limits. Optional UTC dates are not invented when
+absent. An LTS name marks a positive source flag; `false` is non-LTS.
+Manager/rule stability, the fixed clock, the pinned Node schedule and
+release metadata are used together. A configured age uses the 30-minute
+default buffer unless overridden. No resolver, public transport, branch
+or publication permission is added. Ranges, codenames, general aliases,
+live completeness and npm engine updates are not covered here.
+
+With this input only, the plan and patch agree on removing a prior v.
+The ordinary reconstruction must first produce the exact original text
+with only the numeric version updated. Only then is the observed prefix
+removed. Existing label snapshots and generic provider edits retain their
+previous behavior.
+
+The [ordinary integration tests](../tests/node_literal_index.rs) exercise
+the same effective rows in compact form. The [standalone comparator](../scripts/node_literal_index_native.py)
+uses the exact original index inputs, including extra fields unrelated
+to the projection. It compares **every** previous-format group across
+both binaries, including any remaining updates after each individual edit.
+
+```sh
+python3 -B scripts/node_literal_index_native.py \
+  --reference-root "$REFERENCE" --binary "$RENOVO" \
+  --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native comparison is pending.

@@ -8,6 +8,9 @@ mod current_age;
 pub mod digest;
 pub mod docker_order;
 mod github_release;
+mod node_index;
+#[doc(hidden)]
+pub use node_index::{ObservedNodeEdits, SuppliedNodeIndex};
 mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
@@ -649,6 +652,7 @@ pub struct PreparedPlan {
     projected_defaults: bool,
     node_pin_read_only: bool,
     github_prereleases: BTreeMap<String, BTreeSet<String>>,
+    node_non_lts: Option<BTreeSet<String>>,
     docker_template: crate::custom::DockerTemplates,
 }
 
@@ -704,6 +708,7 @@ fn prepared_policy(
         projected_defaults: false,
         node_pin_read_only: false,
         github_prereleases: BTreeMap::new(),
+        node_non_lts: None,
         docker_template: custom.docker(),
     };
     (prepared, custom)
@@ -1309,6 +1314,13 @@ fn plan_eligible(
         if github_prereleases.is_some() && !matches!(mode, Versioning::Semver) {
             return Err("unsupported observed GitHub versioning".into());
         }
+        let node_non_lts = prepared
+            .node_non_lts
+            .as_ref()
+            .filter(|_| lookup == node_index::KEY);
+        if node_non_lts.is_some() && !matches!(mode, Versioning::Semver) {
+            return Err("unsupported observed Node versioning".into());
+        }
         let node_mode = matches!(mode, Versioning::Node);
         let locked_node = if node_mode {
             if !prepared.node_pin_read_only
@@ -1867,12 +1879,14 @@ fn plan_eligible(
         // Renovate's getBucket returns "latest" before checking any finer
         // split flags. Keep one winner per declaration when every effective
         // policy requests that mode, even if their rendered names differ.
-        let node_context = if node_mode {
+        let node_context = if node_mode || node_non_lts.is_some() {
             let clock = time.ok_or("node pin requires trusted time")?;
             let current_label = current.to_string();
             Some((
                 clock.now,
                 versions.iter().any(|label| label == &current_label),
+                !current.pre.is_empty()
+                    || node_non_lts.is_some_and(|flags| flags.contains(&current_label)),
             ))
         } else {
             None
@@ -1897,8 +1911,9 @@ fn plan_eligible(
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
         if versions.len() >= 32
-            // Name-only maxima cannot see the source prerelease flag.
+            // Name-only maxima cannot see source prerelease or LTS flags.
             && github_prereleases.is_none()
+            && node_non_lts.is_none()
             && projection.is_none()
             && !cargo_requirement
             && !runner
@@ -2039,13 +2054,13 @@ fn plan_eligible(
             {
                 continue;
             }
-            if let Some((now, current_present)) = node_context
+            if let Some((now, current_present, current_unstable)) = node_context
                 && !crate::node_lts::candidate_allowed(
                     current.major,
                     current_present,
-                    !current.pre.is_empty(),
+                    current_unstable,
                     next.major,
-                    !next.pre.is_empty(),
+                    !next.pre.is_empty() || node_non_lts.is_some_and(|flags| flags.contains(raw)),
                     policy.ignore_unstable,
                     now,
                 )
@@ -2183,10 +2198,10 @@ fn plan_eligible(
             bucket.updates.push(Candidate {
                 group_single_updates: policy.group_single_updates,
                 dep,
-                next: if node_mode {
-                    // The virtual reviewed pin stage has already fixed the
-                    // current to the verified lock. The subsequent source
-                    // candidate is an exact preview, not a direct raw range edit.
+                next: if node_mode || node_non_lts.is_some() {
+                    // The staged lock preview and observed exact Node pins
+                    // both emit the normalized value, without a v prefix.
+                    // The former remains separate from a raw range edit.
                     next.to_string()
                 } else if let Some(range) = projection {
                     if range.needs_companion(&next) {

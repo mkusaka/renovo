@@ -1,43 +1,13 @@
 //! Ordinary offline GitHub release observations. Never contact GitHub.
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{
-    io::Write,
-    process::{Command, Output, Stdio},
-};
+#[path = "support/ordinary_literal_cli.rs"]
+mod cli;
+use cli::{invoke, single, success};
 
 const SOURCE: &[u8] = include_bytes!("../fixtures/github-release-literals.reference.json");
 const TF: &str = "github-releases:hashicorp/terraform";
 const NOW: u64 = 1_727_740_800;
-
-fn invoke(args: &[&str], request: &Value) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
-        .args(args)
-        .env_clear()
-        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|f| ("LLVM_PROFILE_FILE", f)))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&serde_json::to_vec(request).unwrap())
-        .unwrap();
-    child.wait_with_output().unwrap()
-}
-
-fn success(args: &[&str], request: &Value) -> Value {
-    let out = invoke(args, request);
-    assert!(
-        out.status.success() && out.stderr.is_empty(),
-        "{args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    serde_json::from_slice(&out.stdout).unwrap()
-}
 
 fn reference() -> Value {
     serde_json::from_slice(SOURCE).unwrap()
@@ -65,17 +35,6 @@ fn control(label: &str) -> Value {
         .position(|case| case["label"] == label)
         .unwrap();
     input(&cases[i], &source["observed"]["rows"][i])
-}
-
-fn single(request: &Value) -> Value {
-    let report = success(&["plan"], request);
-    assert_eq!(report["warnings"], json!([]));
-    let [group] = report["groups"].as_array().unwrap().as_slice() else {
-        panic!("expected one ready group: {report}")
-    };
-    assert_eq!(group["jobs"].as_array().unwrap().len(), 1);
-    assert_eq!(group["jobs"][0]["updates"].as_array().unwrap().len(), 1);
-    group.clone()
 }
 
 #[test]
