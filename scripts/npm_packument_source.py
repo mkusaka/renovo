@@ -1,7 +1,7 @@
 """Pinned ordinary npm package metadata, selection, local edit and fresh scan.
 
-The ordinary, wider and scoped bodies are historical archives. The
-package.json files, clock and HTTP cache-control header are controlled.
+All packuments are historical archives. The package.json files, clock
+and HTTP cache-control header are controlled.
 The worker executes only the pinned source modules, not a package manager,
 repository code, lock worker or network transport.
 """
@@ -12,6 +12,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
@@ -39,6 +40,9 @@ OWNER_FIXTURES = {
     "webpack": "f31ddd5d0ba64a3f76e384862afd65ad1d1d705e396fc7572c2e71d4bd32365a",
     "typescript": "eeccec1b532e1d1a61903ff6c146eacc597a25b26a40b3a52e7238c4298a65d1",
 }
+RANGE_FIXTURES = {**OWNER_FIXTURES, **SCOPED_FIXTURES}
+STABLE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
+SIMPLE = re.compile(r"[\^~]?" + STABLE.pattern)
 OWNER_COUNTS = Counter(q=4, coffeelint=5, next=5, vue=4, webpack=4, typescript=2)
 PREVIOUS = Path(__file__).resolve().parents[1] / "fixtures/npm-packument.reference.json"
 PREVIOUS_SHA = "3ad8895cf10b966b2979bcc30c0d5bc4266b99b5e6a0f83934d90fabe39b0df7"
@@ -77,6 +81,27 @@ SPECS = {
 SCOPED_SPECS = {
     **SPECS,
     "lib/util/url.ts": "a2f8c2440516e003b7c2b7f0466c7b1ec94d5e13d8efce427dc4b6b240a044cc",
+}
+RANGE_SPECS = {
+    **SCOPED_SPECS,
+    "lib/modules/manager/index.ts":
+        "2562f1c1b7e644b757eca6c89a5450f594c8e0f992a3756b3ef5013c1fd1e0d0",
+    "lib/modules/manager/npm/index.ts":
+        "eb77d7ca12e450e72c6153a69d7015c645b222ba0b15fd9d4d1dcff501026917",
+    "lib/modules/manager/npm/range.ts":
+        "bc2d1045fc20626af93cf26bb43f0b73039ff719db8fc431f868976eb3abbf28",
+    "lib/modules/versioning/npm/range.ts":
+        "673c2402680278f4ef008d0320ce4ebdb8fd880e481e78bcba6d9eec2cf2d39b",
+    "lib/modules/versioning/semver/common.ts":
+        "538109442dd42fbff8b89a23790729af23c164d17f35b1562b7082c0859e9023",
+    "lib/workers/repository/process/lookup/current.ts":
+        "9d90ef7dfac036e38954a18d0d0da77f8c1cb65280bedb2a03abd000419704b2",
+    "lib/workers/repository/process/lookup/generate.ts":
+        "4ab9a1224422dbcce147828c9ae43ec9bad6782c31d9072d9514b0bdefbf25bc",
+    "lib/workers/repository/process/lookup/range-strategy.ts":
+        "4ba03cae97579554f0fdf8d85a50a44e04449f1e342661db3dc3eb41fdefac5f",
+    "lib/workers/repository/process/lookup/update-type.ts":
+        "1d6343c80b9b95b220d5c05a07ec66dfeaab2ba6ba776d39c57138fa07699184",
 }
 NOW = int(datetime.fromisoformat("2017-07-06T00:00:00+00:00").timestamp())
 # With the source's 30 minute buffer the threshold is 23846618s.
@@ -164,6 +189,43 @@ def scoped_cases():
         yield dict(label=label, now=NOW + tick, config=config, manifest=manifest)
 
 
+def range_cases():
+    # Within each one-second pair, only the UTC clock moves. Both
+    # candidate ages include the default additional 30 minutes.
+    now = int(datetime.fromisoformat("2018-09-01T00:00:00+00:00").timestamp())
+    ts_age = "2790527 seconds"
+    webpack_age = "27504444 seconds"
+    for label, direct, dev, age, strategy, tick in (
+        ("caret-latest", {"q": "^1.4.0"}, {}, None, None, 0),
+        ("tilde-cross", {"q": "~1.2.0"}, {}, None, None, 0),
+        ("caret-above", {}, {"q": "^2.0.0"}, None, None, 0),
+        ("absent-floor-before", {"typescript": "^2.9.1"}, {}, ts_age, None, 0),
+        ("same-text-before", {}, {"webpack": "~3.7.0"}, webpack_age, None, 0),
+        ("mixed-replace",
+         {"vue": "^1.0.4", "typescript": "~2.9.0", "next": "^3.0.0"},
+         {"coffeelint": "~1.14.2", "q": "1.4.0", "webpack": "3.7.1"}, None, "replace", 0),
+        ("zero-caret", {SCOPED: "^0.0.34"}, {"coffeelint": "~1.15.1"}, None, "auto", 0),
+        ("zero-tilde", {SCOPED: "~0.0.34"}, {}, None, None, 0),
+        ("mixed-age",
+         {"q": "~1.2.0", "next": "^3.0.0", "webpack": "~3.7.0", "typescript": "^2.9.0"},
+         {"vue": "^1.0.3", "coffeelint": "~1.14.2", SCOPED: "^0.0.33"}, "45 days", None, 0),
+        ("absent-floor-after", {"typescript": "^2.9.1"}, {}, ts_age, None, 1),
+        ("same-text-after", {}, {"webpack": "~3.7.0"}, webpack_age, None, 1),
+    ):
+        doc = dict(name="demo", private=True)
+        if direct:
+            doc["dependencies"] = direct
+        if dev:
+            doc["devDependencies"] = dev
+        config = dict(groupName="ordinary npm requirements", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        if strategy:
+            config["rangeStrategy"] = strategy
+        manifest = json.dumps(doc, indent=2) + ("" if label == "mixed-replace" else "\n")
+        yield dict(label=label, now=now + tick, config=config, manifest=manifest)
+
+
 class Matrix(NamedTuple):
     fixtures: dict[str, str]
     widths: tuple[int, ...]
@@ -171,8 +233,12 @@ class Matrix(NamedTuple):
     manifests: Callable
 
 
-def matrix(owners, scoped):
-    require(not (owners and scoped))
+def matrix(owners, scoped, ranges=False):
+    require(sum((owners, scoped, ranges)) <= 1)
+    if ranges:
+        widths = (1, 1, 1, 1, 1, 6, 2, 1, 7, 1, 1)
+        counts = Counter({SCOPED: 3}, q=5, coffeelint=3, next=2, vue=2, webpack=4, typescript=4)
+        return Matrix(RANGE_FIXTURES, widths, counts, range_cases)
     if scoped:
         return Matrix(SCOPED_FIXTURES, (1, 1, 3, 2, 3, 1, 1),
                       Counter({SCOPED: 7, "q": 3, "coffeelint": 2}), scoped_cases)
@@ -181,9 +247,9 @@ def matrix(owners, scoped):
     return Matrix(FIXTURES, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
 
 
-def bodies(root, *, owners=False, scoped=False):
+def bodies(root, *, owners=False, scoped=False, ranges=False):
     result = {}
-    fixtures = matrix(owners, scoped).fixtures
+    fixtures = matrix(owners, scoped, ranges).fixtures
     for name, digest in fixtures.items():
         file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
@@ -198,8 +264,8 @@ def bodies(root, *, owners=False, scoped=False):
 
 
 def projection(body):
-    # Only the fields that determine selection for these unconstrained
-    # exact pins. Run the full source a second time to check this subset.
+    # Project fields used for selection. Run the full source a second
+    # time to check the projection rather than assume it is sufficient.
     versions = {version: {k: item[k] for k in ("name", "version", "deprecated") if k in item}
                 for version, item in body["versions"].items()}
     dates = {version: body["time"][version] for version in versions}
@@ -223,8 +289,10 @@ import {reset} from './lib/util/cache/memory/index.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
 import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
+import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/range-strategy.ts';
+import {api as npmVersioning} from './lib/modules/versioning/npm/index.ts';
 
-const {registry,header,packageFile,originals,compact,cases}=await json(process.stdin);
+const {registry,header,packageFile,originals,compact,cases,ranges}=await json(process.stdin);
 Settings.defaultZone='utc';
 mock.timers.enable({apis:['Date'],now:cases[0].now*1000});
 Settings.now=()=>Date.now();
@@ -234,7 +302,7 @@ const manager='npm', npm=getDatasourceFor('npm'), getReleases=npm.getReleases.bi
 const catalogs={},rows=[];
 let requests=0;
 
-async function queryPin(c,dep,bodies){
+async function queryDeclaration(c,dep,bodies){
   reset();
   normalizeDepNames(dep);
   const {depName,packageName,depType,datasource,currentValue}=dep;
@@ -265,6 +333,8 @@ async function queryPin(c,dep,bodies){
     {...dep,...c.config,manager,packageFile}));
   config.versioning??=getDefaultVersioning(datasource);
   const policy=await applyPackageRules(config,'pre-lookup');
+  const strategy=ranges?{configuredStrategy:policy.rangeStrategy,
+    effectiveStrategy:resolveRangeStrategy(policy)}:null;
   const {val,err}=(await lookupUpdates(policy)).unwrap();
   if(err||!val||val.skipReason||val.warnings.length||!query||!raw)
     throw Error('incomplete source lookup '+c.label+' '+packageName);
@@ -280,13 +350,18 @@ async function queryPin(c,dep,bodies){
     updates:val.updates.map(u=>({value:u.newValue,version:u.newVersion,kind:u.updateType,
       published:u.releaseTimestamp,pending:u.pendingChecks??false,waiting:u.pendingVersions??[],
       lockOnly:u.isLockfileUpdate??false}))};
+  if(ranges){
+    Object.assign(observed,strategy);
+    observed.currentSatisfies=npmVersioning.matches(observed.current,currentValue);
+    for(const u of observed.updates) u.targetSatisfies=npmVersioning.matches(u.version,u.value);
+  }
   return {dep,observed,ready:val.updates.filter(u=>!u.pendingChecks)};
 }
 
 async function scan(c,content,bodies){
   const items=[];
   const file=extractPackageJson(JSON.parse(content),packageFile);
-  for(const dep of file.deps) items.push(await queryPin(c,dep,bodies));
+  for(const dep of file.deps) items.push(await queryDeclaration(c,dep,bodies));
   return items;
 }
 
@@ -298,8 +373,8 @@ async function cycle(c,bodies) {
     if(ready.length>1) throw Error('multiple ready candidates '+c.label);
     if(!ready.length) continue;
     const {newVersion,newValue,isLockfileUpdate}=ready[0];
-    if(!newVersion||newValue!==newVersion||isLockfileUpdate)
-      throw Error('not a literal update '+c.label);
+    if(!newVersion||!newValue||(!ranges&&newValue!==newVersion)||isLockfileUpdate)
+      throw Error('not a direct manifest edit '+c.label);
     const before=after;
     after=updateDependency({fileContent:before,packageFile,upgrade:{...dep,newVersion,newValue}});
     if(typeof after!=='string'||after===before) throw Error('source update failed '+c.label);
@@ -337,20 +412,34 @@ def check_catalog(name, body, receipt):
     require(raw["releases"] == expected)
 
 
-def check_observation(obs, name, dep_type, current, body, fresh):
+def check_observation(obs, name, dep_type, current, body, fresh, *, strategy=None):
     require(obs["depName"] == obs["packageName"] == name and obs["depType"] == dep_type)
     require(obs["datasource"] == obs["versioning"] == "npm")
-    require(obs["current"] == obs["currentValue"] == current)
-    require(obs["currentTimestamp"] == body["time"][current])
+    require(obs["currentValue"] == current)
+    if strategy is not None:
+        require(obs["configuredStrategy"] == strategy and obs["currentSatisfies"] is True)
+        expected = "update-lockfile" if strategy == "auto" else strategy
+        require(obs["effectiveStrategy"] == expected)
+        require(SIMPLE.fullmatch(current) and STABLE.fullmatch(obs["current"]))
+    else:
+        require(obs["current"] == current)
+    require(obs["currentTimestamp"] == body["time"][obs["current"]])
     require(obs["respectLatest"] is True and obs["ignoreDeprecated"] is True)
     require(obs["ignoreUnstable"] is True and obs["minimumReleaseAgeBuffer"] == "30 minutes")
     ready = []
     for update in obs["updates"]:
         version = update["version"]
-        require(update["value"] == version and version in body["versions"] and version != current)
+        value = update["value"]
+        require(version in body["versions"] and version != obs["current"] and value != current)
         require(update["published"] == body["time"][version] and not update["lockOnly"])
+        if strategy is not None:
+            require(update["targetSatisfies"] is True and STABLE.fullmatch(version))
+        if strategy is not None and current.startswith(("^", "~")):
+            require(value.startswith(current[0]) and SIMPLE.fullmatch(value))
+        else:
+            require(value == version)
         if not update["pending"]:
-            ready.append(version)
+            ready.append(value)
     require(len(ready) <= (0 if fresh else 1))
     return ready
 
@@ -377,8 +466,8 @@ def owner_projection(data):
     return result
 
 
-def check(inputs, compact, report, *, owners=False, scoped=False):
-    expected = matrix(owners, scoped)
+def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False):
+    expected = matrix(owners, scoped, ranges)
     require(len(inputs) == len(report["rows"]) == len(expected.widths))
     require(tuple(len(row["first"]) for row in report["rows"]) == expected.widths)
     require(report["requests"] == 4 * sum(expected.widths))
@@ -388,6 +477,7 @@ def check(inputs, compact, report, *, owners=False, scoped=False):
     counts = Counter()
     for case, row in zip(inputs, report["rows"], strict=True):
         require(case["label"] == row["label"])
+        strategy = case["config"].get("rangeStrategy", "auto") if ranges else None
         text = case["manifest"]
         suffix = "\n" if text.endswith("\n") else ""
         doc = load(text)
@@ -398,28 +488,30 @@ def check(inputs, compact, report, *, owners=False, scoped=False):
         for index, ((dep_type, name), first, fresh) in enumerate(phases):
             counts[name] += 1
             target = doc[dep_type]
-            ready = check_observation(first, name, dep_type, target[name], compact[name], False)
+            ready = check_observation(first, name, dep_type, target[name], compact[name], False,
+                                      strategy=strategy)
             if ready:
                 target[name] = ready[0]
                 text = json.dumps(doc, indent=2) + suffix
                 edits.append(dict(depIndex=index, after=text))
-            check_observation(fresh, name, dep_type, target[name], compact[name], True)
+            check_observation(fresh, name, dep_type, target[name], compact[name], True,
+                              strategy=strategy)
         require(row["edits"] == edits and row["after"] == text)
     require(counts == expected.counts)
 
 
-def capture(root, node, *, owners=False, scoped=False):
+def capture(root, node, *, owners=False, scoped=False, ranges=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
-    specs = SCOPED_SPECS if scoped else SPECS
+    specs = RANGE_SPECS if ranges else (SCOPED_SPECS if scoped else SPECS)
     for path, digest in specs.items():
         require(sha((root / path).read_bytes()) == digest)
-    profile = matrix(owners, scoped)
-    originals = bodies(root, owners=owners, scoped=scoped)
+    profile = matrix(owners, scoped, ranges)
+    originals = bodies(root, owners=owners, scoped=scoped, ranges=ranges)
     compact = {key: projection(body) for key, body in originals.items()}
     inputs = list(profile.manifests())
     payload = dict(registry=REGISTRY, header=HEADER, packageFile=PACKAGE_FILE,
-                   originals=originals, compact=compact, cases=inputs)
+                   originals=originals, compact=compact, cases=inputs, ranges=ranges)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
         run = subprocess.run(
             [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
@@ -431,7 +523,7 @@ def capture(root, node, *, owners=False, scoped=False):
         raise ValueError(run.stderr.decode(errors="replace")[-1800:])
     report = load(run.stdout)
     try:
-        check(inputs, compact, report, owners=owners, scoped=scoped)
+        check(inputs, compact, report, owners=owners, scoped=scoped, ranges=ranges)
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(report)) from exc
     result = dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
@@ -439,18 +531,31 @@ def capture(root, node, *, owners=False, scoped=False):
                   synthetic_cache_control=HEADER, package_file=PACKAGE_FILE,
                   cases=inputs, observed=report,
                   live_registry=False, project_code=False, tool_execution=False, stage=False)
-    if not (owners or scoped):
+    if not (owners or scoped or ranges):
         return {**result, "packuments": compact}
     prior = PREVIOUS.read_bytes()
     require(sha(prior) == PREVIOUS_SHA)
     original = load(prior)["observed"]["catalogs"]
     require({k: report["catalogs"][k] for k in FIXTURES} == original)
-    result.update(schema=2, previous_sha256=PREVIOUS_SHA, deprecation_notices={
+    result.update(schema=3 if ranges else 2, previous_sha256=PREVIOUS_SHA, deprecation_notices={
         name: {v: item["deprecated"] for v, item in body["versions"].items()
                if "deprecated" in item}
         for name, body in compact.items()
     })
     require(owner_projection(result) == compact)
+    if ranges:
+        result["prior_catalogs"] = {
+            "npm-packument-owners.reference.json":
+                "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96",
+            "npm-packument-scoped.reference.json":
+                "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3",
+        }
+        earlier = {}
+        for filename, digest in result["prior_catalogs"].items():
+            raw = PREVIOUS.with_name(filename).read_bytes()
+            require(sha(raw) == digest)
+            earlier.update(load(raw)["observed"]["catalogs"])
+        require(earlier == report["catalogs"])
     return result
 
 
@@ -461,12 +566,13 @@ def main():
     profile = cli.add_mutually_exclusive_group()
     profile.add_argument("--owners", action="store_true", help="observe three to six direct pins")
     profile.add_argument("--scoped", action="store_true", help="observe the scoped archive")
+    profile.add_argument("--ranges", action="store_true", help="observe unlocked caret and tilde")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
     result = capture(args.reference_root.resolve(), args.node.resolve(),
-                     owners=args.owners, scoped=args.scoped)
+                     owners=args.owners, scoped=args.scoped, ranges=args.ranges)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)

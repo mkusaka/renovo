@@ -414,3 +414,23 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Unlocked caret and tilde requirements
+
+The optional `--ranges` comparison separates the declared requirement
+from the release it resolves to. It records the configured and effective
+npm strategy, resolved current and its date, selected release and date,
+and the actual text written by the source. A requirement's floor need
+not be a published version. An unchanged requirement is not proof that
+two raw release choices were the same.
+
+The eleven synthetic manifests contain 23 ordinary direct declarations
+from the same seven archives, including exact siblings, scoped names,
+major-zero releases and a case with no final newline. The synthetic
+clock is 2018-09-01T00:00:00Z. Two pairs advance it by one second:
+TypeScript has 3.0.1 but no 3.0.0; webpack published 3.8.0 and 3.8.1
+on the same day. The comparison checks the full response against its
+projected fields and performs a fresh lookup on the edited buffer.
+No lockfile, installation or registry access is involved.
+
+Range source verification is pending.
