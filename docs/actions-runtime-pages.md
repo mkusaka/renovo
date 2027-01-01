@@ -43,4 +43,37 @@ the action tag itself, the presence of a runtime in a published catalog,
 general YAML interpretation, lockfile-managed digests, runtime installation,
 publication or a real service connection.
 
-Source and native comparisons are pending.
+### Observed source output
+
+[Fixture and observations](../fixtures/actions-runtime-pages.reference.json)
+SHA-256 `72809ef793dc3e7d6eac2f6742038d9b3311a8ba85a67d45b88699bb67eb79d1`.
+Driver `f9c3a11799f155fbd42b4b6d7abd5fb06518dab104bd4b4fe1641707ce95bbac` ran on
+2027-01-01 at 03:12:24–03:12:31 UTC using pinned Renovate
+`f9ee0f07010bbb1d12c10a3119d24c4d916ff114` and Node 24.22.3.
+All 12 original lookup/edit/replan cases passed, using 24 in-memory
+release pages. The original worker changed the runtime pin only.
+The `@v5` action, surrounding quotes and comment were retained in every
+edited file. Nothing executed the YAML.
+
+| Runtime | Stable or prereleases allowed | Source prerelease excluded | First build too recent |
+| --- | --- | --- | --- |
+| Node | 20.0.2 | 20.0.1 | 20.0.1, then 20.0.2 pending |
+| Go | 1.23.3 | 1.23.2 | 1.23.2, then 1.23.3 pending |
+| Python | 3.11.6 | 3.11.5 | 3.11.5, then 3.11.6 pending |
+
+The order matters. The first Node build was `20.0.2-1`, followed by
+`20.0.2-2`. The first Go and Python builds instead had larger suffixes
+than their siblings. All three used the **first** build's status and
+publication time after stripping the suffix. Even a later unflagged,
+older copy did not overrule that status. The three age cases left
+exactly one pending update each; all 12 fresh lookups had zero ready
+updates. This matches the pinned datasource's extraction, stable version
+sort and duplicate removal before the worker filters updates.
+
+```sh
+python3 -B scripts/actions_runtime_pages_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --verify fixtures/actions-runtime-pages.reference.json
+```
+
+Native comparison is pending.

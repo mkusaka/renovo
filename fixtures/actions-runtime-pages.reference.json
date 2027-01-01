@@ -1,0 +1,2288 @@
+{
+  "adapter_fixture": {
+    "description": "description",
+    "id": 123,
+    "isDraft": false,
+    "isPrerelease": false,
+    "name": "name",
+    "releaseTimestamp": "2024-09-24",
+    "url": "https://example.com",
+    "version": "1.2.3"
+  },
+  "live_registry": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "now": 1727740800,
+  "observed": {
+    "pages": 24,
+    "rows": [
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.2' # retain\n",
+        "first": {
+          "currentVersion": "20.0.0",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.0",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "20.0.2",
+              "version": "20.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "node/stable",
+        "replan": {
+          "currentVersion": "20.0.2",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.2",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [],
+          "versioning": "node"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/node-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v20.0.5",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v20.0.5"
+              },
+              {
+                "gitRef": "20.0.4-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "20.0.4-rc"
+              },
+              {
+                "gitRef": "20.0.2-1",
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "20.0.2-1"
+              },
+              {
+                "gitRef": "20.0.2-2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.2-2"
+              },
+              {
+                "gitRef": "20.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.1"
+              },
+              {
+                "gitRef": "20.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "20.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/node-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.1' # retain\n",
+        "first": {
+          "currentVersion": "20.0.0",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.0",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "20.0.1",
+              "version": "20.0.1",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "node/source_prerelease",
+        "replan": {
+          "currentVersion": "20.0.1",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.1",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [],
+          "versioning": "node"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/node-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v20.0.5",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v20.0.5"
+              },
+              {
+                "gitRef": "20.0.4-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "20.0.4-rc"
+              },
+              {
+                "gitRef": "20.0.2-1",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "20.0.2-1"
+              },
+              {
+                "gitRef": "20.0.2-2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.2-2"
+              },
+              {
+                "gitRef": "20.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.1"
+              },
+              {
+                "gitRef": "20.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "20.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/node-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.2' # retain\n",
+        "first": {
+          "currentVersion": "20.0.0",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.0",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": false,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "20.0.2",
+              "version": "20.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "node/allow_prerelease",
+        "replan": {
+          "currentVersion": "20.0.2",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.2",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": false,
+          "updates": [],
+          "versioning": "node"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/node-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v20.0.5",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v20.0.5"
+              },
+              {
+                "gitRef": "20.0.4-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "20.0.4-rc"
+              },
+              {
+                "gitRef": "20.0.2-1",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "20.0.2-1"
+              },
+              {
+                "gitRef": "20.0.2-2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.2-2"
+              },
+              {
+                "gitRef": "20.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.1"
+              },
+              {
+                "gitRef": "20.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "20.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/node-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.1' # retain\n",
+        "first": {
+          "currentVersion": "20.0.0",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.0",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "20.0.1",
+              "version": "20.0.1",
+              "waiting": [
+                "20.0.2"
+              ]
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "node/young",
+        "replan": {
+          "currentVersion": "20.0.1",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-node",
+              "depType": "action",
+              "packageName": "actions/setup-node",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "20.0.1",
+              "datasource": "github-releases",
+              "depName": "node",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/node-versions",
+              "versioning": "node"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2024-09-30T00:00:00.000Z",
+              "value": "20.0.2",
+              "version": "20.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/node-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v20.0.5",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v20.0.5"
+              },
+              {
+                "gitRef": "20.0.4-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "20.0.4-rc"
+              },
+              {
+                "gitRef": "20.0.2-1",
+                "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                "version": "20.0.2-1"
+              },
+              {
+                "gitRef": "20.0.2-2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.2-2"
+              },
+              {
+                "gitRef": "20.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "20.0.1"
+              },
+              {
+                "gitRef": "20.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "20.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/node-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.3' # retain\n",
+        "first": {
+          "currentVersion": "1.23.1",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.1",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "1.23.3",
+              "version": "1.23.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "go/stable",
+        "replan": {
+          "currentVersion": "1.23.3",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.3",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/go-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v1.23.6",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v1.23.6"
+              },
+              {
+                "gitRef": "1.23.5-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "1.23.5-rc"
+              },
+              {
+                "gitRef": "1.23.3-123",
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "1.23.3-123"
+              },
+              {
+                "gitRef": "1.23.3-122",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.3-122"
+              },
+              {
+                "gitRef": "1.23.2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.2"
+              },
+              {
+                "gitRef": "1.23.1",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "1.23.1"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/go-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.2' # retain\n",
+        "first": {
+          "currentVersion": "1.23.1",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.1",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "1.23.2",
+              "version": "1.23.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "go/source_prerelease",
+        "replan": {
+          "currentVersion": "1.23.2",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.2",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/go-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v1.23.6",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v1.23.6"
+              },
+              {
+                "gitRef": "1.23.5-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "1.23.5-rc"
+              },
+              {
+                "gitRef": "1.23.3-123",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "1.23.3-123"
+              },
+              {
+                "gitRef": "1.23.3-122",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.3-122"
+              },
+              {
+                "gitRef": "1.23.2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.2"
+              },
+              {
+                "gitRef": "1.23.1",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "1.23.1"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/go-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.3' # retain\n",
+        "first": {
+          "currentVersion": "1.23.1",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.1",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": false,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "1.23.3",
+              "version": "1.23.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "go/allow_prerelease",
+        "replan": {
+          "currentVersion": "1.23.3",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.3",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": false,
+          "updates": [],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/go-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v1.23.6",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v1.23.6"
+              },
+              {
+                "gitRef": "1.23.5-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "1.23.5-rc"
+              },
+              {
+                "gitRef": "1.23.3-123",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "1.23.3-123"
+              },
+              {
+                "gitRef": "1.23.3-122",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.3-122"
+              },
+              {
+                "gitRef": "1.23.2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.2"
+              },
+              {
+                "gitRef": "1.23.1",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "1.23.1"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/go-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.2' # retain\n",
+        "first": {
+          "currentVersion": "1.23.1",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.1",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "1.23.2",
+              "version": "1.23.2",
+              "waiting": [
+                "1.23.3"
+              ]
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "go/young",
+        "replan": {
+          "currentVersion": "1.23.2",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-go",
+              "depType": "action",
+              "packageName": "actions/setup-go",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "1.23.2",
+              "datasource": "github-releases",
+              "depName": "go",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/go-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2024-09-30T00:00:00.000Z",
+              "value": "1.23.3",
+              "version": "1.23.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/go-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v1.23.6",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v1.23.6"
+              },
+              {
+                "gitRef": "1.23.5-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "1.23.5-rc"
+              },
+              {
+                "gitRef": "1.23.3-123",
+                "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                "version": "1.23.3-123"
+              },
+              {
+                "gitRef": "1.23.3-122",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.3-122"
+              },
+              {
+                "gitRef": "1.23.2",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "1.23.2"
+              },
+              {
+                "gitRef": "1.23.1",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "1.23.1"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/go-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.6' # retain\n",
+        "first": {
+          "currentVersion": "3.11.4",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.4",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "3.11.6",
+              "version": "3.11.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "python/stable",
+        "replan": {
+          "currentVersion": "3.11.6",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.6",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/python-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v3.11.9",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v3.11.9"
+              },
+              {
+                "gitRef": "3.11.8-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.11.8-rc"
+              },
+              {
+                "gitRef": "3.11.6-2",
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "3.11.6-2"
+              },
+              {
+                "gitRef": "3.11.6-1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.6-1"
+              },
+              {
+                "gitRef": "3.11.5",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.5"
+              },
+              {
+                "gitRef": "3.11.4",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "3.11.4"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/python-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.5' # retain\n",
+        "first": {
+          "currentVersion": "3.11.4",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.4",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "3.11.5",
+              "version": "3.11.5",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "python/source_prerelease",
+        "replan": {
+          "currentVersion": "3.11.5",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.5",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/python-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v3.11.9",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v3.11.9"
+              },
+              {
+                "gitRef": "3.11.8-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.11.8-rc"
+              },
+              {
+                "gitRef": "3.11.6-2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "3.11.6-2"
+              },
+              {
+                "gitRef": "3.11.6-1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.6-1"
+              },
+              {
+                "gitRef": "3.11.5",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.5"
+              },
+              {
+                "gitRef": "3.11.4",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "3.11.4"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/python-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.6' # retain\n",
+        "first": {
+          "currentVersion": "3.11.4",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.4",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": false,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "3.11.6",
+              "version": "3.11.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "python/allow_prerelease",
+        "replan": {
+          "currentVersion": "3.11.6",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.6",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": false,
+          "updates": [],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/python-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v3.11.9",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v3.11.9"
+              },
+              {
+                "gitRef": "3.11.8-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.11.8-rc"
+              },
+              {
+                "gitRef": "3.11.6-2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "3.11.6-2"
+              },
+              {
+                "gitRef": "3.11.6-1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.6-1"
+              },
+              {
+                "gitRef": "3.11.5",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.5"
+              },
+              {
+                "gitRef": "3.11.4",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "3.11.4"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/python-versions"
+          }
+        }
+      },
+      {
+        "edited": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.5' # retain\n",
+        "first": {
+          "currentVersion": "3.11.4",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.4",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "3.11.5",
+              "version": "3.11.5",
+              "waiting": [
+                "3.11.6"
+              ]
+            }
+          ],
+          "versioning": "npm"
+        },
+        "label": "python/young",
+        "replan": {
+          "currentVersion": "3.11.5",
+          "declarations": [
+            {
+              "currentValue": "v5",
+              "datasource": "github-tags",
+              "depName": "actions/setup-python",
+              "depType": "action",
+              "packageName": "actions/setup-python",
+              "versioning": "github-actions"
+            },
+            {
+              "currentValue": "3.11.5",
+              "datasource": "github-releases",
+              "depName": "python",
+              "depType": "uses-with",
+              "extractVersion": "^(?<version>\\d+\\.\\d+\\.\\d+)(-\\d+)?$",
+              "packageName": "actions/python-versions",
+              "versioning": "npm"
+            }
+          ],
+          "ignoreUnstable": true,
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2024-09-30T00:00:00.000Z",
+              "value": "3.11.6",
+              "version": "3.11.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "npm"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "actions/python-versions"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "v3.11.9",
+                "releaseTimestamp": "2024-09-29T00:00:00.000Z",
+                "version": "v3.11.9"
+              },
+              {
+                "gitRef": "3.11.8-rc",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.11.8-rc"
+              },
+              {
+                "gitRef": "3.11.6-2",
+                "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                "version": "3.11.6-2"
+              },
+              {
+                "gitRef": "3.11.6-1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.6-1"
+              },
+              {
+                "gitRef": "3.11.5",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "3.11.5"
+              },
+              {
+                "gitRef": "3.11.4",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "3.11.4"
+              }
+            ],
+            "sourceUrl": "https://github.com/actions/python-versions"
+          }
+        }
+      }
+    ]
+  },
+  "package_file": ".github/workflows/runtime.yml",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "sources_sha256": {
+    "lib/data/node-js-schedule.json": "50fe35a4df02398f741fdffbc666aceca323fcdb7f46d05af93145bf610d0049",
+    "lib/modules/datasource/common.ts": "2e6a3ca9fcf13001eeb1be92b8b75eb6da190d5cd9d3d444714ddc669d318c72",
+    "lib/modules/datasource/index.ts": "46d3257001a6197b097832ac08e94b9583991301cfbff4c643fad9000f909ed8",
+    "lib/modules/manager/github-actions/extract.spec.ts": "b513562dfbe9eeb8597e34dce338a2b51e6d0111f16d3817c5124c68cccf8ca1",
+    "lib/modules/manager/github-actions/known-actions/github-releases.ts": "093a41b3786d09d9c78338d6fbeee83091c7a6078b861cae6bb87b6487352d21",
+    "lib/modules/manager/github-actions/known-actions/utils.ts": "3d275a82a66050c7ef92354be7b49d9ee263b6bc628b1b79c0e833c82a1be269",
+    "lib/util/github/graphql/index.spec.ts": "7045b1df5649f91423463ca9c1399b8b263e0811faf1d53f09550f445bd4dba2",
+    "lib/util/github/graphql/query-adapters/releases-query-adapter.spec.ts": "2f160dd5477cd100cf12bd9151c16efa3cd4195e7a122e35cde06b064c9dbd86"
+  },
+  "stage": false,
+  "synthetic_cases": [
+    {
+      "config": {},
+      "label": "node/stable",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.0' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v20.0.5"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.4-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.3-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-1"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.0"
+        }
+      ],
+      "packageName": "actions/node-versions"
+    },
+    {
+      "config": {},
+      "label": "node/source_prerelease",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.0' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v20.0.5"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.4-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.3-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-1"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.0"
+        }
+      ],
+      "packageName": "actions/node-versions"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false
+      },
+      "label": "node/allow_prerelease",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.0' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v20.0.5"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.4-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.3-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-1"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.0"
+        }
+      ],
+      "packageName": "actions/node-versions"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "label": "node/young",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.0' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v20.0.5"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.4-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.3-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-30T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-1"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.2-2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "20.0.0"
+        }
+      ],
+      "packageName": "actions/node-versions"
+    },
+    {
+      "config": {},
+      "label": "go/stable",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.1' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v1.23.6"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.5-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.4-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-123"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-122"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.2"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.1"
+        }
+      ],
+      "packageName": "actions/go-versions"
+    },
+    {
+      "config": {},
+      "label": "go/source_prerelease",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.1' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v1.23.6"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.5-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.4-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-123"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-122"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.2"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.1"
+        }
+      ],
+      "packageName": "actions/go-versions"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false
+      },
+      "label": "go/allow_prerelease",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.1' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v1.23.6"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.5-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.4-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-123"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-122"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.2"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.1"
+        }
+      ],
+      "packageName": "actions/go-versions"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "label": "go/young",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.1' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v1.23.6"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.5-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.4-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-30T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-123"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.3-122"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.2"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "1.23.1"
+        }
+      ],
+      "packageName": "actions/go-versions"
+    },
+    {
+      "config": {},
+      "label": "python/stable",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.4' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.11.9"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.8-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.7-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-2"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-1"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.5"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.4"
+        }
+      ],
+      "packageName": "actions/python-versions"
+    },
+    {
+      "config": {},
+      "label": "python/source_prerelease",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.4' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.11.9"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.8-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.7-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-2"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-1"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.5"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.4"
+        }
+      ],
+      "packageName": "actions/python-versions"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false
+      },
+      "label": "python/allow_prerelease",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.4' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.11.9"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.8-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.7-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-2"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-1"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.5"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.4"
+        }
+      ],
+      "packageName": "actions/python-versions"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "label": "python/young",
+      "manifest": "jobs:\n  test:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11.4' # retain\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 128,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-29T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.11.9"
+        },
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.8-rc"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.7-10"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-30T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-2"
+        },
+        {
+          "description": "description",
+          "id": 120,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.6-1"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.5"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.11.4"
+        }
+      ],
+      "packageName": "actions/python-versions"
+    }
+  ],
+  "tag_lookup": false,
+  "workflow_execution": false
+}
