@@ -1,0 +1,1384 @@
+{
+  "cases": [
+    {
+      "config": {
+        "groupName": "tool versions",
+        "separateMajorMinor": false
+      },
+      "label": "stable",
+      "manifest": "# Tools\nnodejs 14.15.0 # Node.js\nterraform   1.3.3\nterragrunt 0.43.2 # \u5171\u6709\n",
+      "pages": {
+        "gruntwork-io/terragrunt": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "0.43.6"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.5"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.4"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.3"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.2"
+          }
+        ],
+        "hashicorp/terraform": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "1.3.7"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.6"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.5"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.4"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.3"
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "groupName": "tool versions",
+        "separateMajorMinor": false
+      },
+      "label": "mixed",
+      "manifest": "# Tools\nterraform   1.3.3\nterragrunt 0.43.2 # \u5171\u6709\nnodejs 16.0.0 # Node.js",
+      "pages": {
+        "gruntwork-io/terragrunt": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "0.43.6"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.5"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.4"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.3"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.2"
+          }
+        ],
+        "hashicorp/terraform": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "1.3.7"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.6"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": true,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.5"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.4"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.3"
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "groupName": "tool versions",
+        "ignoreUnstable": false,
+        "separateMajorMinor": false
+      },
+      "label": "allow",
+      "manifest": "# Tools\nterragrunt 0.43.2 # \u5171\u6709\nnodejs 14.15.0 # Node.js\nterraform   1.3.3\n",
+      "pages": {
+        "gruntwork-io/terragrunt": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "0.43.6"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.5"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": true,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.4"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.3"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.2"
+          }
+        ],
+        "hashicorp/terraform": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "1.3.7"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.6"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": true,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.5"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.4"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.3"
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "groupName": "tool versions",
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes",
+        "separateMajorMinor": false
+      },
+      "label": "age",
+      "manifest": "# Tools\nnodejs 14.15.0 # Node.js\nterragrunt 0.43.2 # \u5171\u6709\nterraform   1.3.3\n",
+      "pages": {
+        "gruntwork-io/terragrunt": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "0.43.6"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.5"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-30T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.4"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.3"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v0.43.2"
+          }
+        ],
+        "hashicorp/terraform": [
+          {
+            "description": "description",
+            "id": 127,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-28T00:00:00Z",
+            "url": "https://example.com",
+            "version": "1.3.7"
+          },
+          {
+            "description": "description",
+            "id": 126,
+            "isDraft": true,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-27T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.6"
+          },
+          {
+            "description": "description",
+            "id": 125,
+            "isDraft": false,
+            "isPrerelease": true,
+            "name": "name",
+            "releaseTimestamp": "2024-09-26T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.5"
+          },
+          {
+            "description": "description",
+            "id": 124,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-25T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.4"
+          },
+          {
+            "description": "description",
+            "id": 123,
+            "isDraft": false,
+            "isPrerelease": false,
+            "name": "name",
+            "releaseTimestamp": "2024-09-24T00:00:00Z",
+            "url": "https://example.com",
+            "version": "v1.3.3"
+          }
+        ]
+      }
+    }
+  ],
+  "live_registry": false,
+  "node_index": {
+    "body": "[\n  {\n    \"version\": \"v16.9.0\",\n    \"date\": \"2021-09-07\",\n    \"files\": [\n      \"aix-ppc64\",\n      \"headers\"\n    ],\n    \"npm\": \"7.21.1\",\n    \"v8\": \"9.3.345.16\",\n    \"uv\": \"1.42.0\",\n    \"zlib\": \"1.2.11\",\n    \"openssl\": \"1.1.1l+quic\",\n    \"modules\": \"93\",\n    \"lts\": false,\n    \"security\": false\n  },\n  {\n    \"version\": \"v16.0.0\",\n    \"files\": [\n      \"aix-ppc64\",\n      \"headers\"\n    ],\n    \"npm\": \"7.10.0\",\n    \"v8\": \"9.0.257.17\",\n    \"uv\": \"1.41.0\",\n    \"zlib\": \"1.2.11\",\n    \"openssl\": \"1.1.1k+quic\",\n    \"modules\": \"93\",\n    \"lts\": false,\n    \"security\": false\n  },\n  {\n    \"version\": \"v14.17.6\",\n    \"date\": \"2021-08-30\",\n    \"files\": [\n      \"aix-ppc64\",\n      \"headers\"\n    ],\n    \"npm\": \"6.14.15\",\n    \"v8\": \"8.4.371.23\",\n    \"uv\": \"1.41.0\",\n    \"zlib\": \"1.2.11\",\n    \"openssl\": \"1.1.1l\",\n    \"modules\": \"83\",\n    \"lts\": \"Fermium\",\n    \"security\": true\n  },\n  {\n    \"version\": \"v14.15.0\",\n    \"date\": \"2020-10-27\",\n    \"files\": [\n      \"aix-ppc64\",\n      \"headers\"\n    ],\n    \"npm\": \"6.14.8\",\n    \"v8\": \"8.4.371.19\",\n    \"uv\": \"1.40.0\",\n    \"zlib\": \"1.2.11\",\n    \"openssl\": \"1.1.1g\",\n    \"modules\": \"83\",\n    \"lts\": \"Fermium\",\n    \"security\": false\n  },\n  {\n    \"version\": \"v14.14.0\",\n    \"date\": \"2020-10-15\",\n    \"files\": [\n      \"aix-ppc64\",\n      \"headers\"\n    ],\n    \"npm\": \"6.14.8\",\n    \"v8\": \"8.4.371.19\",\n    \"uv\": \"1.40.0\",\n    \"zlib\": \"1.2.11\",\n    \"openssl\": \"1.1.1g\",\n    \"modules\": \"83\",\n    \"lts\": false,\n    \"security\": false\n  },\n  {\n    \"version\": \"v14.0.0\",\n    \"date\": \"2020-04-21\",\n    \"files\": [\n      \"aix-ppc64\",\n      \"headers\"\n    ],\n    \"npm\": \"6.14.4\",\n    \"v8\": \"8.1.307.30\",\n    \"uv\": \"1.37.0\",\n    \"zlib\": \"1.2.11\",\n    \"openssl\": \"1.1.1f\",\n    \"modules\": \"83\",\n    \"lts\": false,\n    \"security\": false\n  }\n]\n",
+    "registry_url": "https://nodejs.org/dist"
+  },
+  "node_reference_sha256": "b3613531acbd93f8f8b0fdc774b84879be9310fdb6c00153f1668f0e2b9fd376",
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "now": 1727740800,
+  "observed": {
+    "pages": 24,
+    "rows": [
+      {
+        "edits": [
+          "# Tools\nnodejs 14.17.6 # Node.js\nterraform   1.3.3\nterragrunt 0.43.2 # \u5171\u6709\n",
+          "# Tools\nnodejs 14.17.6 # Node.js\nterraform   1.3.5\nterragrunt 0.43.2 # \u5171\u6709\n",
+          "# Tools\nnodejs 14.17.6 # Node.js\nterraform   1.3.5\nterragrunt 0.43.4 # \u5171\u6709\n"
+        ],
+        "first": [
+          {
+            "currentValue": "14.15.0",
+            "currentVersion": "v14.15.0",
+            "datasource": "node-version",
+            "depIndex": 0,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": true,
+            "packageName": "node",
+            "updates": [
+              {
+                "kind": "minor",
+                "pending": false,
+                "published": "2021-08-30T00:00:00.000Z",
+                "value": "14.17.6",
+                "version": "v14.17.6",
+                "waiting": []
+              }
+            ],
+            "versioning": "node"
+          },
+          {
+            "currentValue": "1.3.3",
+            "currentVersion": "1.3.3",
+            "datasource": "github-releases",
+            "depIndex": 1,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "hashicorp/terraform",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-26T00:00:00.000Z",
+                "value": "1.3.5",
+                "version": "1.3.5",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "0.43.2",
+            "currentVersion": "0.43.2",
+            "datasource": "github-releases",
+            "depIndex": 2,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-26T00:00:00.000Z",
+                "value": "0.43.4",
+                "version": "0.43.4",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          }
+        ],
+        "label": "stable",
+        "replan": [
+          {
+            "currentValue": "14.17.6",
+            "currentVersion": "v14.17.6",
+            "datasource": "node-version",
+            "depIndex": 0,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": true,
+            "packageName": "node",
+            "updates": [],
+            "versioning": "node"
+          },
+          {
+            "currentValue": "1.3.5",
+            "currentVersion": "1.3.5",
+            "datasource": "github-releases",
+            "depIndex": 1,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "hashicorp/terraform",
+            "updates": [],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "0.43.4",
+            "currentVersion": "0.43.4",
+            "datasource": "github-releases",
+            "depIndex": 2,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [],
+            "versioning": "semver-coerced"
+          }
+        ],
+        "source": {
+          "gruntwork-io/terragrunt": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "gruntwork-io/terragrunt"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "0.43.6",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "0.43.6"
+                },
+                {
+                  "gitRef": "v0.43.4",
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v0.43.4"
+                },
+                {
+                  "gitRef": "v0.43.3",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v0.43.3"
+                },
+                {
+                  "gitRef": "v0.43.2",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v0.43.2"
+                }
+              ],
+              "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+            }
+          },
+          "hashicorp/terraform": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "hashicorp/terraform"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "1.3.7",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "1.3.7"
+                },
+                {
+                  "gitRef": "v1.3.5",
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v1.3.5"
+                },
+                {
+                  "gitRef": "v1.3.4",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v1.3.4"
+                },
+                {
+                  "gitRef": "v1.3.3",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v1.3.3"
+                }
+              ],
+              "sourceUrl": "https://github.com/hashicorp/terraform"
+            }
+          },
+          "node": {
+            "query": {
+              "packageName": "node",
+              "url": "https://nodejs.org/dist/index.json"
+            },
+            "raw": {
+              "homepage": "https://nodejs.org",
+              "registryUrl": "https://nodejs.org/dist",
+              "releases": [
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+                  "version": "v16.9.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": null,
+                  "version": "v16.0.0"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+                  "version": "v14.17.6"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+                  "version": "v14.15.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+                  "version": "v14.14.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+                  "version": "v14.0.0"
+                }
+              ],
+              "sourceUrl": "https://github.com/nodejs/node"
+            }
+          }
+        }
+      },
+      {
+        "edits": [
+          "# Tools\nterraform   1.3.4\nterragrunt 0.43.2 # \u5171\u6709\nnodejs 16.0.0 # Node.js",
+          "# Tools\nterraform   1.3.4\nterragrunt 0.43.4 # \u5171\u6709\nnodejs 16.0.0 # Node.js",
+          "# Tools\nterraform   1.3.4\nterragrunt 0.43.4 # \u5171\u6709\nnodejs 16.9.0 # Node.js"
+        ],
+        "first": [
+          {
+            "currentValue": "1.3.3",
+            "currentVersion": "1.3.3",
+            "datasource": "github-releases",
+            "depIndex": 0,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "hashicorp/terraform",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-25T00:00:00.000Z",
+                "value": "1.3.4",
+                "version": "1.3.4",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "0.43.2",
+            "currentVersion": "0.43.2",
+            "datasource": "github-releases",
+            "depIndex": 1,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-26T00:00:00.000Z",
+                "value": "0.43.4",
+                "version": "0.43.4",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "16.0.0",
+            "currentVersion": "v16.0.0",
+            "datasource": "node-version",
+            "depIndex": 2,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": true,
+            "packageName": "node",
+            "updates": [
+              {
+                "kind": "minor",
+                "pending": false,
+                "published": "2021-09-07T00:00:00.000Z",
+                "value": "16.9.0",
+                "version": "v16.9.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "node"
+          }
+        ],
+        "label": "mixed",
+        "replan": [
+          {
+            "currentValue": "1.3.4",
+            "currentVersion": "1.3.4",
+            "datasource": "github-releases",
+            "depIndex": 0,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "hashicorp/terraform",
+            "updates": [],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "0.43.4",
+            "currentVersion": "0.43.4",
+            "datasource": "github-releases",
+            "depIndex": 1,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "16.9.0",
+            "currentVersion": "v16.9.0",
+            "datasource": "node-version",
+            "depIndex": 2,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": true,
+            "packageName": "node",
+            "updates": [],
+            "versioning": "node"
+          }
+        ],
+        "source": {
+          "gruntwork-io/terragrunt": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "gruntwork-io/terragrunt"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "0.43.6",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "0.43.6"
+                },
+                {
+                  "gitRef": "v0.43.4",
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v0.43.4"
+                },
+                {
+                  "gitRef": "v0.43.3",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v0.43.3"
+                },
+                {
+                  "gitRef": "v0.43.2",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v0.43.2"
+                }
+              ],
+              "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+            }
+          },
+          "hashicorp/terraform": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "hashicorp/terraform"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "1.3.7",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "1.3.7"
+                },
+                {
+                  "gitRef": "v1.3.5",
+                  "isStable": false,
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v1.3.5"
+                },
+                {
+                  "gitRef": "v1.3.4",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v1.3.4"
+                },
+                {
+                  "gitRef": "v1.3.3",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v1.3.3"
+                }
+              ],
+              "sourceUrl": "https://github.com/hashicorp/terraform"
+            }
+          },
+          "node": {
+            "query": {
+              "packageName": "node",
+              "url": "https://nodejs.org/dist/index.json"
+            },
+            "raw": {
+              "homepage": "https://nodejs.org",
+              "registryUrl": "https://nodejs.org/dist",
+              "releases": [
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+                  "version": "v16.9.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": null,
+                  "version": "v16.0.0"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+                  "version": "v14.17.6"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+                  "version": "v14.15.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+                  "version": "v14.14.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+                  "version": "v14.0.0"
+                }
+              ],
+              "sourceUrl": "https://github.com/nodejs/node"
+            }
+          }
+        }
+      },
+      {
+        "edits": [
+          "# Tools\nterragrunt 0.43.4 # \u5171\u6709\nnodejs 14.15.0 # Node.js\nterraform   1.3.3\n",
+          "# Tools\nterragrunt 0.43.4 # \u5171\u6709\nnodejs 16.9.0 # Node.js\nterraform   1.3.3\n",
+          "# Tools\nterragrunt 0.43.4 # \u5171\u6709\nnodejs 16.9.0 # Node.js\nterraform   1.3.5\n"
+        ],
+        "first": [
+          {
+            "currentValue": "0.43.2",
+            "currentVersion": "0.43.2",
+            "datasource": "github-releases",
+            "depIndex": 0,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": false,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-26T00:00:00.000Z",
+                "value": "0.43.4",
+                "version": "0.43.4",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "14.15.0",
+            "currentVersion": "v14.15.0",
+            "datasource": "node-version",
+            "depIndex": 1,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": false,
+            "packageName": "node",
+            "updates": [
+              {
+                "kind": "major",
+                "pending": false,
+                "published": "2021-09-07T00:00:00.000Z",
+                "value": "16.9.0",
+                "version": "v16.9.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "node"
+          },
+          {
+            "currentValue": "1.3.3",
+            "currentVersion": "1.3.3",
+            "datasource": "github-releases",
+            "depIndex": 2,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": false,
+            "packageName": "hashicorp/terraform",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-26T00:00:00.000Z",
+                "value": "1.3.5",
+                "version": "1.3.5",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          }
+        ],
+        "label": "allow",
+        "replan": [
+          {
+            "currentValue": "0.43.4",
+            "currentVersion": "0.43.4",
+            "datasource": "github-releases",
+            "depIndex": 0,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": false,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "16.9.0",
+            "currentVersion": "v16.9.0",
+            "datasource": "node-version",
+            "depIndex": 1,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": false,
+            "packageName": "node",
+            "updates": [],
+            "versioning": "node"
+          },
+          {
+            "currentValue": "1.3.5",
+            "currentVersion": "1.3.5",
+            "datasource": "github-releases",
+            "depIndex": 2,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": false,
+            "packageName": "hashicorp/terraform",
+            "updates": [],
+            "versioning": "semver-coerced"
+          }
+        ],
+        "source": {
+          "gruntwork-io/terragrunt": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "gruntwork-io/terragrunt"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "0.43.6",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "0.43.6"
+                },
+                {
+                  "gitRef": "v0.43.4",
+                  "isStable": false,
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v0.43.4"
+                },
+                {
+                  "gitRef": "v0.43.3",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v0.43.3"
+                },
+                {
+                  "gitRef": "v0.43.2",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v0.43.2"
+                }
+              ],
+              "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+            }
+          },
+          "hashicorp/terraform": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "hashicorp/terraform"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "1.3.7",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "1.3.7"
+                },
+                {
+                  "gitRef": "v1.3.5",
+                  "isStable": false,
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v1.3.5"
+                },
+                {
+                  "gitRef": "v1.3.4",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v1.3.4"
+                },
+                {
+                  "gitRef": "v1.3.3",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v1.3.3"
+                }
+              ],
+              "sourceUrl": "https://github.com/hashicorp/terraform"
+            }
+          },
+          "node": {
+            "query": {
+              "packageName": "node",
+              "url": "https://nodejs.org/dist/index.json"
+            },
+            "raw": {
+              "homepage": "https://nodejs.org",
+              "registryUrl": "https://nodejs.org/dist",
+              "releases": [
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+                  "version": "v16.9.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": null,
+                  "version": "v16.0.0"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+                  "version": "v14.17.6"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+                  "version": "v14.15.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+                  "version": "v14.14.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+                  "version": "v14.0.0"
+                }
+              ],
+              "sourceUrl": "https://github.com/nodejs/node"
+            }
+          }
+        }
+      },
+      {
+        "edits": [
+          "# Tools\nnodejs 14.17.6 # Node.js\nterragrunt 0.43.2 # \u5171\u6709\nterraform   1.3.3\n",
+          "# Tools\nnodejs 14.17.6 # Node.js\nterragrunt 0.43.3 # \u5171\u6709\nterraform   1.3.3\n",
+          "# Tools\nnodejs 14.17.6 # Node.js\nterragrunt 0.43.3 # \u5171\u6709\nterraform   1.3.4\n"
+        ],
+        "first": [
+          {
+            "currentValue": "14.15.0",
+            "currentVersion": "v14.15.0",
+            "datasource": "node-version",
+            "depIndex": 0,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": true,
+            "packageName": "node",
+            "updates": [
+              {
+                "kind": "minor",
+                "pending": false,
+                "published": "2021-08-30T00:00:00.000Z",
+                "value": "14.17.6",
+                "version": "v14.17.6",
+                "waiting": []
+              }
+            ],
+            "versioning": "node"
+          },
+          {
+            "currentValue": "0.43.2",
+            "currentVersion": "0.43.2",
+            "datasource": "github-releases",
+            "depIndex": 1,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-25T00:00:00.000Z",
+                "value": "0.43.3",
+                "version": "0.43.3",
+                "waiting": [
+                  "0.43.4"
+                ]
+              }
+            ],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "1.3.3",
+            "currentVersion": "1.3.3",
+            "datasource": "github-releases",
+            "depIndex": 2,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "hashicorp/terraform",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2024-09-25T00:00:00.000Z",
+                "value": "1.3.4",
+                "version": "1.3.4",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          }
+        ],
+        "label": "age",
+        "replan": [
+          {
+            "currentValue": "14.17.6",
+            "currentVersion": "v14.17.6",
+            "datasource": "node-version",
+            "depIndex": 0,
+            "depName": "node",
+            "extractVersion": null,
+            "ignoreUnstable": true,
+            "packageName": "node",
+            "updates": [],
+            "versioning": "node"
+          },
+          {
+            "currentValue": "0.43.3",
+            "currentVersion": "0.43.3",
+            "datasource": "github-releases",
+            "depIndex": 1,
+            "depName": "terragrunt",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "gruntwork-io/terragrunt",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2024-09-30T00:00:00.000Z",
+                "value": "0.43.4",
+                "version": "0.43.4",
+                "waiting": []
+              }
+            ],
+            "versioning": "semver-coerced"
+          },
+          {
+            "currentValue": "1.3.4",
+            "currentVersion": "1.3.4",
+            "datasource": "github-releases",
+            "depIndex": 2,
+            "depName": "terraform",
+            "extractVersion": "^v(?<version>\\S+)",
+            "ignoreUnstable": true,
+            "packageName": "hashicorp/terraform",
+            "updates": [],
+            "versioning": "semver-coerced"
+          }
+        ],
+        "source": {
+          "gruntwork-io/terragrunt": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "gruntwork-io/terragrunt"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "0.43.6",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "0.43.6"
+                },
+                {
+                  "gitRef": "v0.43.4",
+                  "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                  "version": "v0.43.4"
+                },
+                {
+                  "gitRef": "v0.43.3",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v0.43.3"
+                },
+                {
+                  "gitRef": "v0.43.2",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v0.43.2"
+                }
+              ],
+              "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+            }
+          },
+          "hashicorp/terraform": {
+            "query": {
+              "count": 100,
+              "cursor": null,
+              "packageName": "hashicorp/terraform"
+            },
+            "raw": {
+              "releases": [
+                {
+                  "gitRef": "1.3.7",
+                  "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                  "version": "1.3.7"
+                },
+                {
+                  "gitRef": "v1.3.5",
+                  "isStable": false,
+                  "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                  "version": "v1.3.5"
+                },
+                {
+                  "gitRef": "v1.3.4",
+                  "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                  "version": "v1.3.4"
+                },
+                {
+                  "gitRef": "v1.3.3",
+                  "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                  "version": "v1.3.3"
+                }
+              ],
+              "sourceUrl": "https://github.com/hashicorp/terraform"
+            }
+          },
+          "node": {
+            "query": {
+              "packageName": "node",
+              "url": "https://nodejs.org/dist/index.json"
+            },
+            "raw": {
+              "homepage": "https://nodejs.org",
+              "registryUrl": "https://nodejs.org/dist",
+              "releases": [
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+                  "version": "v16.9.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": null,
+                  "version": "v16.0.0"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+                  "version": "v14.17.6"
+                },
+                {
+                  "isStable": true,
+                  "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+                  "version": "v14.15.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+                  "version": "v14.14.0"
+                },
+                {
+                  "isStable": false,
+                  "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+                  "version": "v14.0.0"
+                }
+              ],
+              "sourceUrl": "https://github.com/nodejs/node"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "package_file": ".tool-versions",
+  "project_code": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "synthetic_github_pages": true,
+  "tool_execution": false,
+  "upstream_specs_sha256": {
+    "lib/modules/datasource/node-version/__fixtures__/index.json": "43eb79526e33d0ccd4ea9cea04a2d6436278d50c13e69a95289dc96b3631489f",
+    "lib/modules/manager/asdf/extract.spec.ts": "32f7a942aea8dffd46a380ecfdbfa8967713d8ec0e0992ff902df778bedf79ff",
+    "lib/modules/manager/asdf/upgradeable-tooling.ts": "4616549a391b62d2cc14d5f92a8879fdfe33b0ebe248396b632c3217bdcfaa01",
+    "lib/util/github/graphql/query-adapters/releases-query-adapter.spec.ts": "2f160dd5477cd100cf12bd9151c16efa3cd4195e7a122e35cde06b064c9dbd86"
+  }
+}

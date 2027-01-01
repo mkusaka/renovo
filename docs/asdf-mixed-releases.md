@@ -47,4 +47,33 @@ versions for one tool and unobserved sibling declarations are outside
 this scope. No asdf command, tool installation, project execution,
 network operation, Git or branch mutation is part of the replay.
 
-Source and native verification are pending.
+## Pinned source observations
+
+[Source record](../fixtures/asdf-mixed-releases.reference.json)
+SHA-256 `568705952d864b80a3f257827e17d9b344d1665c1337660cf102d7700ce8c143`.
+Driver `be4e6f7c51bd0ddfd71ce23849dc2d916d8bce1976a669e26beb2672903d9d0c`,
+Node 24.22.3, 2027-01-01 04:11:23–04:11:32 UTC.
+
+| Profile | Node | Terraform | Terragrunt | Fresh lookup after all three edits |
+| --- | --- | --- | --- | --- |
+| Stable | 14.17.6 | 1.3.5 | 0.43.4 | None |
+| Mixed | 16.9.0 | 1.3.4 | 0.43.4 | None |
+| Allow unstable | 16.9.0 | 1.3.5 | 0.43.4 | None |
+| Age | 14.17.6 | 1.3.4 | 0.43.3 | 0.43.4 pending for Terragrunt only |
+
+All 12 observed edits changed only the intended pin, including the
+case without a final newline. There were eight Node index reads and
+sixteen GitHub page reads, all supplied in memory. The four final
+manifests had no ready updates. The asdf plugin's Node comparator
+returned `v`-prefixed registry versions but unprefixed file values.
+Both infrastructure tools used `semver-coerced` with the leading
+`v` stripped by the upstream extractor. This is evidence for canonical
+numeric triples, not all spellings accepted by that comparator.
+
+```sh
+python3 -B scripts/asdf_mixed_releases_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --verify fixtures/asdf-mixed-releases.reference.json
+```
+
+Native verification is pending.
