@@ -233,4 +233,53 @@ python3 -B scripts/npm_packument_native.py --owners \
   --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Wider native verification is pending.
+### Wider native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-057efe7b-npm-owners.json)
+SHA-256 `37c72def64621fc495d2a9ee08f744910dffd8782ed8bac3ca395e3dbf182771`.
+
+With complete archives and again with only the selection fields,
+the CLI matched all 5 manifests: 24 declarations, 15 edits, and
+3 held candidates with no ready work left on a fresh scan. Each
+form used 36 commands: five initial plans, four patches, five fresh
+plans and 11 intermediate plan/patch pairs. Each partial edit left
+precisely the remaining owners and converged to the same final bytes.
+The largest initial full-body input used 6,621,117 bytes. These observations
+cover version selection and file contents, not pending UI parity.
+
+The old label-only decisions differed from the supplied observations
+in 3 of the five manifests. Both executables agreed with each other
+on all 15 pairs of label-only commands and six inventory pairs.
+The earlier one- and two-owner runs matched in 82 additional pairs:
+27 compact, 27 original, 26 label-only and two inventory. The earlier
+GitHub release, Node, setup-action, asdf and PyPI comparisons matched
+in 396 more pairs. Including the three commands from the earlier
+worked example, these checks used 1,073 CLI invocations. They do not measure speed.
+
+* Candidate `057efe7b18ad82b87f76e1eb53fd5fae1b835619d8d812753c4dc06872363214`
+  (source tree `63f9c444f0561792d896b2732972405103cef38471183f4e3430f7a4550bb1d0`),
+  debug CLI SHA-256 `2f463fcf5b5f8ca2b3cef36496e3b07f13c92bc56cc0c4c985734f9f92a10770`,
+  gzip archive `fec34f70513bf4429b6a15f770b1e05549cc87c1ce767bc221535aac4ef8f838`.
+* Baseline `a1657f13d0030bc63492f9143e7f8c8a4a639d2c7b663bc0b7c708ca610d9b02`
+  (source tree `9c829dc8ca9d3454b5201ea912802182f50fd752fcb4205c6f78192e327013a9`),
+  optimized CLI SHA-256 `84762ca786ee4d84316c7d5fbfdba89b2159cfc71b28b203bd620c6769c078b6`,
+  gzip archive `1d91b5c3f1a91cbc3a11b6820a6e181d5662d4ff98285240cc8042f27cb97675`.
+* The candidate was restored byte for byte and rechecked after
+  compiler cleanup. The baseline matched its recorded build digest.
+  Native gate 2027-01-01T09:19:15Z to 2027-01-01T09:25:55Z.
+
+Stable Rust 1.101.0, mold, one build job, debug symbols and incremental
+compilation disabled. Formatting, 58 tests in ten selected suites (none
+skipped), and strict all-target Clippy passed. A native-only check also
+disabled three devDependencies and matched the first three source
+edits without altering those disabled declarations.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test npm_packument --test pypi_project --test planner_current_age \
+  --test planner_python_types --test planner_manager_age --test provider_matrix \
+  --test asdf_mixed_releases --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
