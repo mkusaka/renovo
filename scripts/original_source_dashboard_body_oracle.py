@@ -125,10 +125,13 @@ const first=textBetween("  issueBody += getBranchesListMd(\n    config,\n    bra
 const rest=textBetween("  const otherRes = [","  // add CVE section");
 const depCollect=textBetween("  // Check packageFiles for any deprecations or replacements","  const hasBranches =");
 const depRender=textBetween("  if (hasDeprecationsOrReplacements) {","  if (config.dependencyDashboard?.reportAbandonment)");
-const compile=body=>stripTypeScriptTypes(body,{mode:'transform'});
-const ordinaryBranches=new Function('config','branches',compile(helpers+'\n let issueBody=""; const hasBranches=branches.length>0;\n'+first+rest+'\n return issueBody;'));
-const ordinaryDeprecations=new Function('packageFiles','isNonEmptyObject','replacementAlreadyExists','emojify',
- compile(helpers+'\n let issueBody="";\n'+depCollect+depRender+'\n return issueBody;'));
+const compile=(args,body)=>{
+ const code=stripTypeScriptTypes('function render('+args+'){\n'+body+'\n}',{mode:'transform'});
+ return new Function(code+'\n; return render;')();
+};
+const ordinaryBranches=compile('config,branches',helpers+'\n let issueBody=""; const hasBranches=branches.length>0;\n'+first+rest+'\n return issueBody;');
+const ordinaryDeprecations=compile('packageFiles,isNonEmptyObject,replacementAlreadyExists,emojify',
+ helpers+'\n let issueBody="";\n'+depCollect+depRender+'\n return issueBody;');
 const result=[];
 for(const c of cases){
  const m=c.observed,rows=c.request.source_dashboard.branches;
