@@ -13,7 +13,6 @@ from compare import load, require
 from nuget_leaf_oracle import content_hash, OLD, NEW, KEEP, OTHER, archive as leaf_archive
 from nuget_cpm_package_topology_source_candidate import prepare, PACKAGE, GRAPH, graph_archive
 from nuget_leaf_oracle import PROJECT, restore
-from nuget_cpm_source_candidate import PROPS
 
 LOCK="packages.lock.json"
 CHANGES={PROJECT,LOCK}
@@ -167,7 +166,7 @@ def main():
     args = parser.parse_args()
     raw = FIXTURE.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == "fd0c8f27fcc7bcf03937ce1edca4497c5956253e9eeefce90834f552fd09a915")
-    with tempfile.TemporaryDirectory(prefix="renovo-cpm-roster-native-") as directory:
+    with tempfile.TemporaryDirectory(prefix="renovo-non-cpm-package-topology-native-") as directory:
         result = replay(Path(directory), args.binary.resolve(strict=True),
                         args.dotnet.resolve(strict=True) if args.dotnet else None, load(raw), args.object_format)
     print(json.dumps(result, sort_keys=True))

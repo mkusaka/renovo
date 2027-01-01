@@ -220,3 +220,85 @@ pub fn restore(
         .map_err(|_| "NuGet package topology restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lockfile::nuget::Project;
+    const FIXTURE: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/non-cpm-package-topology-sdk-10.0.405.reference.json"
+    );
+    fn fixture() -> Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+    fn source() -> Files {
+        serde_json::from_value(fixture()["before"].clone()).unwrap()
+    }
+    fn model() -> Project {
+        let files = source();
+        let mut model = reviewed(&files).unwrap().project;
+        model.packages.get_mut("demo.top").unwrap().version = "1.1.0".into();
+        model
+    }
+    fn catalog() -> Catalog {
+        fixture()["archives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    (
+                        row["package"].as_str().unwrap().into(),
+                        row["version"].as_str().unwrap().into(),
+                    ),
+                    (
+                        row["content_hash"].as_str().unwrap().into(),
+                        serde_json::from_value(row["dependencies"].clone()).unwrap(),
+                    ),
+                )
+            })
+            .collect()
+    }
+    #[test]
+    fn ordinary_schema1_topology_matches_actual_source_and_target() {
+        let files = source();
+        let old = reviewed(&files).unwrap();
+        let rows = original(&old.project, old.lock).unwrap();
+        assert_eq!(render(&old.project.framework, &rows).unwrap(), old.lock);
+        let model = model();
+        let mut used = BTreeSet::new();
+        let target = target_rows(&model, &catalog(), &mut used).unwrap();
+        assert_eq!(
+            render(&model.framework, &target).unwrap(),
+            fixture()["after"]["packages.lock.json"].as_str().unwrap()
+        );
+        assert!(used.contains(&("Demo.Alternate".into(), "4.0.0".into())));
+        assert!(!used.contains(&("Demo.Deep".into(), "3.0.0".into())));
+    }
+    #[test]
+    fn ordinary_schema1_topology_ambiguity_holds() {
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Middle".into(), "[2.0.0, )".into());
+        assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
+    }
+    #[test]
+    fn ordinary_schema1_topology_missing_candidate_holds() {
+        let mut catalog = catalog();
+        catalog.remove(&("Demo.Alternate".into(), "4.0.0".into()));
+        assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
+    }
+    #[test]
+    fn ordinary_schema1_topology_cycle_holds() {
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Alternate".into(), "4.0.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Top".into(), "[1.1.0]".into());
+        assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
+    }
+}
