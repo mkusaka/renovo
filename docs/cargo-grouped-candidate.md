@@ -57,3 +57,32 @@ prepared; group/receipt order independence, old single/topology hold,
 missing/duplicate selected owners and inconsistent child requirement hold.
 Both Git formats actual/fixed replays and previous single/topology/lock-only
 gate planned. No native compile/actual claim yet.
+
+## Actual native ordinary gate PASS
+
+Official stable exact c39bfcc6 production/edcf6ce7 tests and 90c83810
+source-only head: Nextest ordinary Cargo graph/transitive/topology/grouped/
+lock-only 46/46, strict Clippy and debug PASS, prior lockfile/requirements/
+planner types12/12. Independent actual same fixed Cargo candidate frozen
+SHA1+SHA256 one each, complete exact native manifest+lock, 17 input holds
+each (two opposite modes, partial/duplicate owners, mismatching shared
+child), reversed group/receipt order exact, two changed paths, local create/
+retry, stage checks2, withdrawal and exact restore, hidden Cargo config
+hold, unrelated committed/dirty index bytes unchanged. Explicit SDK-free
+fixed replay also passes both formats. Prior same-child transitive and
+topology actual/fixed both Git formats remain exact (four candidate frozen),
+prior lock-only fixed old/new locked2/exact pin no-op/stale hold and local
+typed branches/stage/restore2 each pass. No general solver, package code
+build/test/run/install or network/remote publication.
+
+Raw SHA256: fixtures/cargo-grouped-native-sha1.reference.json
+c866ee8932da8b5314315a2d3a23891a6a9fed4d253b0b37c0f37707a033d6e4;
+fixtures/cargo-grouped-native-sha256.reference.json
+3a0f5b0be01135ffcb8e309acdd51a67cd425e28bd510005ee4332b75d7cb63b.
+Immutable executable SHA256
+45b27c63c7cf853cfc047c19a15578ef8f9367f415f9aa943fc27faf3c4684e2;
+separate gzip /dev/shm/renovo-e-cargo-grouped-immutable.vPhUIU/renovo.gz
+size14668195 SHA256
+41c139d6b61c77c4c860318c4150c8c98c1fa78f67bb32264e5c760805284043;
+independent decompression cmp/SHA verified and archive rehashed after
+700.0MiB exclusively owned generated compiler cleanup.
