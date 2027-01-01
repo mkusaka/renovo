@@ -2,6 +2,7 @@
 //! Approval of a non-leaf release requires independently attested resolved edges.
 mod inspection;
 pub mod lock_only;
+pub mod transitive_pair;
 mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
 use crate::lockfile::{graph::rewrite_bounded, review as wire};

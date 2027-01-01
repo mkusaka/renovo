@@ -1085,35 +1085,76 @@ pub(crate) fn check_bun_mirror_stage(
     )
 }
 
+fn cargo_pair_reserved(name: &str) -> bool {
+    matches!(
+        name,
+        "cargo.toml"
+            | "cargo.lock"
+            | ".cargo"
+            | "rust-toolchain"
+            | "rust-toolchain.toml"
+            | "vendor"
+            | "target"
+            | "build.rs"
+            | ".gitmodules"
+            | ".cargo-checksum.json"
+    ) || name.ends_with(".crate")
+}
+
 fn check_cargo_lock_only(
     base: &str,
     proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
 ) -> Result<(), String> {
-    fn reserved(name: &str) -> bool {
-        matches!(
-            name,
-            "cargo.toml"
-                | "cargo.lock"
-                | ".cargo"
-                | "rust-toolchain"
-                | "rust-toolchain.toml"
-                | "vendor"
-                | "target"
-                | "build.rs"
-                | ".gitmodules"
-                | ".cargo-checksum.json"
-        ) || name.ends_with(".crate")
-    }
     yarn_dedupe::check_pair_for(
         base,
         proposal.originals(),
         proposal.changes(),
         "Cargo.toml",
         "Cargo.lock",
-        reserved,
+        cargo_pair_reserved,
         "unsupported reviewed Cargo lock-only branch layout",
     )
 }
+fn check_cargo_transitive(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::Proposal,
+) -> Result<(), String> {
+    yarn_dedupe::check_changed_pair_for(
+        base,
+        proposal.originals(),
+        proposal.changes(),
+        "Cargo.toml",
+        "Cargo.lock",
+        cargo_pair_reserved,
+        "unsupported reviewed Cargo transitive branch layout",
+    )
+}
+pub(crate) fn create_cargo_transitive_branch(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::Proposal,
+) -> Result<Published, String> {
+    check_cargo_transitive(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed Cargo transitive pair\n",
+    )
+}
+pub(crate) fn check_cargo_transitive_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::Proposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::CargoTransitive(proposal),
+    )
+}
+
 pub(crate) fn create_cargo_lock_only_branch(
     base: &str,
     proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
@@ -2106,6 +2147,7 @@ enum CandidateMove<'a> {
     ReviewedPnpmWorkspaceRestore(&'a crate::publish::PnpmWorkspaceProposal),
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
     ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
+    ReviewedCargoTransitiveRestore(&'a crate::lockfile::cargo::graph::transitive_pair::Proposal),
     ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
     ReviewedUvHttpsRestore(&'a crate::lockfile::uv::https_pair::Proposal),
     ReviewedHelmHttpsRestore(&'a crate::lockfile::helm::pair::LocalProposal),
@@ -2523,6 +2565,20 @@ pub(crate) fn restore_bun_mirror(
     )
 }
 
+pub(crate) fn restore_cargo_transitive(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedCargoTransitiveRestore(proposal),
+    )
+}
+
 pub(crate) fn restore_cargo_lock_only(
     base: &str,
     tree: &str,
@@ -2770,6 +2826,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedBunMirrorRestore(proposal) => {
             check_bun_mirror(base, proposal)?;
             reviewed_stage::check_bun_mirror_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedCargoTransitiveRestore(proposal) => {
+            check_cargo_transitive(base, proposal)?;
+            reviewed_stage::check_cargo_transitive_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedCargoLockOnlyRestore(proposal) => {
             check_cargo_lock_only(base, proposal)?;

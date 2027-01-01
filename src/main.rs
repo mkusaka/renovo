@@ -891,7 +891,9 @@ fn run() -> Result<(), String> {
                     | "branch-pip-hashes"
                     | "branch-cargo-update"
                     | "verify-cargo-lock-only"
+                    | "verify-cargo-transitive-pair"
                     | "branch-cargo-lock-only"
+                    | "branch-cargo-transitive-pair"
                     | "verify-cargo-update"
                     | "verify-bun"
                     | "branch-bun"
@@ -1002,6 +1004,12 @@ fn run() -> Result<(), String> {
                     command == Some("branch-pip-hashes"),
                 )?)
             }
+            Some("verify-cargo-transitive-pair") => output(
+                &renovo::lockfile::cargo::graph::transitive_pair::review(&bytes, name, base)?,
+            ),
+            Some("branch-cargo-transitive-pair") => output(
+                &renovo::lockfile::cargo::graph::transitive_pair::branch(&bytes, name, base)?,
+            ),
             Some("verify-cargo-lock-only") => output(
                 &renovo::lockfile::cargo::graph::lock_only::review(&bytes, name, base)?,
             ),
@@ -1294,7 +1302,9 @@ fn run() -> Result<(), String> {
                 | "stage-check-pnpm-workspace"
                 | "stage-check-npm-lock-only"
                 | "stage-check-cargo-lock-only"
+                | "stage-check-cargo-transitive-pair"
                 | "restore-cargo-lock-only"
+                | "restore-cargo-transitive-pair"
                 | "stage-check-bun-mirror"
                 | "restore-bun-mirror"
                 | "restore-npm-lock-only"
@@ -1498,6 +1508,16 @@ fn run() -> Result<(), String> {
             }
             Some("restore-bun-mirror") => {
                 renovo::lockfile::bun::mirror::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-cargo-transitive-pair") => {
+                renovo::lockfile::cargo::graph::transitive_pair::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("restore-cargo-transitive-pair") => {
+                renovo::lockfile::cargo::graph::transitive_pair::restore(
+                    &bytes, name, base, tree, commit,
+                )
             }
             Some("stage-check-cargo-lock-only") => {
                 renovo::lockfile::cargo::graph::lock_only::stage_check(

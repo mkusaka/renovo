@@ -205,6 +205,43 @@ pub(super) fn check_pair_for(
     Ok(())
 }
 
+/// Same strict closed standalone roster as the existing lock-only mode,
+/// but the separate sealed paired transaction must change both files.
+pub(super) fn check_changed_pair_for(
+    base: &str,
+    originals: &BTreeMap<String, String>,
+    changes: &BTreeMap<String, String>,
+    manifest_name: &str,
+    lock_name: &str,
+    reserved: fn(&str) -> bool,
+    bad: &'static str,
+) -> Result<(), String> {
+    if originals.len() != 2
+        || changes.len() != 2
+        || [manifest_name, lock_name].iter().any(|path| {
+            !originals.contains_key(*path)
+                || changes
+                    .get(*path)
+                    .is_none_or(|value| originals.get(*path) == Some(value))
+        })
+    {
+        return Err(bad.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = super::capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err(bad.into());
+    }
+    let mut roster = Roster::default();
+    super::check_tree(base, |path, _, mode| {
+        roster.admit_for(path, mode, manifest_name, lock_name, None, reserved)
+    })?;
+    if roster.reviewed != 2 {
+        return Err(bad.into());
+    }
+    Ok(())
+}
+
 /// Bun's explicit committed private registry control is an additional
 /// unchanged original blob, not an allowed ordinary path or a permission
 /// to inspect any other registry. Its exact bytes were already validated.
