@@ -1,4 +1,4 @@
-//! One mixed asdf file, three distinct observed packages and one grouped
+//! One asdf file, one to three distinct observed packages and one grouped
 //! patch. The source comparisons use every intermediate edit as input.
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 const SOURCE: &[u8] = include_bytes!("../fixtures/asdf-mixed-releases.reference.json");
+const SUBSETS: &[u8] = include_bytes!("../fixtures/asdf-release-subsets.reference.json");
 const FILE: &str = ".tool-versions";
 const TF: &str = "github-releases:hashicorp/terraform";
 const TG: &str = "github-releases:gruntwork-io/terragrunt";
@@ -18,11 +19,17 @@ fn request(data: &Value, case: &Value, row: &Value) -> Value {
     assert_eq!(case["label"], row["label"]);
     let mut q = json!({
         "files":{(FILE):case["manifest"],"README.md":"unchanged\n"},
-        "config":case["config"].to_string(),"releases":{},"time":{"now":NOW},
-        "node_index":data["node_index"],"github_release_pages":{}
+        "config":case["config"].to_string(),"releases":{},"time":{"now":NOW}
     });
-    q["node_index"]["observed_at"] = json!(NOW);
-    for (repo, nodes) in case["pages"].as_object().unwrap() {
+    if row["source"].get("node").is_some() {
+        q["node_index"] = data["node_index"].clone();
+        q["node_index"]["observed_at"] = json!(NOW);
+    }
+    let pages = case["pages"].as_object().unwrap();
+    if !pages.is_empty() {
+        q["github_release_pages"] = json!({});
+    }
+    for (repo, nodes) in pages {
         q["github_release_pages"][format!("github-releases:{repo}")] = json!({
             "observed_at":NOW,"query":row["source"][repo]["query"],
             "payload":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":nodes}
@@ -43,9 +50,13 @@ fn scenario(label: &str) -> Value {
 }
 
 fn group(q: &Value, count: usize) -> Value {
+    counted_group(q, 3, count)
+}
+
+fn counted_group(q: &Value, dependencies: usize, count: usize) -> Value {
     let plan = success(&["plan"], q);
     assert_eq!(plan["warnings"], json!([]));
-    assert_eq!(plan["dependencies"], 3);
+    assert_eq!(plan["dependencies"], dependencies);
     let [group] = plan["groups"].as_array().unwrap().as_slice() else {
         panic!("expected one ready group: {plan}")
     };
@@ -87,39 +98,110 @@ fn all_source_edits_and_intermediate_pins_converge_to_the_same_exact_manifest() 
     let rows = data["observed"]["rows"].as_array().unwrap();
     assert_eq!((cases.len(), rows.len()), (4, 4));
     for (case, row) in cases.iter().zip(rows) {
-        let mut q = request(&data, case, row);
-        let first = row["first"].as_array().unwrap();
-        let edits = row["edits"].as_array().unwrap();
-        assert_eq!((first.len(), edits.len()), (3, 3));
-        for i in 0..3 {
-            let group = group(&q, 3 - i);
-            let updates = group["jobs"][0]["updates"].as_array().unwrap();
-            for source in &first[i..] {
-                let ready = &source["updates"][0];
-                assert_eq!(ready["pending"], false);
-                assert!(updates.contains(&json!({
-                    "dep":{"manager":"asdf","datasource":source["datasource"],"file":FILE,
-                           "name":source["packageName"],"current":source["currentValue"]},
-                    "next":ready["value"]
-                })));
-            }
-            let result = success(&["patch", group["name"].as_str().unwrap()], &q);
-            assert_eq!(result, json!({(FILE):edits[2]}));
-            q["files"][FILE] = edits[i].clone();
-        }
-        let after = success(&["plan"], &q);
-        assert_eq!(after["dependencies"], 3);
-        assert_eq!(after["warnings"], json!([]));
-        assert_eq!(after["groups"], json!([]));
-        assert!(
-            row["replan"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .flat_map(|r| r["updates"].as_array().unwrap())
-                .all(|u| u["pending"] == true)
-        );
+        ordered_edits(&data, case, row, 3);
     }
+}
+
+fn ordered_edits(data: &Value, case: &Value, row: &Value, n: usize) {
+    let mut q = request(data, case, row);
+    let first = row["first"].as_array().unwrap();
+    let edits = row["edits"].as_array().unwrap();
+    assert_eq!((first.len(), edits.len()), (n, n));
+    for i in 0..n {
+        let group = counted_group(&q, n, n - i);
+        let updates = group["jobs"][0]["updates"].as_array().unwrap();
+        for source in &first[i..] {
+            let ready = &source["updates"][0];
+            assert_eq!(ready["pending"], false);
+            assert!(updates.contains(&json!({
+                "dep":{"manager":"asdf","datasource":source["datasource"],"file":FILE,
+                       "name":source["packageName"],"current":source["currentValue"]},
+                "next":ready["value"]
+            })));
+        }
+        let result = success(&["patch", group["name"].as_str().unwrap()], &q);
+        assert_eq!(result, json!({(FILE):edits[n - 1]}));
+        q["files"][FILE] = edits[i].clone();
+    }
+    let after = success(&["plan"], &q);
+    assert_eq!(after["dependencies"], n);
+    assert_eq!(after["warnings"], json!([]));
+    assert_eq!(after["groups"], json!([]));
+    assert!(
+        row["replan"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|r| r["updates"].as_array().unwrap())
+            .all(|u| u["pending"] == true)
+    );
+}
+
+#[test]
+fn all_single_tool_and_pair_edits_match_the_reindexed_source_rows() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(SUBSETS)),
+        "83ed4b07e8e55a144ee42317a9cb475ee4551e4e9969a2e92d0e379809026605"
+    );
+    let data: Value = serde_json::from_slice(SUBSETS).unwrap();
+    assert_eq!(data["now"], NOW);
+    assert_eq!(data["package_file"], FILE);
+    assert_eq!(
+        data["full_manifest_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    assert_eq!(data["observed"]["pages"], 72);
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (24, 24));
+    let mut counts = [0, 0];
+    for (case, row) in cases.iter().zip(rows) {
+        let n = case["tools"].as_array().unwrap().len();
+        assert!((1..=2).contains(&n));
+        counts[n - 1] += 1;
+        assert_eq!(row["source"].as_object().unwrap().len(), n);
+        ordered_edits(&data, case, row, n);
+    }
+    assert_eq!(counts, [12, 12]);
+}
+
+#[test]
+fn terragrunt_alone_uses_the_page_age_buffer_without_a_node_index() {
+    let mut q = scenario("age");
+    q["files"][FILE] = json!("terragrunt 0.43.2 # keep\n");
+    q.as_object_mut().unwrap().remove("node_index");
+    q["github_release_pages"]
+        .as_object_mut()
+        .unwrap()
+        .remove(TF);
+    q["config"] = json!("{minimumReleaseAge:'1 day'}");
+    for (elapsed, expected) in [(1_799, "0.43.3"), (1_800, "0.43.4")] {
+        q["time"]["now"] = json!(NOW + elapsed);
+        let selected = cli::single(&q);
+        assert_eq!(selected["jobs"][0]["updates"][0]["next"], expected);
+        let edit = success(&["patch", selected["name"].as_str().unwrap()], &q);
+        assert_eq!(edit[FILE], format!("terragrunt {expected} # keep\n"));
+    }
+}
+
+#[test]
+fn an_unrelated_terraform_page_does_not_activate_label_only_asdf() {
+    let mut q = scenario("stable");
+    q["files"][FILE] = json!("nodejs 14.15.0\n");
+    q["files"][".terraform-version"] = json!("1.3.3\n");
+    q.as_object_mut().unwrap().remove("node_index");
+    q["github_release_pages"]
+        .as_object_mut()
+        .unwrap()
+        .remove(TG);
+    q["releases"]["node-version:node"] = json!(["14.15.0"]);
+    let selected = cli::single(&q);
+    let update = &selected["jobs"][0]["updates"][0];
+    assert_eq!(update["dep"]["manager"], "terraform-version");
+    let edit = success(&["patch", selected["name"].as_str().unwrap()], &q);
+    assert_eq!(edit, json!({".terraform-version":"1.3.5\n"}));
+    q["files"][".terraform-version"] = edit[".terraform-version"].clone();
+    assert_eq!(success(&["plan"], &q)["groups"], json!([]));
 }
 
 #[test]
@@ -206,6 +288,18 @@ fn an_observation_is_not_shared_with_another_file_or_inferred_from_a_label() {
         .unwrap()
         .remove("github_release_pages");
     held(&missing);
+
+    // In the two-tool case, omitting Node is legitimate. Supplying a
+    // label instead of one of the two declared pages is not.
+    let mut pair = q;
+    pair["files"][FILE] = json!("terraform 1.3.3\nterragrunt 0.43.2\n");
+    pair.as_object_mut().unwrap().remove("node_index");
+    pair["github_release_pages"]
+        .as_object_mut()
+        .unwrap()
+        .remove(TG);
+    pair["releases"][TG] = json!(["0.43.4"]);
+    held(&pair);
 }
 
 #[test]

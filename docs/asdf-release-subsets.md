@@ -66,4 +66,48 @@ No fresh lookup had a ready update. Terragrunt 0.43.4 was still pending
 in the three age cases that declared it. No source record was replaced
 by an inferred outcome.
 
+## Ordinary supplied input
+
+Use the existing `plan` and `patch GROUP` commands. For a `.tool-versions`
+file containing only plain numeric triples from the three supported
+plugins, supply the observations for the tools actually present:
+
+| Declaration | Input |
+| --- | --- |
+| `nodejs` | `node_index` |
+| `terraform` | `github_release_pages["github-releases:hashicorp/terraform"]` |
+| `terragrunt` | `github_release_pages["github-releases:gruntwork-io/terragrunt"]` |
+
+Omit unused fields rather than sending an empty page map. Once a
+supplied observation matches a declaration in this file, every declared
+pin must have a matching observation. A label-only list does not stand
+in for a missing page. Another manifest or ambiguous owner still blocks
+that binding. An unrelated manager's catalog does not opt the asdf file
+into this mode. Existing label-only planning stays separate.
+
+This example supplies the Node index and the Terragrunt page only:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from asdf_mixed_releases_native import SUBSETS, request
+data = json.loads(SUBSETS.read_bytes())
+label = "age:nodejs+terragrunt"
+case = next(c for c in data["cases"] if c["label"] == label)
+row = next(r for r in data["observed"]["rows"] if r["label"] == label)
+print(json.dumps(request(data, case, row, observed=True)))
+PY
+```
+
+The [native comparator](../scripts/asdf_mixed_releases_native.py)
+still runs the original four manifests by default. The optional
+`--include-subsets` adds the 24 smaller files, with results in a
+separate `subsets` object. Supply `--legacy-binary` for paired old-wire
+comparisons.
+
+```sh
+python3 -B scripts/asdf_mixed_releases_native.py --include-subsets \
+  --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native verification is pending.

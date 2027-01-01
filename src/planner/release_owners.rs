@@ -1,5 +1,5 @@
 //! A release page normally belongs to one literal manager. Resolve the
-//! mixed asdf manifest only when both adapters see the same declarations.
+//! asdf manifest only when every declared pin has its own observation.
 //! No new selector or caller-supplied owner name is accepted.
 use super::{ObservedNodeEdits, PreparedPlan};
 use crate::{Dependency, snapshot::Input};
@@ -10,6 +10,22 @@ const INVALID: &str = "unsupported mixed asdf snapshot";
 const TERRAFORM: &str = "hashicorp/terraform";
 const TERRAGRUNT: &str = "gruntwork-io/terragrunt";
 type Files = BTreeMap<String, String>;
+
+// A catalog can activate a file only if an extracted asdf declaration
+// actually uses it. Unrelated managers keep their existing paths.
+fn supplied_asdf(input: &Input, dep: &Dependency) -> bool {
+    if dep.manager != "asdf" {
+        return false;
+    }
+    match (dep.datasource.as_str(), dep.name.as_str()) {
+        ("node-version", "node") => input.node_index.is_some(),
+        ("github-releases", repo @ (TERRAFORM | TERRAGRUNT)) => input
+            .github_release_pages
+            .as_ref()
+            .is_some_and(|pages| pages.contains_key(&format!("github-releases:{repo}"))),
+        _ => false,
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Owners<'a> {
@@ -31,7 +47,7 @@ impl<'a> Owners<'a> {
         self.asdf.is_some() && matches!(repo, TERRAFORM | TERRAGRUNT)
     }
 
-    fn bind_asdf(&mut self) -> Result<(), &'static str> {
+    fn bind_asdf(&mut self, input: &Input) -> Result<(), &'static str> {
         // Require a single unambiguous owner, including physical siblings
         // for which extraction might not return a usable declaration.
         let mut manifests = self
@@ -87,13 +103,13 @@ impl<'a> Owners<'a> {
                 return Err(INVALID);
             }
         }
-        if expected.len() != 3 {
+        if expected.is_empty() {
             return Err(INVALID);
         }
         // Compare the source grammar to the declarations that will
         // actually be planned. Do not add or suppress a sibling update.
         for dep in self.deps.iter().filter(|dep| &dep.file == path) {
-            if dep.manager != "asdf"
+            if !supplied_asdf(input, dep)
                 || expected.remove(&(dep.datasource.as_str(), dep.name.as_str()))
                     != Some(dep.current.as_str())
             {
@@ -109,7 +125,7 @@ impl<'a> Owners<'a> {
 }
 
 impl PreparedPlan {
-    /// Only used by the ordinary offline CLI. Both catalogs are checked
+    /// Only used by the ordinary offline CLI. All catalogs are checked
     /// against the same immutable files before the planner selects versions.
     #[doc(hidden)]
     pub fn with_supplied_releases(
@@ -118,19 +134,10 @@ impl PreparedPlan {
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
         let mut owners = Owners::plain(deps, &input.files);
+        if deps.iter().any(|dep| supplied_asdf(input, dep)) {
+            owners.bind_asdf(input)?;
+        }
         if let Some(pages) = input.github_release_pages.take() {
-            if input.node_index.is_some()
-                && deps.iter().any(|dep| {
-                    dep.manager == "asdf" && dep.datasource == "node-version" && dep.name == "node"
-                })
-            {
-                if !pages.contains_key("github-releases:hashicorp/terraform")
-                    || !pages.contains_key("github-releases:gruntwork-io/terragrunt")
-                {
-                    return Err(INVALID);
-                }
-                owners.bind_asdf()?;
-            }
             self = self.with_github_owners(
                 pages,
                 owners,
