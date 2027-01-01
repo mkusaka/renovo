@@ -1,7 +1,7 @@
 //! Sealed original ordinary application Group age observations from the
 //! complete-tree candidate evaluator. All exact app Groups across the six
 //! measured source rosters are represented; other lanes remain explicit.
-use super::{complete_tree_candidate, groups, original_pure_actions};
+use super::{complete_tree_candidate, groups, original_mixed_pin_lifecycle, original_pure_actions};
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,14 @@ pub(crate) struct NodeSummary {
 pub(crate) struct ActionsSummary {
     represented_groups: usize,
     represented_occurrences: usize,
+    local_artifact_equivalent: bool,
+    actual_workflow_verified: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct MixedPinSummary {
+    represented_groups: usize,
+    represented_members: usize,
     local_artifact_equivalent: bool,
     actual_workflow_verified: bool,
 }
@@ -202,6 +210,8 @@ pub struct Summary {
     pub(crate) source_nodenv: Option<NodeSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_pure_actions: Option<ActionsSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_mixed_pin: Option<MixedPinSummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -214,6 +224,7 @@ pub(crate) struct Reviewed {
     groups: BTreeMap<String, (Group, bool, Vec<MergeFlags>)>,
     nodenv_limits: BTreeMap<String, usize>,
     action_limits: BTreeMap<String, usize>,
+    mixed_limits: BTreeMap<String, usize>,
 }
 
 impl Reviewed {
@@ -233,6 +244,7 @@ impl Reviewed {
         self.nodenv_limits
             .get(&group.name)
             .or_else(|| self.action_limits.get(&group.name))
+            .or_else(|| self.mixed_limits.get(&group.name))
             .copied()
     }
 
@@ -250,6 +262,7 @@ impl Reviewed {
         }
         if self.nodenv_limits.contains_key(&group.name)
             || self.action_limits.contains_key(&group.name)
+            || self.mixed_limits.contains_key(&group.name)
         {
             return Ok(Some(flags)); // already matched the fixed independent member flags
         }
@@ -293,6 +306,7 @@ impl Reviewed {
                 represented_app_members: 0,
                 source_nodenv: None,
                 source_pure_actions: None,
+                source_mixed_pin: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -302,6 +316,7 @@ impl Reviewed {
             groups: BTreeMap::new(),
             nodenv_limits: BTreeMap::new(),
             action_limits: BTreeMap::new(),
+            mixed_limits: BTreeMap::new(),
         }
     }
 }
@@ -374,6 +389,7 @@ fn check(
     expected_observation_sha256: &str,
     include_original_singleton_nodenv: bool,
     include_original_pure_actions: bool,
+    include_original_mixed_pin: bool,
 ) -> Result<Reviewed, &'static str> {
     // One ordinary candidate computation for the whole lifecycle snapshot,
     // not one repeated parse/lookup per branch or group.
@@ -438,6 +454,13 @@ fn check(
     let mut represented_members = 0;
     let mut nodenv_limits = BTreeMap::new();
     let mut action_limits = BTreeMap::new();
+    let mut mixed_limits = BTreeMap::new();
+    let mut mixed_members = 0;
+    let mixed_points = if include_original_mixed_pin {
+        original_mixed_pin_lifecycle::points()?
+    } else {
+        &[]
+    };
     let mut action_members = 0;
     let action_points = if include_original_pure_actions {
         original_pure_actions::points()?
@@ -561,6 +584,24 @@ fn check(
                     return Err("pure Actions source branch unverified");
                 }
             }
+            if let Some(mixed) = mixed_points.iter().find(|n| {
+                n.source_observation_sha256 == report.observation_sha256 && n.name == branch.name
+            }) {
+                if reason != "cross_lane" {
+                    return Err("mixed source pin branch unverified");
+                }
+                let (group, flags) = mixed.receipt(&rows, branch.source_pending())?;
+                mixed_members += group.updates.len();
+                if groups
+                    .insert(group.name.clone(), (group, false, flags))
+                    .is_some()
+                    || mixed_limits
+                        .insert(branch.name.clone(), mixed.branch_limit)
+                        .is_some()
+                {
+                    return Err("mixed source pin branch unverified");
+                }
+            }
             continue;
         }
         let expected = scenario
@@ -627,9 +668,15 @@ fn check(
         .iter()
         .filter(|n| n.source_observation_sha256 == report.observation_sha256)
         .count();
+    let expected_mixed = mixed_points
+        .iter()
+        .filter(|n| n.source_observation_sha256 == report.observation_sha256)
+        .count();
     if nodenv_limits.len() != expected_nodes
         || action_limits.len() != expected_actions
-        || groups.len() != scenario.groups.len() + expected_nodes + expected_actions
+        || mixed_limits.len() != expected_mixed
+        || groups.len()
+            != scenario.groups.len() + expected_nodes + expected_actions + expected_mixed
     {
         return Err("source_candidate_group_unverified");
     }
@@ -655,12 +702,19 @@ fn check(
                 local_artifact_equivalent: false,
                 actual_workflow_verified: false,
             }),
+            source_mixed_pin: include_original_mixed_pin.then_some(MixedPinSummary {
+                represented_groups: expected_mixed,
+                represented_members: mixed_members,
+                local_artifact_equivalent: false,
+                actual_workflow_verified: false,
+            }),
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()
                 .filter(|b| {
                     !nodenv_limits.contains_key(&b.source_branch)
                         && !action_limits.contains_key(&b.source_branch)
+                        && !mixed_limits.contains_key(&b.source_branch)
                 })
                 .cloned()
                 .collect(),
@@ -671,6 +725,7 @@ fn check(
                     b.source_pending
                         && !nodenv_limits.contains_key(&b.source_branch)
                         && !action_limits.contains_key(&b.source_branch)
+                        && !mixed_limits.contains_key(&b.source_branch)
                 })
                 .map(|b| b.source_branch.clone())
                 .collect(),
@@ -681,6 +736,7 @@ fn check(
         groups,
         nodenv_limits,
         action_limits,
+        mixed_limits,
     })
 }
 
@@ -691,6 +747,7 @@ pub(crate) fn review(
     expected_observation_sha256: &str,
     include_original_singleton_nodenv: bool,
     include_original_pure_actions: bool,
+    include_original_mixed_pin: bool,
 ) -> Reviewed {
     check(
         request,
@@ -699,6 +756,7 @@ pub(crate) fn review(
         expected_observation_sha256,
         include_original_singleton_nodenv,
         include_original_pure_actions,
+        include_original_mixed_pin,
     )
     .unwrap_or_else(Reviewed::unavailable)
 }

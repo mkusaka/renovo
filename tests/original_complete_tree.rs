@@ -3094,3 +3094,59 @@ fn frozen_original_pure_actions_ordinary_occurrence_receipt() {
     }
     assert_eq!(checked, (10, 24));
 }
+
+#[test]
+fn frozen_original_eslint_mixed_pin_ordinary_receipt() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == ESLINT)
+        .unwrap();
+    let points: Value = serde_json::from_str(include_str!(
+        "../src/planner/operations/composite/original_mixed_pin_data.json"
+    ))
+    .unwrap();
+    for point in array(&scope["scenarios"]) {
+        let row = array(&points)
+            .iter()
+            .find(|r| r["source_observation_sha256"] == point["observation_sha256"])
+            .unwrap();
+        let updates:Vec<_>=array(&row["members"]).iter().map(|m|json!({"dep":{"current":m["old_literal"],
+            "datasource":m["datasource"],"file":m["file"],"manager":m["manager"],"name":m["name"]},"next":m["new_literal"]})).collect();
+        assert_eq!(updates.len(), 10);
+        let desired = json!({"name":row["name"],"updates":updates});
+        let mut req = app_internal_snapshot(ESLINT, scope, point, &[desired], json!([]));
+        let run = |req: &Value| {
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(req).unwrap()).unwrap())
+                .unwrap()
+        };
+        let old = run(&req);
+        assert_eq!(old["decisions"][0]["action"], "hold_checks");
+        assert!(
+            old["source_internal_checks_summary"]
+                .get("source_mixed_pin")
+                .is_none()
+        );
+        req["source_internal_checks"]["include_original_mixed_pin"] = json!(true);
+        req["source_group_merge_intents"] = json!(true);
+        let actual = run(&req);
+        let s = &actual["source_internal_checks_summary"];
+        assert_eq!(
+            s["represented_app_groups"],
+            old["source_internal_checks_summary"]["represented_app_groups"]
+        );
+        assert_eq!(s["source_mixed_pin"]["represented_members"], 10);
+        assert_eq!(s["source_mixed_pin"]["local_artifact_equivalent"], false);
+        assert_eq!(actual["decisions"][0]["action"], "create");
+        assert_eq!(
+            actual["decisions"][0]["source_internal_checks"]["status"],
+            "ready"
+        );
+        assert_eq!(
+            actual["decisions"][0]["merge_intent"]["status"],
+            "member_opt_out"
+        );
+        assert_eq!(actual["dashboard_update"], Value::Null);
+    }
+}
