@@ -7,6 +7,7 @@ import argparse
 from datetime import datetime
 import json
 from pathlib import Path
+import subprocess
 
 from compare import REVISION, load, require
 from github_release_literal_native import command, sha
@@ -42,9 +43,11 @@ def inventory(binary, page):
     labels = sorted(r["version"] for r in page["releases"])
     hashes = []
     for operation in ("releases-for", "releases-for-plan"):
-        output, digest = command(binary, [operation, "hex", NAME], page)
-        require(output == labels)
-        hashes.append(digest)
+        # Inventory is a top-level array; the plan/patch reader requires an object.
+        run = subprocess.run([binary, operation, "hex", NAME], input=json.dumps(page).encode(),
+                             check=True, env={}, capture_output=True, timeout=20)
+        require(not run.stderr and json.loads(run.stdout) == labels)
+        hashes.append(sha(run.stdout))
     return dict(labels=labels, stdout_sha256=hashes)
 
 
