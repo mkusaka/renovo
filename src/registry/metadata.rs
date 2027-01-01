@@ -2,6 +2,36 @@
 //! an opaque identifier to a synthetic release number or infer chronology.
 use serde_json::Value;
 
+/// Exact UTC timestamps; no precision loss or local timezone assumptions.
+pub(super) fn utc_timestamp(raw: &str) -> Option<u64> {
+    let raw = raw
+        .strip_suffix(".000Z")
+        .or_else(|| raw.strip_suffix('Z'))?;
+    if raw.len() != 19
+        || !raw.is_ascii()
+        || &raw[4..5] != "-"
+        || &raw[7..8] != "-"
+        || &raw[10..11] != "T"
+        || &raw[13..14] != ":"
+        || &raw[16..17] != ":"
+    {
+        return None;
+    }
+    let number = |a: usize, b: usize| -> Option<u64> {
+        let part = raw.get(a..b)?;
+        part.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
+        part.parse().ok()
+    };
+    super::gradle::reviewed_utc_epoch([
+        number(0, 4)?,
+        number(5, 7)?,
+        number(8, 10)?,
+        number(11, 13)?,
+        number(14, 16)?,
+        number(17, 19)?,
+    ])
+}
+
 fn string<'a>(item: &'a Value, key: &str) -> Result<&'a str, String> {
     item.get(key)
         .and_then(Value::as_str)

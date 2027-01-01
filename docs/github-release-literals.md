@@ -32,9 +32,9 @@ from pending checks; it must not erase the upstream pending record.
 ## Native boundary
 
 The existing name-only inventory API and original snapshot inputs must
-remain unchanged. A future opt-in ordinary offline input must bind each
-observed page to its resolved manager and package, retain source release
-status and dates through selection, and use the existing plan/patch path.
+remain unchanged. The optional ordinary offline input binds each
+observed page to its resolved manager and package, retains source release
+status and dates through selection, and uses the existing plan/patch path.
 A separate preview or a prefiltered fixture is not evidence of support.
 No new provider, transport, token, API, stage or publication permission.
 General GitHub tag enrichment, arbitrary ranges, aliases and remote
@@ -77,5 +77,67 @@ In the three age profiles, the initial update carries patch 2 in
 release. The upstream datasource retained the unprefixed patch 4 but
 the managers' `extractVersion` excluded it; draft patch 3 was absent from
 the datasource results before selection.
+
+## Supplying release pages
+
+Use the usual offline `renovo plan` and `renovo patch GROUP` commands with
+the **same** JSON input. For example, the following complete synthetic
+catalog distinguishes a numeric prerelease from the preceding ready patch:
+
+```json
+{
+  "files": {".terraform-version": "12.0.0\n"},
+  "config": "{}",
+  "time": {"now": 1727740800},
+  "releases": {},
+  "github_release_pages": {
+    "github-releases:hashicorp/terraform": {
+      "observed_at": 1727740800,
+      "query": {"packageName": "hashicorp/terraform", "cursor": null, "count": 100},
+      "payload": {
+        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "nodes": [
+          {"version":"v12.0.2","releaseTimestamp":"2024-09-26T00:00:00Z","isDraft":false,"isPrerelease":true,"url":"https://example.com","id":125,"name":null,"description":null},
+          {"version":"v12.0.1","releaseTimestamp":"2024-09-25T00:00:00Z","isDraft":false,"isPrerelease":false,"url":"https://example.com","id":124,"name":null,"description":null},
+          {"version":"v12.0.0","releaseTimestamp":"2024-09-24T00:00:00Z","isDraft":false,"isPrerelease":false,"url":"https://example.com","id":123,"name":null,"description":null}
+        ]
+      }
+    }
+  }
+}
+```
+
+The wrapper contains the caller's observation time, package query and
+terminal-page statement, not proof of API freshness or completeness. The
+upstream mock supplies the nodes; its response omits pagination fields.
+Times are Unix seconds (UTC); published dates use UTC midnight or whole
+seconds ending in `Z` or `.000Z`. A page must start at a null cursor,
+declare no next page, and contain at most the requested 1–100 nodes.
+Drafts and unprefixed labels do not enter this manager projection.
+Retained labels must be unique, dated, `v`-prefixed canonical numeric
+triples within JS safe integers, including the declaration's current pin.
+This deliberately narrower intersection of HashiCorp and SemVer does
+not model textual prerelease suffixes, ranges or the broader tag universe.
+
+Each page belongs to one of the three exact owner/manager pairs above.
+Do not repeat its key in `releases`, `time.published` or `sources`.
+The source URL is derived from the owner, not from a release link.
+Unrelated legacy entries may share the same snapshot. An overlapping
+consumer such as an asdf pin for the same package is not supported.
+Use a single quoted, unambiguous Scalafmt version and do not select it
+by a local-name rule: the command exposes the registry package name.
+The GitHub flag is applied **after** manager/rule selection, not by
+removing the release from the input. A configured age gets the upstream
+30-minute default buffer unless overridden; explicit null still clears
+it. The existing CLI reports ready updates, not pending UI details.
+
+The [ordinary tests](../tests/github_release_literals.rs) and
+[standalone comparator](../scripts/github_release_literal_native.py)
+exercise the same paths. The previous CLI receives only old-format inputs:
+
+```sh
+python3 -B scripts/github_release_literal_native.py \
+  --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
+```
 
 Native comparison not yet performed.

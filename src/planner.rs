@@ -7,6 +7,7 @@ mod config;
 mod current_age;
 pub mod digest;
 pub mod docker_order;
+mod github_release;
 mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
@@ -647,6 +648,7 @@ pub struct PreparedPlan {
     optional_npm_timestamp: bool,
     projected_defaults: bool,
     node_pin_read_only: bool,
+    github_prereleases: BTreeMap<String, BTreeSet<String>>,
     docker_template: crate::custom::DockerTemplates,
 }
 
@@ -701,6 +703,7 @@ fn prepared_policy(
         optional_npm_timestamp,
         projected_defaults: false,
         node_pin_read_only: false,
+        github_prereleases: BTreeMap::new(),
         docker_template: custom.docker(),
     };
     (prepared, custom)
@@ -1302,6 +1305,10 @@ fn plan_eligible(
             .rev()
             .find_map(|r| r.versioning)
             .unwrap_or(default_mode);
+        let github_prereleases = prepared.github_prereleases.get(&lookup);
+        if github_prereleases.is_some() && !matches!(mode, Versioning::Semver) {
+            return Err("unsupported observed GitHub versioning".into());
+        }
         let node_mode = matches!(mode, Versioning::Node);
         let locked_node = if node_mode {
             if !prepared.node_pin_read_only
@@ -1890,6 +1897,8 @@ fn plan_eligible(
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
         if versions.len() >= 32
+            // Name-only maxima cannot see the source prerelease flag.
+            && github_prereleases.is_none()
             && projection.is_none()
             && !cargo_requirement
             && !runner
@@ -2015,6 +2024,8 @@ fn plan_eligible(
                 || policy
                     .allowed
                     .is_some_and(|r| !r.matches_observed(&next, candidate_tag))
+                || (policy.ignore_unstable
+                    && github_prereleases.is_some_and(|names| names.contains(raw)))
                 || (!node_mode
                     && policy.ignore_unstable
                     && !next.pre.is_empty()

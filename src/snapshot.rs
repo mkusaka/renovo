@@ -44,6 +44,8 @@ pub struct Input {
     #[serde(deserialize_with = "unique_map")]
     pub releases: BTreeMap<String, Vec<String>>,
     #[serde(default, deserialize_with = "optional_map")]
+    pub github_release_pages: Option<BTreeMap<String, crate::registry::GithubReleasePage>>,
+    #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,
 }
 

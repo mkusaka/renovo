@@ -1527,6 +1527,9 @@ fn run() -> Result<(), String> {
             .map_err(|_| "provider unavailable")?;
         let executable = std::path::Path::new(&args[1 + usize::from(recover)]);
         let input: Input = snapshot(io::stdin().lock(), "invalid snapshot")?;
+        if input.github_release_pages.is_some() {
+            return Err("GitHub release pages require offline plan or patch".into());
+        }
         drop(data);
         let session = process::Session::new(executable, Duration::from_secs(60), recover)
             .map_err(|_| "provider unavailable")?;
@@ -1694,6 +1697,9 @@ fn run() -> Result<(), String> {
         (snapshot(io::stdin().lock(), "invalid snapshot")?, None)
     };
     drop(data);
+    if input.github_release_pages.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("GitHub release pages require offline plan or patch".into());
+    }
     let prepared = if command == Some("plan-renovate-defaults") {
         planner::prepare_renovate_defaults(&input.config, &input.presets)
     } else if command == Some("plan") && args.len() == 1 {
@@ -1701,7 +1707,7 @@ fn run() -> Result<(), String> {
     } else {
         planner::prepare(&[&input.config], &input.presets)
     };
-    let (policy, custom) = prepared.map_err(|_| "invalid or unsupported config")?;
+    let (mut policy, custom) = prepared.map_err(|_| "invalid or unsupported config")?;
     drop(input.config);
     drop(input.presets);
     let mut deps = Vec::new();
@@ -1721,6 +1727,16 @@ fn run() -> Result<(), String> {
     }
     if command == Some("extract") {
         return output(&deps);
+    }
+    if let Some(pages) = input.github_release_pages {
+        policy = policy.with_github_release_pages(
+            pages,
+            &deps,
+            &input.files,
+            &mut input.releases,
+            input.time.as_mut(),
+            &mut input.sources,
+        )?;
     }
     let dependencies = deps.len();
     let scoped = policy

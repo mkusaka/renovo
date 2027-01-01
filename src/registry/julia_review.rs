@@ -321,35 +321,6 @@ fn source(value: &Value, field: &str) -> Result<Option<String>, String> {
     }
     Ok(Some(s.to_owned()))
 }
-fn timestamp(raw: &str) -> Option<u64> {
-    let raw = raw
-        .strip_suffix(".000Z")
-        .or_else(|| raw.strip_suffix('Z'))?;
-    if raw.len() != 19
-        || !raw.is_ascii()
-        || &raw[4..5] != "-"
-        || &raw[7..8] != "-"
-        || &raw[10..11] != "T"
-        || &raw[13..14] != ":"
-        || &raw[16..17] != ":"
-    {
-        return None;
-    }
-    let number = |a: usize, b: usize| -> Option<u64> {
-        let part = raw.get(a..b)?;
-        part.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
-        part.parse().ok()
-    };
-    super::gradle::reviewed_utc_epoch([
-        number(0, 4)?,
-        number(5, 7)?,
-        number(8, 10)?,
-        number(11, 13)?,
-        number(14, 16)?,
-        number(17, 19)?,
-    ])
-}
-
 pub fn inspect(request: Request) -> Result<Report, String> {
     let Request {
         schema,
@@ -493,7 +464,7 @@ pub fn inspect(request: Request) -> Result<Report, String> {
     let mut winners = [None, None];
     for (version, label, deprecated, registered) in entries {
         let time = registered
-            .and_then(timestamp)
+            .and_then(super::metadata::utc_timestamp)
             .filter(|t| *t > EPOCH && u128::from(*t) < u128::from(trusted.now) + 86400);
         let (status, known) = if !response_fresh {
             (Status::StaleObservation, false)
