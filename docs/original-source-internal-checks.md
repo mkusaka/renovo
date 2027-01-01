@@ -82,3 +82,9 @@ Saved immutable native CLI SHA-256
 `2cd5bb17735c56e8e77ac9862090c932db82b38f4cf74b8feb5a9433730b6246`.
 The source worker, real registry, package artifact runtime, PR/SCM
 operations, and external communication were not performed.
+
+The later generalized ordinary application source scope is documented in
+[original-source-app-internal-checks.md](original-source-app-internal-checks.md).
+This original seven-pair result remains the independently verified prior
+baseline; the new source scope intentionally admits additional exact app
+Groups while preserving their ordinary pending/ready and update behavior.
