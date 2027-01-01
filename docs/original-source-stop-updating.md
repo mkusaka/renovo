@@ -1,9 +1,9 @@
 # Original ordinary stop-updating intent
 
-Status: source-only bounded intent and fixed ordinary source comparison
-prepared; actual source 12 ordinary cases, native 12 plus 2 separate
-native held cases, 25 ordinary frozen regressions and strict Clippy
-pending assigned runtime.
+Status: bounded ordinary source intent verified against 12 actually
+executed fixed source cases and independent native 12 plus 2 ordinary
+held controls. Integrated base's 27 ordinary frozen regressions and
+strict Clippy passed.
 
 The fixed source revision is
 `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. Its ordinary
@@ -38,3 +38,20 @@ source exception boundary. Raw fixture SHA-256
 The source comparison uses the exact ordinary source conditional and
 resolved default from the fixed source; it does not invoke the source
 branch worker. Source-only fixture/source hash preflight passed.
+
+## Actual verification
+
+Exact verified production source
+`3daa1fd9721d5f966bea2c53f32186d16897cb9b0a9a25db67bcc4913e462aff`.
+Fixed actual source ordinary stop conditional 12/12 first-run success
+including the actual resolved defaults for both originals; independent
+native 12/12 and 2/2 ordinary missing-exception held scopes. Absent stop
+label maintains previous auto or desired-group update body and intent.
+The actual integrated base includes two additional prior Pi Node24 cases:
+`cargo +ohm nextest run --locked --all-features --test original_complete_tree`
+27/27 passed, one existing slow test, zero skips. Strict Clippy for
+lib/bin/ordinary integration and same source CLI build passed. Saved
+verified immutable native CLI SHA-256
+`944e8cb5f09f7e55826cd556a0579743cb534b163c83b7299c2d70943d425e22`.
+No source branch worker, project execution, actual label operation, PR,
+Git rebase/update, or external communication occurred.
