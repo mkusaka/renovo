@@ -1,6 +1,6 @@
 # Fixed combined ordinary source-auto rebase intent
 
-Source-only verification draft, no production behavior changes anticipated:
+Fixed upstream ordinary helper comparison passed; no production behavior changes:
 the existing source-auto intent already consumes typed group-specific merge
 flags and ordinary source internal checks. The fixed original two raw
 profiles have no rebaseWhen override in their measured expanded catalogs.
@@ -24,4 +24,4 @@ default. Native source internal pending must take precedence over any
 rebase intent. Source mode does not grant merge or rebase permission.
 Normal legacy outputs unchanged; no actual source project/tool/workflow,
 registry, worker, SCM/rebase, PR, labels, or provider operation.
-Actual source/native execution pending.
+Actual fixed source helper comparison passed 345/345 (exit 0, external_operations=0). Native actual verification remains pending.
