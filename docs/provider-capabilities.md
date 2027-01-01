@@ -20,7 +20,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | ant | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | apm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | argocd | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| asdf | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
+| asdf | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | azure-pipelines | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | batect | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | batect-wrapper | [Paired wrapper and JAR verification](../tests/batect.rs) | None recorded | None recorded | Unclassified |
@@ -184,7 +184,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitea-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-digest | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-release-attachments | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| github-releases | [supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
+| github-releases | [supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) and [three-tool asdf input](asdf-mixed-releases.md) | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
 | github-runners | [single-page fixture](../tests/registry_matrix.rs) | github-actions | None recorded |
 | github-tags | [single-page fixture](../tests/registry_matrix.rs) | apm, bazel, buildkite, elm, github-actions, jsonnet-bundler, mint, nix, pre-commit, renovate-config, swift, terragrunt, xcodegen | None recorded |
 | gitlab-packages | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -207,7 +207,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes-api | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | maven | [single-page fixture](../tests/registry_matrix.rs) | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
 | nextcloud | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| node-version | [supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md) | asdf, mise, nodenv, nvm, proto, travis | None recorded |
+| node-version | [supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md) and [three-tool asdf input](asdf-mixed-releases.md) | asdf, mise, nodenv, nvm, proto, travis | None recorded |
 | npm | [single-page fixture](../tests/registry_matrix.rs) | asdf, bun, bun-version, cdnurl, deno, html, meteor, mise, npm, proto | bun, npm |
 | nuget | [single-page fixture](../tests/registry_matrix.rs) | cake, dotnet-tools, nuget, paket | None recorded |
 | orb | [single-page fixture](../tests/registry_matrix.rs) | circleci | None recorded |

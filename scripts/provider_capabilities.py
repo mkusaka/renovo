@@ -222,6 +222,8 @@ def render(root=ROOT):
             manifest = "[offline supplied GitHub page stability/age, literal patch and replan](github-release-literals.md); exact numeric pins only"
         if manager == "nodenv":
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
+        if manager == "asdf":
+            manifest += "; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md)"
         if manager == "github-actions":
             manifest += "; [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate"
         if manager == "nodenv":
@@ -259,9 +261,9 @@ def render(root=ROOT):
         if source == "golang-version":
             page = "[reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held"
         if source == "github-releases":
-            page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md)"
+            page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) and [three-tool asdf input](asdf-mixed-releases.md)"
         if source == "node-version":
-            page = "[supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md)"
+            page = "[supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md) and [three-tool asdf input](asdf-mixed-releases.md)"
         if source == "rust-version":
             page = "[reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held"
         if source == "aws-eks-addon":
