@@ -1,6 +1,7 @@
 # Fixed original Pi remaining literal-complete ordinary source lifecycle
 
-Source-only implementation prepared; source helper/native gate pending.
+Source-only implementation prepared; fixed source helper 5/5 actual rc0
+(4 ready/1 pending, existing/create), native gate pending.
 The five fixed ordinary source branch scopes (25 ordered typed occurrences)
 are all_ready/mixed_age nonmajor GitHub Actions + Docker (12→10 retained
 occurrences; pnpm/action-setup two pruned, setup-node patch retains pending
