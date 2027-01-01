@@ -867,6 +867,8 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
+                    | "verify-nuget-cpm-shared"
+                    | "branch-nuget-cpm-shared"
                     | "verify-nuget-cpm"
                     | "branch-nuget-cpm"
                     | "verify-nuget-lock"
@@ -988,6 +990,12 @@ fn run() -> Result<(), String> {
             Some("branch-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::branch(&bytes, name, base)?)
             }
+            Some("verify-nuget-cpm-shared") => output(
+                &renovo::lockfile::nuget::cpm::shared::verify(&bytes, name, base)?,
+            ),
+            Some("branch-nuget-cpm-shared") => output(
+                &renovo::lockfile::nuget::cpm::shared::branch(&bytes, name, base)?,
+            ),
             Some("verify-nuget-cpm") => {
                 output(&renovo::lockfile::nuget::cpm::verify(&bytes, name, base)?)
             }
@@ -1084,7 +1092,9 @@ fn run() -> Result<(), String> {
     if matches!(
         command,
         Some(
-            "restore-nuget-cpm"
+            "restore-nuget-cpm-shared"
+                | "stage-check-nuget-cpm-shared"
+                | "restore-nuget-cpm"
                 | "stage-check-nuget-cpm"
                 | "restore-nuget-lock"
                 | "restore-nuget-graph"
@@ -1124,6 +1134,12 @@ fn run() -> Result<(), String> {
         }
         let (base, tree, commit) = (arg(2)?, arg(3)?, arg(4)?);
         return output(&match command {
+            Some("restore-nuget-cpm-shared") => {
+                renovo::lockfile::nuget::cpm::shared::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-nuget-cpm-shared") => {
+                renovo::lockfile::nuget::cpm::shared::stage_check(&bytes, name, base, tree, commit)
+            }
             Some("restore-nuget-cpm") => {
                 renovo::lockfile::nuget::cpm::restore(&bytes, name, base, tree, commit)
             }

@@ -177,6 +177,67 @@ pub(super) fn check_cpm_candidate(
         .ok_or_else(|| BAD.into())
 }
 
+/// Complete three-file shared CPM candidate, using a sealed five-file
+/// source receipt. The existing two-file check is unchanged.
+pub(super) fn check_cpm_shared_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::shared::Proposal,
+) -> Result<(), String> {
+    use crate::lockfile::nuget::cpm::shared::{CHANGED, ORIGINALS};
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    let paths = BTreeSet::from(CHANGED);
+    if originals
+        .keys()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>()
+        != BTreeSet::from(ORIGINALS)
+        || changes.keys().map(String::as_str).collect::<BTreeSet<_>>() != paths
+        || changes
+            .iter()
+            .any(|(path, new)| originals.get(path) == Some(new))
+        || !exact_paths(&super::staged_diff(index, base, commit)?, &paths)
+    {
+        return Err(BAD.into());
+    }
+    let selected = changes.keys().cloned().collect::<Vec<_>>();
+    if &super::read_blobs(index, commit, &selected, 8 * 1024 * 1024)? != changes {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+pub(super) fn check_cpm_shared_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::shared::Proposal,
+) -> Result<(), String> {
+    if !valid_identity(base, tree, commit) {
+        return Err(BAD.into());
+    }
+    super::nuget_leaf::check_cpm_shared(base, proposal)?;
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let branch = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    exact_live(&index, base, commit, &branch, &recovery)?;
+    if super::git(
+        &index,
+        &["show", "--no-patch", "--format=%T %P", commit],
+        b"",
+    )?
+    .trim_ascii()
+        != format!("{tree} {base}").as_bytes()
+    {
+        return Err(BAD.into());
+    }
+    check_cpm_shared_candidate(&index, base, commit, proposal)?;
+    exact_live(&index, base, commit, &branch, &recovery)
+}
+
 /// The explicit local Go recovery also consumes the same sealed receipt
 /// and checks the exact expected modified set, including the case where
 /// the fully verified target sum already existed. The caller checks the

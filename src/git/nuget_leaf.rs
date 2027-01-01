@@ -156,6 +156,33 @@ pub(super) fn check_cpm(
     })
 }
 
+/// The shared CPM receipt closes both owner projects and both lockfiles.
+pub(super) fn check_cpm_shared(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::shared::Proposal,
+) -> Result<(), String> {
+    use crate::lockfile::nuget::cpm::shared::{CHANGED, ORIGINALS};
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if originals
+        .keys()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>()
+        != BTreeSet::from(ORIGINALS)
+        || changes.keys().map(String::as_str).collect::<BTreeSet<_>>() != BTreeSet::from(CHANGED)
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, actual) = super::capture(&paths)?;
+    if observed != base || &actual != originals {
+        return Err(BAD.into());
+    }
+    super::check_tree(base, |path, _, mode| {
+        mode == "100644" && originals.contains_key(path)
+    })
+}
+
 // The common immutable boundary is private; callers must enter through
 // one of the separate sealed leaf/graph proposal wrappers above.
 fn check_layout(

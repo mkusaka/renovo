@@ -327,6 +327,28 @@ pub(crate) fn check_nuget_cpm_stage(
     reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::NugetCpm(proposal))
 }
 
+pub(crate) fn create_nuget_cpm_shared_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::shared::Proposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_cpm_shared(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified shared NuGet central package dependencies\n",
+    )
+}
+
+pub(crate) fn check_nuget_cpm_shared_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::shared::Proposal,
+) -> Result<(), String> {
+    reviewed_stage::check_cpm_shared_stage(base, tree, commit, proposal)
+}
+
 /// Separate local-only graph-preserving NuGet proposal. The same closed
 /// project layout is necessary, but this authority must independently
 /// verify the graph receipt rather than reuse the leaf assertion.
@@ -1657,6 +1679,7 @@ enum CandidateMove<'a> {
     ReviewedNugetRestore(&'a crate::lockfile::nuget::LeafProposal),
     ReviewedNugetGraphRestore(&'a crate::lockfile::nuget::graph::GraphProposal),
     ReviewedNugetCpmRestore(&'a crate::lockfile::nuget::cpm::Proposal),
+    ReviewedNugetCpmSharedRestore(&'a crate::lockfile::nuget::cpm::shared::Proposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
     ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
     ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
@@ -1698,6 +1721,20 @@ pub(crate) fn restore_nuget_cpm(
         tree,
         commit,
         CandidateMove::ReviewedNugetCpmRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_cpm_shared(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::shared::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetCpmSharedRestore(proposal),
     )
 }
 
@@ -1990,6 +2027,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNugetCpmRestore(proposal) => {
             nuget_leaf::check_cpm(base, proposal)?;
             reviewed_stage::check_cpm_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetCpmSharedRestore(proposal) => {
+            nuget_leaf::check_cpm_shared(base, proposal)?;
+            reviewed_stage::check_cpm_shared_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedNugetGraphRestore(proposal) => {
             // The graph-preserving receipt and closed original project
