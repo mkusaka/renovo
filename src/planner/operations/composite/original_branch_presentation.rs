@@ -8,6 +8,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+mod static_body;
+
 const COLUMNS: [&str; 5] = ["Package", "Type", "Update", "Change", "Pending"];
 type Cells = [String; COLUMNS.len()];
 
@@ -17,6 +19,43 @@ pub(super) struct Observation {
     metadata: Option<Metadata>,
     full_pr_body_checked: bool,
     remote_stage: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct StaticBody {
+    status: &'static str,
+    local_body: Option<String>,
+    github_body: Option<String>,
+    dynamic_enrichment_checked: bool,
+    full_pr_body_checked: bool,
+    remote_stage: bool,
+    holds: [&'static str; 3],
+}
+
+impl Observation {
+    pub(super) fn static_body(&self, rows: &[Proposal]) -> StaticBody {
+        let (status, local_body, github_body) = match self
+            .metadata
+            .as_ref()
+            .and_then(|view| static_body::render(view, rows))
+        {
+            Some((local, github)) => ("observed_static_template_only", Some(local), Some(github)),
+            None => ("hold_unsupported_static_template", None, None),
+        };
+        StaticBody {
+            status,
+            local_body,
+            github_body,
+            dynamic_enrichment_checked: false,
+            full_pr_body_checked: false,
+            remote_stage: false,
+            holds: [
+                "dynamic_pr_enrichment_unobserved",
+                "existing_pr_context_unobserved",
+                "publication_not_authorized",
+            ],
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]

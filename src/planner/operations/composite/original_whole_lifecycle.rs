@@ -35,6 +35,8 @@ pub struct Request {
     components: Vec<Stage>,
     #[serde(default)]
     include_presentation: bool,
+    #[serde(default)]
+    include_static_pr_body: bool,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +138,8 @@ struct BranchRow {
     source_members: Vec<complete_tree_candidate::Proposal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     presentation: Option<presentation::Observation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    static_pr_body: Option<presentation::StaticBody>,
     source_literal_sequence_complete: bool,
     local_component: Option<LocalEvidence>,
     controller_action: &'static str,
@@ -338,8 +342,7 @@ pub fn inspect(request: Request) -> Result<Report, String> {
         return Err(INVALID.into());
     }
     let (mut stages, refs) = staged(&project, &fixed, request.components)?;
-    let presentation = request
-        .include_presentation
+    let profile = (request.include_presentation || request.include_static_pr_body)
         .then(|| presentation::Profile::capture(&config));
     let mut branches = Vec::new();
     let mut desired = Vec::new();
@@ -400,11 +403,18 @@ pub fn inspect(request: Request) -> Result<Report, String> {
                 _ => return Err(INVALID.into()),
             }
         }
+        let presentation = profile
+            .as_ref()
+            .map(|p| p.observe(&branch.name, &members, &candidates.extraction.inventory));
+        let static_pr_body = if request.include_static_pr_body {
+            presentation.as_ref().map(|p| p.static_body(&members))
+        } else {
+            None
+        };
         branches.push(BranchRow {
             source_branch: branch.name.clone(),
-            presentation: presentation.as_ref().map(|profile| {
-                profile.observe(&branch.name, &members, &candidates.extraction.inventory)
-            }),
+            presentation: presentation.filter(|_| request.include_presentation),
+            static_pr_body,
             source_members: members,
             source_literal_sequence_complete: witness.source_literal_sequence_complete,
             local_component: component,

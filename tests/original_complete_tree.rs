@@ -813,6 +813,52 @@ fn whole_frozen() -> &'static Value {
     })
 }
 
+fn assert_original_static_body(project: &str, repo: &Path, mut request: Value, original: &Value) {
+    const RAW: &str =
+        include_str!("../fixtures/original-complete-tree-source/branch-static-body.reference.json");
+    assert_eq!(
+        sha(RAW.as_bytes()),
+        "34f1c1785eea2783f3c2d8572a6e2e4ab6a7897ca1de89c0faac03f20b0a4253"
+    );
+    let fixture: Value = serde_json::from_str(RAW).unwrap();
+    assert_eq!(fixture["scenario"], "common_currents");
+    assert_eq!(fixture["static_template_only"], true);
+    assert_eq!(fixture["synthetic_release_catalog"], true);
+    let expected = &fixture["projects"][project];
+    assert_eq!(original["source_base"], expected["commit"]);
+    assert_eq!(original["source_tree"], expected["tree"]);
+    request["include_static_pr_body"] = json!(true);
+    let mut rendered = invoke(repo, "inspect-original-whole-lifecycle", &[], &request);
+    let sources = array(&expected["branches"]);
+    let rows = rendered["source_roster"].as_array_mut().unwrap();
+    assert_eq!(rows.len(), sources.len());
+    for (row, source) in rows.iter_mut().zip(sources) {
+        assert_eq!(row["source_branch"], source["source_branch"]);
+        assert_eq!(source["member_count"], array(&row["source_members"]).len());
+        let observed = row
+            .as_object_mut()
+            .unwrap()
+            .remove("static_pr_body")
+            .unwrap();
+        assert_eq!(
+            observed,
+            json!({
+                "status":"observed_static_template_only",
+                "local_body":source["local_body"], "github_body":source["github_body"],
+                "dynamic_enrichment_checked":false, "full_pr_body_checked":false,
+                "remote_stage":false,
+                "holds":["dynamic_pr_enrichment_unobserved","existing_pr_context_unobserved",
+                         "publication_not_authorized"],
+            }),
+            "{}",
+            row["source_branch"]
+        );
+    }
+    // A body-only request must not imply include_presentation or alter
+    // the controller's admission, holds, or any previous report fields.
+    assert_eq!(&rendered, original);
+}
+
 fn assert_original_source_presentation(
     project: &str,
     repo: &Path,
@@ -967,6 +1013,7 @@ fn check_whole_original_lifecycle(project: &str) {
     assert_eq!(actual_refs.len(), stages.len() + 1);
     let request = json!({"schema":1,"candidate_request":baseline,"components":stages});
     let report = invoke(repo, "inspect-original-whole-lifecycle", &[], &request);
+    assert_original_static_body(project, repo, request.clone(), &report);
     assert_original_source_presentation(project, repo, request, &report);
     for (key, value) in expected["report"].as_object().unwrap() {
         assert_eq!(&report[key], value, "{key}");

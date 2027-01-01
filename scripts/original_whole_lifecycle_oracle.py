@@ -30,6 +30,33 @@ from original_pi_lifecycle_operations import SOURCE_SHA as BRANCH_SHA
 
 
 PRESENTATION_SHA = "ad43171a9c377d25d9e88bf414a7aeb8f0755201d6eebb1902c48ad2f30206c6"
+STATIC_BODY_SHA = "34f1c1785eea2783f3c2d8572a6e2e4ab6a7897ca1de89c0faac03f20b0a4253"
+
+
+def compare_static_bodies(binary, repo, request, with_presentation):
+    record = fixture("branch-static-body.reference.json", STATIC_BODY_SHA)
+    equal(record["presentation_sha256"], PRESENTATION_SHA)
+    equal(record["scenario"], "common_currents")
+    require(record["static_template_only"] and record["synthetic_release_catalog"])
+    require(not record["full_pr_body_checked"] and not record["dynamic_enrichment_checked"])
+    project = record["projects"][with_presentation["project"]]
+    equal([project["commit"], project["tree"]],
+          [with_presentation["source_base"], with_presentation["source_tree"]])
+    request = request | {"include_presentation": True, "include_static_pr_body": True}
+    combined = invoke(binary, repo, "inspect-original-whole-lifecycle", request)
+    for row, source in zip(combined["source_roster"], project["branches"], strict=True):
+        equal(row["source_branch"], source["source_branch"])
+        equal(row["presentation"]["metadata"]["pr_title"], source["pr_title"])
+        equal(len(row["source_members"]), source["member_count"])
+        equal(row.pop("static_pr_body"), dict(
+            status="observed_static_template_only",
+            local_body=source["local_body"], github_body=source["github_body"],
+            dynamic_enrichment_checked=False, full_pr_body_checked=False, remote_stage=False,
+            holds=["dynamic_pr_enrichment_unobserved", "existing_pr_context_unobserved",
+                   "publication_not_authorized"]))
+    # Simultaneous opt-ins must leave the original presentation intact.
+    equal(combined, with_presentation)
+    return 2 * len(project["branches"])
 
 
 def compare_presentation(binary, repo, request, original):
@@ -39,6 +66,7 @@ def compare_presentation(binary, repo, request, original):
     expected = reference["projects"][original["project"]]
     equal([expected["commit"], expected["tree"]], [original["source_base"], original["source_tree"]])
     enriched = invoke(binary, repo, "inspect-original-whole-lifecycle", request | {"include_presentation": True})
+    renderings = compare_static_bodies(binary, repo, request, enriched)
     members = 0
     for row, branch in zip(enriched["source_roster"], expected["branches"], strict=True):
         equal(row["source_branch"], branch["source_branch"])
@@ -49,7 +77,7 @@ def compare_presentation(binary, repo, request, original):
     equal(members, original["source_flattened_count"])
     # Include every prior lifecycle field and the default wire shape.
     equal(enriched, original)
-    return len(expected["branches"])
+    return len(expected["branches"]), renderings
 
 
 def expectations(root, tree, public, supplied, dedupe, observation, project):
@@ -217,12 +245,13 @@ def actual(root, tree, public, supplied, dedupe, observation, project, binary):
             for name in sorted(by_branch)
         ])
         compare_maintenance(project, report["maintenance"], wanted, baseline)
-        presentation_count = compare_presentation(binary, repo, request, report)
+        presentation_count, renderings = compare_presentation(binary, repo, request, report)
         equal(refs(repo), before)
         equal(root_state(repo), initial)
         return dict(project=project, exact_source_branches=len(report["source_roster"]),
                     source_members=sum(len(r["source_members"]) for r in report["source_roster"]),
                     presentation_branches_checked=presentation_count, full_pr_body_checked=False,
+                    static_bodies_checked=renderings, dynamic_enrichment_checked=False,
                     actual_local_components=len(stages), explicit_unverified_holds=len(report["source_roster"])-len(stages),
                     maintenance_source_proposals=len(report["maintenance_source_package_files"]),
                     maintenance_lock_owner_count=1, actual_refs=len(before),
