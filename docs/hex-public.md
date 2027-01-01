@@ -33,4 +33,36 @@ python3 -B scripts/hex_public_source.py --reference-root "$REF" \
   --node "$NODE" --output "$OUT/hex-public.reference.json"
 ```
 
-Source comparison is pending.
+## Observed source decisions
+
+The [full source observations](../fixtures/hex-public.reference.json),
+SHA-256 `ea56916c24f224ee8bb84db57b6d64fcc41b1c529310466a002c4f123f47b904`, were
+recorded 2027-01-01T20:39:55Z to 2027-01-01T20:40:03Z with Node 24.22.3
+and Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. The two managers
+made 40 lookups and 40 in-memory JSON reads for 20 cases, each with an
+initial decision and a fresh scan. All 20 normalized release records match the fixture
+in order, including the retired current and the missing date.
+
+Mix selected `update-lockfile` and Rebar `replace` as their effective
+range strategies. Neither had a lock. Both made the same decisions:
+
+| Starting requirement | Effective age | Result per manager |
+|---|---|---|
+| `2.5.2` | None | Already current |
+| `2.5.1`, `== 2.5.1`, `2.4.2`, `1.2.1`, or retired `0.1.1` | None | `== 2.5.2` |
+| `2.5.1` | 88,200 seconds | Pending at second 1583421856; `== 2.5.2` one second later |
+| `2.4.2` | 88,200 seconds | `== 2.5.1` while 2.5.2 waits |
+| `2.5.1` | 86,400 seconds, explicit zero buffer | `== 2.5.2` at the earlier instant |
+
+The newest release time was `2020-03-04T14:54:16.283Z` at the source's
+millisecond precision. Only the quoted requirement changed, including
+the explicit equality written for a bare input. Sixteen edits and four
+unchanged files left no further ready update. Four fresh lookups still
+reported 2.5.2 pending. No other retirement pattern is implied.
+
+```sh
+python3 -B scripts/hex_public_source.py --reference-root "$REF" \
+  --node "$NODE" --verify fixtures/hex-public.reference.json
+```
+
+Native verification is pending.
