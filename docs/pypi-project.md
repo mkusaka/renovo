@@ -36,4 +36,36 @@ python3 -B scripts/pypi_project_source.py \
   --verify fixtures/pypi-project.reference.json
 ```
 
-Source and native verification are pending.
+## Pinned source observations
+
+The first attempt (`050557cb`, 05:44:52–05:44:59 UTC) stopped while
+reading stdin (`EAGAIN`) before any project lookup. Switching the driver
+to the asynchronous JSON stream reader used by other source checks
+kept the same input, permissions and comparison rules.
+
+Successful driver `334bb8d56eaec25067ce3d165e55a2ac359df101caef92ff71cee9e2c1039ff6`.
+From 2027-01-01T05:45:22Z to 2027-01-01T05:45:29Z, the fixed project
+JSON and its compact schema projection produced the same datasource
+records on the initial and fresh lookup. The
+[pinned record](../fixtures/pypi-project.reference.json) has SHA-256
+`fb3e006f171ed55610cad74336598ae17e054159871a431d8cffc5054905ea1f`.
+
+The three managers agreed on each profile. All 15 initial lookups and
+15 fresh lookups completed. The worker edited 12 manifests; the remaining
+3 had no ready edit and stayed byte-identical. The fresh lookups had
+no further ready updates. Pending versions are listed separately.
+
+| Profile | Current | Ready | Pending after replan |
+| --- | --- | --- | --- |
+| Earliest | 1.5.0 | 1.5.1 | None |
+| Ordinary | 0.1.5 | 0.1.7 | None |
+| Age | 0.1.4 | 0.1.5 | 0.1.7 |
+| Latest mixed | 0.1.5 | None | None |
+| Current mixed | 0.1.6 | 0.1.7 | None |
+
+NumPy 1.5.1's earliest upload was 2010-11-18T14:16:58Z, even though
+the first listed file is dated 2014-07-30T22:27:08Z. The original Azure
+project marks 0.1.6 deprecated with one yanked file, not two. These
+observations concern the pinned test data, not a live package feed.
+
+Native verification is pending.
