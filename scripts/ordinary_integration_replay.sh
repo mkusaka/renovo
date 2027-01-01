@@ -57,6 +57,12 @@ run combined-dashboard-source scripts/original_combined_dashboard_oracle.py --re
 cmp "$scratch/combined-dashboard.reference.json" "$fixtures/dashboard-combined.reference.json"
 run combined-dashboard scripts/original_combined_dashboard_oracle.py --reference-root "$reference" --source-reference "$fixtures/dashboard-combined.reference.json" --binary "$binary"
 run combined-auto-rebase scripts/original_combined_auto_rebase_oracle.py --reference-root "$reference" --source-reference --binary "$binary"
+run dashboard-selection-source scripts/original_combined_dashboard_selection_oracle.py --reference-root "$reference" --source-output "$scratch/dashboard-selection.reference.json"
+cmp "$scratch/dashboard-selection.reference.json" "$fixtures/dashboard-selection.reference.json"
+run dashboard-selection scripts/original_combined_dashboard_selection_oracle.py --reference-root "$reference" --source-reference "$fixtures/dashboard-selection.reference.json" --binary "$binary"
+run dashboard-categories-source scripts/original_dashboard_categories_oracle.py --reference-root "$reference" --source-output "$scratch/dashboard-categories.reference.json"
+cmp "$scratch/dashboard-categories.reference.json" "$fixtures/dashboard-categories.reference.json"
+run dashboard-categories scripts/original_dashboard_categories_oracle.py --reference-root "$reference" --source-reference "$fixtures/dashboard-categories.reference.json" --binary "$binary"
 run github-release scripts/github_release_literal_native.py --binary "$binary" --legacy-binary "$previous"
 run node-literal-index scripts/node_literal_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run actions-runtime-source scripts/actions_runtime_pages_source.py --reference-root "$reference" --node "$node" --verify fixtures/actions-runtime-pages.reference.json
