@@ -101,6 +101,7 @@ def project(data):
 
 PROBE = r"""
 import {readFileSync,writeFileSync} from 'node:fs';
+import {json} from 'node:stream/consumers';
 import {mock} from 'node:test';
 import {isDeepStrictEqual} from 'node:util';
 import {Settings} from 'luxon';
@@ -118,7 +119,7 @@ import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.
 import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
 import {doAutoReplace} from './lib/workers/repository/update/branch/auto-replace.ts';
 
-const {registry,originals,projects,cases}=JSON.parse(readFileSync(0,'utf8'));
+const {registry,originals,projects,cases}=await json(process.stdin);
 Settings.defaultZone='utc';
 mock.timers.enable({apis:['Date'],now:cases[0].now*1000});
 Settings.now=()=>Date.now();
