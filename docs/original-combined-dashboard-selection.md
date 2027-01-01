@@ -24,3 +24,12 @@ provider, SCM, rebase, branch update, tool, project, registry, workflow,
 worker or nonordinary section execution. Existing approval/pending/
 capacity admission gates and old ordinary output remain unchanged.
 Actual source/native verification pending.
+
+Independent legacy ordinary display fixture: eight additional source body
+category combinations based only on previous common-current exact
+metadata and explicitly synthetic result states. Ordinary categories
+include group minimum, schedule, approval display, error, edited PR,
+branch automerge pending, other/open, bulk rate-limited and all
+automerged. This is deliberately not the typed 69-integration ledger.
+Native must retain the exact ordinary body and all pre-existing
+non-dashboard output. No authority/status inference or real operation.
