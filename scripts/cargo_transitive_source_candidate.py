@@ -61,9 +61,9 @@ def receipt(vendor, name, version, deps):
                 crate_base64=base64.b64encode(blob).decode("ascii"))
 
 
-def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overlap=False):
-    require(sum((topology, grouped, overlap)) <= 1)
-    multiple_parents = grouped or overlap
+def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, split=False, overlap=False):
+    require(sum((topology, grouped, overlap, split)) <= 1)
+    multiple_parents = grouped or overlap or split
     child_after = "fixture-replacement" if topology else LEAF
     packages_spec = {
         (TOP, OLD): {LEAF: "=" + OLD},
@@ -84,6 +84,13 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
         packages_spec[(TOP2, OLD)] = {LEAF: OLD}
         packages_spec[(TOP, NEW)] = {LEAF: "^" + NEW}
         packages_spec[(TOP2, NEW)] = {LEAF: OLD}
+    if split:
+        # Distinct incompatible child majors become simultaneous lock rows;
+        # one updated parent retains its exact old child, not a dedup claim.
+        packages_spec.pop((LEAF, NEW))
+        packages_spec[(LEAF, "2.0.0")] = {}
+        packages_spec[(TOP, NEW)] = {LEAF: "=2.0.0"}
+        packages_spec[(TOP2, NEW)] = {LEAF: "=" + OLD}
     parents = (TOP, TOP2) if multiple_parents else (TOP,)
     update_args = ("update", "--offline", "-p", TOP, "-p", TOP2) if multiple_parents else ("update", "--offline", "-p", TOP, "--precise", NEW)
     require(sha(cargo.read_bytes()) == CARGO_SHA and sha(rustc.read_bytes()) == RUSTC_SHA)
@@ -125,6 +132,16 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
             child = LEAF if selected == OLD else child_after
             selected_rows = {(ROOT, "0.1.0"), (child, selected), (KEEP, OLD)} | {(parent, selected) for parent in parents}
             expected_edges = {ROOT: sorted((*parents, KEEP)), child: [], KEEP: [], **{parent: [child] for parent in parents}}
+            duplicated = split and selected == NEW
+            if duplicated:
+                selected_rows.remove((LEAF, NEW))
+                selected_rows.update(((LEAF, OLD), (LEAF, "2.0.0")))
+                expected_edges = {ROOT: sorted((*parents, KEEP)), KEEP: [], TOP: [LEAF + " 2.0.0"],
+                                  TOP2: [LEAF + " " + OLD], LEAF + " " + OLD: [], LEAF + " 2.0.0": []}
+
+            def identity(row):
+                return row["name"] + " " + row["version"] if duplicated and row["name"] == LEAF else row["name"]
+
             raw = lock.read_bytes()
             result = run("metadata", "--offline", "--locked", "--format-version", "1")
             require(result.returncode == 0 and lock.read_bytes() == raw)
@@ -135,7 +152,7 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
                     selected_rows)
             resolve = metadata["resolve"]
             require(resolve["root"] in packages and packages[resolve["root"]]["name"] == ROOT)
-            edges = {packages[node["id"]]["name"]: sorted(packages[dep]["name"] for dep in node["dependencies"])
+            edges = {identity(packages[node["id"]]): sorted(identity(packages[dep]) for dep in node["dependencies"])
                      for node in resolve["nodes"]}
             require(len(resolve["nodes"]) == len(selected_rows) and edges == expected_edges)
             parsed = tomllib.loads(raw.decode("utf-8"))
@@ -145,7 +162,7 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
                     selected_rows)
             for row in rows:
                 name, ver = row["name"], row["version"]
-                require(row.get("dependencies", []) == edges[name])
+                require(row.get("dependencies", []) == edges[identity(row)])
                 if name == ROOT:
                     require("source" not in row and "checksum" not in row)
                 else:
@@ -157,7 +174,7 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
         require(run("generate-lockfile", "--offline").returncode == 0)
         old = observe(OLD)
         for (name, ver), deps in packages_spec.items():
-            if ver == NEW:
+            if (name, ver) not in receipts:
                 receipts[(name, ver)] = receipt(vendor, name, ver, deps)
         manifest_file.write_text(after)
         stale = run("metadata", "--offline", "--locked", "--format-version", "1")
@@ -165,7 +182,7 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
         update = run(*update_args)
         require(update.returncode == 0 and manifest_file.read_text() == after)
         new = observe(NEW)
-        require(old["lock"] != new["lock"] and (old["edges"] != new["edges"] if topology else old["edges"] == new["edges"]))
+        require(old["lock"] != new["lock"] and (old["edges"] != new["edges"] if (topology or split) else old["edges"] == new["edges"]))
         require(run(*update_args).returncode == 0)
         repeated = observe(NEW)
         require(repeated == new and manifest_file.read_text() == after)
@@ -181,7 +198,7 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overl
         return dict(schema=1, cargo_sha256=CARGO_SHA, rustc_sha256=RUSTC_SHA,
                     cargo_version="1.101.0", network_namespace=True, builds=0, registry_requests=0,
                     before=dict(manifest=before, **old), after=dict(manifest=after, **new),
-                    recorded_receipts=list(receipts.values()), unchanged_keep=True, unchanged_graph_topology=not topology,
+                    recorded_receipts=list(receipts.values()), unchanged_keep=True, unchanged_graph_topology=not (topology or split),
                     stale_locked_hold=1, old_new_locked=2, repeat_byte_noop=1)
 
 
@@ -194,8 +211,9 @@ def main():
     mode.add_argument("--topology", action="store_true", help="separate replacement-child source scope")
     mode.add_argument("--grouped", action="store_true", help="separate two-parent shared child source scope")
     mode.add_argument("--overlap", action="store_true", help="separate two-parent shared child caret-overlap source scope")
+    mode.add_argument("--split", action="store_true", help="separate two-parent incompatible major child source scope")
     args = parser.parse_args()
-    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology, grouped=args.grouped, overlap=args.overlap)
+    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology, grouped=args.grouped, overlap=args.overlap, split=args.split)
     with args.capture.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, sort_keys=True, indent=2)
         handle.write("\n")
