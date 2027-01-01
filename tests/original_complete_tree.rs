@@ -1390,3 +1390,122 @@ fn frozen_original_eslint_source_closed_history() {
 fn frozen_original_pi_source_closed_history() {
     check_original_source_closed_history(PI);
 }
+
+// Exact fixed original current-pin source Groups and ordinary complete
+// existing-branch observations. The manual request can produce only a
+// read-only intent after all admitted ordinary prerequisites.
+const MANUAL_REBASE_RAW: &str = include_str!("support/original_source_manual_rebase_cases.json");
+const MANUAL_REBASE_SHA: &str = "ae198625f5fee53d97edffedeb4cd6505a440ce28ba1ee826c32b886b7d19754";
+
+fn check_original_source_manual_rebase(project: &str) {
+    use renovo::reconcile::lifecycle;
+    assert_eq!(sha(MANUAL_REBASE_RAW.as_bytes()), MANUAL_REBASE_SHA);
+    let expected: Value = serde_json::from_str(MANUAL_REBASE_RAW).unwrap();
+    assert_eq!(expected["original_fixture_sha256"], RAW_SHA);
+    assert_eq!(expected["presentation_table_sha256"], CLOSED_SHA);
+    let source = &frozen()["projects"][project];
+    let receipt = &source["expected_pin_receipt"];
+    let scope = &expected["scope"][project];
+    let source_auto = project == PI;
+    let mut updates = Vec::new();
+    let mut members = Vec::new();
+    for row in array(&receipt["selected"]) {
+        let fields = array(row);
+        updates.push(
+            json!({"dep":{"file":"package.json","manager":"npm","datasource":"npm",
+                                   "name":fields[0],"current":fields[1]},"next":fields[2]}),
+        );
+        members.push(json!({"file":"package.json","manager":"npm","datasource":"npm",
+                            "name":fields[0],"current":fields[1],"next":fields[2],
+                            "automerge":source_auto,"platform_automerge":!source_auto,"automerge_type":"pr"}));
+    }
+    let group_name = &receipt["source_branch"];
+    let group = json!({"name":group_name,"updates":updates});
+    let base = &receipt["local_base"];
+    let head = &scope["local_head"];
+    let config = &source["profile"]["config"];
+    assert_eq!(&scope["local_base"], base);
+    assert_eq!(
+        &scope["source_observation_sha256"],
+        &receipt["source_observation_sha256"]
+    );
+    assert_eq!(
+        sha(text(config).as_bytes()),
+        text(&receipt["config_sha256"])
+    );
+    let mut count = 0;
+    for case in array(&expected["cases"])
+        .iter()
+        .filter(|c| c["project"] == project)
+    {
+        count += 1;
+        let mut snapshot = json!({
+            "base":base,"complete":true,"desired":[group],
+            "open":[{"number":7,"group":group,"head":head,"bot_owned":true,"manually_edited":false}],
+            "policy":{"dependencyDashboard":true,"automerge":false,"sourceAutoRebase":true,
+                      "prConcurrentLimit":0,"prHourlyLimit":0},
+            "repository_lifecycle_policy":{"base":base,"config":config,"config_sha256":receipt["config_sha256"]},
+            "group_merge_intents":[{"base":base,"group":group_name,"members":members}],
+            "created_last_hour":0,
+            "checks":[{"number":7,"head":head,"base":base,"behind":false,
+                "required_checks_passed":true,"mergeable":true,"reviews_satisfied":true,
+                "draft":false,"rebase_pending":false,
+                "source_auto_rebase":{"source_mode":"auto","keep_updated":false,"merge_queue":false,
+                    "force_up_to_date":false,"conflicted":false,"branch_modified":false},
+                "source_manual_rebase":{"number":7,"head":head,"base":base,
+                    "source_observation_sha256":scope["source_observation_sha256"],
+                    "source_presentation_sha256":scope["source_presentation_sha256"],
+                    "target_branch":scope["target_branch"],"complete":true,"title":case["title"],
+                    "labels":case["labels"],"rebase_checkbox":case["checkbox"],"branch_exists":true,
+                    "pr_open":true,"target_branch_unchanged":true,"internal_checks_satisfied":true,
+                    "schedule_allows_update":true,"commit_quota_available":true}}]
+        });
+        let mut report = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let [item] = array(&report["decisions"]) else {
+            panic!("single ordinary source manual rebase decision")
+        };
+        assert_eq!(&item["group"], group_name);
+        assert_eq!(&item["expected_head"], head);
+        assert_eq!(item["number"], 7);
+        assert_eq!(item["action"], case["action"]);
+        assert_eq!(
+            item["source_manual_rebase"],
+            json!({
+                "status":case["status"],"signal":case["signal"],
+                "source_user_rebase_requested":case["source_user_rebase_requested"],
+                "label_removed":false,"executable":false
+            })
+        );
+        snapshot["checks"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_manual_rebase");
+        let legacy = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(legacy["decisions"][0]["action"], "unchanged");
+        assert!(legacy["decisions"][0].get("source_manual_rebase").is_none());
+        if case["action"] == "unchanged" {
+            report["decisions"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("source_manual_rebase");
+            assert_eq!(report, legacy);
+        }
+    }
+    assert_eq!(count, 6);
+}
+
+#[test]
+fn frozen_original_eslint_source_manual_rebase_intent() {
+    check_original_source_manual_rebase(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_source_manual_rebase_intent() {
+    check_original_source_manual_rebase(PI);
+}
