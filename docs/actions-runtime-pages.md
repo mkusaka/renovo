@@ -132,4 +132,61 @@ python3 -B scripts/actions_runtime_pages_native.py \
   --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native comparison is pending.
+## Native verification (2027-01-01 UTC)
+
+[Raw comparisons](ordinary-reference-evidence/independent-5248a6eb-actions-runtime-pages.json)
+SHA-256 `768c6f596d3f6610a9cc968efaecc796a6d9f4eb3012be38e61f659a0ec454ae`. For all 12 cases,
+the CLI selected the same ready runtime update as the source,
+reproduced all 12 edited workflows byte-for-byte, and had no ready update
+after each change. The `@v5` tag stayed in the input and the output.
+Three original rechecks reported a pending update. This comparison
+covers only **ready** updates, not the display of pending versions.
+
+The exact input above also ran through plan, patch and replan: its
+selected runtime was `20.0.1` and the caller's comment stayed intact.
+The prior binary ran only in the three regression comparisons:
+
+| Input | Cases | Comparison |
+| --- | ---: | --- |
+| Supplied setup runtime pages | 12 | 36 new invocations vs pinned original observations |
+| Original setup runtime labels | 12 | 36 paired stdout hashes identical (72 invocations) |
+| Previous GitHub Terraform, Terragrunt and Scalafmt pages | 12 | 36 paired stdout hashes identical (72 invocations) |
+| Previous NVM and nodenv Node indexes | 12 | 36 paired stdout hashes identical (72 invocations) |
+
+In six of 12 cases the **input modes** selected different versions.
+For each of Node, Go and Python, supplied metadata excluded the latest
+prerelease and postponed the latest young build. The original labels
+on both binaries selected the higher patch in both cases. They carry no
+prerelease status and admit another older build of the same version.
+Label-only output did not change between binaries. Together with the
+three example invocations, the table accounts for 255 CLI invocations.
+These are output checks, not performance or live-release claims.
+
+* Candidate source `5248a6ebbce2863f9b4f4650c9fa155eefe63b34281cfe67be6b5ce4dd33ea91`,
+  `src` tree `4ae6835cdd911e29c2d14f73ae9d0bb34c32e27d26f7c7252ebc6eb724f95d5f`,
+  debug binary SHA-256 `ecd1aa4aa53a525df1b0c773f1993898820ad3acbddef1b1479913b374bf437d`.
+* Prior release binary SHA-256 `67d9f805858a5e19f3671e377b5238ea3ad530e101b0c95cbe8e1e58a3c4b08b`
+  from baseline `d80d41799eaacf8b092587e029597f5f2aea2ccb3f4c571fcdc077ed9ebf71f1`. Its `src` tree,
+  Cargo manifest and lockfile matched the immediate parent of the
+  candidate production change.
+
+The 03:35:49Z–03:39:22Z verification used stable Rust 1.101.0, mold 3.1.0,
+two build jobs and no incremental compilation or debug symbols.
+Formatting and strict Clippy passed, as did all 28 ordinary tests
+across five test binaries with Nextest 0.9.155 (none skipped). The
+additional checks include swapped duplicate order, three runtimes in
+one file, the shared manager's independent action tag and age rule,
+the exact Node 22 LTS schedule boundary, and unsupported input holds.
+
+```sh
+cargo fmt --all -- --check
+cargo nextest run --locked --offline --all-features \
+  --test actions_runtime_pages --test planner_action_types \
+  --test github_release_literals --test node_literal_index \
+  --test planner_manager_age --no-fail-fast --test-threads 4
+cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+The release-page path remains offline plan/patch only. It does not test
+hosted compatibility, action execution, branch edits, package
+installation or publication.
