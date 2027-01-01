@@ -1,7 +1,8 @@
 """Offline pinned PyPI project JSON, lookup, local literal edit and replan.
 
 The actual manager and datasource run against the archived project responses.
-Only the final two profiles additionally mark one file of 0.1.7 as yanked.
+Only the mixed profiles additionally mark one file of 0.1.7 as yanked.
+Use --multiple to observe two distinct pins in the same file.
 No Simple API, package manager, lock worker or registry access.
 """
 import argparse
@@ -57,6 +58,48 @@ PROFILES = (
     ("latest-mixed", YANKED, "0.1.5", None),
     ("current-mixed", YANKED, "0.1.6", None),
 )
+SINGLE = Path(__file__).resolve().parents[1] / "fixtures/pypi-project.reference.json"
+SINGLE_SHA = "fb3e006f171ed55610cad74336598ae17e054159871a431d8cffc5054905ea1f"
+MULTIPLE = (
+    ("age", (("numpy", "1.5.0"), (AZURE, "0.1.4")), "3 days"),
+    ("reverse", ((AZURE, "0.1.4"), ("numpy", "1.5.0")), "3 days"),
+    ("latest-mixed", ((YANKED, "0.1.5"), ("numpy", "1.5.0")), None),
+    ("current-mixed", (("numpy", "1.5.0"), (YANKED, "0.1.6")), None),
+    ("no-ready", (("numpy", "1.5.1"), (AZURE, "0.1.5")), "3 days"),
+)
+
+
+def single_receipt():
+    raw = SINGLE.read_bytes()
+    require(sha(raw) == SINGLE_SHA)
+    return load(raw)
+
+
+def multiple_manifest(manager, pins, newline):
+    pairs = [(p["packageName"], p["current"]) for p in pins]
+    if manager == "pip_requirements":
+        lines = [f"{name}=={version}" for name, version in pairs]
+    elif manager == "pep621":
+        entries = [f"  '{name}=={version}'," for name, version in pairs]
+        lines = ["[project]", "name = 'demo'", "dependencies = [", *entries, "]"]
+    else:
+        require(manager == "pipenv")
+        lines = ["[packages]", *(f'{name} = "=={version}"' for name, version in pairs)]
+    return "\n".join(lines) + ("\n" if newline else "")
+
+
+def multiple_cases():
+    now = int(datetime.fromisoformat("2018-05-23T00:00:00+00:00").timestamp())
+    for profile, order, age in MULTIPLE:
+        config = dict(groupName="Python pins", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        pins = [dict(project=k, packageName=AZURE if k == YANKED else k, current=v)
+                for k, v in order]
+        for manager, (file, _) in FILES.items():
+            manifest = multiple_manifest(manager, pins, profile != "reverse")
+            yield dict(label=f"{profile}:{manager}", now=now, config=config, pins=pins,
+                       manager=manager, packageFile=file, manifest=manifest)
 
 
 def cases():
@@ -134,13 +177,8 @@ for (const key of Object.keys(projects)) {
     throw Error('project fields changed '+key);
 }
 
-async function lookup(c,text,body) {
-  reset();
+async function lookup(c,dep,body) {
   const {manager,packageFile,packageName}=c;
-  const extracted=await managers[manager](text,packageFile,{});
-  if (extracted?.deps?.length!==1||extracted.lockFiles?.length||extracted.registryUrls?.length)
-    throw Error('unexpected extraction '+c.label);
-  const [dep]=extracted.deps;
   normalizeDepNames(dep);
   if (dep.skipReason||dep.datasource!=='pypi'||dep.packageName!==packageName||
       dep.depName!==packageName||dep.registryUrls?.length||dep.currentValue!=='=='+dep.currentVersion)
@@ -180,23 +218,48 @@ async function lookup(c,text,body) {
   };
   return {cfg,observed,ready:val.updates.filter(u=>!u.pendingChecks)};
 }
+async function lookupFile(c,text,bodies) {
+  reset();
+  const pins=c.pins??[c];
+  const extracted=await managers[c.manager](text,c.packageFile,{});
+  if(extracted?.deps?.length!==pins.length||extracted.lockFiles?.length||extracted.registryUrls?.length)
+    throw Error('unexpected extraction '+c.label);
+  const results=[];
+  for(const [depIndex,dep] of extracted.deps.entries()) {
+    if(depIndex) reset();
+    const pin=pins[depIndex];
+    const item=await lookup({...c,...pin},dep,bodies[pin.project]);
+    if(c.pins) item.observed.depIndex=depIndex;
+    results.push(item);
+  }
+  return results;
+}
 for (const [index,c] of cases.entries()) {
   mock.timers.setTime(c.now*1000);
   const localDir=process.env.HOME+'/'+index;
   GlobalConfig.set({localDir});
   const path=localDir+'/'+c.packageFile;
   writeFileSync(path,c.manifest);
-  const first=await lookup(c,c.manifest,originals[c.project]);
+  const first=await lookupFile(c,c.manifest,originals);
   let after=c.manifest;
-  if(first.ready.length>1) throw Error('ambiguous pin '+c.label);
-  if(first.ready.length===1) {
-    after=await doAutoReplace({...first.cfg,...first.ready[0],depIndex:0},c.manifest,false);
-    if(typeof after!=='string'||after===c.manifest) throw Error('missing edit '+c.label);
+  const edits=[];
+  for(const [depIndex,{cfg,ready}] of first.entries()) {
+    if(ready.length>1) throw Error('ambiguous pin '+c.label);
+    if(!ready.length) continue;
+    const before=after;
+    after=await doAutoReplace({...cfg,...ready[0],depIndex},before,false);
+    if(typeof after!=='string'||after===before||readFileSync(path,'utf8')!==after)
+      throw Error('missing edit '+c.label);
+    edits.push({depIndex,after});
   }
   if(readFileSync(path,'utf8')!==after) throw Error('buffer mismatch '+c.label);
-  const fresh=await lookup(c,after,projects[c.project]);
-  if(fresh.ready.length) throw Error('fresh ready pin '+c.label);
-  rows.push({label:c.label,first:first.observed,after,replan:fresh.observed});
+  const fresh=await lookupFile(c,after,projects);
+  if(fresh.some(item=>item.ready.length)) throw Error('fresh ready pin '+c.label);
+  if(c.pins) {
+    rows.push({label:c.label,first:first.map(x=>x.observed),edits,after,replan:fresh.map(x=>x.observed)});
+  } else {
+    rows.push({label:c.label,first:first[0].observed,after,replan:fresh[0].observed});
+  }
 }
 console.log(JSON.stringify({requests,catalogs,rows}));
 """
@@ -217,8 +280,53 @@ def release_rows(body):
     return result
 
 
-def check(inputs, compact, report):
-    require(report["requests"] == 30 and len(report["rows"]) == len(inputs) == 15)
+def check_pin(pin, first, fresh, catalog):
+    raw = catalog[pin["project"]]["raw"]
+    dates = {r["version"]: r["releaseTimestamp"] for r in raw["releases"]}
+    current = pin["current"]
+    for obs, limit in ((first, 1), (fresh, 0)):
+        require(obs["datasource"] == "pypi" and obs["versioning"] == "pep440")
+        require(obs["packageName"] == obs["depName"] == pin["packageName"])
+        require(obs["currentVersion"] == current and obs["currentValue"] == "==" + current)
+        require(obs["ignoreDeprecated"] is True and obs["minimumReleaseAgeBuffer"] == "30 minutes")
+        require(obs["sourceUrl"] == raw["sourceUrl"])
+        ready = [update for update in obs["updates"] if not update["pending"]]
+        require(len(ready) <= limit)
+        if ready:
+            next_version = ready[0]["version"]
+            require(ready[0]["published"] == dates[next_version])
+            require(ready[0]["value"] == "==" + next_version and next_version != current)
+            current = next_version
+    return current
+
+
+def check_rows(inputs, report):
+    for case, row in zip(inputs, report["rows"], strict=True):
+        require(row["label"] == case["label"])
+        text = case["manifest"]
+        if "pins" in case:
+            pins = deepcopy(case["pins"])
+            require(len(pins) == len({p["packageName"] for p in pins}) == 2)
+            newline = text.endswith("\n")
+            edits = []
+            phases = zip(pins, row["first"], row["replan"], strict=True)
+            for index, (pin, first, fresh) in enumerate(phases):
+                require(first["depIndex"] == fresh["depIndex"] == index)
+                current = check_pin(pin, first, fresh, report["catalogs"])
+                if current != pin["current"]:
+                    pin["current"] = current
+                    text = multiple_manifest(case["manager"], pins, newline)
+                    edits.append(dict(depIndex=index, after=text))
+            require(row["edits"] == edits)
+        else:
+            current = check_pin(case, row["first"], row["replan"], report["catalogs"])
+            text = text.replace("==" + case["current"], "==" + current)
+        require(row["after"] == text)
+
+
+def check(inputs, compact, report, multiple):
+    require(report["requests"] == (60 if multiple else 30))
+    require(len(report["rows"]) == len(inputs) == 15)
     require(set(report["catalogs"]) == set(compact))
     for key, body in compact.items():
         receipt = report["catalogs"][key]
@@ -229,38 +337,17 @@ def check(inputs, compact, report):
         info = body["info"]
         expected_source = info.get("home_page") or info["project_urls"]["source"]
         require(raw["sourceUrl"] == expected_source)
-    for case, row in zip(inputs, report["rows"], strict=True):
-        require(row["label"] == case["label"])
-        raw = report["catalogs"][case["project"]]["raw"]
-        dates = {r["version"]: r["releaseTimestamp"] for r in raw["releases"]}
-        current = case["current"]
-        edited = case["manifest"]
-        for phase in ("first", "replan"):
-            obs = row[phase]
-            require(obs["datasource"] == "pypi" and obs["versioning"] == "pep440")
-            require(obs["packageName"] == obs["depName"] == case["packageName"])
-            require(obs["currentVersion"] == current and obs["currentValue"] == "==" + current)
-            require(obs["ignoreDeprecated"] is True and obs["minimumReleaseAgeBuffer"] == "30 minutes")
-            require(obs["sourceUrl"] == raw["sourceUrl"])
-            ready = [update for update in obs["updates"] if not update["pending"]]
-            require(len(ready) <= (1 if phase == "first" else 0))
-            if ready:
-                next_version = ready[0]["version"]
-                require(ready[0]["published"] == dates[next_version])
-                require(ready[0]["value"] == "==" + next_version)
-                edited = edited.replace("==" + current, "==" + next_version)
-                current = next_version
-        require(row["after"] == edited)
+    check_rows(inputs, report)
 
 
-def capture(root, node):
+def capture(root, node, *, multiple=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
     for path, digest in SPECS.items():
         require(sha((root / path).read_bytes()) == digest)
     originals = projects(root)
     compact = {key: project(data) for key, data in originals.items()}
-    inputs = list(cases())
+    inputs = list(multiple_cases() if multiple else cases())
     payload = dict(registry=REGISTRY, originals=originals, projects=compact, cases=inputs)
     with TemporaryDirectory(prefix="renovo-pypi-project-") as home:
         for index in range(len(inputs)):
@@ -275,25 +362,35 @@ def capture(root, node):
         raise ValueError(run.stderr.decode(errors="replace")[-1800:])
     report = load(run.stdout)
     try:
-        check(inputs, compact, report)
+        check(inputs, compact, report, multiple)
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(report)) from exc
-    return dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
-                upstream_specs_sha256=SPECS, upstream_projects_sha256=FIXTURES,
-                synthetic=dict(project=YANKED, base=AZURE, version="0.1.7", file_index=0, yanked=True),
-                cases=inputs, projects=compact, observed=report, live_registry=False,
-                project_code=False, tool_execution=False, stage=False)
+    result = dict(revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
+                  upstream_specs_sha256=SPECS, upstream_projects_sha256=FIXTURES,
+                  synthetic=dict(project=YANKED, base=AZURE, version="0.1.7", file_index=0, yanked=True),
+                  cases=inputs, live_registry=False, project_code=False, tool_execution=False, stage=False)
+    if multiple:
+        # Bind the original receipts by digest instead of duplicating the
+        # same project files and raw datasource rows in a second fixture.
+        single = single_receipt()
+        require(compact == single["projects"] and report["catalogs"] == single["observed"]["catalogs"])
+        result.update(schema=2, single_pin_sha256=SINGLE_SHA,
+                      observed=dict(requests=report["requests"], rows=report["rows"]))
+    else:
+        result.update(schema=1, projects=compact, observed=report)
+    return result
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reference-root", required=True, type=Path)
     cli.add_argument("--node", required=True, type=Path)
+    cli.add_argument("--multiple", action="store_true")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
-    result = capture(args.reference_root.resolve(), args.node.resolve())
+    result = capture(args.reference_root.resolve(), args.node.resolve(), multiple=args.multiple)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)
