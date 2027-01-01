@@ -32,7 +32,7 @@ fn portable(path: &str) -> bool {
 /// Derive each default owner lock from the exact project directory. No
 /// custom names, alternate project types, central-shadowing or same-dir
 /// multiple projects can participate in this initial canonical mode.
-fn owner_paths(files: &Files) -> Result<BTreeMap<String, String>, &'static str> {
+pub(super) fn owner_paths(files: &Files) -> Result<BTreeMap<String, String>, &'static str> {
     if !files.contains_key(PROPS) || !(3..=MAX_FILES).contains(&files.len()) {
         return Err(BAD);
     }

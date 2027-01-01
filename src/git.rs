@@ -438,6 +438,28 @@ pub(crate) fn check_nuget_cpm_roster_stage(
     reviewed_stage::check_cpm_roster_stage(base, tree, commit, proposal)
 }
 
+pub(crate) fn create_nuget_cpm_project_graph_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_cpm_project_graph(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified NuGet central package project graph dependencies\n",
+    )
+}
+
+pub(crate) fn check_nuget_cpm_project_graph_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
+) -> Result<(), String> {
+    reviewed_stage::check_cpm_project_graph_stage(base, tree, commit, proposal)
+}
+
 /// Separate local-only graph-preserving NuGet proposal. The same closed
 /// project layout is necessary, but this authority must independently
 /// verify the graph receipt rather than reuse the leaf assertion.
@@ -1770,6 +1792,7 @@ enum CandidateMove<'a> {
     ReviewedNugetCpmRestore(&'a crate::lockfile::nuget::cpm::Proposal),
     ReviewedNugetCpmSharedRestore(&'a crate::lockfile::nuget::cpm::shared::Proposal),
     ReviewedNugetCpmRosterRestore(&'a crate::lockfile::nuget::cpm::roster::Proposal),
+    ReviewedNugetCpmProjectGraphRestore(&'a crate::lockfile::nuget::cpm::project_graph::Proposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
     ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
     ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
@@ -1841,6 +1864,20 @@ pub(crate) fn restore_nuget_cpm_roster(
         tree,
         commit,
         CandidateMove::ReviewedNugetCpmRosterRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_cpm_project_graph(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetCpmProjectGraphRestore(proposal),
     )
 }
 
@@ -2143,6 +2180,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNugetCpmRosterRestore(proposal) => {
             nuget_leaf::check_cpm_roster(base, proposal)?;
             reviewed_stage::check_cpm_roster_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetCpmProjectGraphRestore(proposal) => {
+            nuget_leaf::check_cpm_project_graph(base, proposal)?;
+            reviewed_stage::check_cpm_project_graph_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedNugetGraphRestore(proposal) => {
             // The graph-preserving receipt and closed original project

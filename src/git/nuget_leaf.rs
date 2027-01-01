@@ -208,6 +208,31 @@ pub(super) fn check_cpm_roster(
     })
 }
 
+/// Canonical project graph receipt includes all owners, edge inputs and unaffected locks.
+pub(super) fn check_cpm_project_graph(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
+) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if !(3..=17).contains(&originals.len())
+        || originals.len().is_multiple_of(2)
+        || !(2..=9).contains(&changes.len())
+        || !changes.contains_key(crate::lockfile::nuget::cpm::PROPS)
+        || changes.keys().any(|path| !originals.contains_key(path))
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, actual) = super::capture(&paths)?;
+    if observed != base || &actual != originals {
+        return Err(BAD.into());
+    }
+    super::check_tree(base, |path, _, mode| {
+        mode == "100644" && originals.contains_key(path)
+    })
+}
+
 // The common immutable boundary is private; callers must enter through
 // one of the separate sealed leaf/graph proposal wrappers above.
 fn check_layout(

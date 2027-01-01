@@ -307,6 +307,63 @@ pub(super) fn check_cpm_roster_stage(
     exact_live(&index, base, commit, &branch, &recovery)
 }
 
+/// Candidate changed set is derived only by the sealed project graph CPM
+/// proposal. Unaffected owner locks and all projects remain in its original
+/// receipt but absent from the modified set. No pair/three-file exceptions.
+pub(super) fn check_cpm_project_graph_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
+) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    let paths = changes.keys().map(String::as_str).collect::<BTreeSet<_>>();
+    if !(2..=9).contains(&paths.len())
+        || !paths.contains(crate::lockfile::nuget::cpm::PROPS)
+        || changes
+            .iter()
+            .any(|(path, new)| originals.get(path).is_none_or(|old| old == new))
+        || !exact_paths(&super::staged_diff(index, base, commit)?, &paths)
+    {
+        return Err(BAD.into());
+    }
+    let selected = changes.keys().cloned().collect::<Vec<_>>();
+    if &super::read_blobs(index, commit, &selected, 8 * 1024 * 1024)? != changes {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+pub(super) fn check_cpm_project_graph_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
+) -> Result<(), String> {
+    if !valid_identity(base, tree, commit) {
+        return Err(BAD.into());
+    }
+    super::nuget_leaf::check_cpm_project_graph(base, proposal)?;
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let branch = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    exact_live(&index, base, commit, &branch, &recovery)?;
+    if super::git(
+        &index,
+        &["show", "--no-patch", "--format=%T %P", commit],
+        b"",
+    )?
+    .trim_ascii()
+        != format!("{tree} {base}").as_bytes()
+    {
+        return Err(BAD.into());
+    }
+    check_cpm_project_graph_candidate(&index, base, commit, proposal)?;
+    exact_live(&index, base, commit, &branch, &recovery)
+}
+
 /// The explicit local Go recovery also consumes the same sealed receipt
 /// and checks the exact expected modified set, including the case where
 /// the fully verified target sum already existed. The caller checks the

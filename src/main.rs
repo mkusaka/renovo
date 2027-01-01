@@ -902,6 +902,8 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
+                    | "verify-nuget-cpm-project-graph"
+                    | "branch-nuget-cpm-project-graph"
                     | "verify-nuget-cpm-roster"
                     | "branch-nuget-cpm-roster"
                     | "verify-nuget-cpm-shared"
@@ -1027,6 +1029,12 @@ fn run() -> Result<(), String> {
             Some("branch-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::branch(&bytes, name, base)?)
             }
+            Some("verify-nuget-cpm-project-graph") => output(
+                &renovo::lockfile::nuget::cpm::project_graph::verify(&bytes, name, base)?,
+            ),
+            Some("branch-nuget-cpm-project-graph") => output(
+                &renovo::lockfile::nuget::cpm::project_graph::branch(&bytes, name, base)?,
+            ),
             Some("verify-nuget-cpm-roster") => output(
                 &renovo::lockfile::nuget::cpm::roster::verify(&bytes, name, base)?,
             ),
@@ -1135,7 +1143,9 @@ fn run() -> Result<(), String> {
     if matches!(
         command,
         Some(
-            "restore-nuget-cpm-roster"
+            "restore-nuget-cpm-project-graph"
+                | "stage-check-nuget-cpm-project-graph"
+                | "restore-nuget-cpm-roster"
                 | "stage-check-nuget-cpm-roster"
                 | "restore-nuget-cpm-shared"
                 | "stage-check-nuget-cpm-shared"
@@ -1179,6 +1189,16 @@ fn run() -> Result<(), String> {
         }
         let (base, tree, commit) = (arg(2)?, arg(3)?, arg(4)?);
         return output(&match command {
+            Some("restore-nuget-cpm-project-graph") => {
+                renovo::lockfile::nuget::cpm::project_graph::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-nuget-cpm-project-graph") => {
+                renovo::lockfile::nuget::cpm::project_graph::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
             Some("restore-nuget-cpm-roster") => {
                 renovo::lockfile::nuget::cpm::roster::restore(&bytes, name, base, tree, commit)
             }
