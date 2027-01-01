@@ -1,8 +1,8 @@
 //! Bind supplied GitHub pages to ordinary literal declarations, before
 //! selection. A shared repo cannot silently opt another manager in.
-use super::{Age, PreparedPlan, TimeContext, Versioning};
-use crate::{Dependency, registry::GithubReleasePage};
-use std::collections::BTreeMap;
+use super::{PreparedPlan, TimeContext, Versioning};
+use crate::{Dependency, providers::actions_inputs, registry::GithubReleasePage};
+use std::collections::{BTreeMap, BTreeSet};
 
 const INVALID: &str = "unsupported GitHub release snapshot";
 
@@ -31,8 +31,44 @@ fn supported_file(manager: &str, text: &str, current: &str) -> bool {
                         .is_some_and(|s| s.starts_with('"'))
                 })
         }
+        // Extraction already binds this input to a literal setup step.
+        // Hold ambiguous repetitions rather than claiming that the source
+        // replacement worker would edit a specific occurrence.
+        "github-actions" => text.matches(current).count() == 1,
         _ => text.trim() == current,
     }
+}
+
+/// A partial tag is a separate dependency, not a runtime release. Keep
+/// files where that tag is present in the ordinary labels. No digest,
+/// managed lock or unobserved action reference is inferred from the page.
+fn observed_workflows<'a>(
+    action: &str,
+    deps: &'a [Dependency],
+    files: &BTreeMap<String, String>,
+    labels: &BTreeMap<String, Vec<String>>,
+) -> Result<BTreeSet<&'a str>, &'static str> {
+    if files.contains_key(".github/workflows/actions.lock") {
+        return Err(INVALID);
+    }
+    let tags: BTreeSet<_> = labels
+        .get(&format!("github-tags:{action}"))
+        .ok_or(INVALID)?
+        .iter()
+        .map(String::as_str)
+        .collect();
+    Ok(deps
+        .iter()
+        .filter(|d| {
+            d.manager == "github-actions"
+                && d.datasource == "github-tags"
+                && d.name == action
+                && d.file.starts_with(".github/workflows/")
+                && (d.file.ends_with(".yml") || d.file.ends_with(".yaml"))
+                && tags.contains(d.current.as_str())
+        })
+        .map(|d| d.file.as_str())
+        .collect())
 }
 
 impl PreparedPlan {
@@ -49,21 +85,28 @@ impl PreparedPlan {
         sources: &mut Option<BTreeMap<String, Option<String>>>,
     ) -> Result<Self, &'static str> {
         let clock = time.ok_or(INVALID)?;
-        if pages.is_empty() || pages.len() > 3 || !self.github_prereleases.is_empty() {
+        if pages.is_empty() || pages.len() > 6 || !self.github_prereleases.is_empty() {
             return Err(INVALID);
         }
         for (key, page) in pages {
             let repo = key.strip_prefix("github-releases:").ok_or(INVALID)?;
-            let manager = owner(repo).ok_or(INVALID)?;
+            let (manager, workflows) = if let Some(action) = actions_inputs::runtime_action(repo) {
+                (
+                    "github-actions",
+                    Some(observed_workflows(action, deps, files, releases)?),
+                )
+            } else {
+                (owner(repo).ok_or(INVALID)?, None)
+            };
             if releases.contains_key(&key)
                 || clock.published.contains_key(&key)
                 || sources.as_ref().is_some_and(|map| map.contains_key(&key))
             {
                 return Err(INVALID);
             }
-            // The native registry name for scalafmt is not its local depName.
+            // These registry names differ from the local dependency names.
             // Do not reinterpret local-name selectors/templates as repo names.
-            if manager == "scalafmt"
+            if matches!(manager, "scalafmt" | "github-actions")
                 && (self.cfg.uses_dep_name()
                     || self
                         .cfg
@@ -74,13 +117,12 @@ impl PreparedPlan {
                 return Err(INVALID);
             }
             let catalog = page.literal_catalog(repo, clock.now)?;
-            // On canonical exact numeric triples the two HashiCorp profiles
-            // and SemVer have the same ordering and string replacement. The
-            // common parser also bounds components to JS safe integers.
+            // Exact canonical numeric triples only; enforce JS safe integers
+            // for all profiles after applying their distinct tag grammars.
             if catalog
                 .dates
                 .keys()
-                .any(|v| Versioning::Hashicorp.current(v).is_none())
+                .any(|v| Versioning::Npm.current(v).is_none())
             {
                 return Err(INVALID);
             }
@@ -91,6 +133,9 @@ impl PreparedPlan {
             {
                 let text = files.get(&dep.file).ok_or(INVALID)?;
                 if dep.manager != manager
+                    || workflows
+                        .as_ref()
+                        .is_some_and(|paths| !paths.contains(dep.file.as_str()))
                     || !supported_file(manager, text, &dep.current)
                     || !catalog.dates.contains_key(&dep.current)
                 {
@@ -100,16 +145,6 @@ impl PreparedPlan {
             }
             if !observed {
                 return Err(INVALID);
-            }
-            // Preserve explicit zero or null, and the legacy default for
-            // every manager that did not opt in to this source projection.
-            if self.cfg.minimum_release_age_buffer.is_none() {
-                self.cfg
-                    .managers
-                    .entry(manager)
-                    .or_default()
-                    .minimum_release_age_buffer
-                    .get_or_insert(Age(30 * 60));
             }
             sources
                 .get_or_insert_default()

@@ -119,7 +119,9 @@ triples within JS safe integers, including the declaration's current pin.
 This deliberately narrower intersection of HashiCorp and SemVer does
 not model textual prerelease suffixes, ranges or the broader tag universe.
 
-Each page belongs to one of the three exact owner/manager pairs above.
+These literal files use the three exact owner/manager pairs above.
+The same envelope also accepts [three setup action runtime inputs](actions-runtime-pages.md)
+with a separate tag grammar. At most one page per package is admitted.
 Do not repeat its key in `releases`, `time.published` or `sources`.
 The source URL is derived from the owner, not from a release link.
 Unrelated legacy entries may share the same snapshot. An overlapping

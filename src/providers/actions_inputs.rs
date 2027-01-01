@@ -55,6 +55,30 @@ const TOOLS: [Tool; 7] = [
     },
 ];
 
+/// Share the setup action's decimal-build grammar between the original
+/// label inventory and supplied release pages. Keep the normalized text
+/// for mapping duplicate release metadata before selection.
+pub(crate) fn runtime_version(raw: &str) -> Option<(&str, Version)> {
+    let base = match raw.split_once('-') {
+        None => raw,
+        Some((base, build)) if !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()) => {
+            base
+        }
+        _ => return None,
+    };
+    let (version, 3) = numeric_pin(base)? else {
+        return None;
+    };
+    Some((base, version))
+}
+
+pub(crate) fn runtime_action(package: &str) -> Option<&'static str> {
+    TOOLS
+        .iter()
+        .find(|tool| tool.datasource == "github-releases" && tool.package == package)
+        .map(|tool| tool.reference)
+}
+
 impl Tool {
     pub(super) fn reference(reference: &str) -> Option<&'static Self> {
         let reference = super::action_path(reference);
@@ -90,21 +114,7 @@ impl Tool {
         let version = if self.datasource == "npm" {
             package_manager::candidate(self.package, raw)?
         } else {
-            // The runtime repositories publish tags such as 20.11.0-1.
-            // Only a decimal build number is eligible for removal.
-            let base = match raw.split_once('-') {
-                None => raw,
-                Some((base, build))
-                    if !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()) =>
-                {
-                    base
-                }
-                _ => return None,
-            };
-            let (version, 3) = numeric_pin(base)? else {
-                return None;
-            };
-            version
+            runtime_version(raw)?.1
         };
         match precision {
             1 if version.major == current.major => None,

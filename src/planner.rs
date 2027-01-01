@@ -174,7 +174,9 @@ struct Policy<'a> {
     ignore_unstable: bool,
     schedule: Option<&'a Schedule>,
     age: Age,
-    buffer: Age,
+    // Absent and explicitly cleared have different meanings for supplied
+    // metadata. Resolve the default only after choosing the actual source.
+    buffer: Option<Age>,
     group: Option<&'a GroupName>,
     slug: Option<&'a GroupSlug>,
     projected_title: Option<&'a str>,
@@ -440,8 +442,7 @@ impl Config {
             buffer: options
                 .minimum_release_age_buffer
                 .or_else(|| manager.and_then(|opts| opts.minimum_release_age_buffer))
-                .or(self.minimum_release_age_buffer)
-                .unwrap_or_default(),
+                .or(self.minimum_release_age_buffer),
             group: options.group_name.resolve(self.group_name.as_ref()),
             projected_title: None,
             slug: options.group_slug.resolve(
@@ -484,7 +485,7 @@ impl Config {
                 p.range_strategy = rule.range_strategy.or(p.range_strategy);
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
-                p.buffer = rule.minimum_release_age_buffer.unwrap_or(p.buffer);
+                p.buffer = rule.minimum_release_age_buffer.or(p.buffer);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
                 if let Setting::Explicit(name) = &rule.group_name {
                     p.projected_title = if self.projected_groups
@@ -1314,10 +1315,13 @@ fn plan_eligible(
         if github_prereleases.is_some() && !matches!(mode, Versioning::Semver) {
             return Err("unsupported observed GitHub versioning".into());
         }
-        let node_non_lts = prepared
-            .node_non_lts
-            .as_ref()
-            .filter(|_| lookup == node_index::KEY);
+        let node_non_lts = match lookup.as_str() {
+            node_index::KEY => prepared.node_non_lts.as_ref(),
+            // For setup-node the upstream node comparator combines the
+            // same UTC schedule with GitHub's release stability flag.
+            "github-releases:actions/node-versions" => github_prereleases,
+            _ => None,
+        };
         if node_non_lts.is_some() && !matches!(mode, Versioning::Semver) {
             return Err("unsupported observed Node versioning".into());
         }
@@ -1601,10 +1605,18 @@ fn plan_eligible(
                 schedule_filtered |= !policy.enabled;
             }
             if policy.enabled && policy.age.0 > 0 {
+                // A runtime and its action tag share a manager but not
+                // release metadata. Never assign the page's default to
+                // the tag, other label inputs, or an explicit zero.
+                let default_buffer = if github_prereleases.is_some() {
+                    Age(30 * 60)
+                } else {
+                    Age::default()
+                };
                 policy.age.0 = policy
                     .age
                     .0
-                    .checked_add(policy.buffer.0)
+                    .checked_add(policy.buffer.unwrap_or(default_buffer).0)
                     .ok_or("minimumReleaseAge plus buffer exceeds supported duration")?;
                 if time.is_none() {
                     return Err("minimumReleaseAge requires a trusted time context".into());
@@ -2040,6 +2052,7 @@ fn plan_eligible(
                     .allowed
                     .is_some_and(|r| !r.matches_observed(&next, candidate_tag))
                 || (policy.ignore_unstable
+                    && node_non_lts.is_none()
                     && github_prereleases.is_some_and(|names| names.contains(raw)))
                 || (!node_mode
                     && policy.ignore_unstable
@@ -2159,7 +2172,7 @@ fn plan_eligible(
                     let age = policy
                         .age
                         .0
-                        .checked_add(policy.buffer.0)
+                        .checked_add(policy.buffer.unwrap_or_default().0)
                         .ok_or("minimumReleaseAge plus buffer exceeds supported duration")?;
                     let ctx = time.ok_or("minimumReleaseAge requires a trusted time context")?;
                     let Some(published) =

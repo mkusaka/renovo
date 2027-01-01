@@ -169,7 +169,7 @@ pub fn review(
         policy
             .age
             .0
-            .checked_add(policy.buffer.0)
+            .checked_add(policy.buffer.unwrap_or_default().0)
             .ok_or("minimum release age overflow")?
     };
     let local = cfg.manager_zone(&dep.manager);

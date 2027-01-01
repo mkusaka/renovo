@@ -76,4 +76,60 @@ python3 -B scripts/actions_runtime_pages_source.py \
   --verify fixtures/actions-runtime-pages.reference.json
 ```
 
+## Ordinary offline input
+
+Use `renovo plan` and `renovo patch GROUP` on the same snapshot. In this
+example `20.0.2-1` arrived first and is flagged as a prerelease, so the
+ready update should be **20.0.1**, not the older rebuild of 20.0.2.
+The explicit loose mode applies only to the separate one-part tag.
+
+```json
+{
+  "files": {".github/workflows/runtime.yml":"jobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v5\n        with:\n          node-version: '20.0.0' # retain\n"},
+  "config": "{packageRules:[{matchDatasources:['github-tags'],versioning:'loose'}]}",
+  "time": {"now": 1727740800},
+  "releases": {"github-tags:actions/setup-node":["v5"]},
+  "github_release_pages": {
+    "github-releases:actions/node-versions": {
+      "observed_at": 1727740800,
+      "query": {"packageName":"actions/node-versions","cursor":null,"count":100},
+      "payload": {
+        "pageInfo": {"hasNextPage":false,"endCursor":null},
+        "nodes": [
+          {"version":"20.0.2-1","releaseTimestamp":"2024-09-26T00:00:00Z","isDraft":false,"isPrerelease":true,"url":"https://example.com","id":300,"name":null,"description":null},
+          {"version":"20.0.2-2","releaseTimestamp":"2024-09-25T00:00:00Z","isDraft":false,"isPrerelease":false,"url":"https://example.com","id":299,"name":null,"description":null},
+          {"version":"20.0.1","releaseTimestamp":"2024-09-25T00:00:00Z","isDraft":false,"isPrerelease":false,"url":"https://example.com","id":298,"name":null,"description":null},
+          {"version":"20.0.0","releaseTimestamp":"2024-09-24T00:00:00Z","isDraft":false,"isPrerelease":false,"url":"https://example.com","id":297,"name":null,"description":null}
+        ]
+      }
+    }
+  }
+}
+```
+
+The [supplied page envelope](github-release-literals.md) is unchanged.
+For these setup inputs, distinct raw labels must be unprefixed exact
+numeric triples, optionally followed by a decimal build number. Drafts
+and other tag spellings do not participate. Among different builds of
+one normalized version, the first one supplies both the timestamp and
+the stability flag. Do not pre-sort the original page by build number.
+Setup Node also checks the pinned Node UTC schedule.
+
+The setup action's tag must be separately observed in `releases`. Only
+literal pins under `.github/workflows/` are covered. Managed Actions locks,
+unobserved current values, incomplete tags, ambiguous occurrences, partial
+runtime pins and local-name selectors are outside this path. The 30-minute
+default for an active release-age check belongs to the supplied package,
+not to other tags in the same workflow. An explicit zero or null clears
+the default. Label-only inputs keep the existing precision and age rules.
+
+The [integration checks](../tests/actions_runtime_pages.rs) and
+[standalone comparison](../scripts/actions_runtime_pages_native.py)
+exercise the normal commands, not a separate preview.
+
+```sh
+python3 -B scripts/actions_runtime_pages_native.py \
+  --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native comparison is pending.
