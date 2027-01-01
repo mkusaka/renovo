@@ -24,3 +24,23 @@ the archived SHA256/SHA512 before storing bounded test receipts; no actual
 SDK invocation or download needed. Distinct actual source proof remains
 separate from Rust test coverage. Native compile not yet run for this
 test-only Cargo draft.
+
+## NuGet ordinary positive lifecycle fixture prepared
+
+Fourteen existing exact actual fixed SDK captures produce 15 independently
+bound cases (two static lock-path variants). Generator verifies each source
+capture's immutable SHA256, changed path roster, regenerated deterministic
+inert archive bytes against actual recorded size/SHA256/SHA512 and exact
+metadata; no SDK run, no registry or package execution. Test-only JSON
+188811 bytes SHA256 009e50f2047f043c3f92bcc7773699baeb7673b7e324fb2149f05bc6d34e8e53,
+fresh regeneration byte-equal. Rust integration uses these exact old/new
+file maps and receipt inputs for normal both-Git-format local lifecycle
+through the shipped CLI, including full changed/unchanged committed roster,
+staged and further dirty local project edit preservation, reviewed stage/
+withdraw/restore and retry. Source cases: single/shared/roster CPM; project
+edge/chain/fanout/repository; central package graph, central topology,
+combined project-package topology, grouped central; noncentral topology
+and grouped and explicit/inherited static lock paths. Actual SDK comparison
+previously separate, this Rust regression is fixed-capture-only.
+Independent Python test regenerates the same bundle; no production change.
+Rust gate still pending.
