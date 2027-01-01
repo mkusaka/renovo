@@ -134,7 +134,7 @@ compare_stage scripts/ecosystem_literal_more_oracle.py "$work" --binary "$binary
 compare_stage scripts/github_release_literal_native.py --binary "$binary"
 compare_stage scripts/node_literal_index_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/actions_runtime_pages_native.py --binary "$binary"
-compare_stage scripts/asdf_mixed_releases_native.py --binary "$binary"
+compare_stage scripts/asdf_mixed_releases_native.py --include-subsets --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"
