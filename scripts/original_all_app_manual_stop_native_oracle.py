@@ -44,8 +44,10 @@ def source_snapshot(original, scope, point, history, rows, variant, groups=None)
                 manual=None if g['pending'] else dict(status='ready',signal=signal,source_user_rebase_requested=True,label_removed=False,executable=False),stop=None)
         elif variant=='none':
             check['source_manual_rebase']=obs
+            expected[name]=dict(action='hold_checks' if g['pending']else 'unchanged',manual=None if g['pending'] else dict(status='no_request',signal='none',source_user_rebase_requested=False,label_removed=False,executable=False),stop=None)
+        elif variant=='stop_none':
             check['source_stop_updating']={k:obs[k]for k in ('number','head','base','source_observation_sha256','source_presentation_sha256','target_branch','complete','labels','branch_exists','rebase_checkbox','dashboard_request_absent')}
-            expected[name]=dict(action='hold_checks' if g['pending']else 'unchanged',manual=None if g['pending'] else dict(status='no_request',signal='none',source_user_rebase_requested=False,label_removed=False,executable=False),
+            expected[name]=dict(action='hold_checks' if g['pending']else 'unchanged',manual=None,
                 stop=dict(status='not_set',source_stop_requested=False,label_operation=False,executable=False))
         elif variant in ('stop','stale'):
             obs['labels']=[labels['stop_updating_label']]
@@ -82,7 +84,7 @@ def native(binary, original, source):
         project=scope['project']
         for point,history_case,labels_case in zip(scope['scenarios'],history['projects'][project]['cases'],source['projects'][project]['cases'],strict=True):
             equal(point['observation_sha256'],labels_case['source_observation_sha256'])
-            for variant in ('manual','none','stop'):
+            for variant in ('manual','none','stop_none','stop'):
                 req,expected=source_snapshot(original,scope,point,history_case,labels_case,variant)
                 for key,value in compare(binary,req,expected).items():counts[key]+=value
                 counts['snapshots']+=1
@@ -91,7 +93,7 @@ def native(binary, original, source):
                 stale=[dict(group=t['previous'])for t in transitions]
                 req,expected=source_snapshot(original,scope,point,history_case,labels_case,'stale',stale)
                 for key,value in compare(binary,req,expected).items():counts[key]+=value
-    equal(counts,dict(snapshots=18,manual_ready=31,pending_hold=14,manual_no_request=31,stop_held=38,stop_absent=38,stale_held=3))
+    equal(counts,dict(snapshots=24,manual_ready=31,pending_hold=21,manual_no_request=31,stop_held=38,stop_absent=38,stale_held=3))
     return counts
 
 
