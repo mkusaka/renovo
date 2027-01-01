@@ -32,7 +32,7 @@ LOCK = {
     "bun": ("bun-private-typed-verified.md", "prior graph/leaf profiles and actual fixed private-mirror paired/maintenance typed local lifecycle; general registry/remote held"),
     "cargo": ("lockfile.md", "offline Cargo worker, selected graph checks and reviewed standalone default-caret lock-only local lifecycle"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
-    "gomod": ("go-leaf-local-branch.md", "verified Go checksum history, exact local branch and receipt-bound recovery and stage observation; generic stage/restore and workspace held"),
+    "gomod": ("go-mvs-ordinary-candidate.md", "verified Go leaf and one-indirect ordinary minimum-version selection checksum history, exact local branch and receipt-bound recovery and stage observation; broader graphs, generic stage/restore and workspace held"),
     "haskell-cabal": ("pvp-cabal-reference.md", "reviewed single Cabal range widening; project/freeze companion holds; no solver"),
     "julia": ("julia-identity-reference.md", "reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver"),
     "swift": ("swift-exact-pin.md", "read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held"),
