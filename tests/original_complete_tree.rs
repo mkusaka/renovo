@@ -1941,3 +1941,70 @@ fn frozen_original_pi_ordinary_dashboard_refresh() {
 fn frozen_original_eslint_historical_dashboard_refresh() {
     check_original_dashboard_refresh(ESLINT, "historical_compare_versions_6_1_0", 2);
 }
+
+// Ordinary trusted stop-updating facts are checked before existing auto,
+// manual and desired-group update intentions. Scoped synthetic observations
+// preserve all previous behavior when the stop label is absent.
+const STOP_UPDATING_RAW: &str = include_str!("support/original_source_stop_updating_cases.json");
+const STOP_UPDATING_SHA: &str = "81fe71787fde1ff21ba8e8212ffbc980959040095d555f0ed468e489f097307e";
+
+fn check_original_stop_updating(project: &str) {
+    use renovo::reconcile::lifecycle;
+    assert_eq!(sha(STOP_UPDATING_RAW.as_bytes()), STOP_UPDATING_SHA);
+    let fixture: Value = serde_json::from_str(STOP_UPDATING_RAW).unwrap();
+    assert_eq!(fixture["original_fixture_sha256"], RAW_SHA);
+    assert_eq!(fixture["presentation_table_sha256"], CLOSED_SHA);
+    let rows: Vec<_> = array(&fixture["cases"])
+        .iter()
+        .chain(array(&fixture["ordinary_holds"]))
+        .filter(|row| row["project"] == project)
+        .collect();
+    assert_eq!(rows.len(), 7);
+    for case in rows {
+        let mut request = case["request"].clone();
+        let mut report = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let [item] = array(&report["decisions"]) else {
+            panic!("single ordinary stop decision")
+        };
+        assert_eq!(item["action"], case["action"], "{}", case["name"]);
+        assert_eq!(item["source_stop_updating"], case["expected"]);
+        if text(&case["kind"]).starts_with("manual") {
+            let manual = &mut request["checks"][0]["source_manual_rebase"];
+            manual["labels"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|label| label != "stop-updating");
+        } else {
+            request["checks"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("source_stop_updating");
+        }
+        let prior = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(prior["decisions"][0]["action"], case["legacy_action"]);
+        assert!(prior["decisions"][0].get("source_stop_updating").is_none());
+        if case["expected"]["status"] == "not_set" {
+            report["decisions"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("source_stop_updating");
+            assert_eq!(report, prior);
+        }
+    }
+}
+
+#[test]
+fn frozen_original_eslint_source_stop_updating_intent() {
+    check_original_stop_updating(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_source_stop_updating_intent() {
+    check_original_stop_updating(PI);
+}
