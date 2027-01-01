@@ -191,7 +191,7 @@ if(input.catalogCases){
     const ordered=planned.branches.slice();sortBranches(ordered);
     report.source_priority={rows,order:ordered.map(b=>b.branchName)};
    }
-   if(input.collectHistory && scenario.name==='common_currents'){
+   if((input.collectHistory && scenario.name==='common_currents') || input.collectHistoryAll){
     // Observe generated values, not a guessed policy from updateType.
     // This does not call prAlreadyExisted or a platform adapter.
     const flags=c=>({recreate_when:c.recreateWhen??null,recreate_closed:c.recreateClosed??null});
@@ -405,8 +405,9 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False):
     if collect_priority:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
+    if collect_history_all:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_static_body:require(collect_history)
     if collect_history:require(collect_presentation)
     if collect_presentation:
@@ -428,6 +429,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
             if collect_history:inp['collectHistory']=True
             if collect_static_body:inp['collectStaticBody']=True
             if collect_priority:inp['collectPriority']=True
+            if collect_history_all:inp['collectHistoryAll']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
             if collect_artifacts:permissions.append(f'--allow-fs-write={dirname}')
