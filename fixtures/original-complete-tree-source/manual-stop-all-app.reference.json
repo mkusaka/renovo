@@ -1,0 +1,1342 @@
+{
+  "branch_witness_sha256": "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859",
+  "history_sha256": "716461cd2558a6c37314006cb45cfda03ef1f554e69df2530e3f01e96bf84af2",
+  "ordinary_source_conditional_cases": 228,
+  "ordinary_source_conditional_cases_sha256": "694a140198e5e38761eca76ed70b6e421af74e087a40d540e351d3db73303f65",
+  "projects": {
+    "eslint-plugin-with-tsc-error": {
+      "cases": [
+        {
+          "represented": [
+            "renovate/definitelytyped"
+          ],
+          "rows": [
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pin-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/definitelytyped",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lock-file-maintenance",
+              "stop_updating_label": "stop-updating"
+            }
+          ],
+          "scenario": "common_currents",
+          "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+          "source_presentation_sha256": "696cf96e42f09febf04579d480d873ab07a0841d1c8f01d2ce998b8bde81900a"
+        },
+        {
+          "represented": [
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/tslib-3.x",
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/typescript-5.x"
+          ],
+          "rows": [
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/actions-checkout-2.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pin-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/all-minor-patch",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-typescript-eslint-monorepo",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/compare-versions-4.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/tslib-3.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/definitelytyped",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-definitelytyped",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-eslint-monorepo",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/eslint-config-prettier-9.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/eslint-plugin-prettier-4.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/husky-7.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lint-staged-12.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/prettier-3.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/typescript-5.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lock-file-maintenance",
+              "stop_updating_label": "stop-updating"
+            }
+          ],
+          "scenario": "all_ready",
+          "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+          "source_presentation_sha256": "f1d587d28a0aad6af8f0e42a7b28134a8e3f2143c2f25ab70c2ab552e95508bf"
+        },
+        {
+          "represented": [
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/tslib-3.x",
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/typescript-5.x"
+          ],
+          "rows": [
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/actions-checkout-2.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pin-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/all-minor-patch",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-typescript-eslint-monorepo",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/compare-versions-4.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/tslib-3.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/definitelytyped",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-definitelytyped",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-eslint-monorepo",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/eslint-config-prettier-9.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/eslint-plugin-prettier-4.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/husky-7.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lint-staged-12.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/prettier-3.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/typescript-5.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lock-file-maintenance",
+              "stop_updating_label": "stop-updating"
+            }
+          ],
+          "scenario": "mixed_age",
+          "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+          "source_presentation_sha256": "766c502d6884964d6d7d75c48d886ac11ef0305231fb0316d4e72234e57322ed"
+        }
+      ],
+      "commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "tree": "b471052086b802c7adeaeaf07ca51b741f07427f"
+    },
+    "pi-speed-mode": {
+      "cases": [
+        {
+          "represented": [
+            "renovate/pin-dependencies"
+          ],
+          "rows": [
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/github-actions-non-major-updates",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pin-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lock-file-maintenance",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/jdx-jactionlint-replacement",
+              "stop_updating_label": "stop-updating"
+            }
+          ],
+          "scenario": "common_currents",
+          "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+          "source_presentation_sha256": "797c08ae4e773cf2a024f8f5b661300d2cef45e74b1b3d74954315a7e285e031"
+        },
+        {
+          "represented": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "rows": [
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/github-actions-non-major-updates",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/actions-checkout-8.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pnpm-action-setup-7.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/actions-setup-node-8.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/zizmorcore-zizmor-action-1.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/node-24.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/node-26.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pin-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/npm-non-major-development-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/earendil-works-pi-coding-agent-2.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/oxfmt-1.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-oxlint-monorepo",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/typescript-8.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pnpm-12.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pnpm-13.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lock-file-maintenance",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/workflow-tool-versions",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/jdx-jactionlint-3.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/jdx-jactionlint-replacement",
+              "stop_updating_label": "stop-updating"
+            }
+          ],
+          "scenario": "all_ready",
+          "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+          "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd"
+        },
+        {
+          "represented": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "rows": [
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/github-actions-non-major-updates",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/actions-checkout-8.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pnpm-action-setup-7.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/actions-setup-node-8.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/zizmorcore-zizmor-action-1.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/node-24.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pin-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/npm-non-major-development-dependencies",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/earendil-works-pi-coding-agent-2.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/oxfmt-1.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/major-oxlint-monorepo",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/typescript-8.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/node-26.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pnpm-12.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/pnpm-13.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                },
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/lock-file-maintenance",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/workflow-tool-versions",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/jdx-jactionlint-3.x",
+              "stop_updating_label": "stop-updating"
+            },
+            {
+              "members": [
+                {
+                  "rebase_label": "rebase",
+                  "stop_updating_label": "stop-updating"
+                }
+              ],
+              "rebase_label": "rebase",
+              "source_branch": "renovate/jdx-jactionlint-replacement",
+              "stop_updating_label": "stop-updating"
+            }
+          ],
+          "scenario": "mixed_age",
+          "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+          "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231"
+        }
+      ],
+      "commit": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+      "tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4"
+    }
+  },
+  "remote_stage": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "supplied_source_fixture_sha256": "3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da",
+  "tree_fixture_sha256": "5717500517c612f300260b13f0786b73fec233633e99f9facb718c84a3b3a989"
+}

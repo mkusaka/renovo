@@ -1,7 +1,6 @@
 # Ordinary original all-app manual request / stop label intent
 
-Status: source-only fixed ordinary comparison prepared. No new native or
-source actual result is established for this addition yet.
+Status: the fixed ordinary source observation and 228 source conditions passed. Native typed connection is prepared; native actual is pending.
 
 The existing manual rebase and stop-updating checks are intentionally
 restricted to the two original common-current pin Groups. The same ordinary
@@ -31,9 +30,38 @@ unrepresented source identities remain holds with no fabricated rebase or
 label operation. Read-only source merge intent uses the existing independent
 trusted policy. No source input authorizes a real Git/PR/label action.
 
-Planned native ordinary proof: six exact rosters with ordinary manual requests
-(title/label/checkbox across all ready Groups), no request and stop request
+Native ordinary proof prepared for six exact rosters with ordinary manual requests
+(title/label/checkbox across all ready Groups), separate manual no-request and
+ordinary stop not-set (mutually exclusive observations), and stop request
 (dedicated/manual stop observation), plus exact stale previous Group holds.
 Existing normal source gate tests remain unchanged. Whole original worker,
 actual packages/artifact and 41 unrepresented branch records are not verified
 by this change.
+
+## Actual fixed source evidence
+
+Fixed original branch metadata on all 79 source branches / 168 retained
+source members matches the previous full source and history witnesses,
+with actual generated branch and member labels `rebase` and `stop-updating`.
+All 38 represented Groups / 57 members are in the separately frozen exact
+typed scope. The first source metadata run succeeded, but the Node source
+conditional wrapper failed to read the large stdin pipe (EAGAIN) before
+entering the source helper. A fixed local temporary JSON input file corrected
+only the I/O path; the second same-scope run passed all 228 ordinary source
+conditions. No label operation was performed.
+
+- Actual source reference SHA-256
+  `a1ce9587b70b9a4864987e73b83f81d13a2f9b6d4e2496d48f1838a79e444828`.
+- Fixed source conditional case SHA-256
+  `694a140198e5e38761eca76ed70b6e421af74e087a40d540e351d3db73303f65`.
+- Adjacent runtime scope exact data SHA-256
+  `53b4867e54499e925279d47c6a883ec39e61b2faef6a68c736e675a079463587`.
+
+Native request/stop scope now shares the exact typed candidate observation and
+measured source presentation table; it validates the source label data and
+exact ordered Group. Existing legacy manual scope and current behavior are
+unchanged. The independent comparator uses 24 full-roster snapshots (six
+rosters × four ordinary variants) and the three actual stale Groups. The
+Rust normal positive tests use exact source-observed Pi advanced group
+`renovate/oxfmt-1.x` with manual label request then stop label. No native
+execution or external operation is claimed at this checkpoint.

@@ -3,6 +3,7 @@
 //! no check, label, or source exception is permission to modify a branch.
 use super::source_closed_history;
 use crate::Group;
+use crate::planner::operations::composite::original_internal_checks::Reviewed;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -84,16 +85,22 @@ impl Review {
     }
 }
 
-pub(super) fn review(facts: Facts<'_>, checked: CheckedPr<'_>, group: &Group) -> Review {
+pub(super) fn review(
+    facts: Facts<'_>,
+    checked: CheckedPr<'_>,
+    group: &Group,
+    typed: Option<&Reviewed>,
+) -> Review {
     if facts.number != checked.number
         || facts.head != checked.head
         || facts.base != checked.base
-        || !source_closed_history::fixed_manual_scope(
+        || !source_closed_history::manual_scope(
             checked.base,
             group,
             facts.observation_sha,
             facts.presentation_sha,
             facts.target_branch,
+            typed,
         )
     {
         return Review::scope_unavailable();
@@ -122,7 +129,12 @@ pub(super) fn review(facts: Facts<'_>, checked: CheckedPr<'_>, group: &Group) ->
 }
 
 impl Observation {
-    pub(super) fn review(&self, checked: CheckedPr<'_>, group: &Group) -> Review {
+    pub(super) fn review(
+        &self,
+        checked: CheckedPr<'_>,
+        group: &Group,
+        typed: Option<&Reviewed>,
+    ) -> Review {
         review(
             Facts {
                 number: self.number,
@@ -139,6 +151,7 @@ impl Observation {
             },
             checked,
             group,
+            typed,
         )
     }
 }

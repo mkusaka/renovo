@@ -2584,3 +2584,62 @@ fn frozen_original_pi_advanced_source_closed_history_uses_actual_recreation_flag
     assert_eq!(major["source_closed_history"]["matched_closed_number"], 18);
     assert_eq!(report["dashboard_update"], Value::Null);
 }
+
+#[test]
+fn frozen_original_pi_advanced_manual_and_stop_label_intents() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let point = array(&scope["scenarios"])
+        .iter()
+        .find(|p| p["scenario"] == "all_ready")
+        .unwrap();
+    let group = array(&point["groups"])
+        .iter()
+        .find(|g| g["group"]["name"] == "renovate/oxfmt-1.x")
+        .unwrap()["group"]
+        .clone();
+    let rebase: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let head = &rebase["heads"][PI];
+    let base = &scope["local_base"];
+    let mut req = app_internal_snapshot(
+        PI,
+        scope,
+        point,
+        std::slice::from_ref(&group),
+        json!([{
+        "number":17,"group":group,"head":head,"bot_owned":true,"manually_edited":false}]),
+    );
+    req["policy"]["sourceAutoRebase"] = json!(true);
+    req["source_group_merge_intents"] = json!(true);
+    let presentation = "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd";
+    req["checks"] = json!([{"number":17,"head":head,"base":base,"behind":false,"required_checks_passed":true,"mergeable":true,"reviews_satisfied":true,"draft":false,
+        "source_auto_rebase":{"source_mode":"auto","keep_updated":false,"merge_queue":false,"force_up_to_date":false,"conflicted":false,"branch_modified":false},
+        "source_manual_rebase":{"number":17,"head":head,"base":base,"source_observation_sha256":point["observation_sha256"],
+            "source_presentation_sha256":presentation,"target_branch":"main","complete":true,"title":"Update dependency oxfmt to v1","labels":["rebase"],"rebase_checkbox":false,
+            "branch_exists":true,"pr_open":true,"target_branch_unchanged":true,"internal_checks_satisfied":true,"schedule_allows_update":true,"commit_quota_available":true,"dashboard_request_absent":true}}]);
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    let item = &array(&report["decisions"])[0];
+    assert_eq!(item["action"], "rebase");
+    assert_eq!(
+        item["source_manual_rebase"],
+        json!({"status":"ready","signal":"label","source_user_rebase_requested":true,"label_removed":false,"executable":false})
+    );
+    req["checks"][0]["source_manual_rebase"]["labels"] = json!(["rebase", "stop-updating"]);
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    let item = &array(&report["decisions"])[0];
+    assert_eq!(item["action"], "unchanged");
+    assert_eq!(
+        item["source_stop_updating"],
+        json!({"status":"stop_updating","source_stop_requested":true,"label_operation":false,"executable":false})
+    );
+    assert!(item.get("source_manual_rebase").is_none());
+    assert_eq!(report["dashboard_update"], Value::Null);
+}

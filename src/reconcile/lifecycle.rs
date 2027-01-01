@@ -14,6 +14,7 @@ mod source_rebase;
 mod source_stop_updating;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
+use crate::planner::operations::composite::original_internal_checks::Reviewed as TypedSourceReview;
 pub use crate::planner::operations::composite::original_internal_checks::Summary as SourceInternalChecksSummary;
 pub(crate) use merge_intent::reviewed_flags;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
@@ -288,7 +289,7 @@ impl Policy {
         base: &str,
         merge_intent: Option<MergeIntent>,
         automerge: bool,
-        target_and_approval: Option<(&Group, bool)>,
+        target_and_approval: Option<(&Group, bool, Option<&TypedSourceReview>)>,
     ) -> (
         Intent,
         Option<source_rebase::Review>,
@@ -317,7 +318,7 @@ impl Policy {
             .source_manual_rebase
             .as_ref()
             .zip(target_and_approval)
-            .map(|(observed, (group, needs_approval))| {
+            .map(|(observed, (group, needs_approval, typed))| {
                 observed.review(
                     source_manual_rebase::CheckedPr {
                         number: c.number,
@@ -327,6 +328,7 @@ impl Policy {
                         needs_approval,
                     },
                     group,
+                    typed,
                 )
             });
         let action = if let Some(status) = manual.as_ref().map(source_manual_rebase::Review::status)
@@ -618,9 +620,17 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                         base: &input.base,
                     };
                     dedicated
-                        .map(|observed| observed.review(checked, target))
+                        .map(|observed| {
+                            observed.review(checked, target, source_internal_checks.as_ref())
+                        })
                         .or_else(|| {
-                            manual_stop.map(|observed| observed.stop_review(checked, target))
+                            manual_stop.map(|observed| {
+                                observed.stop_review(
+                                    checked,
+                                    target,
+                                    source_internal_checks.as_ref(),
+                                )
+                            })
                         })
                 })
         } else {
@@ -722,7 +732,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                     automerge,
                     desired
                         .get(decision.group.as_str())
-                        .map(|group| (*group, needs_approval)),
+                        .map(|group| (*group, needs_approval, source_internal_checks.as_ref())),
                 );
                 source_auto_rebase = review;
                 source_manual_rebase = manual;

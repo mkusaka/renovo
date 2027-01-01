@@ -4,6 +4,7 @@
 //! from the existing source-auto effective rebase calculation.
 use super::{source_closed_history, source_stop_updating};
 use crate::Group;
+use crate::planner::operations::composite::original_internal_checks::Reviewed;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -97,6 +98,7 @@ impl Observation {
         &self,
         checked: source_stop_updating::CheckedPr<'_>,
         group: &Group,
+        typed: Option<&Reviewed>,
     ) -> source_stop_updating::Review {
         source_stop_updating::review(
             source_stop_updating::Facts {
@@ -114,18 +116,25 @@ impl Observation {
             },
             checked,
             group,
+            typed,
         )
     }
 
-    pub(super) fn review(&self, checked: CheckedPr<'_>, group: &Group) -> Review {
+    pub(super) fn review(
+        &self,
+        checked: CheckedPr<'_>,
+        group: &Group,
+        typed: Option<&Reviewed>,
+    ) -> Review {
         // Exact fixed original generated source Group/presentation; the
         // caller cannot supply a different label or invent a source branch.
-        let scope = source_closed_history::fixed_manual_scope(
+        let scope = source_closed_history::manual_scope(
             checked.base,
             group,
             &self.source_observation_sha256,
             &self.source_presentation_sha256,
             &self.target_branch,
+            typed,
         );
         if self.number != checked.number
             || self.head != checked.head

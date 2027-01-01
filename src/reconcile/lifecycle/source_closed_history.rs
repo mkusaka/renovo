@@ -17,6 +17,43 @@ const PRESENTATION_TABLE_SHA: &str =
 const ALL_APP_PRESENTATIONS: &str = include_str!("source_closed_history_all_app_data.json");
 const ALL_APP_PRESENTATIONS_SHA: &str =
     "465ae1f7df22b0d5bc1097f992f87bcda399cb7bb28ce5b50adfcc964181787b";
+const ALL_APP_MANUAL_LABELS: &str = include_str!("source_manual_stop_all_app_data.json");
+const ALL_APP_MANUAL_LABELS_SHA: &str =
+    "53b4867e54499e925279d47c6a883ec39e61b2faef6a68c736e675a079463587";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ManualLabels {
+    source_observation_sha256: String,
+    source_presentation_sha256: String,
+    group: String,
+    rebase_label: String,
+    stop_updating_label: String,
+}
+
+fn all_app_manual_labels() -> Result<&'static [ManualLabels], &'static str> {
+    static TABLE: OnceLock<Result<Vec<ManualLabels>, &'static str>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(ALL_APP_MANUAL_LABELS.as_bytes()))
+                != ALL_APP_MANUAL_LABELS_SHA
+            {
+                return Err("invalid fixed source manual labels witness");
+            }
+            let labels: Vec<ManualLabels> = serde_json::from_str(ALL_APP_MANUAL_LABELS)
+                .map_err(|_| "invalid fixed source manual labels witness")?;
+            if labels.len() != 38
+                || labels.iter().any(|row| {
+                    row.rebase_label != "rebase" || row.stop_updating_label != "stop-updating"
+                })
+            {
+                return Err("invalid fixed source manual labels witness");
+            }
+            Ok(labels)
+        })
+        .as_deref()
+        .map_err(|error| *error)
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -217,6 +254,47 @@ pub(super) fn fixed_manual_scope(
                 .count()
                 == 1
         })
+}
+
+/// Legacy two-group observations remain eligible through their exact old
+/// presentation. Expanded labels are admitted only for the same independently
+/// checked complete candidate observation and exact ordered Group.
+pub(super) fn manual_scope(
+    base: &str,
+    group: &Group,
+    observation: &str,
+    presentation: &str,
+    target_branch: &str,
+    typed: Option<&crate::planner::operations::composite::original_internal_checks::Reviewed>,
+) -> bool {
+    if fixed_manual_scope(base, group, observation, presentation, target_branch) {
+        return true;
+    }
+    typed.is_some_and(|reviewed| {
+        reviewed.summary.status == "reviewed_finite_ordinary"
+            && reviewed.summary.source_observation_sha256.as_deref() == Some(observation)
+            && reviewed.pending_for(group).is_some()
+    }) && all_app_presentations().is_ok_and(|rows| {
+        rows.iter()
+            .filter(|p| {
+                p.local_base == base
+                    && p.source_observation_sha256 == observation
+                    && p.source_presentation_sha256 == presentation
+                    && p.target_branch == target_branch
+                    && p.group == *group
+            })
+            .count()
+            == 1
+    }) && all_app_manual_labels().is_ok_and(|rows| {
+        rows.iter()
+            .filter(|p| {
+                p.source_observation_sha256 == observation
+                    && p.source_presentation_sha256 == presentation
+                    && p.group == group.name
+            })
+            .count()
+            == 1
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
