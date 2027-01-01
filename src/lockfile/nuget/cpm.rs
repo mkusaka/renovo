@@ -1,5 +1,6 @@
 //! Explicit finite NuGet central-package leaf proposal, schema 2. The
 //! versionless project is an unchanged member of the reviewed source roster.
+pub mod project_chain;
 pub mod project_graph;
 pub mod roster;
 pub mod shared;

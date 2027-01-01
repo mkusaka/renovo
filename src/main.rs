@@ -902,6 +902,8 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
+                    | "verify-nuget-cpm-project-chain"
+                    | "branch-nuget-cpm-project-chain"
                     | "verify-nuget-cpm-project-graph"
                     | "branch-nuget-cpm-project-graph"
                     | "verify-nuget-cpm-roster"
@@ -1029,6 +1031,12 @@ fn run() -> Result<(), String> {
             Some("branch-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::branch(&bytes, name, base)?)
             }
+            Some("verify-nuget-cpm-project-chain") => output(
+                &renovo::lockfile::nuget::cpm::project_chain::verify(&bytes, name, base)?,
+            ),
+            Some("branch-nuget-cpm-project-chain") => output(
+                &renovo::lockfile::nuget::cpm::project_chain::branch(&bytes, name, base)?,
+            ),
             Some("verify-nuget-cpm-project-graph") => output(
                 &renovo::lockfile::nuget::cpm::project_graph::verify(&bytes, name, base)?,
             ),
@@ -1143,7 +1151,9 @@ fn run() -> Result<(), String> {
     if matches!(
         command,
         Some(
-            "restore-nuget-cpm-project-graph"
+            "restore-nuget-cpm-project-chain"
+                | "stage-check-nuget-cpm-project-chain"
+                | "restore-nuget-cpm-project-graph"
                 | "stage-check-nuget-cpm-project-graph"
                 | "restore-nuget-cpm-roster"
                 | "stage-check-nuget-cpm-roster"
@@ -1189,6 +1199,16 @@ fn run() -> Result<(), String> {
         }
         let (base, tree, commit) = (arg(2)?, arg(3)?, arg(4)?);
         return output(&match command {
+            Some("restore-nuget-cpm-project-chain") => {
+                renovo::lockfile::nuget::cpm::project_chain::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-nuget-cpm-project-chain") => {
+                renovo::lockfile::nuget::cpm::project_chain::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
             Some("restore-nuget-cpm-project-graph") => {
                 renovo::lockfile::nuget::cpm::project_graph::restore(
                     &bytes, name, base, tree, commit,
