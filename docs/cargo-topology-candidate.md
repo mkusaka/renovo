@@ -34,3 +34,25 @@ fixtures/cargo-topology-sdk-1.101.0.reference.json SHA256
 d87cb543818ef2afbc351d2b80fda006590936c17dac2b9b30d8afe3d93fdd13.
 No general resolver/registry/runtime claim. Native pair/lifecycle remains
 open. Existing graph-preserving default capture not changed.
+
+## Native finite topology source-only draft
+
+Separate Cargo topology paired sealed type and explicit
+verify/branch/stage-check/restore-cargo-topology-pair local commands.
+Shares closed canonical manifest/lock rendering and receipt validation with
+the graph-preserving mode; that mode still requires the same exact child
+identity and increasing same-major child versions. The topology mode instead
+requires distinct old/new leaf identities, each with its independently
+attested exact stable requirement and complete archive SHA tuple (no
+cross-package numeric version comparison). Neither child can be the root,
+parent or independent unchanged keep. All five tuples consumed, previous
+full lock exact, new canonical v4 exact replacement; no arbitrary graphs,
+extra dependencies or general solver. Existing lock-only/general routes stay
+unchanged. Same typed local pair roster with exact changes two, reviewed
+stage and restore checks; no remote authority.
+
+Actual source has already been captured. Native Rust fixture unit proves only
+after run, including old route rejects topology and vice versa, explicit
+separate source/native comparison --topology in both Git formats with actual
+candidate frozen and SDK-free replay, predecessor default replay unchanged.
+Source-only at this point; no compiled or actual native claim pending slot.

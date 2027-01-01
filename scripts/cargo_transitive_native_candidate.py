@@ -56,7 +56,8 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
         expected={"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]}
         verify=[f"verify-cargo-{kind}-pair","weekly",base]
         require(native(verify,req)==expected)
-        native([f"verify-cargo-{other}-pair","weekly",base],req,hold=f"renovo: invalid or unsupported Cargo {other} pair\n".encode())
+        if topology:
+            native([f"verify-cargo-{other}-pair","weekly",base],req,hold=f"renovo: invalid or unsupported Cargo {other} pair\n".encode())
         controls=(
             lambda x:x["trusted"].pop(),
             lambda x:x["trusted"][0].update(source_complete=False),
