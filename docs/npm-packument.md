@@ -863,4 +863,32 @@ python3 scripts/npm_packument_source.py --reference-root "$REFERENCE" --node "$N
   --multi --verify fixtures/npm-packument-multi.reference.json
 ```
 
-Independent npm reference verification is pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed independent npm files](../fixtures/npm-packument-multi.reference.json)
+SHA-256 `089eaaf7586881a3d0757d12f9c30bc05a7efe28aedc79eb6b077ad1218a07cb`. Driver `c2bb25d6bf5488ac18dff492e8ed7b8f3e41c5e3531d5ffa55b14a60e9ec96aa`.
+
+* The previous six captures were byte exact. Their 392 in-memory
+  requests ran between 2027-01-01T14:16:30Z and 2027-01-01T14:17:29Z.
+* The independent comparisons ran from 2027-01-01T14:17:29Z to 2027-01-01T14:17:38Z.
+  Full and projected bodies agreed on all 96 in-memory requests
+  covering 24 initial and 24 fresh declarations in both formats.
+  There were 18 edits in 16 files, 2 proper
+  per-file prefixes and 10 proper prefixes in snapshot order.
+  The fresh scans found 3 pending updates and no ready changes.
+
+The same q response produced 1.4.1 for a declaration at 1.4.0 and
+2.0.3 for one already at 2.0.0, regardless of which path had the older
+declaration. Keeping 1.4.1 in the root did not prevent a 2.0.0 update
+in tools. Equal pins in two nested manifests both advanced.
+
+At 442 days, coffeelint 1.14.2 advanced to 1.15.0. The separate
+declaration at the deprecated 1.15.1 remained there. Both still had
+1.16.0 pending. In the three-file pair, the scoped 0.0.35 release
+became eligible one second later without changing either q decision or
+the root coffeelint edit. The three current files requested no edit.
+
+This is a comparison of independent source lookups and buffers. A
+snapshot's file order is the comparison order, not an assertion about
+Renovate's branch sequencing.
+
+Independent npm native verification is pending.

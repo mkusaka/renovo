@@ -1,0 +1,2726 @@
+{
+  "cases": [
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "two-lines-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.0\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "two-lines"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "two-lines-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.0\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "two-lines"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "two-swapped-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"2.0.0\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "two-swapped"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "two-swapped-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"1.4.0\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "two-swapped"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "one-current-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "one-current"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "one-current-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.0\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "one-current"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "same-version-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"1.4.0\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "same-version"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "same-version-web",
+      "manifest": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"q\": \"1.4.0\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "apps/web/package.json",
+      "snapshot": "same-version"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "disjoint-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.0\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "disjoint"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "disjoint-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "disjoint"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "442 days",
+        "separateMajorMinor": false
+      },
+      "label": "deprecated-current-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"coffeelint\": \"1.14.2\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "deprecated-current"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "442 days",
+        "separateMajorMinor": false
+      },
+      "label": "deprecated-current-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.0\"\n  },\n  \"optionalDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "deprecated-current"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "5985054 seconds",
+        "separateMajorMinor": false
+      },
+      "label": "three-before-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.0\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "three-before"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "5985054 seconds",
+        "separateMajorMinor": false
+      },
+      "label": "three-before-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.0\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "three-before"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "5985054 seconds",
+        "separateMajorMinor": false
+      },
+      "label": "three-before-web",
+      "manifest": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.34\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "apps/web/package.json",
+      "snapshot": "three-before"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "5985054 seconds",
+        "separateMajorMinor": false
+      },
+      "label": "three-after-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.0\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}\n",
+      "now": 1499299201,
+      "packageFile": "package.json",
+      "snapshot": "three-after"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "5985054 seconds",
+        "separateMajorMinor": false
+      },
+      "label": "three-after-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.0\"\n  }\n}",
+      "now": 1499299201,
+      "packageFile": "tools/package.json",
+      "snapshot": "three-after"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "minimumReleaseAge": "5985054 seconds",
+        "separateMajorMinor": false
+      },
+      "label": "three-after-web",
+      "manifest": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.34\"\n  }\n}\n",
+      "now": 1499299201,
+      "packageFile": "apps/web/package.json",
+      "snapshot": "three-after"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "all-current-root",
+      "manifest": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "package.json",
+      "snapshot": "all-current"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "all-current-tools",
+      "manifest": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+      "now": 1499299200,
+      "packageFile": "tools/package.json",
+      "snapshot": "all-current"
+    },
+    {
+      "config": {
+        "groupName": "independent npm manifests",
+        "separateMajorMinor": false
+      },
+      "label": "all-current-web",
+      "manifest": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.35\"\n  }\n}\n",
+      "now": 1499299200,
+      "packageFile": "apps/web/package.json",
+      "snapshot": "all-current"
+    }
+  ],
+  "deprecation_notices": {
+    "@types/helmet": {},
+    "coffeelint": {
+      "1.15.1": "Do not use. Bad release"
+    },
+    "q": {}
+  },
+  "live_registry": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "catalogs": {
+      "@types/helmet": {
+        "query": {
+          "packageName": "@types/helmet",
+          "url": "https://registry.npmjs.org/@types%2Fhelmet"
+        },
+        "raw": {
+          "releases": [
+            {
+              "deprecated": null,
+              "published": "2016-05-17T05:09:19.506Z",
+              "version": "0.0.15-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-05-19T21:08:52.726Z",
+              "version": "0.0.16-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-05-20T19:46:26.550Z",
+              "version": "0.0.21-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-05-25T05:04:43.020Z",
+              "version": "0.0.22-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-07-01T19:32:10.873Z",
+              "version": "0.0.23-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-07-01T23:00:52.202Z",
+              "version": "0.0.24-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-07-02T02:33:35.727Z",
+              "version": "0.0.25-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-07-04T00:22:49.651Z",
+              "version": "0.0.26-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-07-08T20:21:24.763Z",
+              "version": "0.0.27-alpha"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-07-14T14:51:09.691Z",
+              "version": "0.0.28"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-08-02T15:54:33.151Z",
+              "version": "0.0.29"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-08-19T15:27:21.483Z",
+              "version": "0.0.30"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-08-25T18:44:32.543Z",
+              "version": "0.0.31"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-09-19T17:41:40.645Z",
+              "version": "0.0.32"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-10-05T20:57:33.393Z",
+              "version": "0.0.33"
+            },
+            {
+              "deprecated": null,
+              "published": "2017-03-10T06:08:16.223Z",
+              "version": "0.0.34"
+            },
+            {
+              "deprecated": null,
+              "published": "2017-04-27T16:59:06.479Z",
+              "version": "0.0.35"
+            }
+          ],
+          "tags": {
+            "latest": "0.0.35",
+            "ts2.0": "0.0.35",
+            "ts2.1": "0.0.35",
+            "ts2.2": "0.0.35",
+            "ts2.3": "0.0.35"
+          }
+        }
+      },
+      "coffeelint": {
+        "query": {
+          "packageName": "coffeelint",
+          "url": "https://registry.npmjs.org/coffeelint"
+        },
+        "raw": {
+          "releases": [
+            {
+              "deprecated": null,
+              "published": "2011-12-06T08:51:32.503Z",
+              "version": "0.0.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-06T08:53:15.986Z",
+              "version": "0.0.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-08T03:59:05.313Z",
+              "version": "0.0.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-13T01:04:39.181Z",
+              "version": "0.0.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-16T01:38:15.072Z",
+              "version": "0.0.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-18T23:29:56.634Z",
+              "version": "0.0.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-26T12:48:34.054Z",
+              "version": "0.0.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-01-21T18:18:57.282Z",
+              "version": "0.1.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-01-26T05:56:31.949Z",
+              "version": "0.2.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-03-14T01:58:29.886Z",
+              "version": "0.3.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-04-06T05:49:27.600Z",
+              "version": "0.4.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-09-08T17:31:10.602Z",
+              "version": "0.5.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-09-15T21:30:25.656Z",
+              "version": "0.5.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-09-19T00:28:05.082Z",
+              "version": "0.5.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-11-06T02:48:27.939Z",
+              "version": "0.5.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-11-06T11:31:09.408Z",
+              "version": "0.5.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-06-05T13:08:37.489Z",
+              "version": "0.5.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-06-06T06:50:55.541Z",
+              "version": "0.5.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-08-11T19:57:14.627Z",
+              "version": "0.5.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-10-11T01:43:01.599Z",
+              "version": "0.6.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-10-11T21:05:45.077Z",
+              "version": "0.6.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-11-22T04:27:22.789Z",
+              "version": "1.0.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-11-22T04:42:41.012Z",
+              "version": "1.0.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-11-29T00:01:42.922Z",
+              "version": "1.0.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-12-31T04:02:29.000Z",
+              "version": "1.0.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-01-12T14:17:53.251Z",
+              "version": "1.0.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-01-23T22:40:56.721Z",
+              "version": "1.0.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-01-28T01:21:06.619Z",
+              "version": "1.0.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-01-31T04:12:25.531Z",
+              "version": "1.0.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-02-13T13:58:55.409Z",
+              "version": "1.0.8"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-02-23T03:46:28.329Z",
+              "version": "1.1.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-04-08T00:20:00.621Z",
+              "version": "1.2.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-04-18T02:24:18.002Z",
+              "version": "1.3.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-05-16T23:18:32.693Z",
+              "version": "1.4.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-05-17T15:14:19.577Z",
+              "version": "1.4.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-05-28T12:09:49.590Z",
+              "version": "1.5.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-05-28T14:05:49.130Z",
+              "version": "1.5.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-06-07T11:53:10.232Z",
+              "version": "1.5.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-08-08T16:11:36.489Z",
+              "version": "1.5.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-08-12T00:58:25.260Z",
+              "version": "1.5.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-08-12T18:09:51.376Z",
+              "version": "1.5.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-08-15T13:41:43.294Z",
+              "version": "1.5.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-08-30T12:59:55.671Z",
+              "version": "1.5.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-08-30T13:22:06.656Z",
+              "version": "1.6.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-10-21T11:03:14.819Z",
+              "version": "1.6.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-12-12T15:23:21.738Z",
+              "version": "1.7.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-12-15T13:00:26.610Z",
+              "version": "1.7.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-12-20T16:06:30.279Z",
+              "version": "1.8.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-02-20T18:46:40.683Z",
+              "version": "1.9.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-02-22T06:21:08.297Z",
+              "version": "1.9.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-02-23T01:02:41.285Z",
+              "version": "1.9.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-03-29T12:50:17.461Z",
+              "version": "1.9.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-04-23T19:39:20.079Z",
+              "version": "1.9.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-05-05T15:38:12.143Z",
+              "version": "1.9.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-05-05T19:39:24.290Z",
+              "version": "1.9.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-05-16T00:59:00.612Z",
+              "version": "1.9.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-05-31T23:52:10.009Z",
+              "version": "1.10.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-06-02T18:55:48.246Z",
+              "version": "1.10.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-08-19T12:22:06.164Z",
+              "version": "1.11.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-08-19T19:52:33.190Z",
+              "version": "1.11.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-09-18T03:06:49.688Z",
+              "version": "1.12.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-09-18T21:06:42.819Z",
+              "version": "1.12.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-10-07T04:33:17.803Z",
+              "version": "1.13.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-10-27T20:45:36.967Z",
+              "version": "1.13.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-11-18T08:44:05.283Z",
+              "version": "1.14.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-11-19T18:05:46.777Z",
+              "version": "1.14.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-12-07T19:40:50.833Z",
+              "version": "1.14.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-03-06T19:25:40.995Z",
+              "version": "1.15.0"
+            },
+            {
+              "deprecated": true,
+              "published": "2016-04-19T07:00:31.935Z",
+              "version": "1.15.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-04-20T16:12:21.794Z",
+              "version": "1.15.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-04-22T01:49:55.323Z",
+              "version": "1.15.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2016-10-02T23:56:22.173Z",
+              "version": "1.16.0"
+            }
+          ],
+          "tags": {
+            "latest": "1.16.0"
+          }
+        }
+      },
+      "q": {
+        "query": {
+          "packageName": "q",
+          "url": "https://registry.npmjs.org/q"
+        },
+        "raw": {
+          "releases": [
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.0.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.0.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.0.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.0.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.8"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.1.9"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-22T23:13:26.773Z",
+              "version": "0.2.0-rc1"
+            },
+            {
+              "deprecated": null,
+              "published": "2010-12-23T17:32:09.571Z",
+              "version": "0.2.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-01-05T12:34:52.890Z",
+              "version": "0.2.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-01-05T18:16:50.759Z",
+              "version": "0.2.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-01-05T18:30:12.766Z",
+              "version": "0.2.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-01-07T08:51:34.389Z",
+              "version": "0.2.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-01-10T21:07:47.550Z",
+              "version": "0.2.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-02-01T00:58:12.000Z",
+              "version": "0.2.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-02-01T01:41:20.502Z",
+              "version": "0.2.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-02-09T05:23:34.733Z",
+              "version": "0.2.8"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-03-01T02:19:10.044Z",
+              "version": "0.2.9"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-03-18T21:56:53.090Z",
+              "version": "0.3.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-03-18T21:58:21.959Z",
+              "version": "0.2.10"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-05-18T21:58:39.330Z",
+              "version": "0.4.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-05-19T01:48:33.557Z",
+              "version": "0.4.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-04T00:18:18.971Z",
+              "version": "0.4.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-10T17:20:04.719Z",
+              "version": "0.4.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-10T19:14:32.088Z",
+              "version": "0.5.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-17T21:13:42.086Z",
+              "version": "0.5.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-17T21:20:13.186Z",
+              "version": "0.5.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-24T18:18:28.981Z",
+              "version": "0.5.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-06-24T19:11:31.137Z",
+              "version": "0.6.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-07-14T05:37:37.007Z",
+              "version": "0.7.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-08-09T23:40:19.442Z",
+              "version": "0.7.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-10-11T23:14:00.810Z",
+              "version": "0.7.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2011-12-27T01:36:27.834Z",
+              "version": "0.8.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-01-14T17:10:06.066Z",
+              "version": "0.8.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-01-18T22:51:37.705Z",
+              "version": "0.8.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-04-29T01:42:02.509Z",
+              "version": "0.8.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-04-29T03:47:59.437Z",
+              "version": "0.8.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-05-16T01:33:57.072Z",
+              "version": "0.8.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-07-31T14:58:09.346Z",
+              "version": "0.8.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-08-23T01:50:20.328Z",
+              "version": "0.8.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-08-23T17:53:22.346Z",
+              "version": "0.8.8"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-10-08T20:04:32.583Z",
+              "version": "0.8.9"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-11-06T03:06:56.866Z",
+              "version": "0.8.10"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-11-25T20:26:29.205Z",
+              "version": "0.8.11"
+            },
+            {
+              "deprecated": null,
+              "published": "2012-12-29T22:51:00.329Z",
+              "version": "0.8.12"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-02-28T05:46:43.197Z",
+              "version": "0.9.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-03-07T04:40:56.629Z",
+              "version": "0.9.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-03-10T19:08:50.484Z",
+              "version": "0.9.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-04-15T01:12:41.180Z",
+              "version": "0.9.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-05-22T20:26:50.888Z",
+              "version": "0.9.4"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-06-10T15:57:57.953Z",
+              "version": "0.9.5"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-06-12T00:22:48.018Z",
+              "version": "0.9.6"
+            },
+            {
+              "deprecated": null,
+              "published": "2013-09-04T17:07:22.948Z",
+              "version": "0.9.7"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-01-04T17:39:35.181Z",
+              "version": "1.0.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-03-11T18:47:17.560Z",
+              "version": "1.0.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-03-20T01:27:30.312Z",
+              "version": "2.0.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-03-20T19:47:25.188Z",
+              "version": "2.0.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-06-06T01:48:14.605Z",
+              "version": "2.0.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-11-10T02:26:54.057Z",
+              "version": "1.1.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-11-10T15:30:51.203Z",
+              "version": "1.1.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2014-11-22T23:53:51.380Z",
+              "version": "1.1.2"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-01-31T08:11:47.852Z",
+              "version": "2.0.3"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-02-22T00:15:39.627Z",
+              "version": "1.2.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-04-25T22:25:48.180Z",
+              "version": "1.2.1"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-04-26T16:42:11.311Z",
+              "version": "1.3.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-05-09T16:52:40.699Z",
+              "version": "1.4.0"
+            },
+            {
+              "deprecated": null,
+              "published": "2015-05-17T04:25:07.299Z",
+              "version": "1.4.1"
+            }
+          ],
+          "tags": {
+            "future": "2.0.3",
+            "latest": "1.4.1"
+          }
+        }
+      }
+    },
+    "requests": 96,
+    "rows": [
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "two-lines-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2014-03-20T01:27:30.312Z",
+            "currentValue": "2.0.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-01-31T08:11:47.852Z",
+                "targetSatisfies": true,
+                "value": "2.0.3",
+                "version": "2.0.3",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "two-lines-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}\n",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2014-03-20T01:27:30.312Z",
+            "currentValue": "2.0.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-01-31T08:11:47.852Z",
+                "targetSatisfies": true,
+                "value": "2.0.3",
+                "version": "2.0.3",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "two-swapped-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "two-swapped-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+        "edits": [],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ],
+        "label": "one-current-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2014-03-20T01:27:30.312Z",
+            "currentValue": "2.0.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-01-31T08:11:47.852Z",
+                "targetSatisfies": true,
+                "value": "2.0.3",
+                "version": "2.0.3",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "one-current-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "same-version-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "same-version-web",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "disjoint-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"coffeelint\": \"1.16.0\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"coffeelint\": \"1.16.0\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.15.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-04-19T07:00:31.935Z",
+            "currentValue": "1.15.1",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2016-10-02T23:56:22.173Z",
+                "targetSatisfies": true,
+                "value": "1.16.0",
+                "version": "1.16.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "disjoint-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.16.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-10-02T23:56:22.173Z",
+            "currentValue": "1.16.0",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.0\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.0\"\n  }\n}\n",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.14.2",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-12-07T19:40:50.833Z",
+            "currentValue": "1.14.2",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2016-03-06T19:25:40.995Z",
+                "targetSatisfies": true,
+                "value": "1.15.0",
+                "version": "1.15.0",
+                "waiting": [
+                  "1.15.2",
+                  "1.15.7",
+                  "1.16.0"
+                ]
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "deprecated-current-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.15.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-03-06T19:25:40.995Z",
+            "currentValue": "1.15.0",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": true,
+                "published": "2016-10-02T23:56:22.173Z",
+                "targetSatisfies": true,
+                "value": "1.16.0",
+                "version": "1.16.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"optionalDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"optionalDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          },
+          {
+            "configuredStrategy": "auto",
+            "current": "1.15.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-04-19T07:00:31.935Z",
+            "currentValue": "1.15.1",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": true,
+                "published": "2016-10-02T23:56:22.173Z",
+                "targetSatisfies": true,
+                "value": "1.16.0",
+                "version": "1.16.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "deprecated-current-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          },
+          {
+            "configuredStrategy": "auto",
+            "current": "1.15.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-04-19T07:00:31.935Z",
+            "currentValue": "1.15.1",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": true,
+                "published": "2016-10-02T23:56:22.173Z",
+                "targetSatisfies": true,
+                "value": "1.16.0",
+                "version": "1.16.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.16.0\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}\n",
+            "depIndex": 0
+          },
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.16.0\"\n  }\n}\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          },
+          {
+            "configuredStrategy": "auto",
+            "current": "1.15.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-04-19T07:00:31.935Z",
+            "currentValue": "1.15.1",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2016-10-02T23:56:22.173Z",
+                "targetSatisfies": true,
+                "value": "1.16.0",
+                "version": "1.16.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "three-before-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          },
+          {
+            "configuredStrategy": "auto",
+            "current": "1.16.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-10-02T23:56:22.173Z",
+            "currentValue": "1.16.0",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2014-03-20T01:27:30.312Z",
+            "currentValue": "2.0.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-01-31T08:11:47.852Z",
+                "targetSatisfies": true,
+                "value": "2.0.3",
+                "version": "2.0.3",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "three-before-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.34\"\n  }\n}\n",
+        "edits": [],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "0.0.34",
+            "currentSatisfies": true,
+            "currentTimestamp": "2017-03-10T06:08:16.223Z",
+            "currentValue": "0.0.34",
+            "datasource": "npm",
+            "depName": "@types/helmet",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "@types/helmet",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": true,
+                "published": "2017-04-27T16:59:06.479Z",
+                "targetSatisfies": true,
+                "value": "0.0.35",
+                "version": "0.0.35",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "three-before-web",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "0.0.34",
+            "currentSatisfies": true,
+            "currentTimestamp": "2017-03-10T06:08:16.223Z",
+            "currentValue": "0.0.34",
+            "datasource": "npm",
+            "depName": "@types/helmet",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "@types/helmet",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": true,
+                "published": "2017-04-27T16:59:06.479Z",
+                "targetSatisfies": true,
+                "value": "0.0.35",
+                "version": "0.0.35",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.16.0\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.15.1\"\n  }\n}\n",
+            "depIndex": 0
+          },
+          {
+            "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  },\n  \"devDependencies\": {\n    \"coffeelint\": \"1.16.0\"\n  }\n}\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-09T16:52:40.699Z",
+            "currentValue": "1.4.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-05-17T04:25:07.299Z",
+                "targetSatisfies": true,
+                "value": "1.4.1",
+                "version": "1.4.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          },
+          {
+            "configuredStrategy": "auto",
+            "current": "1.15.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-04-19T07:00:31.935Z",
+            "currentValue": "1.15.1",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "minor",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2016-10-02T23:56:22.173Z",
+                "targetSatisfies": true,
+                "value": "1.16.0",
+                "version": "1.16.0",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "three-after-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          },
+          {
+            "configuredStrategy": "auto",
+            "current": "1.16.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2016-10-02T23:56:22.173Z",
+            "currentValue": "1.16.0",
+            "datasource": "npm",
+            "depName": "coffeelint",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "coffeelint",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.0",
+            "currentSatisfies": true,
+            "currentTimestamp": "2014-03-20T01:27:30.312Z",
+            "currentValue": "2.0.0",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2015-01-31T08:11:47.852Z",
+                "targetSatisfies": true,
+                "value": "2.0.3",
+                "version": "2.0.3",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "three-after-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.35\"\n  }\n}\n",
+        "edits": [
+          {
+            "after": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.35\"\n  }\n}\n",
+            "depIndex": 0
+          }
+        ],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "0.0.34",
+            "currentSatisfies": true,
+            "currentTimestamp": "2017-03-10T06:08:16.223Z",
+            "currentValue": "0.0.34",
+            "datasource": "npm",
+            "depName": "@types/helmet",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "@types/helmet",
+            "respectLatest": true,
+            "updates": [
+              {
+                "kind": "patch",
+                "lockOnly": false,
+                "pending": false,
+                "published": "2017-04-27T16:59:06.479Z",
+                "targetSatisfies": true,
+                "value": "0.0.35",
+                "version": "0.0.35",
+                "waiting": []
+              }
+            ],
+            "versioning": "npm"
+          }
+        ],
+        "label": "three-after-web",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "0.0.35",
+            "currentSatisfies": true,
+            "currentTimestamp": "2017-04-27T16:59:06.479Z",
+            "currentValue": "0.0.35",
+            "datasource": "npm",
+            "depName": "@types/helmet",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "@types/helmet",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-root\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"dependencies\": {\n    \"q\": \"1.4.1\"\n  }\n}\n",
+        "edits": [],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ],
+        "label": "all-current-root",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "1.4.1",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-05-17T04:25:07.299Z",
+            "currentValue": "1.4.1",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "dependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-tools\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"devDependencies\": {\n    \"q\": \"2.0.3\"\n  }\n}",
+        "edits": [],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ],
+        "label": "all-current-tools",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "2.0.3",
+            "currentSatisfies": true,
+            "currentTimestamp": "2015-01-31T08:11:47.852Z",
+            "currentValue": "2.0.3",
+            "datasource": "npm",
+            "depName": "q",
+            "depType": "devDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "tools/package.json",
+            "packageName": "q",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      },
+      {
+        "after": "{\n  \"name\": \"demo-web\",\n  \"private\": true,\n  \"version\": \"1.4.0\",\n  \"optionalDependencies\": {\n    \"@types/helmet\": \"0.0.35\"\n  }\n}\n",
+        "edits": [],
+        "first": [
+          {
+            "configuredStrategy": "auto",
+            "current": "0.0.35",
+            "currentSatisfies": true,
+            "currentTimestamp": "2017-04-27T16:59:06.479Z",
+            "currentValue": "0.0.35",
+            "datasource": "npm",
+            "depName": "@types/helmet",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "@types/helmet",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ],
+        "label": "all-current-web",
+        "replan": [
+          {
+            "configuredStrategy": "auto",
+            "current": "0.0.35",
+            "currentSatisfies": true,
+            "currentTimestamp": "2017-04-27T16:59:06.479Z",
+            "currentValue": "0.0.35",
+            "datasource": "npm",
+            "depName": "@types/helmet",
+            "depType": "optionalDependencies",
+            "effectiveStrategy": "update-lockfile",
+            "ignoreDeprecated": true,
+            "ignoreUnstable": true,
+            "maxMajorIncrement": 500,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageFile": "apps/web/package.json",
+            "packageName": "@types/helmet",
+            "respectLatest": true,
+            "updates": [],
+            "versioning": "npm"
+          }
+        ]
+      }
+    ]
+  },
+  "previous_sha256": "3ad8895cf10b966b2979bcc30c0d5bc4266b99b5e6a0f83934d90fabe39b0df7",
+  "prior_catalogs": {
+    "npm-packument-scoped.reference.json": "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3"
+  },
+  "project_code": false,
+  "registry": "https://registry.npmjs.org",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 4,
+  "snapshots": [
+    {
+      "files": [
+        "two-lines-root",
+        "two-lines-tools"
+      ],
+      "label": "two-lines"
+    },
+    {
+      "files": [
+        "two-swapped-root",
+        "two-swapped-tools"
+      ],
+      "label": "two-swapped"
+    },
+    {
+      "files": [
+        "one-current-root",
+        "one-current-tools"
+      ],
+      "label": "one-current"
+    },
+    {
+      "files": [
+        "same-version-tools",
+        "same-version-web"
+      ],
+      "label": "same-version"
+    },
+    {
+      "files": [
+        "disjoint-root",
+        "disjoint-tools"
+      ],
+      "label": "disjoint"
+    },
+    {
+      "files": [
+        "deprecated-current-root",
+        "deprecated-current-tools"
+      ],
+      "label": "deprecated-current"
+    },
+    {
+      "files": [
+        "three-before-root",
+        "three-before-tools",
+        "three-before-web"
+      ],
+      "label": "three-before"
+    },
+    {
+      "files": [
+        "three-after-root",
+        "three-after-tools",
+        "three-after-web"
+      ],
+      "label": "three-after"
+    },
+    {
+      "files": [
+        "all-current-root",
+        "all-current-tools",
+        "all-current-web"
+      ],
+      "label": "all-current"
+    }
+  ],
+  "stage": false,
+  "synthetic_cache_control": "public, expires=300",
+  "tool_execution": false,
+  "upstream_packuments_sha256": {
+    "@types/helmet": "7c32e88ec5595ad860a0a4061415d04a534f8c4d344406f21f935735f2220fc6",
+    "coffeelint": "0581d387c2529573638a31a38eb9b809b288551572a47ab52df7e27af552f3ea",
+    "q": "eee25e0e1f2726ecd87d7aefe1b7e2e25630fb37ccf2db5f56e5ccca102eebae"
+  },
+  "upstream_specs_sha256": {
+    "lib/config/options/index.ts": "46790ebd3497e2a10492eba8694e9fd7074fe3cfcea443fc177dcd6d4a11de81",
+    "lib/modules/datasource/npm/common.ts": "c3a18b027a6d307acfb6bdfb76ca2d530dc51b0b1092c15421db66e682f47f4c",
+    "lib/modules/datasource/npm/get.ts": "4b390b4d1b8f0e998aac4a4a9439a7dbf7f8e2547e37ed384c2f817ce1252447",
+    "lib/modules/datasource/npm/index.spec.ts": "45ca5dfd48ab6ca7a00eeda459588291f3a0bbd2046f80e40f179bd57b47f92f",
+    "lib/modules/datasource/npm/index.ts": "f236834d4d56a15c89cadc7254f0a1393a94c67ed64ffe62ede7522a8dbcb91b",
+    "lib/modules/datasource/npm/schema.ts": "aace32b4582310330cbce18e3d6487ccf04c118cd1417f387626097ffb8e6eef",
+    "lib/modules/manager/index.ts": "2562f1c1b7e644b757eca6c89a5450f594c8e0f992a3756b3ef5013c1fd1e0d0",
+    "lib/modules/manager/npm/dep-types.ts": "2546724fd36cee510d0fdf0ab8b5f151e5f7efdb23819299a1cd807f1314cd52",
+    "lib/modules/manager/npm/extract/common/dependency.ts": "c83c0db698afbfee264e1ec5e9b702c215c57d5c8d9b9166d0403714a9a4eb52",
+    "lib/modules/manager/npm/extract/common/package-file.ts": "5325a41742bb05c74c4684dc5ca0f1ee6d9860a5d5cdfc445decf13fead98c32",
+    "lib/modules/manager/npm/index.ts": "eb77d7ca12e450e72c6153a69d7015c645b222ba0b15fd9d4d1dcff501026917",
+    "lib/modules/manager/npm/range.ts": "bc2d1045fc20626af93cf26bb43f0b73039ff719db8fc431f868976eb3abbf28",
+    "lib/modules/manager/npm/update/dependency/common.ts": "20592104c49ceea586fcf12625f8517479e67c3c3fcc320aa82b4ca297fb1b97",
+    "lib/modules/manager/npm/update/dependency/index.ts": "abf9d507f1d8bd72e09db563ab654c36d9f9efc099336ef1747645e607d6d3e6",
+    "lib/modules/versioning/npm/index.ts": "6640cf06f1e43709ae5c191ecbb23ed9822d7327f4d1e0b812adad82fc4a6b73",
+    "lib/modules/versioning/npm/range.ts": "673c2402680278f4ef008d0320ce4ebdb8fd880e481e78bcba6d9eec2cf2d39b",
+    "lib/modules/versioning/semver/common.ts": "538109442dd42fbff8b89a23790729af23c164d17f35b1562b7082c0859e9023",
+    "lib/util/minimum-release-age.ts": "f44e218e1a2f9a0ae2ed7c5e2879da5799ec49b8fb40f78d21e9b764bdc5a179",
+    "lib/util/string.ts": "1ddec1aa925f3749025f660f62497e46f155138331d92b55641dd33c17be8334",
+    "lib/util/timestamp.ts": "0381b370041980381cf4b252968079fedf897355c73ad5302200835e57fb3169",
+    "lib/util/url.ts": "a2f8c2440516e003b7c2b7f0466c7b1ec94d5e13d8efce427dc4b6b240a044cc",
+    "lib/workers/repository/process/lookup/current.ts": "9d90ef7dfac036e38954a18d0d0da77f8c1cb65280bedb2a03abd000419704b2",
+    "lib/workers/repository/process/lookup/filter-checks.ts": "5b1bfb2a1931ae132c7a61b9ee562ec80aac0eb6c0806fb2eeb94da493e122c9",
+    "lib/workers/repository/process/lookup/filter.ts": "d35fdcfa04dc04d671925dd6af25c5f8147b133a2b31ff91f140510c86909c36",
+    "lib/workers/repository/process/lookup/generate.ts": "4ab9a1224422dbcce147828c9ae43ec9bad6782c31d9072d9514b0bdefbf25bc",
+    "lib/workers/repository/process/lookup/index.ts": "8d1551273a9fe8a59a35a03b90deaaa2403a0e51fa0cbed76267be140584bed3",
+    "lib/workers/repository/process/lookup/range-strategy.ts": "4ba03cae97579554f0fdf8d85a50a44e04449f1e342661db3dc3eb41fdefac5f",
+    "lib/workers/repository/process/lookup/update-type.ts": "1d6343c80b9b95b220d5c05a07ec66dfeaab2ba6ba776d39c57138fa07699184"
+  }
+}
