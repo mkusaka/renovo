@@ -17,28 +17,9 @@ use std::collections::BTreeMap;
 
 const INVALID: &str = "unsupported npm packument snapshot";
 const MANIFEST: &str = "package.json";
+const DENO: &str = "deno.json";
 
-fn plain_declarations<'a>(
-    files: &BTreeMap<String, String>,
-    deps: &'a [Dependency],
-) -> Option<Vec<&'a Dependency>> {
-    for path in files.keys() {
-        let name = path.rsplit('/').next()?;
-        if node_lock_name(name).is_some()
-            || (name.eq_ignore_ascii_case(MANIFEST) && path != MANIFEST)
-            || [
-                ".npmrc",
-                ".yarnrc.yml",
-                "pnpm-workspace.yaml",
-                "pnpm-workspace.yml",
-            ]
-            .iter()
-            .any(|item| name.eq_ignore_ascii_case(item))
-        {
-            return None;
-        }
-    }
-    let Unique(doc) = from_object::<Unique<true>>(files.get(MANIFEST)?.as_bytes()).ok()?;
+fn npm_declarations(doc: &serde_json::Value) -> Option<BTreeMap<&str, &str>> {
     let mut declared = BTreeMap::new();
     for (field, value) in doc.as_object()? {
         match field.as_str() {
@@ -62,6 +43,73 @@ fn plain_declarations<'a>(
             _ => return None,
         }
     }
+    Some(declared)
+}
+
+// Deno import keys are aliases. Only a complete npm:NAME@VERSION
+// scalar owns a registry observation. A sibling lock is unsupported
+// even if the manifest also contains "lock": false.
+fn deno_declarations(doc: &serde_json::Value) -> Option<BTreeMap<&str, &str>> {
+    let fields = doc.as_object()?;
+    if fields.iter().any(|(key, value)| match key.as_str() {
+        "imports" => false,
+        "lock" => value.as_bool() != Some(false),
+        _ => true,
+    }) {
+        return None;
+    }
+    let mut declared = BTreeMap::new();
+    for (alias, spec) in fields.get("imports")?.as_object()? {
+        let (name, current) = spec.as_str()?.strip_prefix("npm:")?.rsplit_once('@')?;
+        if alias.is_empty()
+            || !npm_rank(current)?.pre.is_empty()
+            || declared.insert(name, current).is_some()
+        {
+            return None;
+        }
+    }
+    Some(declared)
+}
+
+fn plain_declarations<'a>(
+    files: &BTreeMap<String, String>,
+    deps: &'a [Dependency],
+) -> Option<(&'static str, Vec<&'a Dependency>)> {
+    let deno = deps
+        .iter()
+        .any(|dep| dep.manager == "deno" && dep.datasource == "npm");
+    let (manager, manifest) = if deno {
+        ("deno", DENO)
+    } else {
+        ("npm", MANIFEST)
+    };
+    for path in files.keys() {
+        let name = path.rsplit('/').next()?;
+        if node_lock_name(name).is_some()
+            || (name.eq_ignore_ascii_case(MANIFEST) && path != manifest)
+            || (deno
+                && path != manifest
+                && [DENO, "deno.jsonc", "deno.lock"]
+                    .iter()
+                    .any(|other| name.eq_ignore_ascii_case(other)))
+            || [
+                ".npmrc",
+                ".yarnrc.yml",
+                "pnpm-workspace.yaml",
+                "pnpm-workspace.yml",
+            ]
+            .iter()
+            .any(|item| name.eq_ignore_ascii_case(item))
+        {
+            return None;
+        }
+    }
+    let Unique(doc) = from_object::<Unique<true>>(files.get(manifest)?.as_bytes()).ok()?;
+    let mut declared = if deno {
+        deno_declarations(&doc)?
+    } else {
+        npm_declarations(&doc)?
+    };
     // Admission depends on covering every physical declaration exactly once,
     // not on the number of distinct names in this manifest.
     if declared.is_empty() {
@@ -69,19 +117,19 @@ fn plain_declarations<'a>(
     }
     let mut owners = Vec::with_capacity(declared.len());
     for dep in deps {
-        if dep.manager != "npm" && dep.datasource != "npm" && dep.file != MANIFEST {
+        if dep.manager != manager && dep.datasource != "npm" && dep.file != manifest {
             continue;
         }
-        if dep.manager != "npm"
+        if dep.manager != manager
             || dep.datasource != "npm"
-            || dep.file != MANIFEST
+            || dep.file != manifest
             || declared.remove(dep.name.as_str()) != Some(dep.current.as_str())
         {
             return None;
         }
         owners.push(dep);
     }
-    declared.is_empty().then_some(owners)
+    declared.is_empty().then_some((manager, owners))
 }
 
 // A lock-free npm auto requirement resolves the same current as
@@ -163,7 +211,7 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(), &'static str> {
-        let owners = plain_declarations(&input.files, deps).ok_or(INVALID)?;
+        let (manager, owners) = plain_declarations(&input.files, deps).ok_or(INVALID)?;
         if packages.len() != owners.len()
             || !matches!(self.cfg.versioning, Versioning::Semver | Versioning::Npm)
             || self.cfg.package_rules.iter().any(|rule| {
@@ -173,7 +221,19 @@ impl PreparedPlan {
             return Err(INVALID);
         }
         let ranges = owners.iter().any(|dep| dep.current.starts_with(['^', '~']));
-        let strategy = self.cfg.manager_range("npm").or(self.cfg.range_strategy);
+        let strategy = self.cfg.manager_range(manager).or(self.cfg.range_strategy);
+        if manager == "deno" {
+            let automatic = |value| matches!(value, None | Some(RangeStrategy::Auto));
+            if !automatic(strategy)
+                || self
+                    .cfg
+                    .package_rules
+                    .iter()
+                    .any(|rule| !automatic(rule.range_strategy))
+            {
+                return Err(INVALID);
+            }
+        }
         if ranges {
             let unsupported =
                 |setting| matches!(setting, Some(RangeStrategy::Bump | RangeStrategy::Pin));
@@ -215,12 +275,12 @@ impl PreparedPlan {
         if ranges && strategy.is_none() {
             self.cfg.managers.entry("npm").or_default().range_strategy = Some(RangeStrategy::Auto);
         }
-        // All npm declarations are covered. Keep explicit root, manager
+        // All observed declarations are covered. Keep explicit root, manager
         // and narrower buffers, including an explicit zero.
         if self.cfg.minimum_release_age_buffer.is_none() {
             self.cfg
                 .managers
-                .entry("npm")
+                .entry(manager)
                 .or_default()
                 .minimum_release_age_buffer
                 .get_or_insert(Age(30 * 60));

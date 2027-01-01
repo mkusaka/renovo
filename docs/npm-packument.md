@@ -96,7 +96,8 @@ PY
 Use the same JSON with `patch <group-name>` to get the changed file.
 The produced file remains an offline proposal.
 
-This scope is one root `package.json`, a nonempty set of distinct
+Use a single root `package.json` **or** the separate
+[Deno imports profile](#exact-npm-imports-in-deno). For npm, supply a nonempty set of distinct
 names across `dependencies`, `devDependencies` and
 [`optionalDependencies`](#optional-declarations-and-ordinary-package-fields).
 Metadata may include a string name, version, description and license,
@@ -749,5 +750,26 @@ SHA-256 `ed8026f77d0e37b3084df1eb15c591ef614655125f5b097df95fdcabac9bb5fd`. Driv
 * In the 90-day case the scoped update stayed pending while q moved
   to 2.0.3. One second separated the pending and ready outcomes for
   @types/helmet 0.0.35 in the paired clock cases.
+
+For the ordinary offline CLI, use a single root `deno.json` with
+`imports` and optionally `"lock": false`. An import such as
+`"promise": "npm:q@1.4.0"` uses the `npm:q` observation. The alias
+does not replace the registry name. Keep packages distinct and use
+canonical stable three-part pins and automatic strategy. Do not mix
+a package manifest, lock, separate map, Deno scopes, tasks, JSR
+imports or external URLs into this profile.
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from npm_packument_native import reference, request
+data = reference(deno=True)
+case = next(c for c in data["cases"] if c["label"] == "deno-three")
+print(json.dumps(request(data, case, packages=data["packuments"])))
+PY
+
+python3 -B scripts/npm_packument_native.py --deno \
+  --reference-root "$REFERENCE" --binary "$RENOVO" --legacy-binary "$PREVIOUS"
+```
 
 Deno native verification is pending.

@@ -12,29 +12,47 @@ use sha2::{Digest, Sha256};
 
 const SOURCE: &[u8] = include_bytes!("../fixtures/npm-packument.reference.json");
 const PATH: &str = "package.json";
+const DENO: &str = "deno.json";
 
 fn request(data: &Value, case: &Value) -> Value {
     let manifest: Value = serde_json::from_str(case["manifest"].as_str().unwrap()).unwrap();
+    let path = data["package_file"].as_str().unwrap();
     let mut supplied = json!({});
-    for section in ["dependencies", "devDependencies", "optionalDependencies"] {
-        if let Some(dependencies) = manifest[section].as_object() {
-            for name in dependencies.keys() {
-                supplied[format!("npm:{name}")] = json!({
-                    "observed_at":case["now"],
-                    "query":data["observed"]["catalogs"][name]["query"],
-                    "body":data["packuments"][name]
-                });
+    let mut add = |name: &str| {
+        supplied[format!("npm:{name}")] = json!({
+            "observed_at":case["now"],
+            "query":data["observed"]["catalogs"][name]["query"],
+            "body":data["packuments"][name]
+        });
+    };
+    if path == DENO {
+        for value in manifest["imports"].as_object().unwrap().values() {
+            let spec = value.as_str().unwrap().strip_prefix("npm:").unwrap();
+            add(spec.rsplit_once('@').unwrap().0);
+        }
+    } else {
+        assert_eq!(path, PATH);
+        for section in ["dependencies", "devDependencies", "optionalDependencies"] {
+            if let Some(dependencies) = manifest[section].as_object() {
+                for name in dependencies.keys() {
+                    add(name);
+                }
             }
         }
     }
     json!({
-        "files":{(PATH):case["manifest"],"README.md":"untouched\n"},
+        "files":{(path):case["manifest"],"README.md":"untouched\n"},
         "config":case["config"].to_string(), "time":{"now":case["now"]},
         "releases":{}, "npm_packuments":supplied
     })
 }
 
 fn check(q: &Value, row: &Value, remaining: &[Value]) {
+    let (path, manager) = if q["files"].get(DENO).is_some() {
+        (DENO, "deno")
+    } else {
+        (PATH, "npm")
+    };
     let plan = success(&["plan"], q);
     assert_eq!(plan["dependencies"], row["first"].as_array().unwrap().len());
     assert_eq!(plan["warnings"], json!([]));
@@ -45,11 +63,11 @@ fn check(q: &Value, row: &Value, remaining: &[Value]) {
     let [group] = plan["groups"].as_array().unwrap().as_slice() else {
         panic!("expected a single ready group: {plan}");
     };
-    assert_eq!(group["checked_files"], json!([PATH]));
+    assert_eq!(group["checked_files"], json!([path]));
     let [job] = group["jobs"].as_array().unwrap().as_slice() else {
         panic!("expected one manifest job: {group}");
     };
-    assert_eq!(job["manager"], "npm");
+    assert_eq!(job["manager"], manager);
     let updates = job["updates"].as_array().unwrap();
     assert_eq!(updates.len(), remaining.len());
     for source_edit in remaining {
@@ -59,28 +77,29 @@ fn check(q: &Value, row: &Value, remaining: &[Value]) {
             .iter()
             .find(|u| u["dep"]["name"] == original["packageName"])
             .unwrap();
-        assert_eq!(update["dep"]["manager"], "npm");
-        assert_eq!(update["dep"]["file"], PATH);
+        assert_eq!(update["dep"]["manager"], manager);
+        assert_eq!(update["dep"]["file"], path);
         assert_eq!(update["dep"]["datasource"], "npm");
         assert_eq!(update["dep"]["current"], original["currentValue"]);
         assert_eq!(update["next"], row["replan"][index]["currentValue"]);
     }
     let edit = success(&["patch", group["name"].as_str().unwrap()], q);
-    assert_eq!(edit, json!({(PATH):row["after"]}));
+    assert_eq!(edit, json!({(path):row["after"]}));
 }
 
 fn check_cycle(data: &Value, case: &Value, row: &Value) -> usize {
     assert_eq!(case["label"], row["label"]);
+    let path = data["package_file"].as_str().unwrap();
     let mut q = request(data, case);
     let edits = row["edits"].as_array().unwrap();
     check(&q, row, edits);
     // Every proper edit prefix should have precisely the unconsumed
     // owners left and still converge to the original final bytes.
     for (i, pair) in edits.windows(2).enumerate() {
-        q["files"][PATH] = pair[0]["after"].clone();
+        q["files"][path] = pair[0]["after"].clone();
         check(&q, row, &edits[i + 1..]);
     }
-    q["files"][PATH] = row["after"].clone();
+    q["files"][path] = row["after"].clone();
     check(&q, row, &[]);
     edits.len()
 }
@@ -337,13 +356,19 @@ fn unlocked_ranges_preserve_literals_and_all_intermediate_edits() {
 fn observed_input(q: &Value) -> Input {
     let mut input: Input = serde_json::from_slice(&serde_json::to_vec(q).unwrap()).unwrap();
     let (policy, _) = planner::prepare_read_only_plan(&input.config, &input.presets).unwrap();
-    let deps = providers::extract_in_snapshot(PATH, &input.files).unwrap();
+    let path = if input.files.contains_key(DENO) {
+        DENO
+    } else {
+        PATH
+    };
+    let deps = providers::extract_in_snapshot(path, &input.files).unwrap();
     let (_, node_edits) = policy.with_supplied_releases(&mut input, &deps).unwrap();
     assert!(node_edits.is_none());
     input
 }
 
 fn check_resolved_versions(data: &Value) -> usize {
+    let path = data["package_file"].as_str().unwrap();
     let mut checked = 0;
     for (case, row) in data["cases"]
         .as_array()
@@ -373,7 +398,7 @@ fn check_resolved_versions(data: &Value) -> usize {
                 }
                 checked += 1;
             }
-            q["files"][PATH] = row["after"].clone();
+            q["files"][path] = row["after"].clone();
         }
     }
     checked
@@ -462,4 +487,50 @@ fn optional_dep_type_rule_preserves_only_the_disabled_dependency() {
     assert_eq!(patch, json!({(PATH):row["edits"][1]["after"]}));
     q["files"][PATH] = patch[PATH].clone();
     check(&q, row, &[]);
+}
+
+fn deno_data() -> Value {
+    projected_data(
+        include_bytes!("../fixtures/npm-packument-deno.reference.json"),
+        "ed8026f77d0e37b3084df1eb15c591ef614655125f5b097df95fdcabac9bb5fd",
+        3,
+        48,
+        3,
+        163,
+    )
+}
+
+#[test]
+fn deno_imports_retain_every_alias_and_use_the_real_npm_name() {
+    let data = deno_data();
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (8, 8));
+    let mut edits = Vec::new();
+    for (case, row) in cases.iter().zip(rows) {
+        edits.push(check_cycle(&data, case, row));
+    }
+    assert_eq!(edits, [1, 0, 1, 2, 3, 1, 0, 1]);
+    assert_eq!(check_resolved_versions(&data), 24);
+}
+
+#[test]
+fn deno_age_and_import_policies_apply_to_the_supplied_archive() {
+    // Reuse the later file as the expected output for a zero buffer
+    // one second earlier. These are native-only policy overrides.
+    let data = deno_data();
+    let mut q = scenario(&data, "deno-before");
+    let later = data["observed"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["label"] == "deno-after")
+        .unwrap();
+    let mut config: Value = serde_json::from_str(q["config"].as_str().unwrap()).unwrap();
+    config["minimumReleaseAgeBuffer"] = "0 seconds".into();
+    q["config"] = config.to_string().into();
+    check(&q, later, later["edits"].as_array().unwrap());
+    config["packageRules"] = json!([{"matchDepTypes":["imports"], "enabled":false}]);
+    q["config"] = config.to_string().into();
+    check(&q, later, &[]);
 }
