@@ -231,7 +231,7 @@ def render(root=ROOT):
         if manager == "github-actions":
             manifest += "; [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate"
         if manager == "nodenv":
-            manifest += "; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md)"
+            manifest += "; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md); [three exact original singleton Node ordinary intent cases](original-singleton-nodenv-lifecycle.md), separate from actual artifact"
         if manager == "nvm":
             manifest = "[offline supplied Node index LTS/day selection, prefix normalization and literal patch/replan](node-literal-index.md); exact triples only"
         if manager == "rust-toolchain":
