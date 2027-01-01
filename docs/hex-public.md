@@ -65,4 +65,37 @@ python3 -B scripts/hex_public_source.py --reference-root "$REF" \
   --node "$NODE" --verify fixtures/hex-public.reference.json
 ```
 
+## Offline snapshot input
+
+Use an unlocked root `mix.exs` or `rebar.config` with one canonical,
+unqualified dependency. Use `versioning: "hex"` and
+`separateMajorMinor: false`. A declaration may be bare or have one
+explicit `== ` prefix. The package and every release label must fit
+the existing exact profile. Do not supply other catalogs or publication
+times. For ordinary `plan` and `patch`, add a `hex_public` object:
+
+- `observed_at`: UTC seconds, no later than the supplied `time.now`.
+- `query`: `packageName`, `registryUrl` (`https://hex.pm`) and the
+  corresponding public package API `url`.
+- `body`: the complete public package JSON object, not a URL to fetch.
+
+The declared pin, including an older retired current, must occur in
+the response. A missing date is not replaced by zero. An undated
+older version cannot advance an exact pin; a newer undated candidate
+is outside this profile when an age policy applies. A newer retired
+candidate is also outside the measured decisions. The planner uses
+the source's millisecond precision for age checks, with a 30-minute
+buffer unless explicitly changed. This does not alter label-only or
+public transport behavior.
+
+The [independent comparison](../scripts/hex_public_native.py) reads
+the full historical fixture from the fixed source checkout. The
+[ordinary Rust tests](../tests/hex_public.rs) separately use a small
+in-memory projection of the observed fields, not a second full body.
+
+```sh
+python3 -B scripts/hex_public_native.py --reference-root "$REF" \
+  --binary "$BINARY" --legacy-binary "$PREVIOUS"
+```
+
 Native verification is pending.

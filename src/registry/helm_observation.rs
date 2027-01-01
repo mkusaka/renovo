@@ -32,18 +32,6 @@ pub(crate) struct Catalog {
     pub(crate) published: BTreeMap<String, u64>,
 }
 
-// The upstream schema keeps the first three fractional digits. A timestamp
-// with positive milliseconds reaches a whole-second threshold only on the
-// next tick. Round once here, never round a sub-millisecond remainder up.
-fn published(raw: &str) -> Option<u64> {
-    let (second, fraction) = raw.strip_suffix('Z')?.split_once('.')?;
-    if !(3..=9).contains(&fraction.len()) || !fraction.bytes().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    let epoch = super::metadata::utc_timestamp(&format!("{second}Z"))?;
-    epoch.checked_add(u64::from(!fraction.starts_with("000")))
-}
-
 impl HelmIndex {
     pub(crate) const REGISTRY: &str = "https://charts.helm.sh/stable";
 
@@ -65,7 +53,7 @@ impl HelmIndex {
         let mut dates = BTreeMap::new();
         let labels = super::helm::scan(body.as_bytes(), name, |version, created| {
             let timestamp = created
-                .and_then(published)
+                .and_then(super::metadata::fractional_utc_ceiling)
                 .filter(|&time| time > 946_684_800 && time <= observed_at)
                 .ok_or(INVALID)?;
             dates.insert(version.to_owned(), timestamp);

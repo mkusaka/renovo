@@ -15,6 +15,8 @@ pub use gradle::review as gradle_review;
 mod helm;
 mod helm_observation;
 pub use helm_observation::HelmIndex;
+mod hex_public;
+pub use hex_public::HexPublic;
 mod html_cdnjs;
 pub use html_cdnjs::HtmlCdnjs;
 mod identity;

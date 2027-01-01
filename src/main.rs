@@ -1904,6 +1904,9 @@ fn run() -> Result<(), String> {
         if input.helm_index.is_some() {
             return Err("Helm index requires offline plan or patch".into());
         }
+        if input.hex_public.is_some() {
+            return Err("public Hex metadata requires offline plan or patch".into());
+        }
         drop(data);
         let session = process::Session::new(executable, Duration::from_secs(60), recover)
             .map_err(|_| "provider unavailable")?;
@@ -2092,6 +2095,9 @@ fn run() -> Result<(), String> {
     if input.helm_index.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("Helm index requires offline plan or patch".into());
     }
+    if input.hex_public.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("public Hex metadata requires offline plan or patch".into());
+    }
     let prepared = if command == Some("plan-renovate-defaults") {
         planner::prepare_renovate_defaults(&input.config, &input.presets)
     } else if command == Some("plan") && args.len() == 1 {
@@ -2131,6 +2137,7 @@ fn run() -> Result<(), String> {
         || input.pypi_projects.is_some()
         || input.crate_sparse.is_some()
         || input.helm_index.is_some()
+        || input.hex_public.is_some()
     {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }

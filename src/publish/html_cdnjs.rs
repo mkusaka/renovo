@@ -110,6 +110,7 @@ impl ObservedHtml {
             || input.pypi_projects.is_some()
             || input.crate_sparse.is_some()
             || input.helm_index.is_some()
+            || input.hex_public.is_some()
         {
             return None;
         }

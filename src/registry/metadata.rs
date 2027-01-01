@@ -32,6 +32,18 @@ pub(super) fn utc_timestamp(raw: &str) -> Option<u64> {
     ])
 }
 
+// The upstream schema keeps the first three fractional digits. A timestamp
+// with positive milliseconds reaches a whole-second threshold only on the
+// next tick. Round once here, never round a sub-millisecond remainder up.
+pub(super) fn fractional_utc_ceiling(raw: &str) -> Option<u64> {
+    let (second, fraction) = raw.strip_suffix('Z')?.split_once('.')?;
+    if !(3..=9).contains(&fraction.len()) || !fraction.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let epoch = utc_timestamp(&format!("{second}Z"))?;
+    epoch.checked_add(u64::from(!fraction.starts_with("000")))
+}
+
 fn string<'a>(item: &'a Value, key: &str) -> Result<&'a str, String> {
     item.get(key)
         .and_then(Value::as_str)
