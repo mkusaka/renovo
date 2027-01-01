@@ -104,6 +104,33 @@ pub(super) fn fixed_presentations() -> Result<&'static [VerifiedPresentation], S
         .map_err(|error| (*error).to_owned())
 }
 
+/// Reuse the independently measured presentation only for the two actual
+/// original current-pin Groups. Other observations are not this bounded
+/// ordinary manual-rebase source scope.
+pub(super) fn fixed_manual_scope(
+    base: &str,
+    group: &Group,
+    observation: &str,
+    presentation: &str,
+    target_branch: &str,
+) -> bool {
+    let original_pin = matches!(
+        (base, group.name.as_str()),
+        ("70283b74d66f9d9255af58ba76c19005acaed634", "renovate/definitelytyped")
+            | ("4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec", "renovate/pin-dependencies")
+    );
+    original_pin && fixed_presentations().is_ok_and(|rows| {
+        rows.iter().filter(|p| {
+            p.local_base == base
+                && p.source_observation_sha256 == observation
+                && p.source_presentation_sha256 == presentation
+                && p.target_branch == target_branch
+                && p.group.name == group.name
+                && super::super::same_updates(&p.group, group)
+        }).count() == 1
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Disposition {
     Continue,
