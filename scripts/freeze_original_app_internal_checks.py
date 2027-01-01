@@ -86,7 +86,8 @@ def build():
                     equal(current["pending"],pair[scenario+"_pending"])
             counts.append((project,scenario,len(report["branches"]),len(groups),sum(len(g["members"])for g in groups)))
             points.append(dict(scenario=scenario,observation_sha256=obs,source_branch_count=len(report["branches"]),
-                source_pending_count=sum(b["pending"]for b in report["branches"]),groups=groups,unrepresented=held))
+                source_pending_count=sum(b["pending"]for b in report["branches"]),
+                source_roster_order=[b["name"]for b in report["branches"]],groups=groups,unrepresented=held))
         ready={g["group"]["name"]:g for g in points[1]["groups"]}
         for g in points[2]["groups"]:
             before=ready.get(g["group"]["name"])
