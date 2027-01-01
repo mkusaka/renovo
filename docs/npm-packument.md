@@ -983,3 +983,33 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Local npm aliases
+
+An alias such as `"promise": "npm:q@1.4.0"` has two identities. Local
+dependency rules refer to `promise`; package rules and the historical
+packument lookup refer to `q`. They must stay distinct when editing
+the version in the declaration and when replanning the result. An npm
+alias is not a Deno import-map alias.
+
+The `--aliases` reference profile uses twelve standalone root manifests
+and sixteen declarations. It exercises local and registry scopes, a
+plain sibling, three declaration sections, an above-latest current,
+an age boundary one second apart, and direct versus crossed selectors.
+The source probe records the extracted names and alias flag, the
+pre-lookup upper bound, the registry query and all intermediate edits
+before the fresh scan. A missing final newline and a repeated package
+version must survive the edit. The three unchanged upstream packuments
+are checked in full and projected form; clocks and manifests are
+controlled inputs.
+
+Only complete stable triples are in this profile. It does not exercise
+ambiguous owners, range aliases, workspaces, locks, network access,
+public planning, branch publication or package execution.
+
+```sh
+python3 -B scripts/npm_packument_source.py --reference-root "$REFERENCE" --node "$NODE" \
+  --aliases --verify fixtures/npm-packument-aliases.reference.json
+```
+
+Local npm alias reference verification is pending.

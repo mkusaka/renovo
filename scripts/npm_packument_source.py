@@ -112,6 +112,17 @@ OPTIONAL_SPECS = {
     "lib/util/string.ts":
         "1ddec1aa925f3749025f660f62497e46f155138331d92b55641dd33c17be8334",
 }
+ALIAS_SPECS = {
+    **OPTIONAL_SPECS,
+    "lib/util/package-rules/dep-names.ts":
+        "0b76c38c6eef3e740c999a92c460a3b9170c68c2ffc8618d2d4d6b4e3418fbb3",
+    "lib/util/package-rules/package-names.ts":
+        "5848d32a01dab55948df6a5c807165982cdab04729c206f2b4b067c077dc1a09",
+    "lib/util/package-rules/index.ts":
+        "3c7208760c76d67632a7c4d3733d993afcae7090f36600250b3a55ffb5cdfbcd",
+    "lib/workers/repository/extract/manager-files.ts":
+        "264d5ac55cae371d4f11a4dd04b3d63b7e5a2cfddc3ccb2d30002e052ee84610",
+}
 DENO_SPECS = {
     **RANGE_SPECS,
     "lib/modules/manager/deno/index.ts":
@@ -309,6 +320,46 @@ def optional_cases():
         yield dict(label=label, now=NOW + tick, config=config, manifest=optional_text(doc, label))
 
 
+def alias_cases():
+    # npm aliases keep a local key, a separate registry name, and an exact
+    # literal. Scope separators may occur on either side independently.
+    q = "npm:q@1.4.0"
+    types = "npm:@types/helmet@0.0.34"
+    boundary = "5985054 seconds"
+    local = dict(matchDepNames=["promise"], allowedVersions="<1.4.1")
+    registry = dict(matchPackageNames=["q"], allowedVersions="<1.4.1")
+    crossed = [dict(matchDepNames=["q"], allowedVersions="<1.4.1"),
+               dict(matchPackageNames=["promise"], allowedVersions="<1.4.1")]
+    for label, direct, dev, optional, age, rules in (
+        ("alias-direct", {"promise": q}, {}, {}, None, []),
+        ("alias-local-scope", {"@demo/promise": "npm:q@1.4.1"}, {}, {}, None, []),
+        ("alias-registry-scope", {}, {"helmet-types": types}, {}, None, []),
+        ("alias-both-scoped", {}, {}, {"@demo/types": "npm:@types/helmet@0.0.33"}, None, []),
+        ("alias-above", {}, {"promise": "npm:q@2.0.0"}, {}, None, []),
+        ("alias-mixed", {"q": "1.4.0"}, {"lint": "npm:coffeelint@1.14.2"},
+         {"helmet-types": types}, "90 days", []),
+        ("alias-all-sections", {"promise": q}, {"@demo/lint": "npm:coffeelint@1.15.1"},
+         {"@demo/types": types}, None, []),
+        ("alias-local-rule", {"promise": q}, {}, {}, None, [local]),
+        ("alias-package-rule", {"promise": q}, {}, {}, None, [registry]),
+        ("alias-crossed-rules", {"promise": q}, {}, {}, None, crossed),
+        ("alias-before", {}, {}, {"@demo/types": types}, boundary, []),
+        ("alias-after", {}, {}, {"@demo/types": types}, boundary, []),
+    ):
+        doc = dict(name="demo", version="1.4.0", private=True)
+        for key, deps in (("dependencies", direct), ("devDependencies", dev),
+                          ("optionalDependencies", optional)):
+            if deps:
+                doc[key] = deps
+        config = dict(groupName="exact npm pins", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        if rules:
+            config["packageRules"] = rules
+        manifest = json.dumps(doc, indent=2) + ("" if label == "alias-mixed" else "\n")
+        yield dict(label=label, now=NOW + int(label == "alias-after"), config=config, manifest=manifest)
+
+
 def deno_cases():
     # Keep the import alias, manager spelling and registry name separate.
     cutoff = "5985054 seconds"
@@ -412,8 +463,12 @@ class Matrix(NamedTuple):
     manifests: Callable
 
 
-def matrix(owners, scoped, ranges=False, optional=False, deno=False, multi=False):
-    require(sum((owners, scoped, ranges, optional, deno, multi)) <= 1)
+def matrix(owners, scoped, ranges=False, optional=False, deno=False, multi=False, aliases=False):
+    require(sum((owners, scoped, ranges, optional, deno, multi, aliases)) <= 1)
+    if aliases:
+        widths = (1, 1, 1, 1, 1, 3, 3, 1, 1, 1, 1, 1)
+        return Matrix(SCOPED_FIXTURES, ALIAS_SPECS, widths,
+                      Counter({SCOPED: 6, "q": 8, "coffeelint": 2}), alias_cases)
     if multi:
         widths = (1,) * 10 + (1, 2) + (2, 1, 1) * 2 + (1, 1, 1)
         return Matrix(SCOPED_FIXTURES, OPTIONAL_SPECS, widths,
@@ -436,9 +491,9 @@ def matrix(owners, scoped, ranges=False, optional=False, deno=False, multi=False
     return Matrix(FIXTURES, SPECS, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
 
 
-def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
+def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False, aliases=False):
     result = {}
-    fixtures = matrix(owners, scoped, ranges, optional, deno, multi).fixtures
+    fixtures = matrix(owners, scoped, ranges, optional, deno, multi, aliases).fixtures
     for name, digest in fixtures.items():
         file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
@@ -481,7 +536,7 @@ import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
 import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/range-strategy.ts';
 import {api as npmVersioning} from './lib/modules/versioning/npm/index.ts';
 
-const {registry,header,packageFile:defaultFile,originals,compact,cases,ranges,optional}=await json(process.stdin);
+const {registry,header,packageFile:defaultFile,originals,compact,cases,ranges,optional,aliases}=await json(process.stdin);
 const deno=defaultFile==='deno.json';
 const sections=deno?['imports']:['dependencies','devDependencies'];
 if(optional) sections.push('optionalDependencies');
@@ -503,7 +558,9 @@ async function queryDeclaration(c,dep,bodies){
   reset();
   normalizeDepNames(dep);
   const {depName,packageName,depType,datasource,currentValue}=dep;
-  if(!sections.includes(depType)||depName!==packageName||
+  const alias=dep.npmPackageAlias===true;
+  const identity=aliases?alias===(depName!==packageName):depName===packageName;
+  if(!sections.includes(depType)||!identity||
      datasource!=='npm'||!bodies[packageName]||dep.skipReason||dep.lockedVersion)
     throw Error('unsupported declaration '+c.label);
   let query,raw;
@@ -551,6 +608,7 @@ async function queryDeclaration(c,dep,bodies){
     if(policy.packageFile!==packageFile) throw Error('unexpected pre-lookup path '+c.label);
     observed.packageFile=policy.packageFile;
   }
+  if(aliases) Object.assign(observed,{npmPackageAlias:alias,allowedVersions:policy.allowedVersions??null});
   if(deno) observed.currentRawValue=dep.currentRawValue;
   if(ranges){
     Object.assign(observed,strategy);
@@ -639,8 +697,12 @@ def check_catalog(name, body, receipt):
     require(raw["releases"] == expected)
 
 
-def check_observation(obs, name, dep_type, current, body, fresh, *, strategy=None, alias=None):
-    require(obs["depName"] == obs["packageName"] == name and obs["depType"] == dep_type)
+def check_observation(obs, name, dep_type, current, body, fresh, *, strategy=None, alias=None, local=None):
+    require(obs["packageName"] == name and obs["depType"] == dep_type)
+    if local is None:
+        require(obs["depName"] == name)
+    else:
+        require(obs["depName"] == local and obs["npmPackageAlias"] is (local != name))
     require(obs["datasource"] == "npm")
     if alias is None:
         require(obs["versioning"] == "npm")
@@ -699,6 +761,45 @@ def owner_projection(data):
     return result
 
 
+def check_aliases(inputs, compact, report, expected):
+    require(inputs == list(expected.manifests()))
+    counts = Counter()
+    sections = ("dependencies", "devDependencies", "optionalDependencies")
+    for case, row in zip(inputs, report["rows"], strict=True):
+        require(case["label"] == row["label"])
+        text = case["manifest"]
+        suffix = "\n" if text.endswith("\n") else ""
+        doc = load(text)
+        pins = [(section, key) for section in sections for key in doc.get(section, {})]
+        names, locals_seen, edits = set(), set(), []
+        phases = zip(pins, row["first"], row["replan"], strict=True)
+        for index, ((section, local), first, fresh) in enumerate(phases):
+            raw = doc[section][local]
+            if raw.startswith("npm:"):
+                name, current = raw[4:].rsplit("@", 1)
+                require(local != name)
+                prefix = f"npm:{name}@"
+            else:
+                name, current, prefix = local, raw, ""
+            require(name not in names and local not in locals_seen and STABLE.fullmatch(current))
+            names.add(name)
+            locals_seen.add(local)
+            counts[name] += 1
+            bound = "<1.4.1" if case["label"] in ("alias-local-rule", "alias-package-rule") else None
+            require(first["allowedVersions"] == fresh["allowedVersions"] == bound)
+            ready = check_observation(first, name, section, current, compact[name], False,
+                                      strategy="auto", local=local)
+            if ready:
+                current = ready[0]
+                doc[section][local] = prefix + current
+                text = json.dumps(doc, indent=2) + suffix
+                edits.append(dict(depIndex=index, after=text))
+            check_observation(fresh, name, section, current, compact[name], True,
+                              strategy="auto", local=local)
+        require(row["edits"] == edits and row["after"] == text)
+    require(counts == expected.counts)
+
+
 def check_deno(inputs, compact, report, expected):
     require(inputs == list(deno_cases()))
     counts = Counter()
@@ -726,14 +827,16 @@ def check_deno(inputs, compact, report, expected):
     require(counts == expected.counts)
 
 
-def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
-    expected = matrix(owners, scoped, ranges, optional, deno, multi)
+def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False, aliases=False):
+    expected = matrix(owners, scoped, ranges, optional, deno, multi, aliases)
     require(len(inputs) == len(report["rows"]) == len(expected.widths))
     require(tuple(len(row["first"]) for row in report["rows"]) == expected.widths)
     require(report["requests"] == 4 * sum(expected.widths))
     require(set(report["catalogs"]) == set(compact))
     for name, body in compact.items():
         check_catalog(name, body, report["catalogs"][name])
+    if aliases:
+        return check_aliases(inputs, compact, report, expected)
     if deno:
         return check_deno(inputs, compact, report, expected)
     sections = ["dependencies", "devDependencies"]
@@ -770,10 +873,10 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, 
     require(counts == expected.counts)
 
 
-def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
+def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False, aliases=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
-    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno, multi=multi)
+    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno, multi=multi, aliases=aliases)
     profile = matrix(**flags)
     for path, digest in profile.specs.items():
         require(sha((root / path).read_bytes()) == digest)
@@ -783,7 +886,8 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
     package_file = DENO_FILE if deno else PACKAGE_FILE
     payload = dict(registry=REGISTRY, header=HEADER, packageFile=package_file,
                    originals=originals, compact=compact, cases=inputs,
-                   ranges=ranges or optional or deno or multi, optional=optional or multi)
+                   ranges=ranges or optional or deno or multi or aliases,
+                   optional=optional or multi or aliases, aliases=aliases)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
         # Only Deno needs a file: run its real multi-file extractor, but
         # permit writing just this single disposable generated manifest.
@@ -806,13 +910,13 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
                   synthetic_cache_control=HEADER, package_file=package_file,
                   cases=inputs, observed=report,
                   live_registry=False, project_code=False, tool_execution=False, stage=False)
-    if not (owners or scoped or ranges or optional or deno or multi):
+    if not (owners or scoped or ranges or optional or deno or multi or aliases):
         return {**result, "packuments": compact}
     prior = PREVIOUS.read_bytes()
     require(sha(prior) == PREVIOUS_SHA)
     original = load(prior)["observed"]["catalogs"]
     require({k: report["catalogs"][k] for k in FIXTURES} == original)
-    result.update(schema=3 if ranges or optional or deno else 2, previous_sha256=PREVIOUS_SHA)
+    result.update(schema=3 if ranges or optional or deno or aliases else 2, previous_sha256=PREVIOUS_SHA)
     result["deprecation_notices"] = {
         name: {v: item["deprecated"] for v, item in body["versions"].items()
                if "deprecated" in item}
@@ -823,7 +927,7 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
         # No single package_file describes this set of independent files.
         del result["package_file"]
         result.update(schema=4, snapshots=multi_snapshots(inputs))
-    if ranges or optional or deno or multi:
+    if ranges or optional or deno or multi or aliases:
         result["prior_catalogs"] = {
             "npm-packument-scoped.reference.json":
                 "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3",
@@ -850,6 +954,7 @@ def main():
     profile.add_argument("--ranges", action="store_true", help="observe unlocked caret and tilde")
     profile.add_argument("--optional", action="store_true", help="observe optional declarations")
     profile.add_argument("--deno", action="store_true", help="observe exact npm imports in Deno")
+    profile.add_argument("--aliases", action="store_true", help="observe npm local and registry names")
     profile.add_argument("--multi", action="store_true", help="observe independent npm manifests")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
@@ -857,7 +962,7 @@ def main():
     args = cli.parse_args()
     result = capture(args.reference_root.resolve(), args.node.resolve(),
                      owners=args.owners, scoped=args.scoped, ranges=args.ranges,
-                     optional=args.optional, deno=args.deno, multi=args.multi)
+                     optional=args.optional, deno=args.deno, multi=args.multi, aliases=args.aliases)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)
