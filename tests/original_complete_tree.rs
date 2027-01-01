@@ -3802,3 +3802,89 @@ fn frozen_original_combined_dashboard_refresh_for_all_ordinary_groups() {
     }
     assert_eq!(total, 69);
 }
+
+#[test]
+fn frozen_original_combined_source_auto_rebase_intent_for_all_ordinary_groups() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let heads: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let mut totals = (0, 0, 0);
+    for c in array(&cases) {
+        let project = text(&c["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == c["scenario"])
+            .unwrap();
+        let desired: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let head = &heads["heads"][project];
+        let open: Vec<_> = desired.iter().enumerate().map(|(i, group)| {
+            json!({"number":i+1,"group":group,"head":head,"bot_owned":true,"manually_edited":false})
+        }).collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!(open));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        req["source_group_merge_intents"] = json!(true);
+        req["policy"]["sourceAutoRebase"] = json!(true);
+        req["checks"] = json!(desired.iter().enumerate().map(|(i, _)| json!({"number":i+1,
+            "head":head,"base":scope["local_base"],"behind":true,"required_checks_passed":true,"mergeable":true,
+            "reviews_satisfied":true,"draft":false,"rebase_pending":false,"source_auto_rebase":{"source_mode":"auto",
+            "keep_updated":false,"merge_queue":false,"force_up_to_date":false,"conflicted":false,"branch_modified":false}})).collect::<Vec<_>>());
+        let got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(got["dashboard_update"], Value::Null);
+        assert_eq!(
+            got["source_internal_checks_summary"]["unrepresented_source_branches"],
+            c["unsupported"]
+        );
+        assert_eq!(array(&got["decisions"]).len(), desired.len());
+        for r in array(&c["roster"]) {
+            let item = array(&got["decisions"])
+                .iter()
+                .find(|item| item["group"] == r["name"])
+                .unwrap();
+            if r["pending"] == true {
+                assert_eq!(item["action"], "hold_checks");
+                assert_eq!(item["source_auto_rebase"], Value::Null);
+                totals.0 += 1;
+            } else if r["automerge"] == true {
+                assert_eq!(item["action"], "rebase");
+                assert_eq!(
+                    item["source_auto_rebase"]["effective_mode"],
+                    "behind-base-branch"
+                );
+                assert_eq!(item["source_auto_rebase"]["reason"], "source_automerge");
+                assert_eq!(item["source_auto_rebase"]["source_automerge"], true);
+                totals.1 += 1;
+            } else {
+                assert_eq!(item["action"], "unchanged");
+                assert_eq!(item["source_auto_rebase"]["effective_mode"], "conflicted");
+                assert_eq!(item["source_auto_rebase"]["reason"], "default_conflicted");
+                assert_eq!(item["source_auto_rebase"]["source_automerge"], false);
+                totals.2 += 1;
+            }
+        }
+    }
+    assert_eq!(totals, (12, 30, 27));
+}
