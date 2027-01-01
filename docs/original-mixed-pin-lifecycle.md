@@ -1,6 +1,7 @@
 # Fixed original mixed pin ordinary lifecycle
 
-Source-only implementation prepared; actual source helper and native pending.
+Source-only implementation prepared; fixed ordinary source helper 3/3 actual
+rc0 (create/existing ready, 0.775s), native pending.
 Exact original ESLint renovate/pin-dependencies in common_currents/all_ready/
 mixed_age has 9 npm devDependency range→pin members and one checkout cryptographic
 digest pin at member position 2, all ready, ordinary source merge opt-out and
