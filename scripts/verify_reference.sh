@@ -140,6 +140,7 @@ compare_stage scripts/npm_packument_native.py --reference-root "$work" --binary 
 compare_stage scripts/npm_packument_native.py --owners --reference-root "$work" --binary "$binary"
 compare_stage scripts/npm_packument_native.py --scoped --reference-root "$work" --binary "$binary"
 compare_stage scripts/npm_packument_native.py --ranges --reference-root "$work" --binary "$binary"
+compare_stage scripts/npm_packument_native.py --optional --reference-root "$work" --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"
