@@ -44,3 +44,24 @@ and grouped and explicit/inherited static lock paths. Actual SDK comparison
 previously separate, this Rust regression is fixed-capture-only.
 Independent Python test regenerates the same bundle; no production change.
 Rust gate still pending.
+
+## Actual ordinary Rust regression PASS (2027-01-02)
+
+Official stable Nextest 9/9, zero skips, 11.241s. Five Cargo fixed actual
+scope tests x two Git formats =10 routine local transactions, fifteen NuGet
+fixed actual source scope cases x two Git formats =30, total40 full
+positive verify/create/retry/stage/withdraw/restore and unchanged local
+workspace/index/committed roster checks. Strict Clippy/debug build PASS.
+Independent NuGet SDK-free fixture regeneration identical SHA256
+009e50f2047f043c3f92bcc7773699baeb7673b7e324fb2149f05bc6d34e8e53 and
+Python unittest1/1. No production source or coverage threshold policy
+changed, no external services, no SDK/package runtime invoked by these
+tests. Immutable executable SHA256
+5fbe05ef47bb2d128105740b130ff3ee31afed486855c73e43d29601f7a32ce2
+exact same as previous ordinary split production compilation; separate
+gzip /dev/shm/renovo-e-ordinary-lifecycle-immutable.5vaNkg/renovo.gz
+14739490 bytes SHA256
+a9d1ea2580251bb65384d386b486a44bcaff7338eecc6eac5ec3dbca0fbeb0be;
+independent decompression cmp and SHA matched, archive rehash verified after
+exclusive own generated output618.3MiB removed. Aggregate coverage percentage
+not measured here; requires actual full instrumented integrated run.
