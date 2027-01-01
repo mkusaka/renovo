@@ -73,6 +73,14 @@ fn check_inventory(q: &Value, expected: &Value, actual: &Value, pi: bool) -> usi
         assert!(keys.remove(&response["key"].to_string()));
         assert_eq!(response["status"], "reviewed_finite");
         assert_eq!(response["source_status"], "observed_present");
+        let supplied = q["observed"]["responses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["key"] == response["key"])
+            .unwrap();
+        assert_eq!(response["source_url"], supplied["source"]["url"]);
+        assert_eq!(response["response_sha256"].as_str().unwrap().len(), 64);
         assert_eq!(response["age_seconds"], 10);
         assert_eq!(
             response["observed_at"],
@@ -150,7 +158,10 @@ fn branch_rows(report: &Value, case: &Value) -> [usize; 4] {
         let winner = drop["winner_index"]
             .as_u64()
             .map(|n| member_key(&flat[usize::try_from(n).unwrap()]));
-        discarded.push(json!({"branch":drop["branch"],"reason":drop["reason"],"winner":winner,"discard":member_key(&flat[i])}));
+        discarded.push(json!({
+            "branch":drop["branch"],"reason":drop["reason"],
+            "winner":winner,"discard":member_key(&flat[i])
+        }));
     }
     assert_eq!(Value::Array(discarded), case["drops"]);
     assert_eq!(seen.len(), flat.len());
