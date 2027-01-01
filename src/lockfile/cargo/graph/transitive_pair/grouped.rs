@@ -80,10 +80,8 @@ fn caret_overlap<'a>(parents: &[&'a Receipt]) -> Option<Overlap<'a>> {
             {
                 return None;
             }
-        } else {
-            if stable(raw).is_none() || bare.replace((name.as_str(), raw.as_str())).is_some() {
-                return None;
-            }
+        } else if stable(raw).is_none() || bare.replace((name.as_str(), raw.as_str())).is_some() {
+            return None;
         }
     }
     let (caret_owner, child, selected, explicit_req) = explicit?;

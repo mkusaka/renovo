@@ -147,3 +147,59 @@ fn ordinary_grouped_parents_share_one_exact_child_and_keep() {
     second_new["deps"] = json!({"fixture-child":"=1.0.0"});
     assert!(check(&split).is_err());
 }
+
+#[test]
+fn ordinary_caret_overlap_finite_shared_child_matches_actual() {
+    use renovo::lockfile::cargo::graph::transitive_pair::grouped;
+    let source: Value = serde_json::from_str(include_str!(
+        "../fixtures/cargo-overlap-sdk-1.101.0.reference.json"
+    ))
+    .unwrap();
+    let mut original = request(&source);
+    let mut second = original["group"]["updates"][0].clone();
+    second["dep"]["name"] = "fixture-second-parent".into();
+    original["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    let expected =
+        json!({"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]});
+    let check = |value: &Value| {
+        grouped::review_overlap(&serde_json::to_vec(value).unwrap(), "weekly", BASE)
+            .map(|files| serde_json::to_value(files).unwrap())
+    };
+    assert_eq!(check(&original).unwrap(), expected);
+    assert!(grouped::review(&serde_json::to_vec(&original).unwrap(), "weekly", BASE).is_err());
+    let mut reversed = original.clone();
+    reversed["trusted"].as_array_mut().unwrap().reverse();
+    reversed["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    assert_eq!(check(&reversed).unwrap(), expected);
+    let exact_source: Value = serde_json::from_str(include_str!(
+        "../fixtures/cargo-grouped-sdk-1.101.0.reference.json"
+    ))
+    .unwrap();
+    let mut exact = request(&exact_source);
+    exact["group"] = original["group"].clone();
+    assert!(check(&exact).is_err());
+    let mut incompatible = original.clone();
+    let second_new = incompatible["trusted"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["name"] == "fixture-second-parent" && row["version"] == "1.1.0")
+        .unwrap();
+    second_new["deps"] = json!({"fixture-child":"2.0.0"});
+    assert!(check(&incompatible).is_err());
+    let mut no_raise = original;
+    let first_new = no_raise["trusted"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["name"] == "fixture-parent" && row["version"] == "1.1.0")
+        .unwrap();
+    first_new["deps"] = json!({"fixture-child":"^1.0.0"});
+    assert!(check(&no_raise).is_err());
+}
