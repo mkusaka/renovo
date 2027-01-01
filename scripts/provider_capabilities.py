@@ -251,7 +251,7 @@ def render(root=ROOT):
             evidence, contract = LOCK[manager]
             lock = f"[{contract}]({evidence})"
         if manager == "cargo":
-            lock += "; [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md); [ordinary two-parent shared-child caret overlap](cargo-overlap-candidate.md)"
+            lock += "; [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md); [ordinary two-parent shared-child caret overlap](cargo-overlap-candidate.md); [ordinary incompatible major child split with qualified edges](cargo-split-candidate.md)"
         lines.append(f"| {manager} | {manifest} | {names(by_manager[manager])} | "
                      f"{names(PUBLIC.get(manager))} | {lock} |")
 
