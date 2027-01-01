@@ -33,3 +33,23 @@ fixtures/cargo-split-sdk-1.101.0.reference.json SHA256
 19ccf6237dc8f0bcdb43877018e5b632e9367cb5534a39cce3b0065f694a78dd.
 No general resolver, package runtime or network. Native typed local
 lifecycle remains unimplemented.
+
+## Native source-only finite split scope
+
+Separate sealed verify/branch/stage-check/restore-cargo-split-pair. Same
+two selected parent/retained root roster as exact grouped scope; both old
+exact parents share one child, new exactly one retains old exact identity
+and one requires a strictly higher incompatible major of the same child.
+Seven complete attested archive SHA tuples consumed, old canonical five-row
+lock and new six-row exact lock with both child identity/version rows in
+semantic version order and qualified distinct owner references. Root edges
+sorted, unchanged parent/child source fields and Keep, prior modes share
+common graph validation without widening their same-child or caret rules.
+No generic resolver or general duplicate-name admission; archive SHA and
+supervisor metadata distinct from registry authentication.
+
+Separate actual/fixed native comparator --split both Git formats; group and
+receipt reorder, exact grouped/overlap cross holds, no retained old child or
+unsupported major, stale lock/partial group ordinary holds. Closed reviewed
+local exact two-file lifecycle. Source-only, formatter/diff pass, actual
+native and prior modes replay pending allocated gate.
