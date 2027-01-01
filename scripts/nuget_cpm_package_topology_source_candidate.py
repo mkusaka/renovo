@@ -76,6 +76,16 @@ def materialize(root, version):
     return files
 
 
+class RestoreFailure(Exception):
+    """Fixed fixture-only phase/status and previously completed source locks."""
+    def __init__(self, phase, owner, status, completed, files):
+        self.phase=phase
+        self.owner=owner
+        self.status=status
+        self.completed=completed.copy()
+        self.files=files.copy()
+
+
 def restore_roster(root, dotnet, env, config, version, *, frozen=None):
     root.mkdir()
     source = materialize(root, version)
@@ -87,11 +97,17 @@ def restore_roster(root, dotnet, env, config, version, *, frozen=None):
         for path in locks:
             (root / path).write_bytes(frozen[path].encode())
         files.update({path: frozen[path] for path in locks})
+    completed=[]
     for project_file, (lock_path, _) in OWNERS.items():
         command = [dotnet, "restore", project_file, "--configfile", config,
                    "--packages", root / "packages", "--use-lock-file", "--no-http-cache",
                    "-p:NuGetAudit=false", "--locked-mode" if frozen is not None else "--force-evaluate"]
-        subprocess.run(command, cwd=root, env=env, capture_output=True, check=True, timeout=60)
+        try:
+            subprocess.run(command, cwd=root, env=env, capture_output=True, check=True, timeout=60)
+        except subprocess.CalledProcessError as exc:
+            raise RestoreFailure(root.name, project_file, exc.returncode, completed, files) from None
+        except subprocess.TimeoutExpired:
+            raise RestoreFailure(root.name, project_file, "timeout", completed, files) from None
         # The same shared root is restored in order, not unrelated
         # single-project captures. Earlier sibling locks must stay exact.
         if frozen is not None:
@@ -100,6 +116,7 @@ def restore_roster(root, dotnet, env, config, version, *, frozen=None):
             files[lock_path] = (root / lock_path).read_bytes().decode()
         for path, contents in files.items():
             require((root / path).read_bytes() == contents.encode())
+        completed.append(project_file)
     require(set(files) == set(source) | locks)
     return files
 
@@ -133,8 +150,18 @@ def observe(files,version,packages):
 
 def capture(root, dotnet):
     env, config, packages = prepare(root, dotnet)
-    before = restore_roster(root / "before", dotnet, env, config, OLD)
-    after = restore_roster(root / "after", dotnet, env, config, NEW)
+    before = {}
+    try:
+        before = restore_roster(root / "before", dotnet, env, config, OLD)
+        after = restore_roster(root / "after", dotnet, env, config, NEW)
+    except RestoreFailure as exc:
+        return dict(sdk=SDK,scope="synthetic-canonical-cpm-package-transitive-topology-change",
+                    source_validation=False,native_verification=False,local_lifecycle=False,
+                    remote_stage=False,whole_original_project=False,frozen_restores=0,
+                    hold="fixed_sdk_source_restore_unverified",phase=exc.phase,status=exc.status,
+                    failed_owner=exc.owner,completed_owners=exc.completed,completed_input_and_locks=exc.files,
+                    before=before)
+
     # Always retain actual generated raw source bytes if the bounded
     # comparison detects an unsupported lock shape. Do not rerun or coerce.
     observed = dict(sdk=SDK, scope="synthetic-canonical-cpm-package-transitive-topology-change", root_projects=list(OWNERS),
@@ -173,6 +200,10 @@ def capture(root, dotnet):
         return observed
     try:
         require(restore_roster(root / "frozen", dotnet, env, config, NEW, frozen=after) == after)
+    except RestoreFailure as exc:
+        observed.update(hold="cpm_package_transitive_topology_frozen_restore_unverified",phase=exc.phase,status=exc.status,
+                        failed_owner=exc.owner,completed_owners=exc.completed)
+        return observed
     except (subprocess.SubprocessError, ValueError, OSError):
         observed["hold"] = "cpm_package_transitive_topology_frozen_restore_unverified"
         return observed
