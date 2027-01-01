@@ -1,5 +1,6 @@
-//! Sealed original ordinary app Group age observations from the existing
-//! complete-tree candidate evaluator. A caller cannot supply pending flags.
+//! Sealed original ordinary application Group age observations from the
+//! complete-tree candidate evaluator. All exact app Groups across the six
+//! measured source rosters are represented; other lanes remain explicit.
 use super::complete_tree_candidate;
 use crate::{Dependency, Group, Update};
 use serde::{Deserialize, Serialize};
@@ -7,8 +8,9 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-const DATA: &str = include_str!("original_internal_checks_data.json");
-const DATA_SHA: &str = "b2785bb4dc65a3aee8668e0395d0a213fcb747fb1fdf43a888c29aca042d1131";
+const DATA: &str = include_str!("original_app_internal_checks_data.json");
+const DATA_SHA: &str = "9c7a7df5579170893edb0f3fec5550d4b221025284e8cdb6105e48c15a4745e2";
+const PRIOR_SHA: &str = "b2785bb4dc65a3aee8668e0395d0a213fcb747fb1fdf43a888c29aca042d1131";
 const SOURCE_SHA: &str = "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859";
 const RAW_SHA: &str = "4f72665824c4bf9e4e8e48d26111c7bf287465559c50997bb408dd764243b0f9";
 
@@ -17,6 +19,7 @@ struct Table {
     schema: u8,
     raw_fixture_sha256: String,
     source_branch_witness_sha256: String,
+    prior_pairs_sha256: String,
     scopes: Vec<Scope>,
 }
 #[derive(Deserialize)]
@@ -27,18 +30,38 @@ struct Scope {
     local_base: String,
     config_sha256: String,
     trusted_sha256: String,
-    all_ready_observation_sha256: String,
-    mixed_age_observation_sha256: String,
-    source_branch_count: usize,
-    mixed_source_pending_count: usize,
-    unrepresented_pending_branches: Vec<String>,
-    pairs: Vec<Pair>,
+    scenarios: Vec<Scenario>,
 }
 #[derive(Deserialize)]
-struct Pair {
+struct Scenario {
+    scenario: String,
+    observation_sha256: String,
+    source_branch_count: usize,
+    source_pending_count: usize,
+    source_roster_order: Vec<String>,
+    groups: Vec<SourceGroup>,
+    unrepresented: Vec<Unrepresented>,
+}
+#[derive(Deserialize)]
+struct SourceGroup {
     group: Group,
-    all_ready_pending: bool,
-    mixed_age_pending: bool,
+    pending: bool,
+    members: Vec<SourceMember>,
+}
+#[derive(Deserialize)]
+struct SourceMember {
+    kind: String,
+    dep_type: String,
+    release: Option<String>,
+    pending: bool,
+    pending_versions: Vec<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unrepresented {
+    source_branch: String,
+    source_pending: bool,
+    member_count: usize,
+    reason: String,
 }
 
 fn table() -> Result<&'static [Scope], &'static str> {
@@ -53,7 +76,9 @@ fn table() -> Result<&'static [Scope], &'static str> {
             if table.schema != 1
                 || table.raw_fixture_sha256 != RAW_SHA
                 || table.source_branch_witness_sha256 != SOURCE_SHA
+                || table.prior_pairs_sha256 != PRIOR_SHA
                 || table.scopes.len() != 2
+                || table.scopes.iter().any(|s| s.scenarios.len() != 3)
             {
                 return Err("invalid fixed internal checks source scope");
             }
@@ -68,9 +93,13 @@ fn table() -> Result<&'static [Scope], &'static str> {
 pub struct Summary {
     pub(crate) status: &'static str,
     pub(crate) source_observation_sha256: Option<String>,
+    pub(crate) source_scenario: Option<String>,
     pub(crate) source_branch_count: usize,
     pub(crate) source_pending_count: usize,
+    pub(crate) source_roster_order: Vec<String>,
     pub(crate) represented_app_groups: usize,
+    pub(crate) represented_app_members: usize,
+    pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
     pub(crate) executable: bool,
@@ -79,14 +108,14 @@ pub struct Summary {
 
 pub(crate) struct Reviewed {
     pub(crate) summary: Summary,
-    pairs: BTreeMap<String, (Group, bool)>,
+    groups: BTreeMap<String, (Group, bool)>,
 }
 
 impl Reviewed {
     pub(crate) fn pending_for(&self, group: &Group) -> Option<bool> {
-        let (expected, pending) = self.pairs.get(&group.name)?;
-        // Current runtime source scope is singleton ordinary npm app Group;
-        // no reconstructed runtime/other-manager group or partial match.
+        let (expected, pending) = self.groups.get(&group.name)?;
+        // Preserve exact ordered source membership and target values; a
+        // previous scenario's pruned/changed Group is not the present one.
         (expected == group).then_some(*pending)
     }
 
@@ -95,17 +124,82 @@ impl Reviewed {
             summary: Summary {
                 status,
                 source_observation_sha256: None,
+                source_scenario: None,
                 source_branch_count: 0,
                 source_pending_count: 0,
+                source_roster_order: vec![],
                 represented_app_groups: 0,
+                represented_app_members: 0,
+                unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
                 executable: false,
                 complete_source_dashboard: false,
             },
-            pairs: BTreeMap::new(),
+            groups: BTreeMap::new(),
         }
     }
+}
+
+fn boundary(rows: &[&complete_tree_candidate::Proposal]) -> Option<&'static str> {
+    if rows.is_empty() {
+        return Some("unsupported_ordinary_shape");
+    }
+    if rows.iter().any(|p| p.kind == "lockFileMaintenance") {
+        return Some("maintenance_worker");
+    }
+    if rows.iter().any(|p| {
+        p.manager == "nodenv" || matches!(p.dep_type.as_deref(), Some("packageManager" | "engines"))
+    }) {
+        return Some("runtime_tool_graph");
+    }
+    if rows
+        .iter()
+        .any(|p| p.kind == "replacement" || p.new_name.is_some() || p.new_package_name.is_some())
+    {
+        return Some("replacement_worker");
+    }
+    if rows
+        .iter()
+        .map(|p| p.manager)
+        .collect::<BTreeSet<_>>()
+        .len()
+        > 1
+    {
+        return Some("cross_lane");
+    }
+    if rows
+        .iter()
+        .any(|p| p.manager != "npm" || p.datasource.as_deref() != Some("npm"))
+    {
+        return Some("non_npm_worker");
+    }
+    if rows.iter().any(|p| {
+        p.lockfile_update
+            || p.current_value == p.value
+            || p.current_value.as_deref().is_none_or(str::is_empty)
+            || p.value.as_deref().is_none_or(str::is_empty)
+    }) {
+        return Some("lock_only_or_unchanged_literal");
+    }
+    if rows.iter().any(|p| {
+        !matches!(
+            p.dep_type.as_deref(),
+            Some("dependencies" | "devDependencies")
+        ) || !matches!(p.kind, "pin" | "major" | "minor" | "patch")
+            || p.digest.is_some()
+            || p.name.as_deref().is_none_or(str::is_empty)
+    }) {
+        return Some("unsupported_ordinary_shape");
+    }
+    let keys: BTreeSet<_> = rows
+        .iter()
+        .map(|p| (p.file.as_str(), p.name.as_deref()))
+        .collect();
+    if keys.len() != rows.len() {
+        return Some("unsupported_ordinary_shape");
+    }
+    None
 }
 
 fn check(
@@ -114,7 +208,8 @@ fn check(
     config_sha256: &str,
     expected_observation_sha256: &str,
 ) -> Result<Reviewed, &'static str> {
-    // One ordinary candidate computation for the whole lifecycle snapshot.
+    // One ordinary candidate computation for the whole lifecycle snapshot,
+    // not one repeated parse/lookup per branch or group.
     let report =
         complete_tree_candidate::inspect(request).map_err(|_| "source_candidate_unverified")?;
     if !report.finite_complete_tree_source_candidate_complete
@@ -135,14 +230,19 @@ fn check(
                 && scope.trusted_sha256 == report.trusted_sha256
         })
         .ok_or("source_candidate_scope_unavailable")?;
-    let mixed = if report.observation_sha256 == scope.mixed_age_observation_sha256 {
-        true
-    } else if report.observation_sha256 == scope.all_ready_observation_sha256 {
-        false
-    } else {
-        return Err("source_candidate_scope_unavailable");
-    };
-    if report.branches.len() != scope.source_branch_count {
+    let scenario = scope
+        .scenarios
+        .iter()
+        .find(|s| s.observation_sha256 == report.observation_sha256)
+        .ok_or("source_candidate_scope_unavailable")?;
+    if report.branches.len() != scenario.source_branch_count
+        || report
+            .branches
+            .iter()
+            .map(|b| b.name.as_str())
+            .ne(scenario.source_roster_order.iter().map(String::as_str))
+        || scenario.groups.len() + scenario.unrepresented.len() != report.branches.len()
+    {
         return Err("source_candidate_roster_unverified");
     }
     let source_pending: BTreeSet<_> = report
@@ -151,98 +251,125 @@ fn check(
         .filter(|b| b.source_pending())
         .map(|b| b.name.as_str())
         .collect();
-    let mut expected_pending = BTreeSet::new();
-    if mixed {
-        expected_pending.extend(
-            scope
-                .pairs
+    let expected_pending: BTreeSet<_> = scenario
+        .groups
+        .iter()
+        .filter(|g| g.pending)
+        .map(|g| g.group.name.as_str())
+        .chain(
+            scenario
+                .unrepresented
                 .iter()
-                .filter(|p| p.mixed_age_pending)
-                .map(|p| p.group.name.as_str()),
-        );
-        expected_pending.extend(
-            scope
-                .unrepresented_pending_branches
-                .iter()
-                .map(String::as_str),
-        );
-    }
-    if source_pending != expected_pending
-        || (mixed && source_pending.len() != scope.mixed_source_pending_count)
-    {
+                .filter(|b| b.source_pending)
+                .map(|b| b.source_branch.as_str()),
+        )
+        .collect();
+    if source_pending != expected_pending || source_pending.len() != scenario.source_pending_count {
         return Err("source_candidate_pending_roster_unverified");
     }
-    let mut pairs = BTreeMap::new();
-    for pair in &scope.pairs {
-        let mut candidates = report.branches.iter().filter(|b| b.name == pair.group.name);
-        let branch = candidates
-            .next()
-            .ok_or("source_candidate_group_unverified")?;
-        if candidates.next().is_some() || !branch.finite_membership_complete {
+    let mut groups = BTreeMap::new();
+    let mut represented_members = 0;
+    for branch in &report.branches {
+        if !branch.finite_membership_complete {
             return Err("source_candidate_group_unverified");
         }
-        let [member_index] = branch.member_indices.as_slice() else {
-            return Err("source_candidate_group_unverified");
-        };
-        let p = report
-            .flattened
-            .get(*member_index)
+        let rows = branch
+            .member_indices
+            .iter()
+            .map(|i| {
+                report
+                    .flattened
+                    .get(*i)
+                    .ok_or("source_candidate_group_unverified")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(reason) = boundary(&rows) {
+            let expected = scenario
+                .unrepresented
+                .iter()
+                .find(|held| held.source_branch == branch.name)
+                .ok_or("source_candidate_unrepresented_unverified")?;
+            if expected.reason != reason
+                || expected.source_pending != branch.source_pending()
+                || expected.member_count != rows.len()
+            {
+                return Err("source_candidate_unrepresented_unverified");
+            }
+            continue;
+        }
+        let expected = scenario
+            .groups
+            .iter()
+            .find(|g| g.group.name == branch.name)
             .ok_or("source_candidate_group_unverified")?;
-        let pending = if mixed {
-            pair.mixed_age_pending
-        } else {
-            pair.all_ready_pending
+        if expected.pending != branch.source_pending() || expected.members.len() != rows.len() {
+            return Err("source_candidate_group_unverified");
+        }
+        let updates = rows
+            .iter()
+            .zip(&expected.members)
+            .map(|(p, m)| {
+                if p.kind != m.kind
+                    || p.dep_type.as_deref() != Some(m.dep_type.as_str())
+                    || p.release != m.release
+                    || p.pending != m.pending
+                    || p.pending_versions != m.pending_versions
+                {
+                    return Err("source_candidate_group_unverified");
+                }
+                Ok(Update {
+                    dep: Dependency {
+                        current: p
+                            .current_value
+                            .clone()
+                            .ok_or("source_candidate_group_unverified")?,
+                        datasource: "npm".to_owned(),
+                        file: p.file.clone(),
+                        manager: "npm".to_owned(),
+                        name: p.name.clone().ok_or("source_candidate_group_unverified")?,
+                    },
+                    next: p.value.clone().ok_or("source_candidate_group_unverified")?,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let group = Group {
+            name: branch.name.clone(),
+            updates,
         };
-        if p.manager != "npm"
-            || p.datasource.as_deref() != Some("npm")
-            || !matches!(
-                p.dep_type.as_deref(),
-                Some("dependencies" | "devDependencies")
-            )
-            || !matches!(p.kind, "major" | "minor" | "patch")
-            || p.digest.is_some()
-            || p.pending != pending
-            || branch.source_pending() != pending
+        represented_members += group.updates.len();
+        if group != expected.group
+            || groups
+                .insert(group.name.clone(), (group, branch.source_pending()))
+                .is_some()
         {
             return Err("source_candidate_group_unverified");
         }
-        let group = Group {
-            name: branch.name.clone(),
-            updates: vec![Update {
-                dep: Dependency {
-                    current: p
-                        .current_value
-                        .clone()
-                        .ok_or("source_candidate_group_unverified")?,
-                    datasource: "npm".to_owned(),
-                    file: p.file.clone(),
-                    manager: "npm".to_owned(),
-                    name: p.name.clone().ok_or("source_candidate_group_unverified")?,
-                },
-                next: p.value.clone().ok_or("source_candidate_group_unverified")?,
-            }],
-        };
-        if group != pair.group || pairs.insert(group.name.clone(), (group, pending)).is_some() {
-            return Err("source_candidate_group_unverified");
-        }
+    }
+    if groups.len() != scenario.groups.len() {
+        return Err("source_candidate_group_unverified");
     }
     Ok(Reviewed {
         summary: Summary {
             status: "reviewed_finite_ordinary",
             source_observation_sha256: Some(report.observation_sha256),
-            source_branch_count: scope.source_branch_count,
+            source_scenario: Some(scenario.scenario.clone()),
+            source_branch_count: scenario.source_branch_count,
             source_pending_count: source_pending.len(),
-            represented_app_groups: pairs.len(),
-            unrepresented_pending_branches: if mixed {
-                scope.unrepresented_pending_branches.clone()
-            } else {
-                vec![]
-            },
+            source_roster_order: scenario.source_roster_order.clone(),
+            represented_app_groups: groups.len(),
+            represented_app_members: represented_members,
+            unrepresented_source_branches: scenario.unrepresented.clone(),
+            unrepresented_pending_branches: scenario
+                .unrepresented
+                .iter()
+                .filter(|b| b.source_pending)
+                .map(|b| b.source_branch.clone())
+                .collect(),
             actual_registry_verified: false,
             executable: false,
             complete_source_dashboard: false,
         },
-        pairs,
+        groups,
     })
 }
 
