@@ -1,7 +1,7 @@
 # Fixed original Pi remaining literal-complete ordinary source lifecycle
 
-Source-only implementation prepared; fixed source helper 5/5 actual rc0
-(4 ready/1 pending, existing/create), native gate pending.
+Implemented fixed ordinary source/native; fixed source helper 5/5 actual rc0
+(4 ready/1 pending, existing/create), independent native 6/6 passed.
 The five fixed ordinary source branch scopes (25 ordered typed occurrences)
 are all_ready/mixed_age nonmajor GitHub Actions + Docker (12→10 retained
 occurrences; pnpm/action-setup two pruned, setup-node patch retains pending
@@ -34,3 +34,14 @@ counts, prior scope and legacy output preserved. No actual workflow, tool,
 registry, runtime, lock, worker, container, source project, security
 execution, remote operation or artifact equivalence. Unknown dashboard/
 closed/manual/stop and other source operations not extended.
+
+## Native verification
+
+Production 16c1451b76ae88744da3905fd179b2b5f34d153df1969ff918f37cd40484ed08.
+Full ordinary original_complete_tree 47/47 passed (14 slow, no skips), strict
+all-features Clippy lib/bin/test -D warnings, debug build, independent native
+6/6 (five source group decisions and exact mixed membership update) passed.
+Immutable artifact /dev/shm/renovo-c-remaining-ordinary-verified.YPBSBEyf/renovo.gz
+14,437,574 bytes, SHA256 53089a17b59043e878b4a9abb53ce2d91dedfb4da04222006c8dc5748393cf3b;
+restored SHA256 067ebc18f3dce9c39518dfac89bc449616a21c844d0b1c4dee30ec5db8f32e48
+and exact byte cmp. Dedicated stopped compiler output 630.2 MiB reclaimed.
