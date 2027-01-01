@@ -239,3 +239,106 @@ pub fn restore(
         .map_err(|_| "NuGet central package topology restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lockfile::nuget::Package;
+    const FIXTURE: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/package-topology-sdk-10.0.405.reference.json"
+    );
+    fn catalog() -> Catalog {
+        let fixture: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+        fixture["archives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    (
+                        row["package"].as_str().unwrap().into(),
+                        row["version"].as_str().unwrap().into(),
+                    ),
+                    (
+                        row["content_hash"].as_str().unwrap().into(),
+                        serde_json::from_value(row["dependencies"].clone()).unwrap(),
+                    ),
+                )
+            })
+            .collect()
+    }
+    fn model() -> Project {
+        Project {
+            framework: "net10.0".into(),
+            lock: "src/app/packages.lock.json".into(),
+            packages: BTreeMap::from([
+                (
+                    "demo.top".into(),
+                    Package {
+                        name: "Demo.Top".into(),
+                        version: "1.1.0".into(),
+                    },
+                ),
+                (
+                    "aa".into(),
+                    Package {
+                        name: "aa".into(),
+                        version: "2.0.0".into(),
+                    },
+                ),
+            ]),
+        }
+    }
+    #[test]
+    fn actual_cpm_topology_finite_graph_matches_sdk_target() {
+        let fixture: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+        let mut used = BTreeSet::new();
+        let model = model();
+        let rows = target_rows(&model, &catalog(), &mut used).unwrap();
+        assert_eq!(
+            render_version(&model.framework, &rows, 2).unwrap(),
+            fixture["after"][&model.lock].as_str().unwrap()
+        );
+        assert!(used.contains(&("Demo.Alternate".into(), "4.0.0".into())));
+        assert!(!used.contains(&("Demo.Deep".into(), "3.0.0".into())));
+    }
+    #[test]
+    fn actual_cpm_topology_rejects_ambiguous_candidate() {
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Middle".into(), "[2.0.0, )".into());
+        assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
+    }
+    #[test]
+    fn actual_cpm_topology_rejects_unknown_candidate() {
+        let mut catalog = catalog();
+        catalog.remove(&("Demo.Alternate".into(), "4.0.0".into()));
+        assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
+    }
+    #[test]
+    fn actual_cpm_topology_rejects_incompatible_direct_candidate() {
+        let catalog = catalog();
+        let mut model = model();
+        model.packages.insert(
+            "demo.middle".into(),
+            Package {
+                name: "Demo.Middle".into(),
+                version: "2.0.0".into(),
+            },
+        );
+        assert!(target_rows(&model, &catalog, &mut BTreeSet::new()).is_err());
+    }
+    #[test]
+    fn actual_cpm_topology_cycle_cannot_create_candidate() {
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Alternate".into(), "4.0.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Top".into(), "[1.1.0]".into());
+        assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
+    }
+}
