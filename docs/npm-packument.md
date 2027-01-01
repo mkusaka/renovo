@@ -97,9 +97,13 @@ Use the same JSON with `patch <group-name>` to get the changed file.
 The produced file remains an offline proposal.
 
 This scope is one root `package.json`, a nonempty set of distinct
-direct names in `dependencies` or `devDependencies`, and optional
-name, private or version fields. [Scoped package names](#scoped-package-names)
-are supported. Use exact stable pins or
+names across `dependencies`, `devDependencies` and
+[`optionalDependencies`](#optional-declarations-and-ordinary-package-fields).
+Metadata may include a string name, version, description and license,
+a boolean private flag, a module type (`module` or `commonjs`) and a
+string-valued scripts map. Scripts are never run.
+[Scoped package names](#scoped-package-names) are supported.
+Use exact stable pins or
 [simple unlocked requirements](#unlocked-caret-and-tilde-requirements).
 Each declaration, including an unchanged sibling, must resolve to a
 release in the supplied body. No other npm manager input, lockfile,
@@ -611,6 +615,22 @@ seven nonempty proper edit prefixes in the source sequence.
 python3 -B scripts/npm_packument_source.py \
   --reference-root "$REFERENCE" --node "$NODE" \
   --optional --verify fixtures/npm-packument-optional.reference.json
+```
+
+To inspect the reversed-section case, which puts the optional entry
+first in the file, supply the same archived releases to the normal CLI:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from npm_packument_native import reference, request
+data = reference(optional=True)
+case = next(c for c in data["cases"] if c["label"] == "optional-reversed")
+print(json.dumps(request(data, case, packages=data["packuments"])))
+PY
+
+python3 -B scripts/npm_packument_native.py --optional \
+  --reference-root "$REFERENCE" --binary "$RENOVO" --legacy-binary "$PREVIOUS"
 ```
 
 Optional native verification is pending.

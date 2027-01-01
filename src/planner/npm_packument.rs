@@ -42,9 +42,17 @@ fn plain_declarations<'a>(
     let mut declared = BTreeMap::new();
     for (field, value) in doc.as_object()? {
         match field.as_str() {
-            "name" | "version" if value.is_string() => {}
+            "name" | "version" | "description" | "license" if value.is_string() => {}
             "private" if value.is_boolean() => {}
-            "dependencies" | "devDependencies" => {
+            "type" if matches!(value.as_str(), Some("module" | "commonjs")) => {}
+            // Preserve script names and commands as text. They are neither
+            // declarations nor an instruction to run a package manager.
+            "scripts"
+                if value
+                    .as_object()?
+                    .values()
+                    .all(serde_json::Value::is_string) => {}
+            "dependencies" | "devDependencies" | "optionalDependencies" => {
                 for (name, current) in value.as_object()? {
                     if declared.insert(name.as_str(), current.as_str()?).is_some() {
                         return None;

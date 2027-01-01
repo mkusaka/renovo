@@ -16,7 +16,7 @@ const PATH: &str = "package.json";
 fn request(data: &Value, case: &Value) -> Value {
     let manifest: Value = serde_json::from_str(case["manifest"].as_str().unwrap()).unwrap();
     let mut supplied = json!({});
-    for section in ["dependencies", "devDependencies"] {
+    for section in ["dependencies", "devDependencies", "optionalDependencies"] {
         if let Some(dependencies) = manifest[section].as_object() {
             for name in dependencies.keys() {
                 supplied[format!("npm:{name}")] = json!({
@@ -343,9 +343,7 @@ fn observed_input(q: &Value) -> Input {
     input
 }
 
-#[test]
-fn both_passes_bind_the_resolved_release_not_a_presumed_published_floor() {
-    let data = range_data();
+fn check_resolved_versions(data: &Value) -> usize {
     let mut checked = 0;
     for (case, row) in data["cases"]
         .as_array()
@@ -353,7 +351,7 @@ fn both_passes_bind_the_resolved_release_not_a_presumed_published_floor() {
         .iter()
         .zip(data["observed"]["rows"].as_array().unwrap())
     {
-        let mut q = request(&data, case);
+        let mut q = request(data, case);
         for phase in ["first", "replan"] {
             let input = observed_input(&q);
             let dates = &input.time.as_ref().unwrap().published;
@@ -378,7 +376,12 @@ fn both_passes_bind_the_resolved_release_not_a_presumed_published_floor() {
             q["files"][PATH] = row["after"].clone();
         }
     }
-    assert_eq!(checked, 46);
+    checked
+}
+
+#[test]
+fn both_passes_bind_the_resolved_release_not_a_presumed_published_floor() {
+    assert_eq!(check_resolved_versions(&range_data()), 46);
 }
 
 #[test]
@@ -404,4 +407,59 @@ fn different_raw_age_decisions_can_render_the_same_webpack_requirement() {
             assert_eq!(plan["warnings"], json!([]));
         }
     }
+}
+
+fn optional_data() -> Value {
+    projected_data(
+        include_bytes!("../fixtures/npm-packument-optional.reference.json"),
+        "f8dc40666e0d2d5bfbfa8eac21d1297a813334aacac28efa42c61851cc037813",
+        3,
+        64,
+        3,
+        163,
+    )
+}
+
+#[test]
+fn optional_declarations_preserve_scripts_and_layout_at_every_edit() {
+    let data = optional_data();
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (8, 8));
+    let mut edits = Vec::new();
+    for (case, row) in cases.iter().zip(rows) {
+        edits.push(check_cycle(&data, case, row));
+    }
+    assert_eq!(edits, [1, 2, 3, 1, 0, 3, 3, 1]);
+    assert_eq!(check_resolved_versions(&data), 32);
+}
+
+#[test]
+fn optional_dep_type_rule_preserves_only_the_disabled_dependency() {
+    // This native policy composes with the supplied data. In the saved
+    // source sequence the optional edit was last, despite file order.
+    let data = optional_data();
+    let mut q = scenario(&data, "optional-reversed");
+    let row = data["observed"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["label"] == "optional-reversed")
+        .unwrap();
+    let mut config: Value = serde_json::from_str(q["config"].as_str().unwrap()).unwrap();
+    config["packageRules"] = json!([{
+        "matchDepTypes":["optionalDependencies"], "enabled":false
+    }]);
+    q["config"] = config.to_string().into();
+    let plan = success(&["plan"], &q);
+    assert_eq!(plan["warnings"], json!([]));
+    let [group] = plan["groups"].as_array().unwrap().as_slice() else {
+        panic!("expected one group with both non-optional owners: {plan}");
+    };
+    assert_eq!(group["jobs"].as_array().unwrap().len(), 1);
+    assert_eq!(group["jobs"][0]["updates"].as_array().unwrap().len(), 2);
+    let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+    assert_eq!(patch, json!({(PATH):row["edits"][1]["after"]}));
+    q["files"][PATH] = patch[PATH].clone();
+    check(&q, row, &[]);
 }
