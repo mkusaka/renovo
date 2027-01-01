@@ -1,7 +1,7 @@
 //! Sealed original ordinary application Group age observations from the
 //! complete-tree candidate evaluator. All exact app Groups across the six
 //! measured source rosters are represented; other lanes remain explicit.
-use super::{complete_tree_candidate, groups};
+use super::{complete_tree_candidate, groups, original_pure_actions};
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,14 @@ pub(crate) struct NodeSummary {
     represented_members: usize,
     local_artifact_equivalent: bool,
     actual_runtime_verified: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct ActionsSummary {
+    represented_groups: usize,
+    represented_occurrences: usize,
+    local_artifact_equivalent: bool,
+    actual_workflow_verified: bool,
 }
 
 #[derive(Deserialize)]
@@ -192,6 +200,8 @@ pub struct Summary {
     pub(crate) represented_app_members: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_nodenv: Option<NodeSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_pure_actions: Option<ActionsSummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -203,6 +213,7 @@ pub(crate) struct Reviewed {
     pub(crate) summary: Summary,
     groups: BTreeMap<String, (Group, bool, Vec<MergeFlags>)>,
     nodenv_limits: BTreeMap<String, usize>,
+    action_limits: BTreeMap<String, usize>,
 }
 
 impl Reviewed {
@@ -217,9 +228,12 @@ impl Reviewed {
         (expected == group).then_some(*pending)
     }
 
-    pub(crate) fn nodenv_branch_limit(&self, group: &Group) -> Option<usize> {
+    pub(crate) fn extension_branch_limit(&self, group: &Group) -> Option<usize> {
         self.pending_for(group)?;
-        self.nodenv_limits.get(&group.name).copied()
+        self.nodenv_limits
+            .get(&group.name)
+            .or_else(|| self.action_limits.get(&group.name))
+            .copied()
     }
 
     /// Exact member flags only; unrepresented or stale Group identities
@@ -234,7 +248,9 @@ impl Reviewed {
         if expected != group {
             return Ok(None);
         }
-        if self.nodenv_limits.contains_key(&group.name) {
+        if self.nodenv_limits.contains_key(&group.name)
+            || self.action_limits.contains_key(&group.name)
+        {
             return Ok(Some(flags)); // already matched the fixed independent member flags
         }
         let seal = self
@@ -276,6 +292,7 @@ impl Reviewed {
                 represented_app_groups: 0,
                 represented_app_members: 0,
                 source_nodenv: None,
+                source_pure_actions: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -284,6 +301,7 @@ impl Reviewed {
             },
             groups: BTreeMap::new(),
             nodenv_limits: BTreeMap::new(),
+            action_limits: BTreeMap::new(),
         }
     }
 }
@@ -355,6 +373,7 @@ fn check(
     config_sha256: &str,
     expected_observation_sha256: &str,
     include_original_singleton_nodenv: bool,
+    include_original_pure_actions: bool,
 ) -> Result<Reviewed, &'static str> {
     // One ordinary candidate computation for the whole lifecycle snapshot,
     // not one repeated parse/lookup per branch or group.
@@ -418,6 +437,13 @@ fn check(
     let mut groups = BTreeMap::new();
     let mut represented_members = 0;
     let mut nodenv_limits = BTreeMap::new();
+    let mut action_limits = BTreeMap::new();
+    let mut action_members = 0;
+    let action_points = if include_original_pure_actions {
+        original_pure_actions::points()?
+    } else {
+        &[]
+    };
     let node_points = if include_original_singleton_nodenv {
         node_points()?
     } else {
@@ -517,6 +543,24 @@ fn check(
                     return Err("singleton nodenv group unverified");
                 }
             }
+            if let Some(action) = action_points.iter().find(|n| {
+                n.source_observation_sha256 == report.observation_sha256 && n.name == branch.name
+            }) {
+                if reason != "non_npm_worker" {
+                    return Err("pure Actions source branch unverified");
+                }
+                let (group, flags) = action.receipt(&rows, branch.source_pending())?;
+                action_members += group.updates.len();
+                if groups
+                    .insert(group.name.clone(), (group, action.pending, flags))
+                    .is_some()
+                    || action_limits
+                        .insert(branch.name.clone(), action.branch_limit)
+                        .is_some()
+                {
+                    return Err("pure Actions source branch unverified");
+                }
+            }
             continue;
         }
         let expected = scenario
@@ -579,8 +623,13 @@ fn check(
         .iter()
         .filter(|n| n.source_observation_sha256 == report.observation_sha256)
         .count();
+    let expected_actions = action_points
+        .iter()
+        .filter(|n| n.source_observation_sha256 == report.observation_sha256)
+        .count();
     if nodenv_limits.len() != expected_nodes
-        || groups.len() != scenario.groups.len() + expected_nodes
+        || action_limits.len() != expected_actions
+        || groups.len() != scenario.groups.len() + expected_nodes + expected_actions
     {
         return Err("source_candidate_group_unverified");
     }
@@ -600,16 +649,29 @@ fn check(
                 local_artifact_equivalent: false,
                 actual_runtime_verified: false,
             }),
+            source_pure_actions: include_original_pure_actions.then_some(ActionsSummary {
+                represented_groups: expected_actions,
+                represented_occurrences: action_members,
+                local_artifact_equivalent: false,
+                actual_workflow_verified: false,
+            }),
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()
-                .filter(|b| !nodenv_limits.contains_key(&b.source_branch))
+                .filter(|b| {
+                    !nodenv_limits.contains_key(&b.source_branch)
+                        && !action_limits.contains_key(&b.source_branch)
+                })
                 .cloned()
                 .collect(),
             unrepresented_pending_branches: scenario
                 .unrepresented
                 .iter()
-                .filter(|b| b.source_pending && !nodenv_limits.contains_key(&b.source_branch))
+                .filter(|b| {
+                    b.source_pending
+                        && !nodenv_limits.contains_key(&b.source_branch)
+                        && !action_limits.contains_key(&b.source_branch)
+                })
                 .map(|b| b.source_branch.clone())
                 .collect(),
             actual_registry_verified: false,
@@ -618,6 +680,7 @@ fn check(
         },
         groups,
         nodenv_limits,
+        action_limits,
     })
 }
 
@@ -627,6 +690,7 @@ pub(crate) fn review(
     config_sha256: &str,
     expected_observation_sha256: &str,
     include_original_singleton_nodenv: bool,
+    include_original_pure_actions: bool,
 ) -> Reviewed {
     check(
         request,
@@ -634,6 +698,7 @@ pub(crate) fn review(
         config_sha256,
         expected_observation_sha256,
         include_original_singleton_nodenv,
+        include_original_pure_actions,
     )
     .unwrap_or_else(Reviewed::unavailable)
 }

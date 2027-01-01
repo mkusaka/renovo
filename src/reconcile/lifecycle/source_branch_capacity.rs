@@ -180,7 +180,7 @@ impl Scope {
                     .iter()
                     .find(|g| g.name == group.name)
                     .map(|g| g.branch_limit)
-                    .or_else(|| checked.and_then(|reviewed| reviewed.nodenv_branch_limit(group)))
+                    .or_else(|| checked.and_then(|reviewed| reviewed.extension_branch_limit(group)))
             });
         let exists = limit.map(|_| self.existing.contains(&group.name));
         let count = point.map(|_| self.existing.len());

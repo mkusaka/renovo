@@ -2988,3 +2988,105 @@ fn frozen_original_pi_singleton_nodenv_ordinary_intent() {
         assert_eq!(held["dashboard_update"], Value::Null);
     }
 }
+
+#[test]
+fn frozen_original_pure_actions_ordinary_occurrence_receipt() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let points: Value = serde_json::from_str(include_str!(
+        "../src/planner/operations/composite/original_pure_actions_data.json"
+    ))
+    .unwrap();
+    let mut checked = (0, 0);
+    for scope in array(&app["scopes"]) {
+        let project = text(&scope["project"]);
+        for point in array(&scope["scenarios"]) {
+            let selected: Vec<_> = array(&points)
+                .iter()
+                .filter(|p| p["source_observation_sha256"] == point["observation_sha256"])
+                .collect();
+            if selected.is_empty() {
+                continue;
+            }
+            let desired: Vec<_> = selected
+                .iter()
+                .map(|r| {
+                    let updates: Vec<_> = array(&r["members"])
+                        .iter()
+                        .map(|m| {
+                            json!({"dep":{"current":m["old_literal"],"datasource":"github-tags",
+                        "file":m["file"],"manager":"github-actions","name":m["name"]},
+                        "next":m["new_literal"]})
+                        })
+                        .collect();
+                    checked.1 += updates.len();
+                    json!({"name":r["name"],"updates":updates})
+                })
+                .collect();
+            let mut req = app_internal_snapshot(project, scope, point, &desired, json!([]));
+            let run = |req: &Value| {
+                serde_json::to_value(
+                    lifecycle::evaluate(&serde_json::to_vec(req).unwrap()).unwrap(),
+                )
+                .unwrap()
+            };
+            let old = run(&req);
+            assert!(
+                old["source_internal_checks_summary"]
+                    .get("source_pure_actions")
+                    .is_none()
+            );
+            assert!(
+                array(&old["decisions"])
+                    .iter()
+                    .all(|r| r["action"] == "hold_checks")
+            );
+            req["source_internal_checks"]["include_original_pure_actions"] = json!(true);
+            req["source_group_merge_intents"] = json!(true);
+            let actual = run(&req);
+            let summary = &actual["source_internal_checks_summary"];
+            assert_eq!(
+                summary["source_pure_actions"]["represented_groups"],
+                selected.len()
+            );
+            assert_eq!(
+                summary["source_pure_actions"]["actual_workflow_verified"],
+                false
+            );
+            assert_eq!(
+                summary["source_pure_actions"]["local_artifact_equivalent"],
+                false
+            );
+            assert_eq!(
+                summary["represented_app_groups"],
+                old["source_internal_checks_summary"]["represented_app_groups"]
+            );
+            let mut available = if project == PI { 2 } else { selected.len() };
+            for (row, r) in array(&actual["decisions"]).iter().zip(selected) {
+                assert_eq!(row["group"], r["name"]);
+                let pending = r["pending"] == true;
+                let expected = if pending {
+                    "hold_checks"
+                } else if available > 0 {
+                    available -= 1;
+                    "create"
+                } else {
+                    "hold_quota"
+                };
+                assert_eq!(row["action"], expected);
+                assert_eq!(row["source_internal_checks"]["source_pending"], pending);
+                assert_eq!(
+                    row["merge_intent"]["status"],
+                    if project == PI {
+                        "disabled_by_trusted_policy"
+                    } else {
+                        "member_opt_out"
+                    }
+                );
+                checked.0 += 1;
+            }
+            assert_eq!(actual["dashboard_update"], Value::Null);
+        }
+    }
+    assert_eq!(checked, (10, 24));
+}
