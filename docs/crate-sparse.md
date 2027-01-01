@@ -105,4 +105,56 @@ python3 -B scripts/crate_sparse_native.py --binary "$BINARY" \
   --reference-root "$REFERENCE" --legacy-binary "$PREVIOUS"
 ```
 
-Native sparse verification is pending.
+## Native comparison
+
+[Independent CLI record](ordinary-reference-evidence/independent-35d74488-crate-sparse.json)
+SHA-256 `8d0a7f09c593d31b04ed40a55a551e5f6ad1c06edafedacb3167b3a2264c3197`.
+
+All 12 plans matched the ready source edits. The six patches preserved
+comments and end-of-file newlines, and the fresh plans were empty.
+Compact and original records gave the same stdout for each of 30
+commands. The source still marked 0.1.2 pending in two fresh scans;
+the CLI reports only ready changes. A separate native
+check showed an explicit zero buffer made 0.1.2 ready one second
+before the default boundary at the 0.1.1 pin.
+
+The old and new binaries agreed on 31 pairs of label-only commands and
+two inventory pairs. The inventory returned 18 amethyst labels and
+three sentry labels, excluding amethyst 0.10.1. Differences between
+sparse input and label-only input are not binary regressions:
+
+* `fallback-before`: supplied `=0.1.1`, labels `=0.1.2`.
+* `last-before`: supplied `unchanged`, labels `=0.1.2`.
+
+Prior ordinary profiles provided 1,267 more matching command pairs:
+871 for npm and Deno, 396 for GitHub releases, Node, setup actions,
+asdf and PyPI. The entire comparison ran 2,663 CLI commands, including
+a separate plan, patch and fresh lookup of the 0.1.0 fallback.
+This is a functional comparison, not a performance result.
+
+* Candidate `35d74488f635d93bea6b9192a8ceaf9183de569987cdb394423f5a14dcb4dfd0`,
+  source tree `cfee2dc5511808861a0cece5ed5e63435c58bccaf1084ac07e2288a6d9623f0e`,
+  debug CLI SHA-256 `8202cc1d1a9f8f8048da1e7f9aa9bc50e1899953b22f50f8c6ed170c2bb15b73`,
+  gzip SHA-256 `84bb9f4401634925ee48f90ab7d5d8b52e35b86186a68135db95ce82193fd392`.
+* Baseline `cf88638947a092cffba193cc9b08d96aca1eddae526e435029e882f32c45a0f7`,
+  source tree `87e2f68662ffb202b5f898a265067fee5d0c53e2bfff62a5e58cd3214dcfc0a2`,
+  release CLI SHA-256 `b05909f3a1a348f43384305e1336d3a9d88200a6742573b53dcf1883659bb641`,
+  gzip SHA-256 `f71a8ead45d941fda25731e74051335a423535ca28fc04f7530fae00c4db6f75`.
+* Both archives were restored and compared byte for byte. The
+  candidate was rechecked after compiler cleanup. The native gate
+  ran from 2027-01-01T15:52:14Z to 2027-01-01T16:01:12Z.
+
+Stable Rust 1.101.0, mold, one build job, no debug symbols or
+incremental compilation. Formatting, 78 selected tests in 13 suites
+(none skipped) and strict all-target Clippy passed.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test crate_sparse --test cargo_requirements --test planner_cargo_types \
+  --test npm_packument --test pypi_project --test planner_current_age --test planner_python_types \
+  --test planner_manager_age --test provider_matrix --test asdf_mixed_releases \
+  --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
