@@ -37,10 +37,10 @@ def native(binary, original, source):
                 expected_created = set(ready[:max(0, 2-usage)] if project == PI else ready)
                 expected_pending = set(order) - set(ready)
                 actual = {row['group']: row['action'] for row in got['decisions']}
-                equal(set(actual), set(order))
-                equal({name for name, action in actual.items() if action == 'create'}, expected_created)
-                equal({name for name, action in actual.items() if action == 'hold_checks'}, expected_pending)
-                equal({name for name, action in actual.items() if action == 'hold_quota'}, set(ready)-expected_created)
+                equal(sorted(actual), sorted(order))
+                equal(sorted(name for name, action in actual.items() if action == 'create'), sorted(expected_created))
+                equal(sorted(name for name, action in actual.items() if action == 'hold_checks'), sorted(expected_pending))
+                equal(sorted(name for name, action in actual.items() if action == 'hold_quota'), sorted(set(ready)-expected_created))
                 # The exact legacy source-less/explicit behavior is asserted by
                 # the existing independent app lifecycle comparator and tests.
                 counts['snapshots'] += 1; counts['ready'] += len(ready)

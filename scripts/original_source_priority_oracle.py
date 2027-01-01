@@ -38,7 +38,7 @@ def checked_priority(observed):
             ordinary = [n for n in priority['order'] if n in groups]
             ready = [n for n in ordinary if not groups[n]['pending']]
             held = [n for n in priority['order'] if n not in groups]
-            equal(set(held), {b['source_branch'] for b in point['unrepresented']})
+            equal(sorted(held), sorted(b['source_branch'] for b in point['unrepresented']))
             cases.append(dict(scenario=case['scenario'], observation_sha256=point['observation_sha256'],
                               rows=rows, order=priority['order'], represented_order=ordinary,
                               represented_ready_order=ready, unrepresented_order=held))
