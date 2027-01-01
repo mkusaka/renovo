@@ -1,6 +1,6 @@
 # Fixed combined ordinary dashboard display selections and capacity
 
-Source-only draft, no production behavior changes intended. Existing actual
+Fixed ordinary source helper comparisons passed; no production behavior changes. Existing actual
 source metadata, combined69 dashboard body/refresh source reference
 7346c754ac7bfd95b0bc6a1a93d59869c5f45f89abe7033d15b7edffbd15d5b7
 and the independently observed source branch-capacity roster are reused.
@@ -23,7 +23,16 @@ pending override or dashboard-request authorization. No actual issue,
 provider, SCM, rebase, branch update, tool, project, registry, workflow,
 worker or nonordinary section execution. Existing approval/pending/
 capacity admission gates and old ordinary output remain unchanged.
-Actual source/native verification pending.
+Actual independently fixed pure source comparison passed 6 body
+renderings and 10 ordinary refresh selections (exit 0, external 0),
+SHA256 a006fb232dd360e6b897a711b5f880d7682fe9bc4c9198d37fc4119a1558650f.
+Legacy pure category source 8/8 passed, SHA256
+eb8cadf4de0ae2151787625adb52d880ada891e234aaf5f04565a597ded2e8c1.
+Direct ordinary regression fixture hashes:
+6566e3339b195f522430b902737e195f16d5c110844f093e8efe5fb509cdb973
+(combined selection) and
+132a3fc18bef5bd6c2e783a688b36460e8033da389d7e1f3512c5c63f9b5c54c
+(legacy categories). Native verification pending.
 
 Independent legacy ordinary display fixture: eight additional source body
 category combinations based only on previous common-current exact

@@ -3888,3 +3888,149 @@ fn frozen_original_combined_source_auto_rebase_intent_for_all_ordinary_groups() 
     }
     assert_eq!(totals, (12, 30, 27));
 }
+
+#[test]
+fn frozen_original_ordinary_dashboard_display_categories() {
+    use renovo::reconcile::lifecycle;
+    let raw = include_str!("support/original_dashboard_category_cases.json");
+    assert_eq!(
+        sha(raw.as_bytes()),
+        "132a3fc18bef5bd6c2e783a688b36460e8033da389d7e1f3512c5c63f9b5c54c"
+    );
+    let cases: Value = serde_json::from_str(raw).unwrap();
+    for c in array(&cases) {
+        let req = &c["request"];
+        let mut got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(req).unwrap()).unwrap())
+                .unwrap();
+        let d = got
+            .as_object_mut()
+            .unwrap()
+            .remove("source_dashboard")
+            .unwrap();
+        assert_eq!(d["status"], "ready_finite_ordinary");
+        assert_eq!(
+            sha(text(&d["ordinary_body"]).as_bytes()),
+            text(&c["body_sha256"])
+        );
+        assert_eq!(d["ordinary_body_complete"], true);
+        assert_eq!(d["full_live_dashboard_complete"], false);
+        assert_eq!(d["actual_issue_operation"], false);
+        let mut prior = req.clone();
+        prior.as_object_mut().unwrap().remove("source_dashboard");
+        assert_eq!(
+            got,
+            serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&prior).unwrap()).unwrap()
+            )
+            .unwrap()
+        );
+    }
+    assert_eq!(array(&cases).len(), 8);
+}
+
+#[test]
+fn frozen_original_combined_dashboard_ordinary_selection_and_branch_capacity() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let raw = include_str!("support/original_dashboard_selection_cases.json");
+    assert_eq!(
+        sha(raw.as_bytes()),
+        "6566e3339b195f522430b902737e195f16d5c110844f093e8efe5fb509cdb973"
+    );
+    let dashboard: Value = serde_json::from_str(raw).unwrap();
+    let heads: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let mut branch_limited = 0;
+    let mut selected = 0;
+    for row in array(&dashboard) {
+        let project = text(&row["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == row["scenario"])
+            .unwrap();
+        let c = array(&cases)
+            .iter()
+            .find(|c| c["project"] == project && c["scenario"] == row["scenario"])
+            .unwrap();
+        let desired: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let ledger = &row["ledger"];
+        let open:Vec<_>=ledger["open_numbers"].as_object().unwrap().iter().map(|(name,number)| {
+            let group=desired.iter().find(|g|g["name"]==*name).unwrap();
+            json!({"number":number,"group":group,"head":heads["heads"][project],"bot_owned":true,"manually_edited":false})
+        }).collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!(open));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        req["created_last_hour"] = ledger["created_last_hour"].clone();
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        req["source_closed_history"] = json!({"base":scope["local_base"],"target_branch":"main",
+            "source_observation_sha256":row["source_observation_sha256"],"source_presentation_sha256":row["source_presentation_sha256"],
+            "complete":true,"closed":ledger["closed"]});
+        if !row["capacity"].is_null() {
+            let existing = array(&row["capacity"]);
+            let branches: Vec<_> = array(&c["source_roster_order"])
+                .iter()
+                .map(|n| json!({"source_branch":n,"exists":existing.contains(n)}))
+                .collect();
+            req["source_branch_capacity"] = json!({"base":scope["local_base"],"source_observation_sha256":row["source_observation_sha256"],
+                "complete":true,"ordinary_dashboard_request_absent":true,"branches":branches});
+        }
+        req["source_dashboard"] = json!({"project":project,"scenario":row["scenario"],"base":scope["local_base"],
+            "source_observation_sha256":row["source_observation_sha256"],"complete":true,"ordinary_repo_problems_absent":true,
+            "ordinary_config_migration_absent":true,"include_original_extensions":true,"branches":ledger["branches"],
+            "refresh":{"previous_branches":row["previous_branches"],"readback":row["readback"]}});
+        let got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let d = &got["source_dashboard"];
+        assert_eq!(d["status"], "ready_finite_ordinary");
+        assert_eq!(
+            sha(text(&d["ordinary_body"]).as_bytes()),
+            text(&row["body_sha256"])
+        );
+        assert_eq!(
+            sha(text(&d["refresh"]["proposed_ordinary_body"]).as_bytes()),
+            text(&row["proposed_sha256"])
+        );
+        assert_eq!(d["refresh"]["checked_branches"], row["checked_branches"]);
+        assert_eq!(d["refresh"]["operation_authorized"], false);
+        assert_eq!(d["full_live_dashboard_complete"], false);
+        assert_eq!(d["actual_issue_operation"], false);
+        assert_eq!(got["dashboard_update"], Value::Null);
+        for n in array(&row["branch_quota_display"]) {
+            let item = array(&got["decisions"])
+                .iter()
+                .find(|r| r["group"] == *n)
+                .unwrap();
+            assert_eq!(item["action"], "hold_quota");
+            assert_eq!(
+                item["source_branch_capacity"]["status"],
+                "branch_limit_reached"
+            );
+            branch_limited += 1;
+        }
+        selected += array(&d["refresh"]["checked_branches"]).len();
+    }
+    assert!(branch_limited > 0 && selected > 0);
+    assert_eq!(array(&dashboard).len(), 4);
+}

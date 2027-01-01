@@ -1,0 +1,978 @@
+[
+  {
+    "body_sha256": "5bd0e8892df7f9f4d41731cf6668f1082f09852fafa7c6a5c6dec4869889662e",
+    "name": "eslint_common:approval_size_schedule",
+    "request": {
+      "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/definitelytyped",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^7.2.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/eslint"
+                },
+                "next": "7.2.11"
+              },
+              {
+                "dep": {
+                  "current": "^0.0.47",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/estree"
+                },
+                "next": "0.0.47"
+              }
+            ]
+          },
+          "head": "b5a7c6a5342dc4a79023f94fe421c262b8825a10",
+          "manually_edited": false,
+          "number": 8
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "config": "\n{\n  minimumReleaseAge: \"7days\",\n  extends: [\n    \"config:best-practices\",\n    \"group:allNonMajor\",\n    \"group:definitelyTyped\",\n  ],\n  rangeStrategy: \"bump\",\n  prConcurrentLimit: 0,\n  prHourlyLimit: 0,\n  commitBodyTable: true,\n  dependencyDashboard: true,\n  postUpdateOptions: [\"yarnDedupeHighest\"],\n  // automerge: true,\n}\n",
+        "config_sha256": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a"
+      },
+      "source_dashboard": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "needs-approval",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "minimum-group-size-not-met",
+            "source_branch": "renovate/definitelytyped"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "not-scheduled",
+            "source_branch": "renovate/lock-file-maintenance"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "eslint-plugin-with-tsc-error",
+        "scenario": "common_currents",
+        "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031"
+      }
+    }
+  },
+  {
+    "body_sha256": "a7d53a0639f97aa444ac6dc7d504eb51d9cc3b912126685dc68112f5c72be45a",
+    "name": "eslint_common:ordinary_error_edit",
+    "request": {
+      "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/definitelytyped",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^7.2.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/eslint"
+                },
+                "next": "7.2.11"
+              },
+              {
+                "dep": {
+                  "current": "^0.0.47",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/estree"
+                },
+                "next": "0.0.47"
+              }
+            ]
+          },
+          "head": "b5a7c6a5342dc4a79023f94fe421c262b8825a10",
+          "manually_edited": false,
+          "number": 8
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "config": "\n{\n  minimumReleaseAge: \"7days\",\n  extends: [\n    \"config:best-practices\",\n    \"group:allNonMajor\",\n    \"group:definitelyTyped\",\n  ],\n  rangeStrategy: \"bump\",\n  prConcurrentLimit: 0,\n  prHourlyLimit: 0,\n  commitBodyTable: true,\n  dependencyDashboard: true,\n  postUpdateOptions: [\"yarnDedupeHighest\"],\n  // automerge: true,\n}\n",
+        "config_sha256": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a"
+      },
+      "source_dashboard": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "error",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": 31,
+            "result": "needs-pr-approval",
+            "source_branch": "renovate/definitelytyped"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": 32,
+            "result": "pr-edited",
+            "source_branch": "renovate/lock-file-maintenance"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "eslint-plugin-with-tsc-error",
+        "scenario": "common_currents",
+        "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031"
+      }
+    }
+  },
+  {
+    "body_sha256": "886716f59a55fc98f5fa61b0f1027d7e5246549482ea71110f222f3a40ce02b3",
+    "name": "eslint_common:ordinary_checks_and_other",
+    "request": {
+      "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/definitelytyped",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^7.2.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/eslint"
+                },
+                "next": "7.2.11"
+              },
+              {
+                "dep": {
+                  "current": "^0.0.47",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/estree"
+                },
+                "next": "0.0.47"
+              }
+            ]
+          },
+          "head": "b5a7c6a5342dc4a79023f94fe421c262b8825a10",
+          "manually_edited": false,
+          "number": 8
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "config": "\n{\n  minimumReleaseAge: \"7days\",\n  extends: [\n    \"config:best-practices\",\n    \"group:allNonMajor\",\n    \"group:definitelyTyped\",\n  ],\n  rangeStrategy: \"bump\",\n  prConcurrentLimit: 0,\n  prHourlyLimit: 0,\n  commitBodyTable: true,\n  dependencyDashboard: true,\n  postUpdateOptions: [\"yarnDedupeHighest\"],\n  // automerge: true,\n}\n",
+        "config_sha256": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a"
+      },
+      "source_dashboard": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "pending",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": "branch_automerge",
+            "pr_number": 33,
+            "result": "done",
+            "source_branch": "renovate/definitelytyped"
+          },
+          {
+            "blocked_by": "other",
+            "pr_number": 34,
+            "result": "no-work",
+            "source_branch": "renovate/lock-file-maintenance"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "eslint-plugin-with-tsc-error",
+        "scenario": "common_currents",
+        "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031"
+      }
+    }
+  },
+  {
+    "body_sha256": "9df6e44d540602081274f53f73f720b98a2fb24cc8e0e0b39194bc061b5c57f9",
+    "name": "eslint_common:all_completed",
+    "request": {
+      "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/definitelytyped",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^7.2.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/eslint"
+                },
+                "next": "7.2.11"
+              },
+              {
+                "dep": {
+                  "current": "^0.0.47",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/estree"
+                },
+                "next": "0.0.47"
+              }
+            ]
+          },
+          "head": "b5a7c6a5342dc4a79023f94fe421c262b8825a10",
+          "manually_edited": false,
+          "number": 8
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "config": "\n{\n  minimumReleaseAge: \"7days\",\n  extends: [\n    \"config:best-practices\",\n    \"group:allNonMajor\",\n    \"group:definitelyTyped\",\n  ],\n  rangeStrategy: \"bump\",\n  prConcurrentLimit: 0,\n  prHourlyLimit: 0,\n  commitBodyTable: true,\n  dependencyDashboard: true,\n  postUpdateOptions: [\"yarnDedupeHighest\"],\n  // automerge: true,\n}\n",
+        "config_sha256": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a"
+      },
+      "source_dashboard": {
+        "base": "70283b74d66f9d9255af58ba76c19005acaed634",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "automerged",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "automerged",
+            "source_branch": "renovate/definitelytyped"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "automerged",
+            "source_branch": "renovate/lock-file-maintenance"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "eslint-plugin-with-tsc-error",
+        "scenario": "common_currents",
+        "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031"
+      }
+    }
+  },
+  {
+    "body_sha256": "3fbeeb62285a5ac039e01fd4a5ffb142e3fd47f3e406e0ebf60709fb4cefc3fb",
+    "name": "pi_common:bulk_approval_schedule",
+    "request": {
+      "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/pin-dependencies",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^1.8.0",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@earendil-works/pi-coding-agent"
+                },
+                "next": "1.11.0"
+              },
+              {
+                "dep": {
+                  "current": "^26.6.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/node"
+                },
+                "next": "26.6.12"
+              },
+              {
+                "dep": {
+                  "current": "^7.0.2",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "typescript"
+                },
+                "next": "7.1.2"
+              }
+            ]
+          },
+          "head": "58c3ba28683f57ea02b04c3417e96b0fb690ec87906eb8fec6d91cd3a284daee",
+          "manually_edited": false,
+          "number": 7
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "config": "{\n  automerge: true,\n  platformAutomerge: false,\n  $schema: \"https://docs.renovatebot.com/renovate-schema.json\",\n  minimumReleaseAge: \"7 days\",\n  extends: [\"config:best-practices\"],\n  customManagers: [\n    {\n      customType: \"regex\",\n      managerFilePatterns: [\n        \"/(^|/)(workflow-templates|\\\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\\\.ya?ml$/\",\n        \"/(^|/)action\\\\.ya?ml$/\",\n      ],\n      matchStrings: [\n        \"# renovate: datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\\\s]+?)(?: (?:lookupName|packageName)=(?<packageName>[^\\\\s]+?))?(?: versioning=(?<versioning>[^\\\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\\\s]+?))?(?: registryUrl=(?<registryUrl>[^\\\\s]+?))?\\\\s+[A-Za-z0-9_]+?_VERSION\\\\s*:\\\\s*[\\\"']?(?<currentValue>.+?)[\\\"']?\\\\s\",\n      ],\n    },\n  ],\n  packageRules: [\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"dependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major runtime dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"devDependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major development dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"github-actions\"],\n      matchUpdateTypes: [\"minor\", \"patch\", \"digest\", \"pinDigest\"],\n      groupName: \"github-actions non-major updates\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"custom.regex\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"workflow tool versions\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      description: \"Keep npm release age at the repo-wide minimumReleaseAge (security:minimumReleaseAgeNpm sets 3 days)\",\n      matchDatasources: [\"npm\"],\n      matchUpdateTypes: [\"major\", \"minor\", \"patch\"],\n      minimumReleaseAge: \"7 days\",\n    },\n  ],\n}\n",
+        "config_sha256": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144"
+      },
+      "source_dashboard": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "needs-approval",
+            "source_branch": "renovate/github-actions-non-major-updates"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "needs-approval",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "not-scheduled",
+            "source_branch": "renovate/lock-file-maintenance"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "not-scheduled",
+            "source_branch": "renovate/jdx-jactionlint-replacement"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "pi-speed-mode",
+        "scenario": "common_currents",
+        "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c"
+      }
+    }
+  },
+  {
+    "body_sha256": "dae09a0e90ad93ab805a43572a302bd34dafeb62ccad0383d3ce376391c1272e",
+    "name": "pi_common:ordinary_rate_types",
+    "request": {
+      "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/pin-dependencies",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^1.8.0",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@earendil-works/pi-coding-agent"
+                },
+                "next": "1.11.0"
+              },
+              {
+                "dep": {
+                  "current": "^26.6.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/node"
+                },
+                "next": "26.6.12"
+              },
+              {
+                "dep": {
+                  "current": "^7.0.2",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "typescript"
+                },
+                "next": "7.1.2"
+              }
+            ]
+          },
+          "head": "58c3ba28683f57ea02b04c3417e96b0fb690ec87906eb8fec6d91cd3a284daee",
+          "manually_edited": false,
+          "number": 7
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "config": "{\n  automerge: true,\n  platformAutomerge: false,\n  $schema: \"https://docs.renovatebot.com/renovate-schema.json\",\n  minimumReleaseAge: \"7 days\",\n  extends: [\"config:best-practices\"],\n  customManagers: [\n    {\n      customType: \"regex\",\n      managerFilePatterns: [\n        \"/(^|/)(workflow-templates|\\\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\\\.ya?ml$/\",\n        \"/(^|/)action\\\\.ya?ml$/\",\n      ],\n      matchStrings: [\n        \"# renovate: datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\\\s]+?)(?: (?:lookupName|packageName)=(?<packageName>[^\\\\s]+?))?(?: versioning=(?<versioning>[^\\\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\\\s]+?))?(?: registryUrl=(?<registryUrl>[^\\\\s]+?))?\\\\s+[A-Za-z0-9_]+?_VERSION\\\\s*:\\\\s*[\\\"']?(?<currentValue>.+?)[\\\"']?\\\\s\",\n      ],\n    },\n  ],\n  packageRules: [\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"dependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major runtime dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"devDependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major development dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"github-actions\"],\n      matchUpdateTypes: [\"minor\", \"patch\", \"digest\", \"pinDigest\"],\n      groupName: \"github-actions non-major updates\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"custom.regex\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"workflow tool versions\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      description: \"Keep npm release age at the repo-wide minimumReleaseAge (security:minimumReleaseAgeNpm sets 3 days)\",\n      matchDatasources: [\"npm\"],\n      matchUpdateTypes: [\"major\", \"minor\", \"patch\"],\n      minimumReleaseAge: \"7 days\",\n    },\n  ],\n}\n",
+        "config_sha256": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144"
+      },
+      "source_dashboard": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "pr-limit-reached",
+            "source_branch": "renovate/github-actions-non-major-updates"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "branch-limit-reached",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "commit-per-run-limit-reached",
+            "source_branch": "renovate/lock-file-maintenance"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "commit-hourly-limit-reached",
+            "source_branch": "renovate/jdx-jactionlint-replacement"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "pi-speed-mode",
+        "scenario": "common_currents",
+        "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c"
+      }
+    }
+  },
+  {
+    "body_sha256": "d73937cbacc2d5ce9dbd68972a86f07323444a247a28ed7e62eb53f962d3a9e0",
+    "name": "pi_common:ordinary_open_other",
+    "request": {
+      "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/pin-dependencies",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^1.8.0",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@earendil-works/pi-coding-agent"
+                },
+                "next": "1.11.0"
+              },
+              {
+                "dep": {
+                  "current": "^26.6.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/node"
+                },
+                "next": "26.6.12"
+              },
+              {
+                "dep": {
+                  "current": "^7.0.2",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "typescript"
+                },
+                "next": "7.1.2"
+              }
+            ]
+          },
+          "head": "58c3ba28683f57ea02b04c3417e96b0fb690ec87906eb8fec6d91cd3a284daee",
+          "manually_edited": false,
+          "number": 7
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "config": "{\n  automerge: true,\n  platformAutomerge: false,\n  $schema: \"https://docs.renovatebot.com/renovate-schema.json\",\n  minimumReleaseAge: \"7 days\",\n  extends: [\"config:best-practices\"],\n  customManagers: [\n    {\n      customType: \"regex\",\n      managerFilePatterns: [\n        \"/(^|/)(workflow-templates|\\\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\\\.ya?ml$/\",\n        \"/(^|/)action\\\\.ya?ml$/\",\n      ],\n      matchStrings: [\n        \"# renovate: datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\\\s]+?)(?: (?:lookupName|packageName)=(?<packageName>[^\\\\s]+?))?(?: versioning=(?<versioning>[^\\\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\\\s]+?))?(?: registryUrl=(?<registryUrl>[^\\\\s]+?))?\\\\s+[A-Za-z0-9_]+?_VERSION\\\\s*:\\\\s*[\\\"']?(?<currentValue>.+?)[\\\"']?\\\\s\",\n      ],\n    },\n  ],\n  packageRules: [\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"dependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major runtime dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"devDependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major development dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"github-actions\"],\n      matchUpdateTypes: [\"minor\", \"patch\", \"digest\", \"pinDigest\"],\n      groupName: \"github-actions non-major updates\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"custom.regex\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"workflow tool versions\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      description: \"Keep npm release age at the repo-wide minimumReleaseAge (security:minimumReleaseAgeNpm sets 3 days)\",\n      matchDatasources: [\"npm\"],\n      matchUpdateTypes: [\"major\", \"minor\", \"patch\"],\n      minimumReleaseAge: \"7 days\",\n    },\n  ],\n}\n",
+        "config_sha256": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144"
+      },
+      "source_dashboard": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "branches": [
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "done",
+            "source_branch": "renovate/github-actions-non-major-updates"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": 21,
+            "result": "done",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": 22,
+            "result": "no-work",
+            "source_branch": "renovate/lock-file-maintenance"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "automerged",
+            "source_branch": "renovate/jdx-jactionlint-replacement"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "pi-speed-mode",
+        "scenario": "common_currents",
+        "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c"
+      }
+    }
+  },
+  {
+    "body_sha256": "9aa1c6c420bdca2468cd196df16c748b2f069c34b7e9341e05992b0bd3b1090c",
+    "name": "pi_common:ordinary_automerged_pending",
+    "request": {
+      "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+      "complete": true,
+      "created_last_hour": 0,
+      "desired": [
+        {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        }
+      ],
+      "open": [
+        {
+          "bot_owned": true,
+          "group": {
+            "name": "renovate/pin-dependencies",
+            "updates": [
+              {
+                "dep": {
+                  "current": "^1.8.0",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@earendil-works/pi-coding-agent"
+                },
+                "next": "1.11.0"
+              },
+              {
+                "dep": {
+                  "current": "^26.6.11",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "@types/node"
+                },
+                "next": "26.6.12"
+              },
+              {
+                "dep": {
+                  "current": "^7.0.2",
+                  "datasource": "npm",
+                  "file": "package.json",
+                  "manager": "npm",
+                  "name": "typescript"
+                },
+                "next": "7.1.2"
+              }
+            ]
+          },
+          "head": "58c3ba28683f57ea02b04c3417e96b0fb690ec87906eb8fec6d91cd3a284daee",
+          "manually_edited": false,
+          "number": 7
+        }
+      ],
+      "policy": {
+        "automerge": false,
+        "dependencyDashboard": true,
+        "prConcurrentLimit": 0,
+        "prHourlyLimit": 0
+      },
+      "repository_lifecycle_policy": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "config": "{\n  automerge: true,\n  platformAutomerge: false,\n  $schema: \"https://docs.renovatebot.com/renovate-schema.json\",\n  minimumReleaseAge: \"7 days\",\n  extends: [\"config:best-practices\"],\n  customManagers: [\n    {\n      customType: \"regex\",\n      managerFilePatterns: [\n        \"/(^|/)(workflow-templates|\\\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\\\.ya?ml$/\",\n        \"/(^|/)action\\\\.ya?ml$/\",\n      ],\n      matchStrings: [\n        \"# renovate: datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\\\s]+?)(?: (?:lookupName|packageName)=(?<packageName>[^\\\\s]+?))?(?: versioning=(?<versioning>[^\\\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\\\s]+?))?(?: registryUrl=(?<registryUrl>[^\\\\s]+?))?\\\\s+[A-Za-z0-9_]+?_VERSION\\\\s*:\\\\s*[\\\"']?(?<currentValue>.+?)[\\\"']?\\\\s\",\n      ],\n    },\n  ],\n  packageRules: [\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"dependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major runtime dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"npm\"],\n      matchDepTypes: [\"devDependencies\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"npm non-major development dependencies\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"github-actions\"],\n      matchUpdateTypes: [\"minor\", \"patch\", \"digest\", \"pinDigest\"],\n      groupName: \"github-actions non-major updates\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      matchManagers: [\"custom.regex\"],\n      matchUpdateTypes: [\"minor\", \"patch\"],\n      groupName: \"workflow tool versions\",\n      automerge: true,\n      automergeType: \"pr\",\n      minimumReleaseAge: \"7 days\",\n    },\n    {\n      description: \"Keep npm release age at the repo-wide minimumReleaseAge (security:minimumReleaseAgeNpm sets 3 days)\",\n      matchDatasources: [\"npm\"],\n      matchUpdateTypes: [\"major\", \"minor\", \"patch\"],\n      minimumReleaseAge: \"7 days\",\n    },\n  ],\n}\n",
+        "config_sha256": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144"
+      },
+      "source_dashboard": {
+        "base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+        "branches": [
+          {
+            "blocked_by": "branch_automerge",
+            "pr_number": null,
+            "result": "pending",
+            "source_branch": "renovate/github-actions-non-major-updates"
+          },
+          {
+            "blocked_by": "other",
+            "pr_number": 23,
+            "result": "done",
+            "source_branch": "renovate/pin-dependencies"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": null,
+            "result": "no-work",
+            "source_branch": "renovate/lock-file-maintenance"
+          },
+          {
+            "blocked_by": null,
+            "pr_number": 24,
+            "result": "done",
+            "source_branch": "renovate/jdx-jactionlint-replacement"
+          }
+        ],
+        "complete": true,
+        "ordinary_config_migration_absent": true,
+        "ordinary_repo_problems_absent": true,
+        "project": "pi-speed-mode",
+        "scenario": "common_currents",
+        "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c"
+      }
+    }
+  }
+]
