@@ -433,4 +433,42 @@ on the same day. The comparison checks the full response against its
 projected fields and performs a fresh lookup on the edited buffer.
 No lockfile, installation or registry access is involved.
 
-Range source verification is pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed unlocked requirements](../fixtures/npm-packument-ranges.reference.json)
+SHA-256 `185adb7e4b6d194b4b1cbc74d337df921600d87199e6f18e97d279e3f8bd2d8e`. Driver `552e891d227200827f154fd1477a723331cd9e6091883ff35275fdd42ac6a99f`.
+
+* Original 44-request comparison: 2027-01-01T10:58:00Z to 2027-01-01T10:58:07Z, byte exact.
+* Wider 96-request comparison: 2027-01-01T10:58:08Z to 2027-01-01T10:58:16Z, byte exact.
+* Scoped 48-request comparison: 2027-01-01T10:58:16Z to 2027-01-01T10:58:24Z, byte exact.
+* Unlocked 92-request comparison: 2027-01-01T10:58:25Z to 2027-01-01T10:58:37Z. The complete and
+  projected packuments agreed on all 23 declarations. The first pass
+  changed 7 files (18 edits); a fresh scan found 2 pending
+  updates and no ready changes.
+
+The 17 auto declarations resolved to the strategy named
+`update-lockfile`, even though no lock was provided. The six explicit
+`replace` declarations stayed on replace. No lock-only update was emitted.
+
+* q `^1.4.0` resolved to 1.4.1 without an edit. `~1.2.0` resolved
+  to 1.2.1, selected 1.4.1 and became `~1.4.0`. Above latest,
+  `^2.0.0` resolved to 2.0.3 without a downgrade.
+* With the 30-minute buffer, moving the clock by one second changed
+  TypeScript 3.0.1 from pending to ready. The proposed `^3.0.0`
+  resolved to 3.0.1 on the fresh pass. No 3.0.0 was published in this
+  archive. The two fresh age holds were both for TypeScript 3.0.1.
+* In the webpack comparison the earlier pass chose 3.8.0 with 3.8.1
+  waiting. One second later it chose 3.8.1. Both wrote `~3.8.0` and
+  both fresh scans resolved to 3.8.1. Selection age is not the age
+  of an already satisfying observed current.
+* For `@types/helmet`, `^0.0.34` advanced to `^0.0.35` while
+  `~0.0.34` already included 0.0.35. The six-owner replacement and
+  seven-owner age cases each produced six edits, with all siblings
+  retained. The range comparison has 11 proper, nonempty edit prefixes.
+
+```sh
+python3 -B scripts/npm_packument_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --ranges --verify fixtures/npm-packument-ranges.reference.json
+```
+
+Range native verification is pending.
