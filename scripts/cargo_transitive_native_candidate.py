@@ -1,0 +1,130 @@
+"""Fixed actual Cargo transitive pair native ordinary local lifecycle."""
+import argparse
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from compare import load, require
+from cargo_transitive_source_candidate import TOP, OLD, NEW, replay
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/cargo-transitive-sdk-1.101.0.reference.json"
+BAD = b"renovo: invalid or unsupported Cargo transitive pair\n"
+
+
+def request(source, base):
+    return dict(revision=base, files={"Cargo.toml": source["before"]["manifest"], "Cargo.lock": source["before"]["lock"]},
+                group=dict(name="weekly", updates=[dict(dep=dict(file="Cargo.toml",manager="cargo",datasource="crate",
+                    name=TOP,current=OLD),next=NEW)]),
+                trusted=[dict(row, source_complete=True, yanked=False) for row in source["recorded_receipts"]])
+
+
+def native_capture(binary, source, object_format, cargo=None, rustc=None):
+    with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-native-") as temp:
+        root = Path(temp)
+        project, home = root / "project", root / "home"
+        project.mkdir()
+        home.mkdir()
+        env = dict(HOME=str(home),PATH="/usr/bin:/bin",GIT_CONFIG_NOSYSTEM="1",GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_TERMINAL_PROMPT="0",GIT_AUTHOR_NAME="Fixture",GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                   GIT_COMMITTER_NAME="Fixture",GIT_COMMITTER_EMAIL="fixture@example.invalid")
+        def git(*args):
+            return subprocess.run(["/usr/bin/git","-c","core.hooksPath="+os.devnull,"-c","commit.gpgSign=false",*args],
+                cwd=project,env=env,input=b"",capture_output=True,check=True,timeout=15).stdout
+        def native(args, body=None, hold=None):
+            result = subprocess.run([str(binary),*args],cwd=project,env=env,
+                input=json.dumps(body).encode() if body is not None else b"",capture_output=True,timeout=20)
+            if hold is not None:
+                require(result.returncode==1 and not result.stdout and result.stderr==hold)
+                return None
+            require(result.returncode==0 and not result.stderr)
+            return load(result.stdout)
+        git("init","-q","-b","main","--object-format="+object_format)
+        for path,body in request(source,"")["files"].items():
+            (project/path).write_text(body)
+        (project/"src").mkdir()
+        (project/"src/lib.rs").write_bytes(b"")
+        (project/"README.md").write_text("base\n")
+        git("add",".");git("commit","-qm","base")
+        base=git("rev-parse","HEAD").decode().strip()
+        req=request(source,base)
+        expected={"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]}
+        verify=["verify-cargo-transitive-pair","weekly",base]
+        require(native(verify,req)==expected)
+        controls=(
+            lambda x:x["trusted"].pop(),
+            lambda x:x["trusted"][0].update(source_complete=False),
+            lambda x:x["trusted"][0].update(yanked=True),
+            lambda x:x["trusted"][0].update(checksum="0"*64),
+            lambda x:x["trusted"][0].update(crate_base64="H4sIAAAA"),
+            lambda x:x["trusted"][0].update(deps={}),
+            lambda x:x["trusted"].append(copy.deepcopy(x["trusted"][0])),
+            lambda x:x["files"].pop("Cargo.lock"),
+            lambda x:x["files"].update({"Cargo.toml":req["files"]["Cargo.toml"]+"\n[workspace]\n"}),
+            lambda x:x["files"].update({"Cargo.lock":req["files"]["Cargo.lock"].replace('version = 4','version = 3')}),
+            lambda x:x["group"]["updates"][0]["dep"].update(current=NEW),
+        )
+        for mutate in controls:
+            bad=copy.deepcopy(req);mutate(bad);native(verify,bad,hold=BAD)
+        (project/"README.md").write_text("dirty\n")
+        (project/"src/lib.rs").write_bytes(b"// staged independent file\n")
+        git("add","src/lib.rs")
+        status=git("status","--porcelain")
+        index=git("write-tree")
+        branch=["branch-cargo-transitive-pair","weekly",base]
+        published=native(branch,req)
+        commit=published["commit"]
+        tree=git("rev-parse",commit+"^{tree}").decode().strip()
+        require(published["created"] is True and git("show","-s","--format=%P",commit).decode().strip()==base)
+        require(git("diff-tree","--no-commit-id","--name-only","-r",base,commit).decode().splitlines()==["Cargo.lock","Cargo.toml"])
+        actual={path:git("show",commit+":"+path).decode() for path in expected}
+        require(actual==expected and git("show",commit+":README.md")==b"base\n" and git("show",commit+":src/lib.rs")==b"")
+        require(native(branch,req)==dict(published,created=False))
+        stage=["stage-check-cargo-transitive-pair","weekly",base,tree,commit]
+        restore=["restore-cargo-transitive-pair","weekly",base,tree,commit]
+        report=native(stage,req)
+        require(report==dict(files=2,revision=base,tree=tree,commit=commit,publication_authorized=False))
+        native(["withdraw-local",base,tree,commit])
+        native(stage,req,hold=b"renovo: reviewed local candidate mismatch\n")
+        require(native(restore,req)==dict(restored=True,commit=commit))
+        require(native(stage,req)==report)
+        require(git("rev-parse","HEAD").decode().strip()==base and git("status","--porcelain")==status and git("write-tree")==index)
+        if cargo is not None:
+            require(replay(cargo,rustc,candidate=actual)==source)
+        # Additional committed source configuration is outside this finite
+        # standalone mode, independent of the unchanged ordinary graph route.
+        (project/".cargo").mkdir()
+        (project/".cargo/config.toml").write_text("[net]\noffline = true\n")
+        git("add",".cargo");git("commit","-qm","configuration control")
+        hidden=git("rev-parse","HEAD").decode().strip()
+        hidden_req=dict(req,revision=hidden)
+        require(native(["verify-cargo-transitive-pair","weekly",hidden],hidden_req)==expected)
+        native(["branch-cargo-transitive-pair","weekly",hidden],hidden_req,hold=b"renovo: Cargo transitive publication failed\n")
+        return dict(object_format=object_format,actual_branch_frozen=cargo is not None, native_exact=True,
+                    changed_paths=sorted(actual), unchanged_committed=True, dirty_index_preserved=True,
+                    local_branch=True,retry=True,reviewed_stage_checks=2,withdrawn_hold=True,
+                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls),publication_authorized=False,
+                    tree=tree,commit=commit)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary",type=Path,required=True)
+    mode=parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--cargo",type=Path)
+    mode.add_argument("--fixed-capture-only",action="store_true")
+    parser.add_argument("--rustc",type=Path)
+    parser.add_argument("--object-format",choices=("sha1","sha256"),default="sha1")
+    args=parser.parse_args()
+    require(bool(args.cargo)==bool(args.rustc))
+    raw=FIXTURE.read_bytes()
+    require(hashlib.sha256(raw).hexdigest()=="46145a0e564022fb0a7ed4c35d8507097152fe3d02414613f9811244a0285356")
+    print(json.dumps(native_capture(args.binary.resolve(strict=True),load(raw),args.object_format,
+        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None),sort_keys=True))
+
+
+if __name__=="__main__":
+    main()

@@ -60,7 +60,7 @@ def receipt(vendor, name, version, deps):
                 crate_base64=base64.b64encode(blob).decode("ascii"))
 
 
-def replay(cargo, rustc):
+def replay(cargo, rustc, candidate=None):
     require(sha(cargo.read_bytes()) == CARGO_SHA and sha(rustc.read_bytes()) == RUSTC_SHA)
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-") as temp:
         root = Path(temp)
@@ -141,6 +141,13 @@ def replay(cargo, rustc):
         require(run("update", "--offline", "-p", TOP, "--precise", NEW).returncode == 0)
         repeated = observe(NEW)
         require(repeated == new and manifest_file.read_text() == after)
+        if candidate is not None:
+            # Use exact bytes from the independently created disposable Git
+            # candidate, not a newly rendered approximation.
+            require(candidate == {"Cargo.toml": after, "Cargo.lock": new["lock"]})
+            manifest_file.write_text(candidate["Cargo.toml"])
+            lock.write_text(candidate["Cargo.lock"])
+            require(observe(NEW) == new and manifest_file.read_text() == after)
         # Existing separate fixture covers lock-only and exact pin semantics. This
         # source is a manifest+lock ordinary transaction with preserved topology.
         return dict(schema=1, cargo_sha256=CARGO_SHA, rustc_sha256=RUSTC_SHA,
