@@ -21,6 +21,9 @@ const ADVANCED_METADATA_SHA: &str =
 const ADVANCED_PREVIOUS_DATA: &str = include_str!("original_dashboard_advanced_previous_data.json");
 const ADVANCED_PREVIOUS_SHA: &str =
     "33fc2325c215ff64e3db1f80427969dd4834e243258b1f921fd2420155fb3518";
+const COMBINED_PREVIOUS_DATA: &str = include_str!("original_dashboard_combined_previous_data.json");
+const COMBINED_PREVIOUS_SHA: &str =
+    "eac787e633c857b7189bd21b9080f465260e4b2fc265a38767d0470201cd49b6";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +36,8 @@ pub(super) struct Observation {
     ordinary_repo_problems_absent: bool,
     ordinary_config_migration_absent: bool,
     branches: Vec<BranchResult>,
+    #[serde(default)]
+    include_original_extensions: bool,
     #[serde(default)]
     refresh: Option<RefreshObservation>,
 }
@@ -90,6 +95,46 @@ struct AdvancedPrevious {
     scenario: String,
     source_observation_sha256: String,
     branches: Vec<BranchResult>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CombinedPrevious {
+    project: String,
+    scenario: String,
+    source_observation_sha256: String,
+    known: Vec<String>,
+    branches: Vec<BranchResult>,
+}
+
+fn combined_previous(point: &Point) -> Option<&'static CombinedPrevious> {
+    static TABLE: OnceLock<Result<Vec<CombinedPrevious>, &'static str>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        if format!("{:x}", Sha256::digest(COMBINED_PREVIOUS_DATA.as_bytes()))
+            != COMBINED_PREVIOUS_SHA
+        {
+            return Err("invalid fixed combined dashboard roster");
+        }
+        let entries: Vec<CombinedPrevious> = serde_json::from_str(COMBINED_PREVIOUS_DATA)
+            .map_err(|_| "invalid fixed combined dashboard roster")?;
+        if entries.len() != 6
+            || entries.iter().map(|p| p.branches.len()).sum::<usize>() != 79
+            || entries.iter().map(|p| p.known.len()).sum::<usize>() != 69
+        {
+            return Err("invalid fixed combined dashboard roster");
+        }
+        Ok(entries)
+    });
+    let mut matches = table.as_ref().ok()?.iter().filter(|entry| {
+        entry.project == point.project
+            && entry.scenario == point.scenario
+            && entry.source_observation_sha256 == point.source_observation_sha256
+    });
+    let entry = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    Some(entry)
 }
 
 fn advanced_previous_matches(point: &Point, previous: &[BranchResult]) -> bool {
@@ -689,6 +734,7 @@ fn advanced_roster_matches(
     roster: &[Observed<'_>],
     items: &[Item],
     checked: Option<&Reviewed>,
+    combined: Option<&CombinedPrevious>,
 ) -> bool {
     let Some(checked) = checked else {
         return false;
@@ -709,6 +755,23 @@ fn advanced_roster_matches(
         return false;
     }
     let mut represented = 0;
+    if let Some(scope) = combined {
+        if scope.branches.len() != roster.len()
+            || scope.known.len() + summary.unrepresented_source_branches.len() != roster.len()
+            || scope
+                .branches
+                .iter()
+                .zip(roster)
+                .any(|(previous, (branch, row))| {
+                    let known = scope.known.contains(&branch.source_branch);
+                    previous.source_branch != branch.source_branch
+                        || known != checked.represents_source_name(&branch.source_branch)
+                        || (!known && previous != *row)
+                })
+        {
+            return false;
+        }
+    }
     for (branch, row) in roster {
         if !checked.represents_source_name(&branch.source_branch) {
             continue;
@@ -764,7 +827,7 @@ fn advanced_roster_matches(
             return false;
         }
     }
-    represented == summary.represented_app_groups
+    represented == combined.map_or(summary.represented_app_groups, |scope| scope.known.len())
 }
 
 pub(super) fn review(
@@ -814,7 +877,17 @@ pub(super) fn review(
     {
         return result(Some(point), "ordinary_roster_incomplete", None);
     }
-    if advanced && !advanced_roster_matches(point, &roster, items, checked) {
+    let combined = if input.include_original_extensions {
+        let Some(scope) = combined_previous(point) else {
+            return result(Some(point), "ordinary_source_action_unobserved", None);
+        };
+        Some(scope)
+    } else {
+        None
+    };
+    if (advanced || combined.is_some())
+        && !advanced_roster_matches(point, &roster, items, checked, combined)
+    {
         return result(Some(point), "ordinary_source_action_unobserved", None);
     }
     // Only the exact prior source-closed review may establish the closed
@@ -864,8 +937,11 @@ pub(super) fn review(
                             })
                     })
             });
-        let previous_source_verified =
-            !advanced || advanced_previous_matches(point, &refresh.previous_branches);
+        let previous_source_verified = if let Some(scope) = combined {
+            scope.branches == refresh.previous_branches
+        } else {
+            !advanced || advanced_previous_matches(point, &refresh.previous_branches)
+        };
         review.refresh = Some(if previous_complete && previous_source_verified {
             original_dashboard_refresh::review(
                 &body,
