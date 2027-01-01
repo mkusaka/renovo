@@ -1012,4 +1012,23 @@ python3 -B scripts/npm_packument_source.py --reference-root "$REFERENCE" --node 
   --aliases --verify fixtures/npm-packument-aliases.reference.json
 ```
 
-Local npm alias reference verification is pending.
+The pinned source replay on 2027-01-01 recorded 15 aliases and one direct
+declaration in [the alias fixture](../fixtures/npm-packument-aliases.reference.json)
+(SHA-256 `b5428e261fcba7ef0b1a5cda6f324e8e63d7e5d98e9b164e0b4d6c1b8960c36e`).
+Across the two forms of the same historical pages it made 64 in-memory
+lookups. The first scans produced 11 version edits in eight files and
+three intermediate buffers. All twelve fresh scans had no ready edit.
+Two still reported a pending `@types/helmet` 0.0.35: the mixed manifest
+and the instant before the age boundary. The next second allowed the
+0.0.34 to 0.0.35 edit.
+
+For `"promise": "npm:q@1.4.0"`, matching either the local name
+`promise` or the package name `q` in the corresponding rule applied
+`<1.4.1` and left the literal unchanged. Crossing the two names did not
+apply the rule: the source emitted `"promise": "npm:q@1.4.1"`.
+An above-latest `npm:q@2.0.0` advanced to `npm:q@2.0.3`. The three-owner
+case advanced all three sections, including the deprecated current
+`npm:coffeelint@1.15.1`. The seven prior source profiles regenerated
+byte-for-byte (69 manifests, 88 edits and 488 in-memory lookups).
+
+Local npm alias native verification is pending.
