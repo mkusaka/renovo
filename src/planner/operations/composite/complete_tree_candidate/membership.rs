@@ -21,6 +21,12 @@ pub(in crate::planner::operations::composite) struct Branch {
     merge_authorized: bool,
     executable: bool,
 }
+impl Branch {
+    pub(in crate::planner::operations::composite) fn source_pending(&self) -> bool {
+        self.pending
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(super) struct Drop {
     branch: String,

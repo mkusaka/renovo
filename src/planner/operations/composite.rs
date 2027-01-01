@@ -18,6 +18,7 @@ pub mod metadata_stage;
 pub mod ordinary_source_branch;
 mod original_branch_presentation;
 pub mod original_historical_range;
+pub(crate) mod original_internal_checks;
 pub mod original_pi_node24;
 pub mod original_tree_pins;
 pub mod original_whole_lifecycle;
