@@ -4034,3 +4034,92 @@ fn frozen_original_combined_dashboard_ordinary_selection_and_branch_capacity() {
     assert!(branch_limited > 0 && selected > 0);
     assert_eq!(array(&dashboard).len(), 4);
 }
+
+#[test]
+fn frozen_original_combined_ordinary_current_and_previous_memberships() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let heads: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let mut totals = (0, 0, 0);
+    let signature = |row: &Value| {
+        let mut raw: Vec<_> = array(&row["group"]["updates"])
+            .iter()
+            .map(|u| serde_json::to_string(u).unwrap())
+            .collect();
+        raw.sort_unstable();
+        raw
+    };
+    for project in [ESLINT, PI] {
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let prior = array(&cases)
+            .iter()
+            .find(|r| r["project"] == project && r["scenario"] == "all_ready")
+            .unwrap();
+        let current = array(&cases)
+            .iter()
+            .find(|r| r["project"] == project && r["scenario"] == "mixed_age")
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == "mixed_age")
+            .unwrap();
+        let head = &heads["heads"][project];
+        let open:Vec<_>=array(&prior["roster"]).iter().enumerate().map(|(i,r)|json!({"number":i+1,"group":r["group"],"head":head,"bot_owned":true,"manually_edited":false})).collect();
+        let desired: Vec<_> = array(&current["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!(open));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        let got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(array(&got["decisions"]).len(), desired.len());
+        assert_eq!(got["dashboard_update"], Value::Null);
+        assert_eq!(
+            got["source_internal_checks_summary"]["unrepresented_source_branches"],
+            current["unsupported"]
+        );
+        for row in array(&current["roster"]) {
+            let old = array(&prior["roster"])
+                .iter()
+                .find(|r| r["name"] == row["name"])
+                .unwrap();
+            let item = array(&got["decisions"])
+                .iter()
+                .find(|r| r["group"] == row["name"])
+                .unwrap();
+            assert_eq!(item["expected_head"], *head);
+            let action = if row["pending"] == true {
+                totals.0 += 1;
+                "hold_checks"
+            } else if signature(row) != signature(old) {
+                totals.1 += 1;
+                "update"
+            } else {
+                totals.2 += 1;
+                "unchanged"
+            };
+            assert_eq!(item["action"], action);
+        }
+    }
+    assert_eq!(totals, (12, 10, 11));
+}
