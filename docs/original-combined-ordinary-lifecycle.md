@@ -1,6 +1,6 @@
 # Aggregate original fixed ordinary lifecycle source scopes
 
-Source-only verification prepared; actual ordinary source helper 69/69
+Completed fixed ordinary source/native aggregate verification; actual ordinary source helper 69/69
 passed (57 ready/12 pending, existing/create, rc0); no new production behavior. The separately
 verified 8 ordinary lanes are jointly constructed in the same request
 (app baseline and all seven independent opt-ins). Independently reconstructed
@@ -28,4 +28,20 @@ source order for each none-ledger; report canonical order independently.
 Existing capacity, pending, trusted merge intersection, and separate scope
 summary are reused. Full source dashboard unavailable. No tool, workflow,
 registry, runtime, worker, real SCM, or other external operation.
-Native comparison pending explicit gate.
+Independent native comparison 16 snapshots / 210 intent rows matched exactly,
+including 72 create, 38 pending hold, and 100 quota hold, plus six automatic
+vs explicit source priority reports identical. All 10/13 unsupported records
+remained exact, no full artifact or dashboard inference, no production change.
+
+## Native verification
+
+Evidence/test commit c050c6eb59d0e5fb7c66ca787c18f8e1dc019b08ab6d0192fe47fcb15ef8d846.
+Production unchanged from parent 2d3b0651. Full ordinary original_complete_tree
+48/48 passed (18 slow, zero skipped); strict all-features lib/bin/test Clippy
+-D warnings and debug build passed. Independent CLI aggregate comparison 16
+ledgers / 210 rows and six explicit vs automatic source order comparisons all
+passed. Immutable binary archive
+/dev/shm/renovo-c-combined-ordinary-verified.2WvzPe9s/renovo.gz
+14,469,232 bytes, SHA256 315cbc8f0e1e0a432e0928f9044784bef85c7f34354d5009a0bf1da6c74a9d76;
+restored SHA256 6365aca2214ade79984a46f38bd82d399026eb1dc2d317bc73ca0211bc540af3
+and byte cmp pass. Dedicated stopped compiler output 631.6 MiB reclaimed.
