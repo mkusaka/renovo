@@ -224,6 +224,8 @@ def render(root=ROOT):
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager in ("pip_requirements", "pep621", "pipenv"):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
+        if manager == "npm":
+            manifest += "; [supplied npm packuments for one/two exact direct pins, latest, deprecation and age](npm-packument.md)"
         if manager == "asdf":
             manifest += "; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md)"
         if manager == "github-actions":
@@ -264,6 +266,8 @@ def render(root=ROOT):
             page = "[reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held"
         if source == "github-releases":
             page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) and [three-tool asdf input](asdf-mixed-releases.md), [all singles and pairs](asdf-release-subsets.md)"
+        if source == "npm":
+            page += "; [supplied packument latest, deprecation and upload metadata, one/two exact direct pins](npm-packument.md); general/live/lock held"
         if source == "pypi":
             page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held"
         if source == "node-version":
