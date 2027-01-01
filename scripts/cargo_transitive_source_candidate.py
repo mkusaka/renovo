@@ -1,0 +1,167 @@
+"""Fixed ordinary offline Cargo direct+transitive lock update; metadata only."""
+import argparse
+import base64
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import tomllib
+
+from cargo_lock_only_caret_reference import CARGO_SHA, RUSTC_SHA
+from compare import require
+
+TOP, LEAF, KEEP = "fixture-parent", "fixture-child", "fixture-keep"
+OLD, NEW = "1.0.0", "1.1.0"
+ROOT = "fixture-root"
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
+PACKAGES = {
+    (TOP, OLD): {LEAF: "=" + OLD},
+    (TOP, NEW): {LEAF: "=" + NEW},
+    (LEAF, OLD): {},
+    (LEAF, NEW): {},
+    (KEEP, OLD): {},
+}
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def manifest(name, version, deps):
+    return (f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2021"\n'
+            + ("\n[dependencies]\n" + "".join(f'{key} = "{value}"\n' for key, value in sorted(deps.items())) if deps else ""))
+
+
+def receipt(vendor, name, version, deps):
+    stem = f"{name}-{version}"
+    files = {"Cargo.toml": manifest(name, version, deps).encode(), "src/lib.rs": b""}
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for rel, data in files.items():
+            item = tarfile.TarInfo(stem + "/" + rel)
+            item.size = len(data)
+            archive.addfile(item, io.BytesIO(data))
+            path = vendor / item.name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    compressed = io.BytesIO()
+    with gzip.GzipFile(fileobj=compressed, mode="wb", filename="", mtime=0) as stream:
+        stream.write(raw.getvalue())
+    blob = compressed.getvalue()
+    checksum = sha(blob)
+    (vendor / stem / ".cargo-checksum.json").write_text(json.dumps(
+        dict(package=checksum, files={rel: sha(body) for rel, body in files.items()})))
+    return dict(name=name, version=version, checksum=checksum, deps=deps,
+                crate_base64=base64.b64encode(blob).decode("ascii"))
+
+
+def replay(cargo, rustc):
+    require(sha(cargo.read_bytes()) == CARGO_SHA and sha(rustc.read_bytes()) == RUSTC_SHA)
+    with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-") as temp:
+        root = Path(temp)
+        project, vendor, home, cargo_home, target = (root / name for name in
+            ("project", "vendor", "home", "cargo-home", "target"))
+        for path in (project, vendor, home, cargo_home, target):
+            path.mkdir()
+        (project / "src").mkdir()
+        (project / "src/lib.rs").write_bytes(b"")
+        (project / ".cargo").mkdir()
+        (project / ".cargo/config.toml").write_text(
+            '[source.crates-io]\nreplace-with = "fixture"\n[source.fixture]\ndirectory = ' + json.dumps(str(vendor)) + "\n")
+        env = dict(HOME=str(home), PATH=str(cargo.parent) + ":/usr/bin:/bin", RUSTC=str(rustc),
+                   CARGO_HOME=str(cargo_home), CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE="true",
+                   GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        # Same existing ordinary fixed source profile; any unavailable preflight stops.
+        preflight = subprocess.run(["/usr/bin/unshare", "-Urn", "--", "/usr/bin/python3", "-I", "-c",
+            "import os;from pathlib import Path;assert os.readlink('/proc/self/ns/net')!=os.environ['HOST_NET'];"
+            "assert [x.split(':')[0].strip() for x in Path('/proc/net/dev').read_text().splitlines()[2:] if ':' in x]==['lo'];"
+            "assert len(Path('/proc/net/route').read_text().splitlines())<=1"], cwd=project,
+            env={"HOST_NET": os.readlink("/proc/self/ns/net")}, capture_output=True, timeout=10)
+        require(preflight.returncode == 0)
+
+        def run(*args):
+            return subprocess.run(["/usr/bin/unshare", "-Urn", "--", str(cargo), *args], cwd=project,
+                                  env=env, input=b"", capture_output=True, timeout=25)
+
+        version = run("--version")
+        require(version.returncode == 0 and version.stdout.startswith(b"cargo 1.101.0 "))
+        manifest_file, lock = project / "Cargo.toml", project / "Cargo.lock"
+        before = manifest(ROOT, "0.1.0", {TOP: OLD, KEEP: "=" + OLD})
+        after = manifest(ROOT, "0.1.0", {TOP: NEW, KEEP: "=" + OLD})
+        receipts = {(name, ver): receipt(vendor, name, ver, deps)
+                    for (name, ver), deps in PACKAGES.items() if ver == OLD}
+
+        def observe(selected):
+            raw = lock.read_bytes()
+            result = run("metadata", "--offline", "--locked", "--format-version", "1")
+            require(result.returncode == 0 and lock.read_bytes() == raw)
+            metadata = json.loads(result.stdout)
+            packages = {row["id"]: row for row in metadata["packages"]}
+            require(len(packages) == len(metadata["packages"]) == 4)
+            require({(row["name"], row["version"]) for row in packages.values()} ==
+                    {(ROOT, "0.1.0"), (TOP, selected), (LEAF, selected), (KEEP, OLD)})
+            resolve = metadata["resolve"]
+            require(resolve["root"] in packages and packages[resolve["root"]]["name"] == ROOT)
+            edges = {packages[node["id"]]["name"]: sorted(packages[dep]["name"] for dep in node["dependencies"])
+                     for node in resolve["nodes"]}
+            require(len(resolve["nodes"]) == 4 and edges == {ROOT: sorted((TOP, KEEP)), TOP: [LEAF], LEAF: [], KEEP: []})
+            parsed = tomllib.loads(raw.decode("utf-8"))
+            rows = parsed["package"]
+            require(parsed["version"] == 4 and len(rows) == 4)
+            require({(row["name"], row["version"]) for row in rows} ==
+                    {(ROOT, "0.1.0"), (TOP, selected), (LEAF, selected), (KEEP, OLD)})
+            for row in rows:
+                name, ver = row["name"], row["version"]
+                require(row.get("dependencies", []) == edges[name])
+                if name == ROOT:
+                    require("source" not in row and "checksum" not in row)
+                else:
+                    require(row["source"] == REGISTRY and row["checksum"] == receipts[(name, ver)]["checksum"])
+            require(str(root).encode() not in raw)
+            return dict(lock=raw.decode("utf-8"), nodes=sorted((row["name"], row["version"]) for row in packages.values()), edges=edges)
+
+        manifest_file.write_text(before)
+        require(run("generate-lockfile", "--offline").returncode == 0)
+        old = observe(OLD)
+        for (name, ver), deps in PACKAGES.items():
+            if ver == NEW:
+                receipts[(name, ver)] = receipt(vendor, name, ver, deps)
+        manifest_file.write_text(after)
+        stale = run("metadata", "--offline", "--locked", "--format-version", "1")
+        require(stale.returncode != 0 and lock.read_text() == old["lock"] and manifest_file.read_text() == after)
+        update = run("update", "--offline", "-p", TOP, "--precise", NEW)
+        require(update.returncode == 0 and manifest_file.read_text() == after)
+        new = observe(NEW)
+        require(old["lock"] != new["lock"] and old["edges"] == new["edges"])
+        require(run("update", "--offline", "-p", TOP, "--precise", NEW).returncode == 0)
+        repeated = observe(NEW)
+        require(repeated == new and manifest_file.read_text() == after)
+        # Existing separate fixture covers lock-only and exact pin semantics. This
+        # source is a manifest+lock ordinary transaction with preserved topology.
+        return dict(schema=1, cargo_sha256=CARGO_SHA, rustc_sha256=RUSTC_SHA,
+                    cargo_version="1.101.0", network_namespace=True, builds=0, registry_requests=0,
+                    before=dict(manifest=before, **old), after=dict(manifest=after, **new),
+                    recorded_receipts=list(receipts.values()), unchanged_keep=True, unchanged_graph_topology=True,
+                    stale_locked_hold=1, old_new_locked=2, repeat_byte_noop=1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cargo", type=Path, required=True)
+    parser.add_argument("--rustc", type=Path, required=True)
+    parser.add_argument("--capture", type=Path, required=True)
+    args = parser.parse_args()
+    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True))
+    with args.capture.open("x", encoding="utf-8") as handle:
+        json.dump(result, handle, sort_keys=True, indent=2)
+        handle.write("\n")
+    print(json.dumps({k: v for k, v in result.items() if k not in ("before", "after", "recorded_receipts")}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
