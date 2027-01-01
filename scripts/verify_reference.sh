@@ -222,6 +222,8 @@ compare_stage scripts/pip_hash_set_oracle.py --root "$work" --binary "$binary" -
 # Frozen independent SDK capture only; no SDK provisioning or registry access.
 compare_stage scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format sha1
 compare_stage scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format sha256
+compare_stage scripts/nuget_cpm_shared_native_candidate.py --binary "$binary" --object-format sha1
+compare_stage scripts/nuget_cpm_shared_native_candidate.py --binary "$binary" --object-format sha256
 compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary" --reviewed-local
 # Optional exact independently pinned Yarn standalone/Classic runtime gate.
 # No implicit network fetch or relaxed kernel isolation: all three trusted
