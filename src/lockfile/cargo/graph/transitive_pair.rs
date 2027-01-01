@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+pub mod grouped;
 
 type Files = BTreeMap<String, String>;
 const BAD: &str = "invalid or unsupported Cargo transitive pair";
@@ -108,8 +109,18 @@ fn render_lock(
     child: &Receipt,
     keep: &Receipt,
 ) -> Option<String> {
+    render_lock_parents(root, root_version, &[parent], child, keep)
+}
+
+fn render_lock_parents(
+    root: &str,
+    root_version: &str,
+    parents: &[&Receipt],
+    child: &Receipt,
+    keep: &Receipt,
+) -> Option<String> {
     let mut entries = BTreeMap::new();
-    for row in [parent, child, keep] {
+    for row in parents.iter().copied().chain([child, keep]) {
         if entries.insert(row.name.as_str(), Some(row)).is_some() {
             return None;
         }
@@ -128,7 +139,11 @@ fn render_lock(
             ),
             None => (
                 root_version,
-                BTreeSet::from([parent.name.as_str(), keep.name.as_str()]),
+                parents
+                    .iter()
+                    .map(|parent| parent.name.as_str())
+                    .chain([keep.name.as_str()])
+                    .collect(),
             ),
         };
         write!(
@@ -153,6 +168,37 @@ fn render_lock(
         }
     }
     Some(out)
+}
+
+type Catalog<'a> = BTreeMap<(&'a str, &'a str), &'a Receipt>;
+
+fn checked_catalog<'a>(trusted: &'a [Receipt], root: &str) -> Option<Catalog<'a>> {
+    let mut catalog = BTreeMap::new();
+    let mut archives = BTreeSet::new();
+    let mut budget = 12 * 1024 * 1024usize;
+    for receipt in trusted {
+        budget = budget.checked_sub(receipt.crate_base64.len())?;
+        if !valid_name(&receipt.name)
+            || stable(&receipt.version).is_none()
+            || receipt.name == root
+            || !checksum(&receipt.checksum)
+            || !archives.insert(receipt.checksum.as_str())
+            || !receipt.source_complete
+            || receipt.yanked
+            || receipt.deps.len() > 1
+            || !crate::lockfile::graph::archive_sha256(
+                &receipt.crate_base64,
+                &[0x1f, 0x8b, 8],
+                &receipt.checksum,
+            )
+            || catalog
+                .insert((receipt.name.as_str(), receipt.version.as_str()), receipt)
+                .is_some()
+        {
+            return None;
+        }
+    }
+    Some(catalog)
 }
 
 fn check(req: Request, scope: Scope) -> Option<Proposal> {
@@ -210,31 +256,7 @@ fn check(req: Request, scope: Scope) -> Option<Proposal> {
     if render_manifest(root, root_version, &direct)? != *raw {
         return None;
     }
-    let mut catalog = BTreeMap::new();
-    let mut archives = BTreeSet::new();
-    let mut budget = 12 * 1024 * 1024usize;
-    for receipt in &req.trusted {
-        budget = budget.checked_sub(receipt.crate_base64.len())?;
-        if !valid_name(&receipt.name)
-            || stable(&receipt.version).is_none()
-            || receipt.name == root
-            || !checksum(&receipt.checksum)
-            || !archives.insert(receipt.checksum.as_str())
-            || !receipt.source_complete
-            || receipt.yanked
-            || receipt.deps.len() > 1
-            || !crate::lockfile::graph::archive_sha256(
-                &receipt.crate_base64,
-                &[0x1f, 0x8b, 8],
-                &receipt.checksum,
-            )
-            || catalog
-                .insert((receipt.name.as_str(), receipt.version.as_str()), receipt)
-                .is_some()
-        {
-            return None;
-        }
-    }
+    let mut catalog = checked_catalog(&req.trusted, root)?;
     let old_parent = catalog.remove(&(dep.name.as_str(), dep.current.as_str()))?;
     let new_parent = catalog.remove(&(dep.name.as_str(), update.next.as_str()))?;
     let keep = catalog.remove(&(keep_name, keep_version))?;
