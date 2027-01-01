@@ -66,8 +66,9 @@ const getReleases=ds.getReleases.bind(ds);
 const rows=[];
 let pages=0;
 async function lookup(c,content){
-  memory.reset();
-  memory.set(buildCacheKey(manager,actionsLockFile),Promise.resolve({type:'missing'}));
+  memory.init();
+  const key=buildCacheKey(manager,actionsLockFile), missing=Promise.resolve({type:'missing'});
+  memory.set(key,missing);
   const {packageName,nodes,config}=c;
   const requests=[],releases=[];
   // Exercise the original fetcher, adapter, extraction and version selection.
@@ -90,7 +91,8 @@ async function lookup(c,content){
     return r;
   };
   const extracted=await extractPackageFile(content,packageFile,{});
-  if(extracted?.deps?.length!==2||extracted.deps.some(d=>d.skipReason||d.enabled===false))
+  if(memory.get(key)!==missing||extracted?.deps?.length!==2||
+     extracted.deps.some(d=>d.skipReason||d.enabled===false))
     throw Error('expected action and input');
   for(const dep of extracted.deps) normalizeDepNames(dep);
   const [tag,input]=extracted.deps;
