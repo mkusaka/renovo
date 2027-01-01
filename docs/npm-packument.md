@@ -891,4 +891,32 @@ This is a comparison of independent source lookups and buffers. A
 snapshot's file order is the comparison order, not an assertion about
 Renovate's branch sequencing.
 
+The offline plan and patch input still takes one `npm_packuments`
+entry per registry name, not per file. Each independent package.json
+must have a covered npm declaration. Use exact stable pins in separate
+direct, development or optional maps. Repeating a name across files is
+supported; repeating it inside one file is not. The unlocked range
+profile remains limited to a single root file. Do not mix workspaces,
+locks, registry configuration or Deno import maps into this input.
+
+When a name has different pins, the planner retains its latest tag and
+deprecation flags alongside a single dated release list. It checks
+eligibility against the current version in each file before ranking
+the release. This avoids materializing a catalog per declaration and
+avoids applying an older line's cap to a newer one.
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from npm_packument_native import independent_request, reference
+data = reference(multi=True)
+members = [(case, row) for case, row in zip(data["cases"], data["observed"]["rows"])
+           if case["snapshot"] == "two-lines"]
+print(json.dumps(independent_request(data, members, packages=data["packuments"])))
+PY
+
+python3 -B scripts/npm_packument_native.py --multi \
+  --reference-root "$REFERENCE" --binary "$RENOVO" --legacy-binary "$PREVIOUS"
+```
+
 Independent npm native verification is pending.

@@ -9,6 +9,7 @@ use renovo::{planner, providers, snapshot::Input};
 use semver::Version;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
 const SOURCE: &[u8] = include_bytes!("../fixtures/npm-packument.reference.json");
 const PATH: &str = "package.json";
@@ -16,7 +17,11 @@ const DENO: &str = "deno.json";
 
 fn request(data: &Value, case: &Value) -> Value {
     let manifest: Value = serde_json::from_str(case["manifest"].as_str().unwrap()).unwrap();
-    let path = data["package_file"].as_str().unwrap();
+    let path = case
+        .get("packageFile")
+        .unwrap_or(&data["package_file"])
+        .as_str()
+        .unwrap();
     let mut supplied = json!({});
     let mut add = |name: &str| {
         supplied[format!("npm:{name}")] = json!({
@@ -31,7 +36,7 @@ fn request(data: &Value, case: &Value) -> Value {
             add(spec.rsplit_once('@').unwrap().0);
         }
     } else {
-        assert_eq!(path, PATH);
+        assert_eq!(path.rsplit('/').next(), Some(PATH));
         for section in ["dependencies", "devDependencies", "optionalDependencies"] {
             if let Some(dependencies) = manifest[section].as_object() {
                 for name in dependencies.keys() {
@@ -533,4 +538,145 @@ fn deno_age_and_import_policies_apply_to_the_supplied_archive() {
     config["packageRules"] = json!([{"matchDepTypes":["imports"], "enabled":false}]);
     q["config"] = config.to_string().into();
     check(&q, later, &[]);
+}
+
+fn multi_data() -> Value {
+    projected_data(
+        include_bytes!("../fixtures/npm-packument-multi.reference.json"),
+        "089eaaf7586881a3d0757d12f9c30bc05a7efe28aedc79eb6b077ad1218a07cb",
+        4,
+        96,
+        3,
+        163,
+    )
+}
+
+fn independent_request(data: &Value, snapshot: &Value) -> Value {
+    let mut files = snapshot["files"].as_array().unwrap().iter().map(|label| {
+        let case = data["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["label"] == *label)
+            .unwrap();
+        request(data, case)
+    });
+    let mut q = files.next().unwrap();
+    for file in files {
+        assert_eq!(q["config"], file["config"]);
+        assert_eq!(q["time"], file["time"]);
+        for field in ["files", "npm_packuments"] {
+            for (key, value) in file[field].as_object().unwrap() {
+                if let Some(existing) = q[field].get(key) {
+                    assert_eq!(existing, value);
+                } else {
+                    q[field][key] = value.clone();
+                }
+            }
+        }
+    }
+    q
+}
+
+fn independent_check(q: &Value, owners: usize, remaining: &[(&Value, &Value)]) {
+    let plan = success(&["plan"], q);
+    assert_eq!(plan["dependencies"], owners);
+    assert_eq!(plan["warnings"], json!([]));
+    if remaining.is_empty() {
+        assert_eq!(plan["groups"], json!([]));
+        return;
+    }
+    let [group] = plan["groups"].as_array().unwrap().as_slice() else {
+        panic!("expected one npm group: {plan}");
+    };
+    let mut patch = json!({});
+    let mut jobs = BTreeMap::<_, BTreeMap<_, _>>::new();
+    for (row, edit) in remaining {
+        let index = edit["depIndex"].as_u64().unwrap() as usize;
+        let dep = &row["first"][index];
+        let path = dep["packageFile"].as_str().unwrap();
+        let workspace = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
+        let name = dep["packageName"].as_str().unwrap();
+        let updates = jobs.entry(workspace).or_default();
+        assert!(
+            updates
+                .insert(
+                    name,
+                    json!({
+                        "dep":{"manager":"npm", "datasource":"npm", "file":path,
+                               "name":name, "current":dep["currentValue"]},
+                        "next":row["replan"][index]["currentValue"],
+                    })
+                )
+                .is_none()
+        );
+        patch[path] = row["after"].clone();
+    }
+    let expected: Vec<_> = jobs
+        .into_iter()
+        .map(|(workspace, updates)| {
+            json!({"manager":"npm","workspace":workspace,
+            "updates":updates.into_values().collect::<Vec<_>>()})
+        })
+        .collect();
+    assert_eq!(group["jobs"], json!(expected));
+    let mut changed: Vec<_> = patch.as_object().unwrap().keys().collect();
+    changed.sort_unstable();
+    assert_eq!(group["checked_files"], json!(changed));
+    assert_eq!(
+        success(&["patch", group["name"].as_str().unwrap()], q),
+        patch
+    );
+}
+
+#[test]
+fn independent_files_resolve_the_same_name_per_current_at_every_edit_prefix() {
+    let data = multi_data();
+    let mut edit_counts = Vec::new();
+    let mut pin_count = 0;
+    for snapshot in data["snapshots"].as_array().unwrap() {
+        let mut q = independent_request(&data, snapshot);
+        let mut edits = Vec::new();
+        let mut owners = 0;
+        for label in snapshot["files"].as_array().unwrap() {
+            let row = data["observed"]["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["label"] == *label)
+                .unwrap();
+            owners += row["first"].as_array().unwrap().len();
+            edits.extend(
+                row["edits"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|edit| (row, edit)),
+            );
+        }
+        for (i, (row, edit)) in edits.iter().enumerate() {
+            independent_check(&q, owners, &edits[i..]);
+            let path = row["first"][0]["packageFile"].as_str().unwrap();
+            q["files"][path] = edit["after"].clone();
+        }
+        independent_check(&q, owners, &[]);
+        pin_count += owners;
+        edit_counts.push(edits.len());
+    }
+    assert_eq!(pin_count, 24);
+    assert_eq!(edit_counts, [2, 2, 1, 2, 2, 2, 3, 4, 0]);
+}
+
+#[test]
+fn disabling_one_manifest_keeps_the_other_owner_of_the_same_name() {
+    let data = multi_data();
+    let mut q = independent_request(&data, &data["snapshots"][0]);
+    assert_eq!(q["npm_packuments"].as_object().unwrap().len(), 1);
+    let mut config: Value = serde_json::from_str(q["config"].as_str().unwrap()).unwrap();
+    config["packageRules"] = json!([{"matchFileNames":["tools/**"],"enabled":false}]);
+    q["config"] = config.to_string().into();
+    let root = &data["observed"]["rows"][0];
+    independent_check(&q, 2, &[(root, &root["edits"][0])]);
+    q["files"][PATH] = root["after"].clone();
+    independent_check(&q, 2, &[]);
 }

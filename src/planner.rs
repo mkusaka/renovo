@@ -656,6 +656,7 @@ pub struct PreparedPlan {
     projected_defaults: bool,
     node_pin_read_only: bool,
     github_prereleases: BTreeMap<String, BTreeSet<String>>,
+    npm_shared: BTreeMap<String, npm_packument::SharedCatalog>,
     node_non_lts: Option<BTreeSet<String>>,
     docker_template: crate::custom::DockerTemplates,
 }
@@ -712,6 +713,7 @@ fn prepared_policy(
         projected_defaults: false,
         node_pin_read_only: false,
         github_prereleases: BTreeMap::new(),
+        npm_shared: BTreeMap::new(),
         node_non_lts: None,
         docker_template: custom.docker(),
     };
@@ -1922,11 +1924,14 @@ fn plan_eligible(
             }
         };
         let mut best = winners::Winners::new();
+        let npm_shared = prepared.npm_shared.get(identity);
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
         if versions.len() >= 32
-            // Name-only maxima cannot see source prerelease or LTS flags.
+            // Name-only maxima cannot see source flags or an owner-specific
+            // npm latest cap. Do not truncate a shared catalog before filtering.
+            && npm_shared.is_none()
             && github_prereleases.is_none()
             && node_non_lts.is_none()
             && projection.is_none()
@@ -1994,6 +1999,9 @@ fn plan_eligible(
                 continue;
             };
             usable = true;
+            if npm_shared.is_some_and(|catalog| !catalog.admits(current, &next)) {
+                continue;
+            }
             if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
                 continue;
             }
