@@ -279,6 +279,41 @@ fn run() -> Result<(), String> {
             )?)
         };
     }
+    if let Some(mode @ ("verify" | "branch" | "stage-check" | "withdraw" | "restore")) =
+        command.and_then(|c| c.strip_suffix("-original-pi-node24"))
+    {
+        use planner::operations::composite::original_pi_node24 as node;
+        let error = "invalid original Pi node version component request";
+        let wanted = match mode {
+            "verify" => 1,
+            "branch" => 2,
+            _ => 4,
+        };
+        if args.len() != wanted {
+            return Err(error.into());
+        }
+        let request = snapshot(io::stdin().lock(), error)?;
+        if mode == "verify" {
+            return output(&node::verify(request)?);
+        }
+        let expected = args[1].to_str().ok_or(error)?;
+        if mode == "branch" {
+            return output(&node::branch(request, expected)?);
+        }
+        let tree = args[2].to_str().ok_or(error)?;
+        let commit = args[3].to_str().ok_or(error)?;
+        return if mode == "stage-check" {
+            output(&node::stage_check(request, expected, tree, commit)?)
+        } else {
+            output(&node::move_reviewed(
+                request,
+                expected,
+                tree,
+                commit,
+                mode == "restore",
+            )?)
+        };
+    }
     if let Some(
         mode @ ("verify-original-tree-pins"
         | "branch-original-tree-pins"

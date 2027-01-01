@@ -485,6 +485,143 @@ fn roster(repo: &Path, revision: &str) -> BTreeMap<String, String> {
         })
         .collect()
 }
+// The archived Node 24 train changes one shared response; reuse the
+// already pinned Pi source, policy and all twelve other response keys.
+fn pi_node24_request() -> (Value, Value) {
+    const RAW: &str = include_str!("support/original_pi_node24_case.json");
+    assert_eq!(
+        sha(RAW.as_bytes()),
+        "861ac4bc88162111fb8205def003ccfb5d2f0c8f24014aaa39a4e87e33cfe8a1"
+    );
+    let fixture: Value = serde_json::from_str(RAW).unwrap();
+    let source = &frozen()["projects"][PI];
+    let case = array(&source["cases"])
+        .iter()
+        .find(|c| c["name"] == "common_currents")
+        .unwrap();
+    let mut candidate = candidate_request(PI, case);
+    let receipt = &fixture["receipt"];
+    for base in [
+        "/extraction/profile/basis/base",
+        "/extraction/workflow/basis/base",
+        "/observed/basis/base",
+        "/trusted/policy/basis/base",
+    ] {
+        *candidate.pointer_mut(base).unwrap() = receipt["source_base"].clone();
+    }
+    let responses = candidate["observed"]["responses"].as_array_mut().unwrap();
+    assert_eq!(responses.len(), 13);
+    let node = responses
+        .iter_mut()
+        .find(|r| r["key"] == fixture["node"]["key"])
+        .unwrap();
+    *node = fixture["node"].clone();
+    let request = json!({"schema":1,"candidate_request":candidate,
+                         "local_base":receipt["local_base"],"source_tree":receipt["source_tree"]});
+    (request, fixture)
+}
+
+#[test]
+fn frozen_original_pi_node24_all_candidates_and_literals() {
+    let (request, fixture) = pi_node24_request();
+    let candidate = serde_json::from_value(request["candidate_request"].clone()).unwrap();
+    let result = serde_json::to_value(complete_tree_artifact::inspect(candidate).unwrap()).unwrap();
+    let expected = &fixture["expected"];
+    let actual = &result["candidates"];
+    check_extraction(
+        &actual["extraction"],
+        &frozen()["projects"][PI]["expected_extraction"],
+    );
+    check_candidates(actual, expected);
+    assert_eq!(
+        actual["observation_sha256"],
+        fixture["receipt"]["source_observation_sha256"]
+    );
+    assert_eq!(
+        actual["trusted_sha256"],
+        fixture["receipt"]["source_trusted_sha256"]
+    );
+    assert_eq!(result["finite_complete_tree_literal_review_complete"], true);
+    assert_eq!(result["all_source_literal_sequences_complete"], false);
+    assert_eq!(result["artifact_complete"], false);
+    assert_eq!(result["executable"], false);
+    want_hash(
+        &rows(
+            &result["source_literal_artifact_witness"],
+            &expected["literal_keys"],
+        ),
+        &expected["literals_sha256"],
+        "entire Pi Node 24 original literal sequence",
+    );
+}
+
+#[test]
+fn frozen_original_pi_node24_one_file_local_lifecycle() {
+    let (request, fixture) = pi_node24_request();
+    let receipt = &fixture["receipt"];
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    fixture_git(repo, PI, receipt);
+    let initial = root_state(repo);
+    let before = roster(repo, &initial.0);
+    assert_eq!(before.len(), 20);
+    let run = |action: &str, args: &[&str]| {
+        invoke(
+            repo,
+            &format!("{action}-original-pi-node24"),
+            args,
+            &request,
+        )
+    };
+    assert_eq!(run("verify", &[]), *receipt);
+    assert_eq!(root_state(repo), initial);
+    let review = text(&receipt["review_sha256"]);
+    let first = run("branch", &[review]);
+    assert_eq!(first["local"]["created"], true);
+    assert_eq!(first["source_branch"], "renovate/node-24.x");
+    for key in [
+        "runtime_verified",
+        "whole_artifact_complete",
+        "remote_stage",
+    ] {
+        assert_eq!(first[key], false);
+    }
+    let commit = text(&first["local"]["commit"]);
+    let target = text(&receipt["target_tree"]);
+    assert_eq!(
+        id(repo, &["rev-parse", &format!("{commit}^{{tree}}")], b""),
+        target
+    );
+    assert_eq!(
+        id(repo, &["rev-parse", &format!("{commit}^")], b""),
+        initial.0
+    );
+    let after = roster(repo, commit);
+    assert!(before.keys().eq(after.keys()));
+    let changed = before
+        .iter()
+        .filter_map(|(k, v)| (after.get(k) != Some(v)).then_some(k.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(changed, [".node-version"]);
+    assert_eq!(
+        git(repo, &["show", &format!("{commit}:.node-version")], b""),
+        b"24.22.3\n"
+    );
+    let args = [review, target, commit];
+    let stage = run("stage-check", &args);
+    assert_eq!(stage["files"], 1);
+    assert_eq!(stage["reviewed_only"], true);
+    assert_eq!(stage["remote_stage"], false);
+    let again = run("branch", &[review]);
+    assert_eq!(again["local"]["created"], false);
+    assert_eq!(again["local"]["commit"], commit);
+    assert_eq!(run("withdraw", &args)["withdrawn"], true);
+    assert_eq!(root_state(repo), initial);
+    assert_eq!(run("restore", &args)["restored"], true);
+    assert_eq!(run("stage-check", &args), stage);
+    assert_eq!(root_state(repo), initial);
+}
+
 fn check_typed_local(project_name: &str) {
     let source = &frozen()["projects"][project_name];
     let receipt = &source["expected_pin_receipt"];

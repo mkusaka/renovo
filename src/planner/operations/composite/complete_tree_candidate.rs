@@ -338,7 +338,7 @@ pub struct Report {
     pub(super) trusted_sha256: String,
     pub(super) extraction: complete_tree_source::Report,
     responses: Vec<ResponseReview>,
-    occurrence_reviews: Vec<OccurrenceReview>,
+    pub(super) occurrence_reviews: Vec<OccurrenceReview>,
     pub(super) flattened: Vec<Proposal>,
     pub(super) branches: Vec<membership::Branch>,
     membership_drops: Vec<membership::Drop>,

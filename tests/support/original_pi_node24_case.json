@@ -1,0 +1,264 @@
+{
+  "expected": {
+    "all_literal_sequences_complete": false,
+    "branch_keys": [
+      "auto",
+      "group",
+      "minimum_group_size",
+      "mode",
+      "name",
+      "node_runtime_constraint",
+      "pending",
+      "platform",
+      "slug"
+    ],
+    "branches": 5,
+    "branches_sha256": "bbebf98f6f400ca552ce98241bea010b683fc08a872c477696632190fc08cdf3",
+    "drops_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "flat_keys": [
+      "bucket",
+      "current_digest",
+      "current_value",
+      "current_version",
+      "datasource",
+      "dep_type",
+      "digest",
+      "file",
+      "lockfile_update",
+      "manager",
+      "name",
+      "new_name",
+      "new_package_name",
+      "pending",
+      "pending_versions",
+      "release",
+      "replace_position",
+      "replace_string",
+      "replacement_name",
+      "replacement_version",
+      "source_automerge",
+      "source_automerge_type",
+      "source_branch_name",
+      "source_group_name",
+      "source_group_slug",
+      "source_is_bump",
+      "source_minimum_group_size",
+      "source_platform_automerge",
+      "source_url",
+      "type",
+      "value"
+    ],
+    "flattened": 8,
+    "flattened_sha256": "684e70256944122de696c7cbb239fa99b6b0ab79c4e5e3c4451127813a194792",
+    "literal_keys": [
+      "actual_registry_verified",
+      "artifact_complete",
+      "branch",
+      "changed_files",
+      "executable",
+      "lock_worker_executed",
+      "source_literal_sequence_complete",
+      "steps"
+    ],
+    "literals_sha256": "2a81276df0683cc8e3240c4fc1c3cb542d11e76e0ce1d09c682b14b8ab61b57d",
+    "member_keys": [
+      "bucket",
+      "current_digest",
+      "current_value",
+      "current_version",
+      "datasource",
+      "dep_type",
+      "digest",
+      "file",
+      "lockfile_update",
+      "manager",
+      "name",
+      "new_name",
+      "new_package_name",
+      "pending",
+      "pending_versions",
+      "release",
+      "replace_position",
+      "replace_string",
+      "replacement_name",
+      "replacement_version",
+      "source_is_bump",
+      "source_url",
+      "type",
+      "value"
+    ],
+    "members": 8,
+    "occurrence_keys": [
+      "manager",
+      "file",
+      "ordinal",
+      "name",
+      "source_current",
+      "source_skip_reason"
+    ],
+    "occurrences_sha256": "a405ee84f1d9cce36426a31b4d687c1d702db035a1f74ae687397f0780866ee6",
+    "responses": 13,
+    "update_keys": [
+      "type",
+      "bucket",
+      "release",
+      "value",
+      "digest",
+      "pending",
+      "pending_versions",
+      "lockfile_update",
+      "source_is_bump",
+      "new_name"
+    ]
+  },
+  "node": {
+    "key": {
+      "datasource": "node-version",
+      "package_name": "node"
+    },
+    "response": {
+      "kind": "releases",
+      "response": {
+        "latest": {
+          "status": "observed_absent"
+        },
+        "observed_at": 1798761590,
+        "raw_releases": [
+          {
+            "deprecated": null,
+            "published": 1797761600,
+            "source_stable": true,
+            "version": "v22.18.0"
+          },
+          {
+            "deprecated": null,
+            "published": 1785715200,
+            "source_stable": true,
+            "version": "v24.19.0"
+          },
+          {
+            "deprecated": null,
+            "published": 1787702400,
+            "source_stable": true,
+            "version": "v24.20.0"
+          },
+          {
+            "deprecated": null,
+            "published": 1788825600,
+            "source_stable": true,
+            "version": "v24.21.0"
+          },
+          {
+            "deprecated": null,
+            "published": 1791936000,
+            "source_stable": true,
+            "version": "v24.22.0"
+          },
+          {
+            "deprecated": null,
+            "published": 1792540800,
+            "source_stable": true,
+            "version": "v24.22.1"
+          },
+          {
+            "deprecated": null,
+            "published": 1793145600,
+            "source_stable": true,
+            "version": "v24.22.2"
+          },
+          {
+            "deprecated": null,
+            "published": 1794355200,
+            "source_stable": true,
+            "version": "v24.22.3"
+          }
+        ],
+        "status": "observed"
+      }
+    },
+    "source": {
+      "status": "observed",
+      "url": "https://github.com/nodejs/node"
+    }
+  },
+  "receipt": {
+    "actual_registry_verified": false,
+    "archive_sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb",
+    "catalog_sha256": "aaa6a993d97f331d98fab7919298fef21eb0d20176c802c08c35f2d2a0f28212",
+    "engine_resolution": "v24.22.3",
+    "exact_release_time_verified": false,
+    "local_base": "4a91672b3b07f620b6cc79bcb78150617f0560d9386833b7337480192ea0e9ec",
+    "local_file_reviewed": true,
+    "new_file_sha256": "584f19ccde29925286e32f566a2aa06c89efb4e2eb2bb2fc9ea5d56e2d190ac4",
+    "new_value": "24.22.3",
+    "old_file_sha256": "7e8a2fa94951112b894a3dbe3d05efef5e9263741fa49125f0a70f40fedab4cc",
+    "old_value": "24.19.0",
+    "remote_stage": false,
+    "review_sha256": "61dde834fb89f41b241525ebca0e930c2c24053e50d1f15fb54917b02d8f8c17",
+    "runtime_verified": false,
+    "schema": 1,
+    "source_base": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+    "source_branch": "renovate/node-24.x",
+    "source_observation_sha256": "7cd7dd6240b6c5ca51bf65f562ab0fa2d4a2f4ca1beff23cff60d3ae15b15252",
+    "source_roster": [
+      {
+        "branch": "renovate/github-actions-non-major-updates",
+        "changed_paths": [],
+        "literal_complete": false,
+        "members": 1,
+        "operational_holds": [
+          "held_registry_digest_and_runtime_unverified",
+          "held_source_literal_edit_failed"
+        ]
+      },
+      {
+        "branch": "renovate/node-24.x",
+        "changed_paths": [
+          ".node-version"
+        ],
+        "literal_complete": true,
+        "members": 1,
+        "operational_holds": [
+          "held_node_runtime_unverified"
+        ]
+      },
+      {
+        "branch": "renovate/pin-dependencies",
+        "changed_paths": [
+          "package.json"
+        ],
+        "literal_complete": true,
+        "members": 3,
+        "operational_holds": [
+          "held_verified_lock_or_runtime_receipt_missing"
+        ]
+      },
+      {
+        "branch": "renovate/lock-file-maintenance",
+        "changed_paths": [],
+        "literal_complete": true,
+        "members": 2,
+        "operational_holds": [
+          "held_lock_worker_not_invoked"
+        ]
+      },
+      {
+        "branch": "renovate/jdx-jactionlint-replacement",
+        "changed_paths": [
+          ".github/workflows/workflow-lint.yml"
+        ],
+        "literal_complete": true,
+        "members": 1,
+        "operational_holds": [
+          "held_regex_renamed_directive_but_old_tool_commands"
+        ]
+      }
+    ],
+    "source_tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4",
+    "source_trusted_sha256": "8f76898a62f73298fe60daa54323c39471a70d98ffff249cdf170e51ee3ebb5b",
+    "source_witness_sha256": "543eafaefe27c61c45eb955bf1def98c8d63640862dcfcf4b9fb3427cd3dae3f",
+    "synthetic_release_catalog": true,
+    "target_tree": "3db13f5d58c6a0636af62aa7394b3334e4155dab0e73309c355140c3a2161c15",
+    "whole_artifact_complete": false
+  }
+}

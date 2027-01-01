@@ -105,8 +105,9 @@ impl Pair<'_> {
     }
 }
 
-/// Single-file hashed requirements modes carry distinct sealed receipts.
+/// Single-file components carry distinct sealed receipts.
 enum Single<'a> {
+    OriginalNode(&'a super::OriginalNodeProposal),
     PipLegacy(&'a LegacyProposal),
     PipHashSet(&'a HashSetProposal),
 }
@@ -114,6 +115,17 @@ enum Single<'a> {
 impl Single<'_> {
     fn checked_inputs(&self, base: &str) -> Result<(&Files, &Files), String> {
         match self {
+            Self::OriginalNode(proposal) => {
+                if base != proposal.base() {
+                    return Err(BAD.into());
+                }
+                super::check_original_node_tree(
+                    base,
+                    proposal.source_tree(),
+                    proposal.originals(),
+                )?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
             Self::PipLegacy(proposal) => {
                 super::pip_hashes::check_legacy(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
@@ -277,7 +289,7 @@ pub(super) fn check_graph_candidate(
     (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
-/// A typed hashed requirements receipt changes exactly one file. Its
+/// A typed single-file receipt changes exactly one file. Its
 /// caller independently binds the corresponding original committed blob
 /// (and the closed roster for the newer hash-set mode).
 fn checked_single_bytes(
@@ -362,6 +374,30 @@ fn check_single_stage(
     }
     checked_single_bytes(&index, base, commit, originals, changes)?;
     exact_live(&index, base, commit, &branch, &recovery)
+}
+
+pub(super) fn check_original_node_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &super::OriginalNodeProposal,
+) -> Result<(), String> {
+    let scope = Single::OriginalNode(proposal);
+    let (originals, changes) = scope.checked_inputs(base)?;
+    checked_single_bytes(index, base, commit, originals, changes)
+}
+
+pub(super) fn check_original_node_stage(
+    tree: &str,
+    commit: &str,
+    proposal: &super::OriginalNodeProposal,
+) -> Result<(), String> {
+    check_single_stage(
+        proposal.base(),
+        tree,
+        commit,
+        Single::OriginalNode(proposal),
+    )
 }
 
 pub(super) fn check_pip_stage(

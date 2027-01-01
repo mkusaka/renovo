@@ -75,7 +75,7 @@ pub(super) struct LiteralBranch {
     actual_registry_verified: bool,
     artifact_complete: bool,
     executable: bool,
-    operational_holds: Vec<&'static str>,
+    pub(super) operational_holds: Vec<&'static str>,
 }
 #[derive(Debug, Serialize)]
 pub struct Report {

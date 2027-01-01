@@ -12,6 +12,7 @@ mod solver_companions;
 mod terraform;
 mod terraform_mirror;
 mod yarn_dedupe;
+use crate::planner::operations::composite::original_pi_node24::Approved as OriginalNodeProposal;
 use crate::planner::operations::composite::original_tree_pins::{
     ReviewedOriginalPins, original_pin_lock_path,
 };
@@ -287,6 +288,72 @@ pub(crate) fn check_original_pin_stage(
     (count == 2)
         .then_some(())
         .ok_or_else(|| "original pin changed path mismatch".into())
+}
+
+/// Exact one-file nodenv review on the inert Pi parent. This is separate
+/// from all manifest/lock pairs and does not change generic recovery.
+pub(crate) fn check_original_node_tree(
+    base: &str,
+    source_tree: &str,
+    originals: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    if original_pin_lock_path(base, source_tree) != Some("pnpm-lock.yaml")
+        || originals.len() != 1
+        || !originals.contains_key(".node-version")
+    {
+        return Err("original node fixture tree mismatch".into());
+    }
+    check_original_tree_bytes(base, source_tree, originals)
+}
+
+pub(crate) fn create_original_node_branch(
+    proposal: &OriginalNodeProposal,
+) -> Result<Published, String> {
+    check_original_node_tree(
+        proposal.base(),
+        proposal.source_tree(),
+        proposal.originals(),
+    )?;
+    if proposal.changes().len() != 1
+        || proposal.changes().keys().ne(proposal.originals().keys())
+        || proposal.changes() == proposal.originals()
+    {
+        return Err("original node changed path mismatch".into());
+    }
+    create_tree_branch(
+        proposal.base(),
+        proposal.changes(),
+        proposal.originals(),
+        b"Update original Pi Node version file to the reviewed LTS release\n",
+    )
+}
+
+pub(crate) fn check_original_node_stage(
+    tree: &str,
+    commit: &str,
+    proposal: &OriginalNodeProposal,
+) -> Result<(), String> {
+    if tree != proposal.target_tree() {
+        return Err("original node target tree mismatch".into());
+    }
+    reviewed_stage::check_original_node_stage(tree, commit, proposal)
+}
+
+pub(crate) fn move_original_node(
+    tree: &str,
+    commit: &str,
+    proposal: &OriginalNodeProposal,
+    restore: bool,
+) -> Result<(), String> {
+    if tree != proposal.target_tree() {
+        return Err("original node target tree mismatch".into());
+    }
+    let action = if restore {
+        CandidateMove::ReviewedOriginalNodeRestore(proposal)
+    } else {
+        CandidateMove::ReviewedOriginalNodeWithdraw(proposal)
+    };
+    move_candidate_checked(proposal.base(), tree, commit, action)
 }
 
 /// Separate local-only branch for an authenticated single-project NuGet
@@ -1691,6 +1758,8 @@ enum CandidateMove<'a> {
     ReviewedUvHttpsRestore(&'a crate::lockfile::uv::https_pair::Proposal),
     ReviewedHelmHttpsRestore(&'a crate::lockfile::helm::pair::LocalProposal),
     ReviewedNpmLockOnlyRestore(&'a crate::lockfile::npm::LockOnlyProposal),
+    ReviewedOriginalNodeWithdraw(&'a OriginalNodeProposal),
+    ReviewedOriginalNodeRestore(&'a OriginalNodeProposal),
     ReviewedOriginalPinsWithdraw(&'a ReviewedOriginalPins),
     ReviewedOriginalPinsRestore(&'a ReviewedOriginalPins),
     ReviewedYarnDedupeRestore(&'a crate::lockfile::yarn::dedupe::DedupeProposal),
@@ -1944,7 +2013,9 @@ fn move_candidate_checked(
 ) -> Result<(), String> {
     let restore = !matches!(
         &action,
-        CandidateMove::Withdraw | CandidateMove::ReviewedOriginalPinsWithdraw(_)
+        CandidateMove::Withdraw
+            | CandidateMove::ReviewedOriginalPinsWithdraw(_)
+            | CandidateMove::ReviewedOriginalNodeWithdraw(_)
     );
     if !matches!(base.len(), 40 | 64)
         || ![base, tree, commit].iter().all(|id| {
@@ -2087,6 +2158,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNpmLockOnlyRestore(proposal) => {
             check_npm_lock_only(base, proposal)?;
             reviewed_stage::check_npm_lock_only_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedOriginalNodeRestore(proposal)
+        | CandidateMove::ReviewedOriginalNodeWithdraw(proposal) => {
+            reviewed_stage::check_original_node_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedOriginalPinsRestore(proposal)
         | CandidateMove::ReviewedOriginalPinsWithdraw(proposal) => {
