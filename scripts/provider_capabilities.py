@@ -228,6 +228,8 @@ def render(root=ROOT):
             manifest += "; [supplied exact Deno npm imports, archived metadata and ordinary patch/replan](npm-packument.md); runtime/lock held"
         if manager == "npm":
             manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; independent ordinary multi-file owner-specific exact selection; root exact npm aliases with separate local and registry selectors](npm-packument.md); [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock"
+        if manager in ("mix", "rebar"):
+            manifest += "; [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held"
         if manager == "helmv3":
             manifest += "; [supplied fixed index chart timestamps and single ordinary v2 dependency edit](helm-index.md); runtime and lock held"
         if manager == "html":
@@ -280,6 +282,8 @@ def render(root=ROOT):
             page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held"
         if source == "pypi":
             page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held"
+        if source == "hex":
+            page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "helm":
             page += "; [supplied fixed Helm repository index chart releases, timestamps and ordinary age selection](helm-index.md); live transport and digest writes held"
         if source == "cdnjs":

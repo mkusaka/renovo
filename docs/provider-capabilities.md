@@ -92,7 +92,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | meteor | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | mint | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | mise | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
-| mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
+| mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md); [three exact original singleton Node ordinary intent cases](original-singleton-nodenv-lifecycle.md), separate from actual artifact; [two exact mixed application/Node intent groups](original-mixed-app-node-lifecycle.md) | node-version | None recorded | No lock edit in this reviewed case |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; independent ordinary multi-file owner-specific exact selection; root exact npm aliases with separate local and registry selectors](npm-packument.md); [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock | npm | npm | [npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held](lockfile.md) |
@@ -115,7 +115,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | puppet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | puppet-forge | None recorded | Unclassified |
 | pyenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
 | quadlet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
-| rebar | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
+| rebar | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held | hex | None recorded | Unclassified |
 | renovate-config | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | ruby-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | ruby-version | None recorded | Unclassified |
 | runtime-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
@@ -197,7 +197,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | hackage | [reviewed exact Hackage response and PVP](pvp-cabal-reference.md); legacy single-page inventory separate | haskell-cabal | None recorded |
 | helm | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed Helm repository index chart releases, timestamps and ordinary age selection](helm-index.md); live transport and digest writes held | argocd, fleet, flux, helm-requirements, helmfile, helmsman, helmv3, sveltos | None recorded |
 | hermit | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| hex | [single-page fixture](../tests/registry_matrix.rs) | gleam, mix, rebar | None recorded |
+| hex | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held | gleam, mix, rebar | None recorded |
 | hexpm-bob | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | java-version | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | jenkins-plugins | [single-page fixture](../tests/registry_matrix.rs) | jenkins | None recorded |
