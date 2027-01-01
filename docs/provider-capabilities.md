@@ -62,7 +62,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | fvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | flutter-version | None recorded | Unclassified |
 | gemspec | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | None recorded | Unclassified |
 | git-submodules | [One approved existing Gitlink](../tests/git.rs) | None recorded | None recorded | Unclassified |
-| github-actions | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker, github-runners, github-tags | None recorded | Unclassified |
+| github-actions | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate | docker, github-runners, github-tags | None recorded | Unclassified |
 | gitlabci | [reviewed literal GitLab component partial-version preview](gitlab-component-source.md); execution, aliases and general CI shape held | docker | None recorded | Unclassified |
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
@@ -184,7 +184,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitea-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-digest | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-release-attachments | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| github-releases | [supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
+| github-releases | [supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
 | github-runners | [single-page fixture](../tests/registry_matrix.rs) | github-actions | None recorded |
 | github-tags | [single-page fixture](../tests/registry_matrix.rs) | apm, bazel, buildkite, elm, github-actions, jsonnet-bundler, mint, nix, pre-commit, renovate-config, swift, terragrunt, xcodegen | None recorded |
 | gitlab-packages | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
