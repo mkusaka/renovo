@@ -446,6 +446,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 .repository_lifecycle_policy
                 .as_ref()
                 .map(repository_policy::Profile::source_config_sha256),
+            input.complete,
         )
     });
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
@@ -536,7 +537,9 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         .map(|_| source_closed_history::fixed_presentations())
         .transpose()?;
     let mut source_history_dashboard_held = false;
-    let mut source_internal_dashboard_held = false;
+    // This finite source intent admits only seven app Groups, not a
+    // complete source dashboard roster, even when all selected rows are ready.
+    let source_internal_dashboard_held = source_internal_checks.is_some();
     let mut dashboard = Vec::new();
     let mut items = Vec::new();
     for decision in decisions {
@@ -667,7 +670,6 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 // Source internal age checks precede ordinary operation.
                 // Full pending dashboard state is not inferred from a
                 // partial ordinary Group representation.
-                source_internal_dashboard_held = true;
                 Intent::HoldChecks
             }
             Action::Create | Action::Update if needs_approval => Intent::RequestApproval,

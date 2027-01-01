@@ -74,6 +74,7 @@ pub struct Summary {
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
     pub(crate) executable: bool,
+    pub(crate) complete_source_dashboard: bool,
 }
 
 pub(crate) struct Reviewed {
@@ -100,6 +101,7 @@ impl Reviewed {
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
                 executable: false,
+                complete_source_dashboard: false,
             },
             pairs: BTreeMap::new(),
         }
@@ -238,6 +240,7 @@ fn check(
             },
             actual_registry_verified: false,
             executable: false,
+            complete_source_dashboard: false,
         },
         pairs,
     })

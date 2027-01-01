@@ -21,8 +21,9 @@ impl Observation {
         self,
         base: &str,
         config_sha: Option<&str>,
+        snapshot_complete: bool,
     ) -> original_internal_checks::Reviewed {
-        if !self.complete || !self.ordinary_unpend_request_absent {
+        if !snapshot_complete || !self.complete || !self.ordinary_unpend_request_absent {
             return original_internal_checks::Reviewed::unavailable(
                 "ordinary_internal_check_scope_incomplete",
             );
