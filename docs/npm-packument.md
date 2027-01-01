@@ -919,4 +919,67 @@ python3 -B scripts/npm_packument_native.py --multi \
   --reference-root "$REFERENCE" --binary "$RENOVO" --legacy-binary "$PREVIOUS"
 ```
 
-Independent npm native verification is pending.
+### Independent npm native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-5a476d59-npm-multi.json)
+SHA-256 `150b1f663d96c11e3260f8e40d79643c4367b1c1b11234c9c5e41c4cb761fef7`.
+
+For the nine snapshots, the ready version choices and every file
+after the patch matched the independent source observations. This
+covered 24 declarations in 21 files, with 18 edits in 16 of them.
+For each of the projected and full archived response bodies, the
+CLI ran 46 commands on joined inputs and 62 on the same files in
+isolation. Ten partial snapshot edits and two partial file edits
+converged to the same final buffers. The largest initial request
+with all archived fields used 308,750 bytes.
+
+The worked example reused one response for q. Its root edit was
+1.4.0 to 1.4.1 and its tools edit was 2.0.0 to 2.0.3. Only the
+root file ended in a newline, before and after the change. The
+subsequent plan needed no more edits. Separate Rust checks covered
+a path-specific disabling rule and the current value at each path.
+
+On fresh scans, two coffeelint declarations and one scoped release
+were still pending in the source results. They produced no ready
+edit. The CLI does not report the pending reasons or a separate raw
+selection. This is not coverage of workspace links, lock updates,
+live registries, branch creation or general range handling.
+
+The supplied metadata and the label-only input produced different
+edits in all nine snapshots. The label-only input moved both q
+declarations in the worked example to 2.0.3. It also requested a
+root q change in the otherwise current three-file snapshot. That
+compares input semantics, not binaries. On identical label-only
+inputs both binaries agreed on 27 combined-file pairs and 60
+isolated pairs, plus three inventory pairs.
+The preceding npm profiles added 82 narrow, 93 wider, 66 scoped,
+142 unlocked range, 100 optional and 82 Deno pairs. GitHub releases,
+Node, setup actions, asdf and PyPI added 396 more, giving
+1,051 matching pairs. Including the worked example, this used
+2,321 CLI invocations. They do not measure performance.
+
+* Candidate `5a476d5960ab2933ac17a011563e90f4ed6a390084e6e7033def2c8d85651322`
+  (source tree `3790989a1bf9bf7f3f59602bd0e19fc321662176c4e1e8bc08d59687f6f8805f`),
+  debug CLI SHA-256 `4b5bfe9c07def00ddb1140b492089fb8b3becc47b343be2fd5f738aa560ed4fe`,
+  gzip archive `aee5bf9de736b9fabd4c229b70361d968325509ccb2b22ddca1ee82dcc8bc013`.
+* Baseline `bf183acb62faef78806040ca2377577d689db2ec850ae3e40b1efae5552f3439`
+  (source tree `db70a835254744cf8b8ac7ace93534e5d88f455c646eac3cc02d689478af4173`),
+  optimized CLI SHA-256 `ccbf427e5169e371f2a650223acd2d457cd5361367d2b4cd15836071b0a96eb4`,
+  gzip archive `457579de94eeab3edad2c0f34b28a7172cb3d0c98d392cc3279cad99c1e041f2`.
+* The candidate was restored byte for byte and rechecked after
+  compiler cleanup. The baseline matched its recorded build digest.
+  Native gate 2027-01-01T14:41:10Z to 2027-01-01T14:49:36Z.
+
+Stable Rust 1.101.0, mold, one build job, debug symbols and incremental
+compilation disabled. Formatting, 69 tests in ten selected suites (none
+skipped), and strict all-target Clippy passed.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test npm_packument --test pypi_project --test planner_current_age \
+  --test planner_python_types --test planner_manager_age --test provider_matrix \
+  --test asdf_mixed_releases --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
