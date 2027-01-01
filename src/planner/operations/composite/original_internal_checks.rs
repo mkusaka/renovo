@@ -3,7 +3,7 @@
 //! measured source rosters are represented; other lanes remain explicit.
 use super::{
     complete_tree_candidate, groups, original_mixed_pin_lifecycle,
-    original_package_manager_lifecycle, original_pure_actions,
+    original_package_manager_lifecycle, original_pure_actions, original_regex_ordinary,
 };
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
@@ -85,6 +85,14 @@ pub(crate) struct PackageManagerSummary {
     local_artifact_equivalent: bool,
     actual_runtime_verified: bool,
     tool_lock_graph_verified: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct RegexOrdinarySummary {
+    represented_groups: usize,
+    represented_members: usize,
+    local_artifact_equivalent: bool,
+    actual_tool_verified: bool,
 }
 
 #[derive(Deserialize)]
@@ -226,6 +234,8 @@ pub struct Summary {
     pub(crate) source_mixed_pin: Option<MixedPinSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_package_manager: Option<PackageManagerSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_regex_ordinary: Option<RegexOrdinarySummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -240,6 +250,7 @@ pub(crate) struct Reviewed {
     action_limits: BTreeMap<String, usize>,
     mixed_limits: BTreeMap<String, usize>,
     package_manager_limits: BTreeMap<String, usize>,
+    regex_ordinary_limits: BTreeMap<String, usize>,
 }
 
 impl Reviewed {
@@ -261,6 +272,7 @@ impl Reviewed {
             .or_else(|| self.action_limits.get(&group.name))
             .or_else(|| self.mixed_limits.get(&group.name))
             .or_else(|| self.package_manager_limits.get(&group.name))
+            .or_else(|| self.regex_ordinary_limits.get(&group.name))
             .copied()
     }
 
@@ -280,6 +292,7 @@ impl Reviewed {
             || self.action_limits.contains_key(&group.name)
             || self.mixed_limits.contains_key(&group.name)
             || self.package_manager_limits.contains_key(&group.name)
+            || self.regex_ordinary_limits.contains_key(&group.name)
         {
             return Ok(Some(flags)); // already matched the fixed independent member flags
         }
@@ -325,6 +338,7 @@ impl Reviewed {
                 source_pure_actions: None,
                 source_mixed_pin: None,
                 source_package_manager: None,
+                source_regex_ordinary: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -336,6 +350,7 @@ impl Reviewed {
             action_limits: BTreeMap::new(),
             mixed_limits: BTreeMap::new(),
             package_manager_limits: BTreeMap::new(),
+            regex_ordinary_limits: BTreeMap::new(),
         }
     }
 }
@@ -407,6 +422,7 @@ pub(crate) struct Extensions {
     pub(crate) pure_actions: bool,
     pub(crate) mixed_pin: bool,
     pub(crate) package_manager: bool,
+    pub(crate) regex_ordinary: bool,
 }
 
 fn check(
@@ -481,6 +497,12 @@ fn check(
     let mut action_limits = BTreeMap::new();
     let mut mixed_limits = BTreeMap::new();
     let mut package_manager_limits = BTreeMap::new();
+    let mut regex_ordinary_limits = BTreeMap::new();
+    let regex_points = if extensions.regex_ordinary {
+        original_regex_ordinary::points()?
+    } else {
+        &[]
+    };
     let package_manager_points = if extensions.package_manager {
         original_package_manager_lifecycle::points()?
     } else {
@@ -650,6 +672,23 @@ fn check(
                     return Err("packageManager source branch unverified");
                 }
             }
+            if let Some(regex) = regex_points.iter().find(|n| {
+                n.source_observation_sha256 == report.observation_sha256 && n.name == branch.name
+            }) {
+                if reason != "non_npm_worker" {
+                    return Err("regex ordinary source branch unverified");
+                }
+                let (group, flags) = regex.receipt(&rows, branch.source_pending())?;
+                if groups
+                    .insert(group.name.clone(), (group, regex.pending, flags))
+                    .is_some()
+                    || regex_ordinary_limits
+                        .insert(branch.name.clone(), regex.branch_limit)
+                        .is_some()
+                {
+                    return Err("regex ordinary source branch unverified");
+                }
+            }
             continue;
         }
         let expected = scenario
@@ -724,16 +763,22 @@ fn check(
         .iter()
         .filter(|n| n.source_observation_sha256 == report.observation_sha256)
         .count();
+    let expected_regex = regex_points
+        .iter()
+        .filter(|n| n.source_observation_sha256 == report.observation_sha256)
+        .count();
     if nodenv_limits.len() != expected_nodes
         || action_limits.len() != expected_actions
         || mixed_limits.len() != expected_mixed
         || package_manager_limits.len() != expected_pm
+        || regex_ordinary_limits.len() != expected_regex
         || groups.len()
             != scenario.groups.len()
                 + expected_nodes
                 + expected_actions
                 + expected_mixed
                 + expected_pm
+                + expected_regex
     {
         return Err("source_candidate_group_unverified");
     }
@@ -772,6 +817,12 @@ fn check(
                 actual_runtime_verified: false,
                 tool_lock_graph_verified: false,
             }),
+            source_regex_ordinary: extensions.regex_ordinary.then_some(RegexOrdinarySummary {
+                represented_groups: expected_regex,
+                represented_members: expected_regex,
+                local_artifact_equivalent: false,
+                actual_tool_verified: false,
+            }),
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()
@@ -780,6 +831,7 @@ fn check(
                         && !action_limits.contains_key(&b.source_branch)
                         && !mixed_limits.contains_key(&b.source_branch)
                         && !package_manager_limits.contains_key(&b.source_branch)
+                        && !regex_ordinary_limits.contains_key(&b.source_branch)
                 })
                 .cloned()
                 .collect(),
@@ -792,6 +844,7 @@ fn check(
                         && !action_limits.contains_key(&b.source_branch)
                         && !mixed_limits.contains_key(&b.source_branch)
                         && !package_manager_limits.contains_key(&b.source_branch)
+                        && !regex_ordinary_limits.contains_key(&b.source_branch)
                 })
                 .map(|b| b.source_branch.clone())
                 .collect(),
@@ -804,6 +857,7 @@ fn check(
         action_limits,
         mixed_limits,
         package_manager_limits,
+        regex_ordinary_limits,
     })
 }
 
