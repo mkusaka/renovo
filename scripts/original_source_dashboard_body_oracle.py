@@ -107,6 +107,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {isNonEmptyObject} from '@sindresorhus/is';
 import {replacementAlreadyExists} from './lib/workers/repository/common.ts';
 import {emojify} from './lib/util/emoji.ts';
+import {logger} from './lib/logger/index.ts';
 const cases=JSON.parse(readFileSync(0,'utf8'));
 const source=readFileSync('./lib/workers/repository/dependency-dashboard.ts','utf8');
 function textBetween(start,end){
@@ -130,7 +131,7 @@ const compile=(args,body)=>{
  return new Function(code+'\n; return render;')();
 };
 const ordinaryBranches=compile('config,branches',helpers+'\n let issueBody=""; const hasBranches=branches.length>0;\n'+first+rest+'\n return issueBody;');
-const ordinaryDeprecations=compile('packageFiles,isNonEmptyObject,replacementAlreadyExists,emojify',
+const ordinaryDeprecations=compile('packageFiles,isNonEmptyObject,replacementAlreadyExists,emojify,logger',
  helpers+'\n let issueBody="";\n'+depCollect+depRender+'\n return issueBody;');
 const result=[];
 for(const c of cases){
@@ -155,7 +156,7 @@ for(const c of cases){
  const config={dependencyDashboard:{groupByBaseBranch:m.config.group_by_base},baseBranches:m.config.base_branches??undefined};
  result.push({name:c.name,
   branch_sections:ordinaryBranches(config,branches),
-  deprecations:ordinaryDeprecations(packages,isNonEmptyObject,replacementAlreadyExists,emojify)});
+  deprecations:ordinaryDeprecations(packages,isNonEmptyObject,replacementAlreadyExists,emojify,logger)});
 }
 console.log(JSON.stringify({result}));
 """

@@ -104,3 +104,11 @@ call the issue worker, provider, project runtime, or nonordinary source
 section. It combines only the previously independently measured ordinary
 detected dependency display and exact literal header. Actual pure source
 body result and native comparison remain pending allocated runtime.
+
+Initial actual pure helper wrapper attempts failed before a valid comparison:
+Node's TypeScript syntax stripping rejected a top-level return in the
+wrapper, then the exact deprecation source fragment required its ordinary
+logger binding. The wrapper now preserves the exact same source fragment
+inside a function and passes the original logger binding. No source
+expected result was produced by the failed attempts, and the fixed source
+or expected comparison logic was not changed.
