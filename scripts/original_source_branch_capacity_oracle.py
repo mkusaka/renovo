@@ -55,13 +55,18 @@ def ledgers(source):
     out=[]
     for project,scope in source['projects'].items():
         for point in scope['cases']:
-            rows=point['rows'];names=[r['source_branch']for r in rows];limits={r['ordinary_branch_limit']for r in rows}
-            require(len(limits)==1);limit=next(iter(limits));sizes=[('none',0),('all',len(names))]
-            if limit and limit<len(names):sizes[1:1]=[('before_limit',limit-1),('at_limit',limit),('above_limit',limit+1)]
-            for label,count in sizes:
+            rows=point['rows'];names=[r['source_branch']for r in rows];limits=sorted({r['ordinary_branch_limit']for r in rows if 0<r['ordinary_branch_limit']<len(names)})
+            observations=[('none',[]),('all',names)]
+            for limit in limits:
+                observations.extend([(f'before_limit_{limit}',names[:limit-1]),(f'at_limit_{limit}',names[:limit]),
+                    (f'above_limit_{limit}',names[:limit+1])])
+                # At the same count, the first represented source branch is
+                # absent but other ordinary existing branches remain.
+                first=point['represented'][0]
+                observations.append((f'at_limit_existing_subset_{limit}',[n for n in names if n!=first][:limit]))
+            for label,existing in observations:
                 # Complete fixed source planned roster, including unrepresented
                 # source rows. These are inert existing-branch observations.
-                existing=names[:count]
                 out.append(dict(name=f"{project}:{point['scenario']}:{label}",project=project,scenario=point['scenario'],
                     existing=existing,rows=rows,source_observation_sha256=point['source_observation_sha256']))
     return out
