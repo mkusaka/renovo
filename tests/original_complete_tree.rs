@@ -1395,7 +1395,7 @@ fn frozen_original_pi_source_closed_history() {
 // existing-branch observations. The manual request can produce only a
 // read-only intent after all admitted ordinary prerequisites.
 const MANUAL_REBASE_RAW: &str = include_str!("support/original_source_manual_rebase_cases.json");
-const MANUAL_REBASE_SHA: &str = "ae198625f5fee53d97edffedeb4cd6505a440ce28ba1ee826c32b886b7d19754";
+const MANUAL_REBASE_SHA: &str = "9716012321c0581558d02bfa6d20506d14d84119b51ab0f384cc2540e47b3ba9";
 
 fn check_original_source_manual_rebase(project: &str) {
     use renovo::reconcile::lifecycle;
@@ -1436,6 +1436,7 @@ fn check_original_source_manual_rebase(project: &str) {
     let mut count = 0;
     for case in array(&expected["cases"])
         .iter()
+        .chain(array(&expected["ordinary_holds"]))
         .filter(|c| c["project"] == project)
     {
         count += 1;
@@ -1460,6 +1461,22 @@ fn check_original_source_manual_rebase(project: &str) {
                     "pr_open":true,"target_branch_unchanged":true,"internal_checks_satisfied":true,
                     "schedule_allows_update":true,"commit_quota_available":true}}]
         });
+        match case.get("ordinary_state").and_then(Value::as_str) {
+            Some("already_pending") => snapshot["checks"][0]["rebase_pending"] = json!(true),
+            Some("modified_branch") => {
+                snapshot["checks"][0]["source_auto_rebase"]["branch_modified"] = json!(true)
+            }
+            Some("waiting_internal_checks") => {
+                snapshot["checks"][0]["source_manual_rebase"]["internal_checks_satisfied"] =
+                    json!(false)
+            }
+            Some("outside_schedule") => {
+                snapshot["checks"][0]["source_manual_rebase"]["schedule_allows_update"] =
+                    json!(false)
+            }
+            None => {}
+            Some(other) => panic!("unexpected ordinary state {other}"),
+        }
         let mut report = serde_json::to_value(
             lifecycle::evaluate(&serde_json::to_vec(&snapshot).unwrap()).unwrap(),
         )
@@ -1497,7 +1514,7 @@ fn check_original_source_manual_rebase(project: &str) {
             assert_eq!(report, legacy);
         }
     }
-    assert_eq!(count, 6);
+    assert_eq!(count, 10);
 }
 
 #[test]

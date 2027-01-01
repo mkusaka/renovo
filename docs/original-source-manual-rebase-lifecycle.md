@@ -31,7 +31,7 @@ dashboard/manual exceptions, worker scheduling, or actual rebase/publication
 authority; those remain open independently.
 
 The frozen ordinary fixture SHA-256 is
-`ae198625f5fee53d97edffedeb4cd6505a440ce28ba1ee826c32b886b7d19754`.
+`9716012321c0581558d02bfa6d20506d14d84119b51ab0f384cc2540e47b3ba9`.
 Twelve normal source cases (six each for the two fixed original profiles)
 exercise title, label, checkbox, title-first precedence, label-before-
 checkbox precedence, and no request. Native comparison separately uses
@@ -40,3 +40,9 @@ ledger with all normal prerequisites observed, checking the absence of
 manual label operations and unchanged previous source-auto behavior.
 No observation claims an actual PR, provider write, or source project
 runtime.
+
+Eight separate native-only ordinary held cases cover already-pending,
+modified branch, waiting for ordinary internal release checks, and outside
+schedule, for each original. They are not attributed to the upstream
+pure request function count; the broader branch worker's source exceptions
+remain separately outside this bounded intent.

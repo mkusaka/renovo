@@ -71,6 +71,25 @@ def cases():
     return result
 
 
+def ordinary_holds():
+    """Existing normal operations whose readiness is not yet present.
+    They are not extra upstream rebaseCheck comparisons: upstream has a
+    broader branch worker, while this native ordinary scope preserves holds.
+    """
+    result=[]
+    for project in (ESLINT, PI):
+        for name, status, action in [
+            ("already_pending", "pending_or_modified", "unchanged"),
+            ("modified_branch", "pending_or_modified", "unchanged"),
+            ("waiting_internal_checks", "preconditions_held", "hold_checks"),
+            ("outside_schedule", "preconditions_held", "hold_checks"),
+        ]:
+            result.append(dict(project=project,name=project+":"+name,ordinary_state=name,
+                title="Fixed ordinary update",labels=["rebase"],checkbox=False,signal="label",
+                source_user_rebase_requested=True,status=status,action=action))
+    return result
+
+
 PROBE = """
 import {readFileSync} from 'node:fs';
 import json5 from 'json5';
@@ -81,7 +100,7 @@ import {mergeChildConfig} from './lib/config/utils.ts';
 import platforms from './lib/modules/platform/api.ts';
 import {setPlatformApi} from './lib/modules/platform/index.ts';
 import {platformScmImpls} from './lib/modules/platform/scm.ts';
-import {prAlreadyExisted,rebaseCheck} from './lib/workers/repository/update/branch/check-existing.ts';
+import {rebaseCheck} from './lib/workers/repository/update/branch/check-existing.ts';
 import {decideBranchReuse} from './lib/workers/repository/update/branch/reuse.ts';
 const {profiles,cases}=JSON.parse(readFileSync(0,'utf8'));
 const expanded={};
@@ -140,6 +159,16 @@ def native_snapshot(profile, case):
         target_branch=profile["target_branch"],complete=True,title=case["title"],labels=case["labels"],
         rebase_checkbox=case["checkbox"],branch_exists=True,pr_open=True,target_branch_unchanged=True,
         internal_checks_satisfied=True,schedule_allows_update=True,commit_quota_available=True)
+    state=case.get("ordinary_state")
+    check=req["checks"][0]
+    if state=="already_pending":
+        check["rebase_pending"]=True
+    elif state=="modified_branch":
+        check["source_auto_rebase"]["branch_modified"]=True
+    elif state=="waiting_internal_checks":
+        check["source_manual_rebase"]["internal_checks_satisfied"]=False
+    elif state=="outside_schedule":
+        check["source_manual_rebase"]["schedule_allows_update"]=False
     return req
 
 
@@ -169,10 +198,10 @@ def main():
     p.add_argument("--binary",type=Path)
     p.add_argument("--freeze",type=Path)
     a=p.parse_args()
-    profiles=source_profiles(a.reference_root);test_cases=cases()
+    profiles=source_profiles(a.reference_root);test_cases=cases();held=ordinary_holds()
     frozen=dict(schema=1,original_fixture_sha256=FIXTURE_SHA,presentation_table_sha256=TABLE_SHA,
         scope={project:{k:p[k] for k in ("local_base","local_head","source_observation_sha256","source_presentation_sha256","target_branch")}
-               for project,p in profiles.items()},cases=test_cases)
+               for project,p in profiles.items()},cases=test_cases,ordinary_holds=held)
     if a.freeze:
         raw=(json.dumps(frozen,ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode()
         a.freeze.write_bytes(raw)
@@ -180,6 +209,8 @@ def main():
     print(json.dumps(dict(expected_cases=len(test_cases),
         source_reference_cases=reference(a.reference_root,profiles,test_cases) if a.source_reference else 0,
         native_cases=native(a.binary.resolve(),profiles,test_cases) if a.binary else 0,
+        expected_native_ordinary_holds=len(held),
+        native_ordinary_holds=native(a.binary.resolve(),profiles,held) if a.binary else 0,
         source_only=not a.source_reference and a.binary is None,actual_remote_operations=0,label_operations=0),indent=2))
 
 
