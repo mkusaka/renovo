@@ -392,3 +392,82 @@ mod tests {
         assert!(target_rows(&model(), &catalog, &mut BTreeSet::new()).is_err());
     }
 }
+
+#[cfg(test)]
+mod grouped_tests {
+    use super::*;
+    const GROUP: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/non-cpm-grouped-package-topology-sdk-10.0.405.reference.json"
+    );
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(GROUP).unwrap()
+    }
+    fn catalog() -> Catalog {
+        fixture()["archives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    (
+                        row["package"].as_str().unwrap().into(),
+                        row["version"].as_str().unwrap().into(),
+                    ),
+                    (
+                        row["content_hash"].as_str().unwrap().into(),
+                        serde_json::from_value(row["dependencies"].clone()).unwrap(),
+                    ),
+                )
+            })
+            .collect()
+    }
+    #[test]
+    fn actual_grouped_schema1_old_target_and_tuple_union_exact() {
+        let fixture = fixture();
+        let catalog = catalog();
+        let mut used = BTreeSet::new();
+        for side in ["before", "after"] {
+            let source: Files = serde_json::from_value(fixture[side].clone()).unwrap();
+            let reviewed = reviewed(&source).unwrap();
+            let rows = target_rows(&reviewed.project, &catalog, &mut used).unwrap();
+            assert_eq!(
+                render(&reviewed.project.framework, &rows).unwrap(),
+                reviewed.lock.as_str()
+            );
+        }
+        assert_eq!(used.len(), catalog.len());
+    }
+    #[test]
+    fn actual_grouped_schema1_both_direct_versions_match() {
+        let source: Files = serde_json::from_value(fixture()["after"].clone()).unwrap();
+        let reviewed = reviewed(&source).unwrap();
+        let rows = target_rows(&reviewed.project, &catalog(), &mut BTreeSet::new()).unwrap();
+        assert_eq!(rows["aa"].1.resolved, "2.1.0");
+        assert_eq!(rows["demo.top"].1.resolved, "1.1.0");
+        assert!(rows.contains_key("demo.alternate") && !rows.contains_key("demo.deep"));
+    }
+    #[test]
+    fn actual_grouped_schema1_ambiguous_graph_holds() {
+        let source: Files = serde_json::from_value(fixture()["after"].clone()).unwrap();
+        let reviewed = reviewed(&source).unwrap();
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Middle".into(), "[2.0.0, )".into());
+        assert!(target_rows(&reviewed.project, &catalog, &mut BTreeSet::new()).is_err());
+    }
+    #[test]
+    fn actual_grouped_schema1_incompatible_direct_dependency_holds() {
+        let source: Files = serde_json::from_value(fixture()["after"].clone()).unwrap();
+        let reviewed = reviewed(&source).unwrap();
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("aa".into(), "[2.0.0]".into());
+        assert!(target_rows(&reviewed.project, &catalog, &mut BTreeSet::new()).is_err());
+    }
+}
