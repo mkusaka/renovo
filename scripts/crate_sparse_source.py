@@ -18,7 +18,7 @@ from groups_oracle import verify
 
 MANIFEST = "Cargo.toml"
 INDEX = "https://index.crates.io/"
-REGISTRY = "sparse+" + INDEX
+REGISTRY = "sparse+" + INDEX.removesuffix("/")  # The lookup trims the default URL before getReleases.
 CONFIG = {"dl": "https://static.crates.io/crates"}
 SPEC = "lib/modules/datasource/crate/index.spec.ts"
 FIXTURES = {
