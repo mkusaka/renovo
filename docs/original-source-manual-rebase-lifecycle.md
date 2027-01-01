@@ -1,8 +1,8 @@
 # Original ordinary manually requested rebase intent
 
-Status: source-only bounded ordinary intent, fixed source and fixture hash
-validation passed; actual independent source functions, native comparison,
-17 frozen ordinary integration tests, and strict Clippy pending.
+Status: bounded ordinary intent independently verified with the fixed source
+functions and native CLI, 17 frozen ordinary integration tests, and strict
+Clippy. Broader source worker and actual operations remain unimplemented.
 
 The fixed source revision is
 `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. In the ordinary branch worker,
@@ -46,3 +46,19 @@ modified branch, waiting for ordinary internal release checks, and outside
 schedule, for each original. They are not attributed to the upstream
 pure request function count; the broader branch worker's source exceptions
 remain separately outside this bounded intent.
+
+## Actual local verification
+
+Exact verified production source:
+`17eecb59df4c63faabadf121558b18e43c7b9e87832782f752e31ba9baa054b5`.
+Fixed actual upstream dryRun full returned exact request/no-reuse results
+for 12/12 ordinary request cases, including both resolved original default
+label values. Zero label operations. Independent native exact 12/12 and
+8/8 separate ordinary held controls, including unchanged old source-auto
+output shape. `cargo +ohm nextest run --locked --all-features --test
+original_complete_tree`: 17/17 passed, zero skipped. Strict Clippy lib/bin/
+that integration test and same source CLI build passed. Immutable saved
+native CLI SHA-256:
+`ca02ec58d6e96acfc69c853f37d314414e6b45dd5c729cec4d4821fd0c708161`.
+Actual source and native use fixed data only: zero actual provider
+operations, label deletion, Git rebase, or source project runtime.
