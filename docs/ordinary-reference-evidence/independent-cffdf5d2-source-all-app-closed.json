@@ -1,0 +1,13 @@
+{
+  "native": {
+    "snapshots": 12,
+    "source_recreation_allowed": 18,
+    "no_matching": 29,
+    "matching_closed": 29,
+    "create": 35,
+    "pending_hold": 7,
+    "quota_hold": 5,
+    "stale_groups_held": 3
+  },
+  "external_operations": 0
+}
