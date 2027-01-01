@@ -26,6 +26,7 @@ from original_pi_lifecycle_operations import observe as original_pi_operations
 from original_eslint_historical_major_native import native as historical_eslint
 from original_eslint_historical_tree_range_oracle import actual as historical_local
 from original_whole_lifecycle_oracle import actual as whole_lifecycle
+from original_pi_node24_local import actual as pi_node24_local
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -77,6 +78,8 @@ def main():
                 observe=lambda repo,approved,exact,target_tree:original_pi_operations(
                     a.binary.resolve(),repo,approved,exact,target_tree))
             print(json.dumps({"original_tree_pin_lifecycle":operation},sort_keys=True),flush=True)
+            node24=pi_node24_local(a.root,tree,a.public,prior,a.binary)
+            print(json.dumps({"original_pi_node24_local_lifecycle":node24},sort_keys=True),flush=True)
             eslint_operation=eslint_pin_lifecycle(a.root,tree,a.public,prior,
                 ROOT/"tests/support/original_yarn_pin_dedupe.reference.json",a.binary)
             print(json.dumps({"original_eslint_tree_pin_lifecycle":eslint_operation},sort_keys=True),flush=True)

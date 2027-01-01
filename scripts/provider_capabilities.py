@@ -218,9 +218,13 @@ def render(root=ROOT):
             manifest = "[reviewed canonical literal Typst preview](typst-coerced-source.md); raw coercion and runtime held"
         if manager == "gomod":
             manifest = "[literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held"
+        if manager == "nodenv":
+            manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager == "rust-toolchain":
             manifest = "[reviewed finite Rust channel preview](rust-toolchain-release-reference.md); host/runtime execution and automatic publication held"
         lock = "Unclassified"
+        if manager == "nodenv":
+            lock = "No lock edit in this reviewed case"
         if manager in LOCK:
             evidence, contract = LOCK[manager]
             lock = f"[{contract}]({evidence})"
@@ -246,6 +250,8 @@ def render(root=ROOT):
             page = "[reviewed complete finite dated index](typst-coerced-source.md); actual transport and installation held"
         if source == "golang-version":
             page = "[reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held"
+        if source == "node-version":
+            page = "[finite synthetic Pi catalog with seven archive-derived Node 24 LTS dates](original-pi-node24-update.md); live transport, exact release times and complete history held"
         if source == "rust-version":
             page = "[reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held"
         if source == "aws-eks-addon":
@@ -282,7 +288,7 @@ def render(root=ROOT):
         elif mode == "unity3d":
             evidence = "[Reviewed stable editor pair preview](unity-editor.md); automatic full comparator not classified"
         elif mode == "node" and "node-locked-pin" in modes:
-            evidence = "Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline"
+            evidence = "Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline; separate [original Pi nodenv minor and unchanged engine range](original-pi-node24-update.md), not a general comparator"
         lines.append(f"| {mode} | {'Present' if mode in modes else 'Not classified as a separate mode'} | {evidence} |")
     lines += ["", f"Additional local modes outside the pinned identifiers: {names(modes - versions)}.",
               "", "## Platform capabilities", "",

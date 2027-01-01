@@ -94,7 +94,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | mise | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| nodenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
+| nodenv | [original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held | node-version | None recorded | No lock edit in this reviewed case |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held](lockfile.md) |
 | nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [prior explicit leaf/graph and fixed SDK schema-two single-project and exact shared two-owner central version typed local lifecycles; arbitrary ownership/general generic stage held](nuget-cpm-shared-owner-candidate.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
@@ -207,7 +207,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes-api | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | maven | [single-page fixture](../tests/registry_matrix.rs) | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
 | nextcloud | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| node-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, nodenv, nvm, proto, travis | None recorded |
+| node-version | [finite synthetic Pi catalog with seven archive-derived Node 24 LTS dates](original-pi-node24-update.md); live transport, exact release times and complete history held | asdf, mise, nodenv, nvm, proto, travis | None recorded |
 | npm | [single-page fixture](../tests/registry_matrix.rs) | asdf, bun, bun-version, cdnurl, deno, html, meteor, mise, npm, proto | bun, npm |
 | nuget | [single-page fixture](../tests/registry_matrix.rs) | cake, dotnet-tools, nuget, paket | None recorded |
 | orb | [single-page fixture](../tests/registry_matrix.rs) | circleci | None recorded |
@@ -268,7 +268,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | loose | Present | [restricted numeric pins; matching precision](../src/planner/versioning.rs) |
 | maven | Present | [canonical stable Maven coordinate, observed one to three numeric components](../scripts/ecosystem_literal_more_oracle.py) |
 | nixpkgs | Not classified as a separate mode | Unclassified separate comparator |
-| node | Not classified as a separate mode | Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline |
+| node | Not classified as a separate mode | Scoped [staged node-locked-pin extension](node-locked-pin.md), not the upstream raw Node pin/replace pipeline; separate [original Pi nodenv minor and unchanged engine range](original-pi-node24-update.md), not a general comparator |
 | npm | Present | [stable/literal and range projection controls](../scripts/npm_ranges_oracle.py) |
 | nuget | Present | [unlocked canonical bare NuGet lower-bound default; lock cases held](../scripts/ecosystem_literal_oracle.py) |
 | paket | Not classified as a separate mode | Unclassified separate comparator |
