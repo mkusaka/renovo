@@ -20,3 +20,17 @@ observation. Existing graph-preserving source and typed routes unchanged,
 explicit new --topology source flag; default result remains unchanged.
 Unknown/unsupported output holds; no altered environment or fallback.
 Source-only; actual fixed SDK not yet executed, next allocated short slot.
+
+## Actual fixed ordinary source PASS (2027-01-01)
+
+Retained fixed Cargo/Rustc hashes and namespace preflight pass. Actual old/new
+Cargo.lock v4 --locked observations2, exact target repeat1 and stale hold1
+without changed bytes. Four selected package rows old/new; parent changes
+its dependency edge from fixture-child1.0.0 to fixture-replacement1.1.0,
+old child row removed, replacement row added, exact independent archive
+checksums validated against all three selected external rows in each graph.
+Keep exact unchanged. Raw fixture
+fixtures/cargo-topology-sdk-1.101.0.reference.json SHA256
+d87cb543818ef2afbc351d2b80fda006590936c17dac2b9b30d8afe3d93fdd13.
+No general resolver/registry/runtime claim. Native pair/lifecycle remains
+open. Existing graph-preserving default capture not changed.
