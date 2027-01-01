@@ -1,0 +1,138 @@
+{
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "65f88623892d3d0663f032ed76c99f8639a67fab4a4bf3accef7f0010cb65caf",
+  "binary_sha256": "c5e7ccc3c73df19f3ca8c2d0c79af50ef1903590f4701a2cd982cc1fe238b10e",
+  "legacy_binary_sha256": "e5627846b3b9c1658014628ba12fc2f4de00a1b5d2ee25e0280097ffd910103e",
+  "results": [
+    {
+      "name": "upstream_six",
+      "projection": {
+        "body_sha256": "43eb79526e33d0ccd4ea9cea04a2d6436278d50c13e69a95289dc96b3631489f",
+        "normalized_response_sha256": "fbc09c346117d15e49ce71740b941cfb69894b3ada4b4f0f706e59b0ce9bc89b",
+        "releases": 6,
+        "dated_releases": 5,
+        "stable_releases": 2
+      },
+      "input_row_sha256": "9f0e3a4919f7a19da133cb1307c50666a91d464e0a6ee86cf4ea5caaee764738",
+      "observation_sha256": "f4897886b3f37eaf5998fb3da58c4d95f1aac7abde2c938fbf5e7d7c055af545",
+      "legacy_output_sha256": "7273e60d7249a04594695f5b4c4fecb26642af03d0e5c76d692dc3cb9105496c",
+      "legacy_normalized_bytes_equal": true,
+      "source_case": false,
+      "hold_reason": "held_nodenv_current_not_observed"
+    },
+    {
+      "name": "pi_index_with_archived_lts",
+      "projection": {
+        "body_sha256": "879fde5e0d1c80e7bed93b24580322482685559bf6bafccd2afabb90ca1a944b",
+        "normalized_response_sha256": "88278d8b5f9fdebcc1d3a13deb068cf545d5a13c7252bb8a1024c1494f74fb13",
+        "releases": 13,
+        "dated_releases": 12,
+        "stable_releases": 9
+      },
+      "input_row_sha256": "6e0835f3497e68cd9e41420263f7146f86c623b0e7928959a389463639e58158",
+      "observation_sha256": "4d03a72c6d058aeac99cc96c6d383ea11fe4b4510ad0a97c645fade0cb500da4",
+      "legacy_output_sha256": "be8a033f8c7cacdf00bb1a7ab3ed7e3af0e2fdc5dc9d5dbf4b1a7bffe79424a4",
+      "legacy_normalized_bytes_equal": true,
+      "source_case": true,
+      "candidate": {
+        "flattened": 8,
+        "branches": 5,
+        "members": 8,
+        "first_drops": 0,
+        "pending_drops": 0,
+        "equal_occurrences": 0
+      },
+      "literal": {
+        "branches": 5,
+        "steps": 8,
+        "changed_files": 3,
+        "source_literal_complete": 4,
+        "held_source_literal_edit_failed": 1,
+        "changed": 5,
+        "held_lock_worker_not_invoked": 2
+      },
+      "engine_resolution": "v24.22.3",
+      "selected": "v24.22.3",
+      "pending_versions": []
+    },
+    {
+      "name": "synthetic_latest_non_lts",
+      "projection": {
+        "body_sha256": "5f7ecd1497354d3045159ace7c85e42d2c287d251a2af1a29f5d4434f94afb51",
+        "normalized_response_sha256": "8a4efaa7c779f8e7a9381c8c21cfab80a3a2a2ae0fca5f71c344eee23308b950",
+        "releases": 13,
+        "dated_releases": 12,
+        "stable_releases": 8
+      },
+      "input_row_sha256": "6881e8532c5f91bf4f8d9536a8010dd8025615fa6c1147c243732efb817f08be",
+      "observation_sha256": "1c7e77caca5469b5d59f068cd264d40bbcd469ae978a9756aabc70a8834a2f6e",
+      "legacy_output_sha256": "200eb3003130c91ed9cbc5b80a0f08a5dbd163c2bbc89d9ccaa2440dcf25e7fd",
+      "legacy_normalized_bytes_equal": true,
+      "source_case": true,
+      "candidate": {
+        "flattened": 8,
+        "branches": 5,
+        "members": 8,
+        "first_drops": 0,
+        "pending_drops": 0,
+        "equal_occurrences": 0
+      },
+      "literal": {
+        "branches": 5,
+        "steps": 8,
+        "changed_files": 3,
+        "source_literal_complete": 4,
+        "held_source_literal_edit_failed": 1,
+        "changed": 5,
+        "held_lock_worker_not_invoked": 2
+      },
+      "engine_resolution": "v24.22.3",
+      "selected": "v24.22.2",
+      "pending_versions": []
+    },
+    {
+      "name": "synthetic_latest_recent",
+      "projection": {
+        "body_sha256": "cea6ee19c7b8b5013b19240c5929a524358df87825a0299426e46bdabd1f1edf",
+        "normalized_response_sha256": "4b3a3678c902e03fdfe5983841f92f49c4059e8e8005892951a7b92404286252",
+        "releases": 13,
+        "dated_releases": 12,
+        "stable_releases": 9
+      },
+      "input_row_sha256": "19ba37c64281524190cfea64cb637f1de393e54e1ba936bcce98eaeaf3c8eb14",
+      "observation_sha256": "4bfbdeda3ec99ddcfca593fbf1681c68efceb9671cb07721bbd7b441aacb9a1a",
+      "legacy_output_sha256": "133832d28f6e494e19a6c29124de24632eee30b1c2f6508d9f086e48a2c22dac",
+      "legacy_normalized_bytes_equal": true,
+      "source_case": true,
+      "candidate": {
+        "flattened": 8,
+        "branches": 5,
+        "members": 8,
+        "first_drops": 0,
+        "pending_drops": 0,
+        "equal_occurrences": 0
+      },
+      "literal": {
+        "branches": 5,
+        "steps": 8,
+        "changed_files": 3,
+        "source_literal_complete": 4,
+        "held_source_literal_edit_failed": 1,
+        "changed": 5,
+        "held_lock_worker_not_invoked": 2
+      },
+      "engine_resolution": "v24.22.3",
+      "selected": "v24.22.2",
+      "pending_versions": [
+        "v24.22.3"
+      ]
+    }
+  ],
+  "source_native_differences": 0,
+  "actual_registry_verified": false,
+  "complete_registry_history": false,
+  "project_runtime_verified": false,
+  "local_lifecycle_checked": false,
+  "artifact_complete": false,
+  "remote_stage": false
+}

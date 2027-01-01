@@ -64,3 +64,82 @@ resolution is distinct from the eligible update to the `.node-version`
 literal. The earlier four sibling branches retained their source order,
 membership, literal results and worker holds. The source comparison alone
 is not a native implementation result or evidence of a local Git action.
+
+## Native input
+
+For a `node-version` / `node` response on the fixed original complete tree,
+the existing `inspect-best-practices-original-complete-tree-candidates`
+and `inspect-best-practices-original-complete-tree-literals` commands also
+accept a supplied Node index. Set the row's source URL to
+`https://github.com/nodejs/node`. Set its `response` field to the following
+shape (abbreviated to one row to illustrate the syntax):
+
+```json
+{
+  "kind": "node_index",
+  "response": {
+    "observed_at": 1798761590,
+    "registry_url": "https://nodejs.org/dist",
+    "body": "[{\"version\":\"v24.19.0\",\"date\":\"2026-08-03\",\"lts\":\"Krypton\"}]"
+  }
+}
+```
+
+The input is a supplied JSON string, **not** a URL to fetch. This finite
+scope requires canonical release labels and optional UTC calendar dates.
+An absent date produces no release timestamp. A string in `lts` yields
+a positive source flag; `false` yields a negative flag. The planner
+still applies its own Node schedule, version/range logic and age policy.
+The 512 KiB index limit and existing total budget of 256 releases across
+all response keys apply; the input must not be truncated to fit. Broader
+schema alternatives and current complete Node history are not claimed.
+
+The observation and response digests still describe what was supplied.
+Only raw inputs include `node_index_projection`, which gives the body
+digest, the independently derived normalized row digest and total, dated
+and stable row counts. Both the npm engine and nodenv use the same
+derived releases. The existing normalized `releases` input and the
+name-only inventory command retain their separate meanings. A raw
+observation is not a verified local file, registry, runtime, stage or
+publication receipt.
+
+```sh
+python3 -B scripts/original_node_index_native.py \
+  --reference-root "$REFERENCE" --tree-json fixtures/original-complete-tree.reference.json \
+  --public-root "$PUBLIC" --supplied-source-json "$SUPPLIED" \
+  --legacy-binary "$LEGACY" --binary "$BINARY"
+```
+
+### Measured native comparison
+
+[The independent comparison output](ordinary-reference-evidence/independent-c407bce1-pi-node-index.json)
+(SHA-256 `21ec7a629c649ed696265ff6431324c35fd4abd85cadde92838b5b1209f02954`) records the unmodified upstream sample and the
+three finite controls. The sample maps all six releases and holds Pi
+with `held_nodenv_current_not_observed`: the data contains no v24 current
+row. This is an explicit scope limit, not a full-tree match for that sample.
+
+For each combined case, native planning matched all 30 source declarations,
+five branches, eight ordered members and eight literal steps. This includes
+the difference between a skipped non-LTS release and an age-pending one.
+For each of the four inputs the projected digest matched the independently
+constructed release list, including the absent date, and the normalized
+request produced byte-identical stdout in the old and new CLIs. The raw
+and normalized wrapper digests remained distinct.
+
+- New implementation `c407bce1d41a6cb871979fdc5ba940d3d08d9faad852f68f4e161f0522da073e`,
+  Rust tree `611adcd6b18e3d232ea1514fd0de1a1585c5c0b4f8f748dcc5bc621d403db24e`,
+  unoptimized CLI SHA-256 `c5e7ccc3c73df19f3ca8c2d0c79af50ef1903590f4701a2cd982cc1fe238b10e`.
+- Previous implementation `e365c1fd9ffbcbdd6b4d7b41ce8e2b5e25d58e45bf796c31ae5ea573ee763b92`,
+  [previous CLI](original-pi-node24-update.md) SHA-256
+  `e5627846b3b9c1658014628ba12fc2f4de00a1b5d2ee25e0280097ffd910103e`. The comparison ran from 2027-01-01T01:26:42Z to 2027-01-01T01:28:06Z.
+- Official Rust 1.101.0, Linux x86_64, mold 3.1.0. Gate 2027-01-01T01:22:17Z to
+  2027-01-01T01:29:33Z: `cargo fmt --all -- --check`,
+  `cargo nextest run --locked --offline --all-features --test original_complete_tree --no-fail-fast --test-threads 4`
+  (21 passed, one slow, zero skipped), and
+  `cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings`.
+  This targeted suite is not the full workspace.
+- The [Cargo fixture](../tests/support/original_node_index_cases.json)
+  retains the fields used by the schema. The independent run additionally
+  checks the original unabridged index bytes and the exact source inputs.
+  No network, install, runtime validation, external write or Git
+  lifecycle was exercised by the new input path.
