@@ -26,3 +26,19 @@ authority unchanged. Unknown graph/resolver shapes remain unverified.
 Source-only draft, actual SDK not yet run. Next approved short source slot
 must use existing pinned executable paths with hashes unchanged. No new
 environment, tools, permissions, package runtime or external writes.
+
+## Actual fixed ordinary SDK source PASS (2027-01-01)
+
+Exact existing Cargo/Rustc1.101 executable hashes checked; namespace preflight
+successful. Actual two complete old/new locked observations, stale lock
+rejection without byte changes, exact target repeat/no-op all rc expected.
+Parent direct literal 1.0.0→1.1.0, parent archive exact child 1.0.0→1.1.0, both
+Cargo.lock versions/checksums move, keep exact pin/archive/lock row unchanged.
+Four package rows, identical sorted topology root→keep,parent and
+parent→child, empty child/keep edges; exact registry source and all archive
+checksums agree with metadata. Raw
+fixtures/cargo-transitive-sdk-1.101.0.reference.json SHA256
+46145a0e564022fb0a7ed4c35d8507097152fe3d02414613f9811244a0285356.
+No project code built/run/tested, no registry or new environment. Actual
+native/local lifecycle remains unimplemented, general solver/other graph
+shapes unverified.
