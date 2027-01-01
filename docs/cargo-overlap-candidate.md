@@ -57,3 +57,32 @@ topology, transitive/lock-only comparisons planned both Git formats.
 Ordinary controls for both modes, mismatching caret range or missing raise,
 group/receipt reorder. Source-only native and tests prepared; no compile
 or native actual claim until assigned slot.
+
+## Actual ordinary native gate PASS
+
+Official stable 150a37e5 production + e5ab19ae style/tests and 34447020
+head, ordinary Nextest47/47 Cargo graph/lock-only/transitive/grouped/
+topology/overlap; strict Clippy/debug PASS; predecessor lockfile/
+requirements/types12/12. Independent actual same fixed Cargo SHA1 and
+SHA256 candidate-frozen pair2, complete exact manifest/lock, 21 input holds
+each (incompatible caret, no raised lower bound, wrong prior/exact scope,
+partial selected owners etc.), group and receipt reorder intact, two
+changed paths; local create/retry/stage checks2/withdraw/restore and hidden
+config hold, unrelated committed/dirty index exact. SDK-free fixed
+replay both separately. Previous grouped exact, topology replacement,
+single transitive actual+fixed both formats each (six previous candidate
+frozen), previous lock-only actual and typed lifecycle2 each pass. No
+general resolver, package runtime/build/test/install, registry/network or
+new remote authority.
+
+Raw SHA256 fixtures/cargo-overlap-native-sha1.reference.json
+3ae1b24bca60a68a223ca78ea92fdaa3b9e23b41874bc5d0eaa0f3433aa3c907;
+fixtures/cargo-overlap-native-sha256.reference.json
+ec415cf3c1be9f4a119b9b93b972d76b4fb069f55c77bf1bffbc6f7596852cc4.
+Immutable executable SHA256
+d6300eb411b073a71d731016e5bcfefcff25c4ba225c421bc99402e7c464a61a;
+new gzip /dev/shm/renovo-e-cargo-overlap-immutable.AuJJQN/renovo.gz
+size14678851 SHA256
+d5d42ef2b9ca2878d3bad163aafe403cf7dc854cef18491000c072f2a1856792;
+independent decompression SHA/cmp exact, archive rehash unchanged after
+exclusive own compiler-generated cleanup700.9MiB.
