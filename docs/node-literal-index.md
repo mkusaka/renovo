@@ -132,4 +132,55 @@ python3 -B scripts/node_literal_index_native.py \
   --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native comparison is pending.
+## Independent native comparison
+
+The [recorded CLI runs](ordinary-reference-evidence/independent-6274beeb-node-literal-index.json)
+(SHA-256 `b392611fae8d53de760c6e589ff93ba31dffcc401ad5a3fda3e80da6b7b7c969`)
+ran from 02:45:56Z to 02:45:58Z on 2027-01-01. All 12 supplied-index
+cases matched the source's ready decision and edited bytes, with no
+remaining ready group after a fresh lookup (36 commands). Both source
+age controls retained a pending update; the ordinary planner does not
+report that pending UI. The separate example above took three commands:
+the updated file was exactly `# local runtime\n14.17.6 # pinned\n` and
+the new plan had no groups.
+
+The previous label format was compared separately in the same 12 cases.
+Each executable received 12 plans and a patch plus replan for **each**
+of 14 groups. All 40 pairs of stdout bytes matched (80 commands).
+These cases make the distinction observable for both managers:
+
+| Input | Supplied distribution index | Previous labels, unchanged |
+| --- | --- | --- |
+| Stable 14.15.0 | 14.17.6 | 14.17.6 and 16.9.0; 16.9.0 still ready after the first edit |
+| v24.19.0 | 24.22.3 | v24.22.3 |
+| Latest marked non-LTS | 24.22.2 | 24.22.3 |
+
+* Candidate `6274beeb972dd21b002b489dd932f5cf941bbb97036a1b3c30366ec151c6fba0`,
+  source tree `ef556fb127f88eaff86d8062405c0d2b89ed1c819702341e9a586865a9c0b7b1`,
+  debug CLI `191dc0477c2753baa0e9846cf2e4bf5ff464a83ff9a9684532933568f3178031`.
+* Previous release CLI `dc30bfd1b5c2dc1e96198f977047029c6b375be2c9918599b25fda609c4b34ad`
+  from `fd17c4c542a60f982be29df4679dc6d8abb378920377529824c8ea23ce4f52be`.
+  Its `src`, `Cargo.toml` and `Cargo.lock` were identical to the candidate's
+  immediate parent `6bc2c78e`. These are output comparisons, not timings
+  or complete release equivalence.
+
+The gate ran from 02:43:40Z to 02:47:29Z with Rust 1.101.0 stable,
+mold 3.1.0, two jobs, debug symbols and incremental compilation disabled.
+Formatting and strict Clippy passed; Nextest 0.9.155 passed 22/22 tests
+across five binaries, none skipped. The six new cases also checked a
+42-row index across the Node 26 LTS boundary, a half-hour age boundary,
+a combined update with separate manager policies, exact CRLF and UTF-8
+preservation, the generic unchanged prefix behavior, and explicit
+holds on unsupported declarations.
+
+```sh
+cargo fmt --all -- --check
+cargo nextest run --locked --offline --all-features \
+  --test node_literal_index --test github_release_literals \
+  --test node_lts_plan --test provider_matrix --test planner_manager_age \
+  --no-fail-fast --test-threads 4
+cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+This does not establish live index freshness, support for pending UI,
+a Node installation, a branch lifecycle or a permission to publish.
