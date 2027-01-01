@@ -1,7 +1,10 @@
 //! Sealed original ordinary application Group age observations from the
 //! complete-tree candidate evaluator. All exact app Groups across the six
 //! measured source rosters are represented; other lanes remain explicit.
-use super::{complete_tree_candidate, groups, original_mixed_pin_lifecycle, original_pure_actions};
+use super::{
+    complete_tree_candidate, groups, original_mixed_pin_lifecycle,
+    original_package_manager_lifecycle, original_pure_actions,
+};
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
 use serde::{Deserialize, Serialize};
@@ -73,6 +76,15 @@ pub(crate) struct MixedPinSummary {
     represented_members: usize,
     local_artifact_equivalent: bool,
     actual_workflow_verified: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct PackageManagerSummary {
+    represented_groups: usize,
+    represented_members: usize,
+    local_artifact_equivalent: bool,
+    actual_runtime_verified: bool,
+    tool_lock_graph_verified: bool,
 }
 
 #[derive(Deserialize)]
@@ -212,6 +224,8 @@ pub struct Summary {
     pub(crate) source_pure_actions: Option<ActionsSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_mixed_pin: Option<MixedPinSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_package_manager: Option<PackageManagerSummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -225,6 +239,7 @@ pub(crate) struct Reviewed {
     nodenv_limits: BTreeMap<String, usize>,
     action_limits: BTreeMap<String, usize>,
     mixed_limits: BTreeMap<String, usize>,
+    package_manager_limits: BTreeMap<String, usize>,
 }
 
 impl Reviewed {
@@ -245,6 +260,7 @@ impl Reviewed {
             .get(&group.name)
             .or_else(|| self.action_limits.get(&group.name))
             .or_else(|| self.mixed_limits.get(&group.name))
+            .or_else(|| self.package_manager_limits.get(&group.name))
             .copied()
     }
 
@@ -263,6 +279,7 @@ impl Reviewed {
         if self.nodenv_limits.contains_key(&group.name)
             || self.action_limits.contains_key(&group.name)
             || self.mixed_limits.contains_key(&group.name)
+            || self.package_manager_limits.contains_key(&group.name)
         {
             return Ok(Some(flags)); // already matched the fixed independent member flags
         }
@@ -307,6 +324,7 @@ impl Reviewed {
                 source_nodenv: None,
                 source_pure_actions: None,
                 source_mixed_pin: None,
+                source_package_manager: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -317,6 +335,7 @@ impl Reviewed {
             nodenv_limits: BTreeMap::new(),
             action_limits: BTreeMap::new(),
             mixed_limits: BTreeMap::new(),
+            package_manager_limits: BTreeMap::new(),
         }
     }
 }
@@ -382,14 +401,20 @@ fn boundary(rows: &[&complete_tree_candidate::Proposal]) -> Option<&'static str>
     None
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Extensions {
+    pub(crate) singleton_nodenv: bool,
+    pub(crate) pure_actions: bool,
+    pub(crate) mixed_pin: bool,
+    pub(crate) package_manager: bool,
+}
+
 fn check(
     request: complete_tree_candidate::Request,
     local_base: &str,
     config_sha256: &str,
     expected_observation_sha256: &str,
-    include_original_singleton_nodenv: bool,
-    include_original_pure_actions: bool,
-    include_original_mixed_pin: bool,
+    extensions: Extensions,
 ) -> Result<Reviewed, &'static str> {
     // One ordinary candidate computation for the whole lifecycle snapshot,
     // not one repeated parse/lookup per branch or group.
@@ -455,19 +480,25 @@ fn check(
     let mut nodenv_limits = BTreeMap::new();
     let mut action_limits = BTreeMap::new();
     let mut mixed_limits = BTreeMap::new();
+    let mut package_manager_limits = BTreeMap::new();
+    let package_manager_points = if extensions.package_manager {
+        original_package_manager_lifecycle::points()?
+    } else {
+        &[]
+    };
     let mut mixed_members = 0;
-    let mixed_points = if include_original_mixed_pin {
+    let mixed_points = if extensions.mixed_pin {
         original_mixed_pin_lifecycle::points()?
     } else {
         &[]
     };
     let mut action_members = 0;
-    let action_points = if include_original_pure_actions {
+    let action_points = if extensions.pure_actions {
         original_pure_actions::points()?
     } else {
         &[]
     };
-    let node_points = if include_original_singleton_nodenv {
+    let node_points = if extensions.singleton_nodenv {
         node_points()?
     } else {
         &[]
@@ -602,6 +633,23 @@ fn check(
                     return Err("mixed source pin branch unverified");
                 }
             }
+            if let Some(pm) = package_manager_points.iter().find(|n| {
+                n.source_observation_sha256 == report.observation_sha256 && n.name == branch.name
+            }) {
+                if reason != "runtime_tool_graph" {
+                    return Err("packageManager source branch unverified");
+                }
+                let (group, flags) = pm.receipt(&rows, branch.source_pending())?;
+                if groups
+                    .insert(group.name.clone(), (group, pm.pending, flags))
+                    .is_some()
+                    || package_manager_limits
+                        .insert(branch.name.clone(), pm.branch_limit)
+                        .is_some()
+                {
+                    return Err("packageManager source branch unverified");
+                }
+            }
             continue;
         }
         let expected = scenario
@@ -672,11 +720,20 @@ fn check(
         .iter()
         .filter(|n| n.source_observation_sha256 == report.observation_sha256)
         .count();
+    let expected_pm = package_manager_points
+        .iter()
+        .filter(|n| n.source_observation_sha256 == report.observation_sha256)
+        .count();
     if nodenv_limits.len() != expected_nodes
         || action_limits.len() != expected_actions
         || mixed_limits.len() != expected_mixed
+        || package_manager_limits.len() != expected_pm
         || groups.len()
-            != scenario.groups.len() + expected_nodes + expected_actions + expected_mixed
+            != scenario.groups.len()
+                + expected_nodes
+                + expected_actions
+                + expected_mixed
+                + expected_pm
     {
         return Err("source_candidate_group_unverified");
     }
@@ -690,23 +747,30 @@ fn check(
             source_roster_order: scenario.source_roster_order.clone(),
             represented_app_groups: scenario.groups.len(),
             represented_app_members: represented_members,
-            source_nodenv: include_original_singleton_nodenv.then_some(NodeSummary {
+            source_nodenv: extensions.singleton_nodenv.then_some(NodeSummary {
                 represented_groups: expected_nodes,
                 represented_members: expected_nodes,
                 local_artifact_equivalent: false,
                 actual_runtime_verified: false,
             }),
-            source_pure_actions: include_original_pure_actions.then_some(ActionsSummary {
+            source_pure_actions: extensions.pure_actions.then_some(ActionsSummary {
                 represented_groups: expected_actions,
                 represented_occurrences: action_members,
                 local_artifact_equivalent: false,
                 actual_workflow_verified: false,
             }),
-            source_mixed_pin: include_original_mixed_pin.then_some(MixedPinSummary {
+            source_mixed_pin: extensions.mixed_pin.then_some(MixedPinSummary {
                 represented_groups: expected_mixed,
                 represented_members: mixed_members,
                 local_artifact_equivalent: false,
                 actual_workflow_verified: false,
+            }),
+            source_package_manager: extensions.package_manager.then_some(PackageManagerSummary {
+                represented_groups: expected_pm,
+                represented_members: expected_pm,
+                local_artifact_equivalent: false,
+                actual_runtime_verified: false,
+                tool_lock_graph_verified: false,
             }),
             unrepresented_source_branches: scenario
                 .unrepresented
@@ -715,6 +779,7 @@ fn check(
                     !nodenv_limits.contains_key(&b.source_branch)
                         && !action_limits.contains_key(&b.source_branch)
                         && !mixed_limits.contains_key(&b.source_branch)
+                        && !package_manager_limits.contains_key(&b.source_branch)
                 })
                 .cloned()
                 .collect(),
@@ -726,6 +791,7 @@ fn check(
                         && !nodenv_limits.contains_key(&b.source_branch)
                         && !action_limits.contains_key(&b.source_branch)
                         && !mixed_limits.contains_key(&b.source_branch)
+                        && !package_manager_limits.contains_key(&b.source_branch)
                 })
                 .map(|b| b.source_branch.clone())
                 .collect(),
@@ -737,6 +803,7 @@ fn check(
         nodenv_limits,
         action_limits,
         mixed_limits,
+        package_manager_limits,
     })
 }
 
@@ -745,18 +812,14 @@ pub(crate) fn review(
     local_base: &str,
     config_sha256: &str,
     expected_observation_sha256: &str,
-    include_original_singleton_nodenv: bool,
-    include_original_pure_actions: bool,
-    include_original_mixed_pin: bool,
+    extensions: Extensions,
 ) -> Reviewed {
     check(
         request,
         local_base,
         config_sha256,
         expected_observation_sha256,
-        include_original_singleton_nodenv,
-        include_original_pure_actions,
-        include_original_mixed_pin,
+        extensions,
     )
     .unwrap_or_else(Reviewed::unavailable)
 }

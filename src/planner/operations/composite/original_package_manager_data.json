@@ -1,0 +1,62 @@
+[
+  {
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "name": "renovate/pnpm-12.x",
+    "ordinal": 7,
+    "current": "12.26.0",
+    "current_version": "12.26.0",
+    "release": "12.27.0",
+    "target": "12.27.0",
+    "kind": "minor",
+    "pending": false,
+    "pending_versions": [],
+    "branch_limit": 10,
+    "old_literal": "pnpm@12.26.0",
+    "new_literal": "pnpm@12.27.0"
+  },
+  {
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "name": "renovate/pnpm-13.x",
+    "ordinal": 7,
+    "current": "12.26.0",
+    "current_version": "12.26.0",
+    "release": "13.0.0",
+    "target": "13.0.0",
+    "kind": "major",
+    "pending": false,
+    "pending_versions": [],
+    "branch_limit": 10,
+    "old_literal": "pnpm@12.26.0",
+    "new_literal": "pnpm@13.0.0"
+  },
+  {
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "name": "renovate/pnpm-12.x",
+    "ordinal": 7,
+    "current": "12.26.0",
+    "current_version": "12.26.0",
+    "release": "12.27.0",
+    "target": "12.27.0",
+    "kind": "minor",
+    "pending": true,
+    "pending_versions": [],
+    "branch_limit": 10,
+    "old_literal": "pnpm@12.26.0",
+    "new_literal": "pnpm@12.27.0"
+  },
+  {
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "name": "renovate/pnpm-13.x",
+    "ordinal": 7,
+    "current": "12.26.0",
+    "current_version": "12.26.0",
+    "release": "13.0.0",
+    "target": "13.0.0",
+    "kind": "major",
+    "pending": false,
+    "pending_versions": [],
+    "branch_limit": 10,
+    "old_literal": "pnpm@12.26.0",
+    "new_literal": "pnpm@13.0.0"
+  }
+]

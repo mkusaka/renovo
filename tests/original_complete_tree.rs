@@ -3150,3 +3150,85 @@ fn frozen_original_eslint_mixed_pin_ordinary_receipt() {
         assert_eq!(actual["dashboard_update"], Value::Null);
     }
 }
+
+#[test]
+fn frozen_original_pi_package_manager_ordinary_receipt() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let points: Value = serde_json::from_str(include_str!(
+        "../src/planner/operations/composite/original_package_manager_data.json"
+    ))
+    .unwrap();
+    let mut count = 0;
+    for point in array(&scope["scenarios"]) {
+        let selected: Vec<_> = array(&points)
+            .iter()
+            .filter(|r| r["source_observation_sha256"] == point["observation_sha256"])
+            .collect();
+        if selected.is_empty() {
+            continue;
+        }
+        let desired:Vec<_>=selected.iter().map(|r|json!({"name":r["name"],"updates":[{"dep":{"current":r["old_literal"],
+            "datasource":"npm","file":"package.json","manager":"npm","name":"pnpm"},"next":r["new_literal"]}]})).collect();
+        let mut req = app_internal_snapshot(PI, scope, point, &desired, json!([]));
+        let run = |req: &Value| {
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(req).unwrap()).unwrap())
+                .unwrap()
+        };
+        let old = run(&req);
+        assert!(
+            array(&old["decisions"])
+                .iter()
+                .all(|i| i["action"] == "hold_checks")
+        );
+        assert!(
+            old["source_internal_checks_summary"]
+                .get("source_package_manager")
+                .is_none()
+        );
+        req["source_internal_checks"]["include_original_package_manager"] = json!(true);
+        req["source_group_merge_intents"] = json!(true);
+        let got = run(&req);
+        let s = &got["source_internal_checks_summary"];
+        assert_eq!(
+            s["represented_app_groups"],
+            old["source_internal_checks_summary"]["represented_app_groups"]
+        );
+        assert_eq!(
+            s["source_package_manager"]["represented_groups"],
+            selected.len()
+        );
+        assert_eq!(
+            s["source_package_manager"]["tool_lock_graph_verified"],
+            false
+        );
+        assert_eq!(
+            s["source_package_manager"]["actual_runtime_verified"],
+            false
+        );
+        assert_eq!(
+            s["source_package_manager"]["local_artifact_equivalent"],
+            false
+        );
+        for r in selected {
+            let item = array(&got["decisions"])
+                .iter()
+                .find(|i| i["group"] == r["name"])
+                .unwrap();
+            let pending = r["pending"] == true;
+            assert_eq!(
+                item["action"],
+                if pending { "hold_checks" } else { "create" }
+            );
+            assert_eq!(item["source_internal_checks"]["source_pending"], pending);
+            assert_eq!(item["merge_intent"]["status"], "disabled_by_trusted_policy");
+            count += 1;
+        }
+        assert_eq!(got["dashboard_update"], Value::Null);
+    }
+    assert_eq!(count, 4);
+}

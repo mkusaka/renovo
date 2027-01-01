@@ -20,6 +20,8 @@ pub(super) struct Observation {
     include_original_pure_actions: bool,
     #[serde(default)]
     include_original_mixed_pin: bool,
+    #[serde(default)]
+    include_original_package_manager: bool,
 }
 
 impl Observation {
@@ -44,9 +46,12 @@ impl Observation {
             base,
             config_sha,
             &self.expected_observation_sha256,
-            self.include_original_singleton_nodenv,
-            self.include_original_pure_actions,
-            self.include_original_mixed_pin,
+            original_internal_checks::Extensions {
+                singleton_nodenv: self.include_original_singleton_nodenv,
+                pure_actions: self.include_original_pure_actions,
+                mixed_pin: self.include_original_mixed_pin,
+                package_manager: self.include_original_package_manager,
+            },
         )
     }
 }
