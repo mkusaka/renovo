@@ -301,4 +301,32 @@ the clock by one second at the threshold. Both source input forms
 preserve each manifest's exact bytes, including a missing final newline.
 The earlier unscoped captures must still match their fixture digests.
 
-Scoped source verification is pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed scoped decisions](../fixtures/npm-packument-scoped.reference.json)
+SHA-256 `4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3`. Driver `e0da486f89167877b95f29442918cfda159aac57b1581a55bba8fe003a534c4d`.
+
+* Original 44-request comparison: 2027-01-01T09:56:06Z to 2027-01-01T09:56:14Z, byte exact.
+* Wider 96-request comparison: 2027-01-01T09:56:14Z to 2027-01-01T09:56:25Z, byte exact.
+* Scoped 48-request comparison: 2027-01-01T09:56:26Z to 2027-01-01T09:56:36Z. The complete and
+  projected packuments agreed on all 12 declarations. The first pass
+  changed 4 files (6 edits); a fresh scan found 3 pending
+  updates and no ready changes.
+
+The original request URL ended in `@types%2Fhelmet`. Its query
+package name, manifest keys and returned package identity remained
+`@types/helmet`. With a 90-day minimum, the mixed three-owner file
+moved Helmet's types from 0.0.33 to 0.0.34, q from 1.4.0 to 1.4.1
+and coffeelint from 1.15.1 to 1.16.0. In the second mixed file, q
+advanced from 2.0.0 to 2.0.3 while the types stayed at 0.0.34. All
+three remaining holds concerned 0.0.35. Its release time was
+2017-04-27T16:59:06.479Z. At the controlled clock, with a minimum of
+5,985,054 seconds and a 30-minute buffer, it fell 479 ms short. The
+same declaration advanced one second later.
+
+```sh
+python3 -B scripts/npm_packument_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --scoped --verify fixtures/npm-packument-scoped.reference.json
+```
+
+Scoped native verification is pending.
