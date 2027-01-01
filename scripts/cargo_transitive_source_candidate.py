@@ -16,6 +16,7 @@ from cargo_lock_only_caret_reference import CARGO_SHA, RUSTC_SHA
 from compare import require
 
 TOP, LEAF, KEEP = "fixture-parent", "fixture-child", "fixture-keep"
+TOP2 = "fixture-second-parent"
 OLD, NEW = "1.0.0", "1.1.0"
 ROOT = "fixture-root"
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
@@ -60,7 +61,8 @@ def receipt(vendor, name, version, deps):
                 crate_base64=base64.b64encode(blob).decode("ascii"))
 
 
-def replay(cargo, rustc, candidate=None, *, topology=False):
+def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False):
+    require(not (topology and grouped))
     child_after = "fixture-replacement" if topology else LEAF
     packages_spec = {
         (TOP, OLD): {LEAF: "=" + OLD},
@@ -69,6 +71,12 @@ def replay(cargo, rustc, candidate=None, *, topology=False):
         (child_after, NEW): {},
         (KEEP, OLD): {},
     } if topology else PACKAGES
+    if grouped:
+        packages_spec = dict(packages_spec)
+        packages_spec[(TOP2, OLD)] = {LEAF: "=" + OLD}
+        packages_spec[(TOP2, NEW)] = {LEAF: "=" + NEW}
+    parents = (TOP, TOP2) if grouped else (TOP,)
+    update_args = ("update", "--offline", "-p", TOP, "-p", TOP2) if grouped else ("update", "--offline", "-p", TOP, "--precise", NEW)
     require(sha(cargo.read_bytes()) == CARGO_SHA and sha(rustc.read_bytes()) == RUSTC_SHA)
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-") as temp:
         root = Path(temp)
@@ -99,31 +107,33 @@ def replay(cargo, rustc, candidate=None, *, topology=False):
         version = run("--version")
         require(version.returncode == 0 and version.stdout.startswith(b"cargo 1.101.0 "))
         manifest_file, lock = project / "Cargo.toml", project / "Cargo.lock"
-        before = manifest(ROOT, "0.1.0", {TOP: OLD, KEEP: "=" + OLD})
-        after = manifest(ROOT, "0.1.0", {TOP: NEW, KEEP: "=" + OLD})
+        before = manifest(ROOT, "0.1.0", {**{parent: OLD for parent in parents}, KEEP: "=" + OLD})
+        after = manifest(ROOT, "0.1.0", {**{parent: NEW for parent in parents}, KEEP: "=" + OLD})
         receipts = {(name, ver): receipt(vendor, name, ver, deps)
                     for (name, ver), deps in packages_spec.items() if ver == OLD}
 
         def observe(selected):
             child = LEAF if selected == OLD else child_after
+            selected_rows = {(ROOT, "0.1.0"), (child, selected), (KEEP, OLD)} | {(parent, selected) for parent in parents}
+            expected_edges = {ROOT: sorted((*parents, KEEP)), child: [], KEEP: [], **{parent: [child] for parent in parents}}
             raw = lock.read_bytes()
             result = run("metadata", "--offline", "--locked", "--format-version", "1")
             require(result.returncode == 0 and lock.read_bytes() == raw)
             metadata = json.loads(result.stdout)
             packages = {row["id"]: row for row in metadata["packages"]}
-            require(len(packages) == len(metadata["packages"]) == 4)
+            require(len(packages) == len(metadata["packages"]) == len(selected_rows))
             require({(row["name"], row["version"]) for row in packages.values()} ==
-                    {(ROOT, "0.1.0"), (TOP, selected), (child, selected), (KEEP, OLD)})
+                    selected_rows)
             resolve = metadata["resolve"]
             require(resolve["root"] in packages and packages[resolve["root"]]["name"] == ROOT)
             edges = {packages[node["id"]]["name"]: sorted(packages[dep]["name"] for dep in node["dependencies"])
                      for node in resolve["nodes"]}
-            require(len(resolve["nodes"]) == 4 and edges == {ROOT: sorted((TOP, KEEP)), TOP: [child], child: [], KEEP: []})
+            require(len(resolve["nodes"]) == len(selected_rows) and edges == expected_edges)
             parsed = tomllib.loads(raw.decode("utf-8"))
             rows = parsed["package"]
-            require(parsed["version"] == 4 and len(rows) == 4)
+            require(parsed["version"] == 4 and len(rows) == len(selected_rows))
             require({(row["name"], row["version"]) for row in rows} ==
-                    {(ROOT, "0.1.0"), (TOP, selected), (child, selected), (KEEP, OLD)})
+                    selected_rows)
             for row in rows:
                 name, ver = row["name"], row["version"]
                 require(row.get("dependencies", []) == edges[name])
@@ -143,11 +153,11 @@ def replay(cargo, rustc, candidate=None, *, topology=False):
         manifest_file.write_text(after)
         stale = run("metadata", "--offline", "--locked", "--format-version", "1")
         require(stale.returncode != 0 and lock.read_text() == old["lock"] and manifest_file.read_text() == after)
-        update = run("update", "--offline", "-p", TOP, "--precise", NEW)
+        update = run(*update_args)
         require(update.returncode == 0 and manifest_file.read_text() == after)
         new = observe(NEW)
         require(old["lock"] != new["lock"] and (old["edges"] != new["edges"] if topology else old["edges"] == new["edges"]))
-        require(run("update", "--offline", "-p", TOP, "--precise", NEW).returncode == 0)
+        require(run(*update_args).returncode == 0)
         repeated = observe(NEW)
         require(repeated == new and manifest_file.read_text() == after)
         if candidate is not None:
@@ -171,9 +181,11 @@ def main():
     parser.add_argument("--cargo", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--capture", type=Path, required=True)
-    parser.add_argument("--topology", action="store_true", help="separate replacement-child source scope")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--topology", action="store_true", help="separate replacement-child source scope")
+    mode.add_argument("--grouped", action="store_true", help="separate two-parent shared child source scope")
     args = parser.parse_args()
-    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology)
+    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology, grouped=args.grouped)
     with args.capture.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, sort_keys=True, indent=2)
         handle.write("\n")
