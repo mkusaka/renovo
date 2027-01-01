@@ -1,0 +1,10 @@
+{
+  "native": {
+    "cases": 12,
+    "unchanged": 4,
+    "would_update": 8,
+    "carried": 6,
+    "not_carried": 2
+  },
+  "external_issue_operations": 0
+}

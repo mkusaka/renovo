@@ -1,0 +1,1 @@
+{"known_groups": 69, "members": 155, "unsupported_groups": 10, "unsupported_members": 13, "pending": 12, "source_cases": 69, "native": {"create": 72, "native_rows": 210, "native_snapshots": 16, "hold_checks": 38, "hold_quota": 100}, "external_operations": 0, "whole_artifact_verified": false}
