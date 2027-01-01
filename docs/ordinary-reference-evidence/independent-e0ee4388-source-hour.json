@@ -1,0 +1,52 @@
+{
+  "source_only": false,
+  "scoped_synthetic_ledger": true,
+  "actual_remote_operations": 0,
+  "ordinary_cases": 10,
+  "results": {
+    "eslint-plugin-with-tsc-error": [
+      {
+        "created": 0,
+        "action": "create"
+      },
+      {
+        "created": 1,
+        "action": "create"
+      },
+      {
+        "created": 2,
+        "action": "create"
+      },
+      {
+        "created": 1,
+        "action": "create"
+      },
+      {
+        "created": 3,
+        "action": "create"
+      }
+    ],
+    "pi-speed-mode": [
+      {
+        "created": 0,
+        "action": "create"
+      },
+      {
+        "created": 1,
+        "action": "create"
+      },
+      {
+        "created": 2,
+        "action": "hold_quota"
+      },
+      {
+        "created": 1,
+        "action": "create"
+      },
+      {
+        "created": 3,
+        "action": "hold_quota"
+      }
+    ]
+  }
+}
