@@ -1,8 +1,9 @@
 # Original ordinary dependency dashboard lifecycle
 
-Status: actual fixed ordinary source metadata complete; native finite
-ordinary body rendering and independent three-roster source comparison
-prepared. Both body comparison and native gate remain pending.
+Status: actual fixed ordinary source metadata, independent pure source
+body rendering and native finite ordinary dashboard rendering verified for
+all three complete scoped source rosters. Native integration and strict
+Clippy passed. Full live source issue/worker state remains unverified.
 
 The original source revision is
 `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. Existing native lifecycle dashboard
@@ -112,3 +113,35 @@ logger binding. The wrapper now preserves the exact same source fragment
 inside a function and passes the original logger binding. No source
 expected result was produced by the failed attempts, and the fixed source
 or expected comparison logic was not changed.
+
+## Actual complete ordinary body verification
+
+The fixed ordinary pure source helper comparison passed all three scoped
+body results after the two technical wrapper binding fixes above:
+- Common ESLint (3 branches, 20 occurrences): 2258 UTF-8 bytes,
+  SHA-256 `6c26dc4fbe00f31e7b5daefab6db29459102b1559e8c2abda5eab155ab750c55`.
+- Common Pi (4 branches, 30 occurrences): 3478 bytes,
+  SHA-256 `2e8cedb6ee67ca9fe576d69bcf4be8e4bd1654bb9c91d8fc6c7ccefb58de77ec`.
+- Historical ESLint closed (4 branches, separately 20 occurrences):
+  2495 bytes, SHA-256
+  `b08fefff9b82f371b0fc7d8164eeb97965a19d224132af4258823ed3383df882`.
+
+The actual source expected fixture is separately frozen under
+`tests/support/original_source_dashboard_bodies.json`, raw SHA-256
+`6c7ca0dc214a643e2fa5764a3568bafed29709e462c91eeb524ed010f5d0490d`.
+The native body rendering regenerates from input-only data, matches all
+three ordinary body bytes independently, and preserves legacy dashboard
+update/empty/hold output exactly when the optional observation is omitted.
+Historical exact closed history number 12 is linked in the source closed
+category while the existing dashboard update remains untouched.
+
+Verified exact production source
+`7bcb0ff7738079e622066f00cd608823603ce1873d4b92100106ea8c06b3cd62`;
+`cargo +ohm nextest run --locked --all-features --test original_complete_tree`
+20/20 passed, 0 skipped, strict lib/bin/integration Clippy passed, exact
+native CLI build passed. Separate native comparison 3/3. Verified saved
+native CLI SHA-256
+`bfdda073e10bfa2270d3d119073fa753d098296040557dd770146b7456d1e00f`.
+No issue worker, external provider, real issue operation, project runtime,
+or nonordinary source execution occurred. Complete finite ordinary body
+does not establish full live source dashboard state or publication.
