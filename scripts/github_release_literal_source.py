@@ -38,7 +38,7 @@ MANAGERS = (
 )
 PROFILES = ("stable", "source_prerelease", "allow_prerelease", "young")
 PROBE = r"""
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {mock} from 'node:test';
 import {Settings} from 'luxon';
 import {init} from './lib/logger/index.ts';
@@ -113,10 +113,13 @@ async function lookup(c,content){
 }
 const rows=[];
 for(const c of cases){
+  const path=process.env.HOME+'/'+c.packageFile;
+  writeFileSync(path,c.manifest);
   const first=await lookup(c,c.manifest);
   if(first.ready.length!==1) throw Error('expected a single ready release for '+c.label);
   const edited=await doAutoReplace({...first.cfg,...first.ready[0],depIndex:0},c.manifest,false);
   if(typeof edited!=='string'||edited===c.manifest) throw Error('missing release edit');
+  if(readFileSync(path,'utf8')!==edited) throw Error('literal differs from local fixture');
   const second=await lookup(c,edited);
   if(second.ready.length||JSON.stringify(first.result)!==JSON.stringify(second.result))
     throw Error('replan changed datasource or still has a ready update');
@@ -206,7 +209,7 @@ def capture(root, node):
     inputs = list(cases())
     with TemporaryDirectory(prefix="renovo-github-release-source-") as home:
         run = subprocess.run(
-            [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
+            [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}", f"--allow-fs-write={home}",
              "--input-type=module", "-e", PROBE],
             cwd=root, env={"PATH": os.environ["PATH"], "TZ": "UTC", "HOME": home,
                            "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
