@@ -2643,3 +2643,84 @@ fn frozen_original_pi_advanced_manual_and_stop_label_intents() {
     assert!(item.get("source_manual_rebase").is_none());
     assert_eq!(report["dashboard_update"], Value::Null);
 }
+
+#[test]
+fn frozen_original_pi_advanced_dashboard_body_and_ordinary_result_consistency() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let point = array(&scope["scenarios"])
+        .iter()
+        .find(|p| p["scenario"] == "all_ready")
+        .unwrap();
+    let groups: Vec<_> = array(&point["groups"])
+        .iter()
+        .map(|g| g["group"].clone())
+        .collect();
+    let pin = groups
+        .iter()
+        .find(|g| g["name"] == "renovate/pin-dependencies")
+        .unwrap();
+    let old: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let head = &old["heads"][PI];
+    let base = &scope["local_base"];
+    let mut req = app_internal_snapshot(
+        PI,
+        scope,
+        point,
+        &groups,
+        json!([{"number":200,"group":pin,"head":head,"bot_owned":true,"manually_edited":false}]),
+    );
+    req.as_object_mut().unwrap().remove("pr_creation_order");
+    req["created_last_hour"] = json!(2);
+    let closed = "renovate/earendil-works-pi-coding-agent-2.x";
+    let branches: Vec<_> = array(&point["source_roster_order"])
+        .iter()
+        .map(|branch| {
+            let (result, number) = if branch == closed {
+                ("already-existed", Some(1001))
+            } else if branch == "renovate/pin-dependencies" {
+                ("done", Some(200))
+            } else if groups.iter().any(|g| g["name"] == *branch) {
+                ("pr-limit-reached", None)
+            } else {
+                ("not-scheduled", None)
+            };
+            json!({"source_branch":branch,"result":result,"pr_number":number,"blocked_by":null})
+        })
+        .collect();
+    req["source_closed_history"] = json!({"base":base,"target_branch":"main","source_observation_sha256":point["observation_sha256"],
+        "source_presentation_sha256":"11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd","complete":true,
+        "closed":[{"number":1001,"branch":closed,"pr_title":"Update dependency @earendil-works/pi-coding-agent to v2","target_branch":"main","state":"closed","readback":"closed","readback_number":1001}]});
+    req["source_dashboard"] = json!({"project":PI,"scenario":"all_ready","base":base,"source_observation_sha256":point["observation_sha256"],
+        "complete":true,"ordinary_repo_problems_absent":true,"ordinary_config_migration_absent":true,"branches":branches});
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    let dashboard = &report["source_dashboard"];
+    assert_eq!(dashboard["status"], "ready_finite_ordinary");
+    assert_eq!(dashboard["source_branch_count"], 20);
+    assert_eq!(dashboard["source_occurrence_count"], 30);
+    assert_eq!(
+        sha(text(&dashboard["ordinary_body"]).as_bytes()),
+        "76ae4a39f5c6a0732151b6755b106cb00d336e8c7532b1983a3c17da6a4d60e7"
+    );
+    assert_eq!(dashboard["full_live_dashboard_complete"], false);
+    assert_eq!(dashboard["actual_issue_operation"], false);
+    assert_eq!(report["dashboard_update"], Value::Null);
+    // The same synthetic old quota roster no longer describes the ordinary
+    // current decision after the caller supplies available hourly capacity.
+    req["created_last_hour"] = json!(0);
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    assert_eq!(
+        report["source_dashboard"]["status"],
+        "ordinary_source_action_unobserved"
+    );
+    assert_eq!(report["source_dashboard"]["ordinary_body"], Value::Null);
+    assert_eq!(report["dashboard_update"], Value::Null);
+}

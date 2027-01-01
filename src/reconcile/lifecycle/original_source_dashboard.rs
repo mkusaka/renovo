@@ -12,6 +12,10 @@ use std::sync::OnceLock;
 const DATA: &str = include_str!("original_dashboard_data.json");
 const DATA_SHA: &str = "a55088e462cf9743344ac4406781d2704ba3a826ec8bc67ecb896825cf220847";
 const METADATA_SHA: &str = "14749012d409b75ac580a1428b2600a7fdd5a38998bbd7980a1fc583093a35fb";
+const ADVANCED_DATA: &str = include_str!("original_dashboard_advanced_data.json");
+const ADVANCED_DATA_SHA: &str = "a7018295cf0d2a0f206f559359fe6984969304f2fc03d8de6a059c5d2024a7d7";
+const ADVANCED_METADATA_SHA: &str =
+    "9ab4f5fe8c21832e6b284e09a7b64bcde5bda40beeb1d1d812882c3c24609957";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -183,6 +187,28 @@ fn point_table() -> Result<&'static [Point], &'static str> {
         })
         .as_ref()
         .map(Vec::as_slice)
+        .map_err(|error| *error)
+}
+
+fn advanced_point_table() -> Result<&'static [Point], &'static str> {
+    static TABLE: OnceLock<Result<Vec<Point>, &'static str>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(ADVANCED_DATA.as_bytes())) != ADVANCED_DATA_SHA {
+                return Err("invalid fixed advanced dashboard data");
+            }
+            let table: Table = serde_json::from_str(ADVANCED_DATA)
+                .map_err(|_| "invalid fixed advanced dashboard data")?;
+            if table.schema != 1
+                || table.actual_metadata_sha256 != ADVANCED_METADATA_SHA
+                || table.points.len() != 4
+                || table.points.iter().map(|p| p.branches.len()).sum::<usize>() != 72
+            {
+                return Err("invalid fixed advanced dashboard data");
+            }
+            Ok(table.points)
+        })
+        .as_deref()
         .map_err(|error| *error)
 }
 
@@ -695,7 +721,13 @@ pub(super) fn review(
     input: &Observation,
     checked: Option<&Reviewed>,
 ) -> Review {
-    let Ok(points) = point_table() else {
+    let advanced = matches!(input.scenario.as_str(), "all_ready" | "mixed_age");
+    let points = if advanced {
+        advanced_point_table()
+    } else {
+        point_table()
+    };
+    let Ok(points) = points else {
         return result(None, "fixed_source_unavailable", None);
     };
     let Some(point) = points.iter().find(|p| {
@@ -728,7 +760,6 @@ pub(super) fn review(
     {
         return result(Some(point), "ordinary_roster_incomplete", None);
     }
-    let advanced = matches!(point.scenario.as_str(), "all_ready" | "mixed_age");
     if advanced && !advanced_roster_matches(point, &roster, items, checked) {
         return result(Some(point), "ordinary_source_action_unobserved", None);
     }
