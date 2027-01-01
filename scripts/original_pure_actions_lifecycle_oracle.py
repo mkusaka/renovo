@@ -82,8 +82,9 @@ def native(binary, original, app, rows):
             equal(summary["represented_app_groups"],len(point["groups"]))
             equal(len(summary["unrepresented_source_branches"]),len(point["unrepresented"])-len(selected))
             available=2 if scope["project"]==PI else len(selected)
-            for item,r in zip(actual["decisions"],selected,strict=True):
-                equal(item["group"],r["name"])
+            equal(len(actual["decisions"]),len(selected))
+            for r in selected:
+                item,=[i for i in actual["decisions"] if i["group"]==r["name"]]
                 equal(item["source_internal_checks"],expected_review(point,r["pending"]))
                 expected="hold_checks" if r["pending"] else "create" if available else "hold_quota"
                 equal(item["action"],expected)

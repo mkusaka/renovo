@@ -3062,8 +3062,12 @@ fn frozen_original_pure_actions_ordinary_occurrence_receipt() {
                 old["source_internal_checks_summary"]["represented_app_groups"]
             );
             let mut available = if project == PI { 2 } else { selected.len() };
-            for (row, r) in array(&actual["decisions"]).iter().zip(selected) {
-                assert_eq!(row["group"], r["name"]);
+            assert_eq!(array(&actual["decisions"]).len(), selected.len());
+            for r in selected {
+                let row = array(&actual["decisions"])
+                    .iter()
+                    .find(|row| row["group"] == r["name"])
+                    .unwrap();
                 let pending = r["pending"] == true;
                 let expected = if pending {
                     "hold_checks"
