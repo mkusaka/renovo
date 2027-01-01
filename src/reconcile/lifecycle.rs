@@ -5,6 +5,7 @@ mod merge_intent;
 mod presets;
 mod repository_policy;
 mod source_closed_history;
+mod source_manual_rebase;
 mod source_rebase;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
@@ -13,6 +14,7 @@ pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
+pub use source_manual_rebase::Review as SourceManualRebaseReview;
 pub use source_rebase::Review as SourceAutoRebaseReview;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -106,6 +108,8 @@ struct Check {
     rebase_pending: bool,
     #[serde(default)]
     source_auto_rebase: Option<source_rebase::Observation>,
+    #[serde(default)]
+    source_manual_rebase: Option<source_manual_rebase::Observation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +140,8 @@ pub struct Item {
     pub merge_intent: Option<MergeIntent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_auto_rebase: Option<source_rebase::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_manual_rebase: Option<source_manual_rebase::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_closed_history: Option<source_closed_history::Review>,
 }
@@ -257,16 +263,21 @@ impl Policy {
         base: &str,
         merge_intent: Option<MergeIntent>,
         automerge: bool,
-    ) -> (Intent, Option<source_rebase::Review>) {
+        target_and_approval: Option<(&Group, bool)>,
+    ) -> (
+        Intent,
+        Option<source_rebase::Review>,
+        Option<source_manual_rebase::Review>,
+    ) {
         let Some(c) = check else {
-            return (Intent::HoldChecks, None);
+            return (Intent::HoldChecks, None, None);
         };
         if c.base != base
             || Some(c.head.as_str()) != head
             || c.head.eq_ignore_ascii_case(base)
             || c.draft
         {
-            return (Intent::HoldChecks, None);
+            return (Intent::HoldChecks, None, None);
         }
         let Some(review) = c.source_auto_rebase.as_ref().and_then(|observed| {
             observed.review(
@@ -275,9 +286,33 @@ impl Policy {
                 c.rebase_pending || c.auto_merge_pending,
             )
         }) else {
-            return (Intent::HoldChecks, None);
+            return (Intent::HoldChecks, None, None);
         };
-        let action = if review.pending() || review.modified() {
+        let manual = c
+            .source_manual_rebase
+            .as_ref()
+            .zip(target_and_approval)
+            .map(|(observed, (group, needs_approval))| {
+                observed.review(
+                    source_manual_rebase::CheckedPr {
+                        number: c.number,
+                        head: &c.head,
+                        base,
+                        pending_or_modified: review.pending() || review.modified(),
+                        needs_approval,
+                    },
+                    group,
+                )
+            });
+        let action = if let Some(status) = manual.as_ref().map(source_manual_rebase::Review::status)
+            && status != source_manual_rebase::Status::NoRequest
+        {
+            match status {
+                source_manual_rebase::Status::Ready => Intent::Rebase,
+                source_manual_rebase::Status::PendingOrModified => Intent::Unchanged,
+                _ => Intent::HoldChecks,
+            }
+        } else if review.pending() || review.modified() {
             Intent::Unchanged
         } else if review.needs_rebase() {
             Intent::Rebase
@@ -286,7 +321,7 @@ impl Policy {
             // merge eligibility: preserve all existing checked merge gates.
             self.existing(Some(c), head, base, automerge)
         };
-        (action, Some(review))
+        (action, Some(review), manual)
     }
 
     fn existing(
@@ -378,7 +413,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     } else if input
         .checks
         .iter()
-        .any(|check| check.source_auto_rebase.is_some())
+        .any(|check| check.source_auto_rebase.is_some() || check.source_manual_rebase.is_some())
     {
         return Err("source-auto rebase observation without trusted opt-in".into());
     }
@@ -487,6 +522,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 .as_ref()
                 .is_none_or(|_| merge_intent.is_some_and(MergeIntent::permits));
         let mut source_auto_rebase = None;
+        let mut source_manual_rebase = None;
         let source_history = if input.complete && decision.action == Action::Create {
             input
                 .source_closed_history
@@ -528,14 +564,18 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             }
             Action::Update => Intent::Update,
             Action::Unchanged if policy.source_auto_rebase => {
-                let (intent, review) = policy.existing_source_auto(
+                let (intent, review, manual) = policy.existing_source_auto(
                     decision.number.and_then(|n| reports.get(&n)).copied(),
                     decision.expected_head.as_deref(),
                     &input.base,
                     merge_intent,
                     automerge,
+                    desired
+                        .get(decision.group.as_str())
+                        .map(|group| (*group, needs_approval)),
                 );
                 source_auto_rebase = review;
+                source_manual_rebase = manual;
                 intent
             }
             Action::Unchanged => policy.existing(
@@ -575,6 +615,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             action,
             merge_intent,
             source_auto_rebase,
+            source_manual_rebase,
             source_closed_history: source_history.map(|(_, review)| review),
         });
     }
