@@ -1,7 +1,7 @@
 //! Finite ordinary original dashboard body from exact source metadata and a
 //! complete separately observed branch-result roster. This is a read-only
 //! intent, not a live issue update or provider adapter.
-use super::{Intent, Item};
+use super::{Intent, Item, original_dashboard_refresh};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,6 +23,15 @@ pub(super) struct Observation {
     ordinary_repo_problems_absent: bool,
     ordinary_config_migration_absent: bool,
     branches: Vec<BranchResult>,
+    #[serde(default)]
+    refresh: Option<RefreshObservation>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefreshObservation {
+    previous_branches: Vec<BranchResult>,
+    readback: original_dashboard_refresh::Observation,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -150,6 +159,8 @@ pub struct Review {
     ordinary_body_complete: bool,
     full_live_dashboard_complete: bool,
     actual_issue_operation: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refresh: Option<original_dashboard_refresh::Review>,
 }
 
 fn point_table() -> Result<&'static [Point], &'static str> {
@@ -186,6 +197,7 @@ fn result(point: Option<&Point>, status: &'static str, ordinary_body: Option<Str
         ordinary_body,
         full_live_dashboard_complete: false,
         actual_issue_operation: false,
+        refresh: None,
     }
 }
 
@@ -584,6 +596,17 @@ fn detected_dependencies(body: &mut String, files: &[PackageFile]) {
     }
 }
 
+fn render_body(point: &Point, roster: &[Observed<'_>]) -> String {
+    let mut body = String::new();
+    if let Some(header) = value(&point.config.header_raw) {
+        write!(body, "{header}\n\n").unwrap();
+    }
+    deprecations(&mut body, &point.package_files);
+    branch_sections(&mut body, roster);
+    detected_dependencies(&mut body, &point.package_files);
+    body
+}
+
 pub(super) fn review(
     base: &str,
     snapshot_complete: bool,
@@ -644,12 +667,42 @@ pub(super) fn review(
             return result(Some(point), "ordinary_closed_history_unobserved", None);
         }
     }
-    let mut body = String::new();
-    if let Some(header) = value(&point.config.header_raw) {
-        write!(body, "{header}\n\n").unwrap();
+    let body = render_body(point, &roster);
+    let mut review = result(Some(point), "ready_finite_ordinary", Some(body.clone()));
+    if let Some(refresh) = &input.refresh {
+        let prior: Vec<_> = point
+            .branches
+            .iter()
+            .zip(&refresh.previous_branches)
+            .collect();
+        let previous_complete = prior.len() == point.branches.len()
+            && refresh.previous_branches.len() == point.branches.len()
+            && prior.iter().all(|(branch, row)| {
+                if branch.source_branch != row.source_branch || row.pr_number == Some(0) {
+                    return false;
+                }
+                row.result != ResultKind::AlreadyExisted
+                    || items.iter().any(|item| {
+                        item.group == branch.source_branch
+                            && item.action == Intent::HoldClosed
+                            && item.source_closed_history.as_ref().is_some_and(|history| {
+                                history.has_closed_match(
+                                    &point.source_observation_sha256,
+                                    &branch.source_branch,
+                                    row.pr_number,
+                                )
+                            })
+                    })
+            });
+        review.refresh = Some(if previous_complete {
+            original_dashboard_refresh::review(
+                &body,
+                &render_body(point, &prior),
+                &refresh.readback,
+            )
+        } else {
+            original_dashboard_refresh::Review::unavailable()
+        });
     }
-    deprecations(&mut body, &point.package_files);
-    branch_sections(&mut body, &roster);
-    detected_dependencies(&mut body, &point.package_files);
-    result(Some(point), "ready_finite_ordinary", Some(body))
+    review
 }

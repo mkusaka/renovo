@@ -2,6 +2,7 @@
 //! approvals. Serialized input itself never establishes authorization.
 pub mod github;
 mod merge_intent;
+mod original_dashboard_refresh;
 mod original_source_dashboard;
 mod presets;
 mod repository_policy;
