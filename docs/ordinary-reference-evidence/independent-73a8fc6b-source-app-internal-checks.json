@@ -1,0 +1,16 @@
+{
+  "expected_source_groups": 38,
+  "source_reference_cases": 38,
+  "native": {
+    "create_snapshots": 6,
+    "ready_groups": 31,
+    "pending_groups": 7,
+    "source_branch_records": 79,
+    "represented_app_members": 57,
+    "held_unrepresented_records": 41,
+    "membership_updates": 3,
+    "stale_previous_groups_held": 3
+  },
+  "source_only": false,
+  "external_operations": 0
+}

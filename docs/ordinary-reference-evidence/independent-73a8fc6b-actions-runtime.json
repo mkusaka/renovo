@@ -1,0 +1,323 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "72809ef793dc3e7d6eac2f6742038d9b3311a8ba85a67d45b88699bb67eb79d1",
+  "binary_sha256": "76097783e7ba9276b9558dec2c2d940bc79a2c39c34d48058961fa2102f8d0b5",
+  "legacy_binary_sha256": "67d9f805858a5e19f3671e377b5238ea3ad530e101b0c95cbe8e1e58a3c4b08b",
+  "new_page_commands": 36,
+  "legacy_wire_commands": 72,
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "label": "node/stable",
+      "action": "actions/setup-node",
+      "action_tag": "v5",
+      "result": {
+        "selected": "20.0.2",
+        "literal_sha256": "295d8262a0955fab4fba1af95fe9fdeba1b9b217d1afc20d8d99f256d960a3cf",
+        "stdout_sha256": [
+          "e910d7a3e50d63cbc00437a90f5c3ebea7a13dc955ab5e8148dfe71583e0f925",
+          "03a67c53f350741ff798ddf13276222e21edf939a74c2e4723a983be95e9735d",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "20.0.2",
+        "literal_sha256": "295d8262a0955fab4fba1af95fe9fdeba1b9b217d1afc20d8d99f256d960a3cf",
+        "stdout_sha256": [
+          "e910d7a3e50d63cbc00437a90f5c3ebea7a13dc955ab5e8148dfe71583e0f925",
+          "03a67c53f350741ff798ddf13276222e21edf939a74c2e4723a983be95e9735d",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "node/source_prerelease",
+      "action": "actions/setup-node",
+      "action_tag": "v5",
+      "result": {
+        "selected": "20.0.1",
+        "literal_sha256": "9bbbf7d24b4944d4a52d7ca59bc125323a08cc1c79bd00980e6f325a7b2fe7f7",
+        "stdout_sha256": [
+          "c0b0d7310aaa510f498e2043fb9c89c5474c3213aed5816357955ee7ff2fb2ea",
+          "e8b0034cc51ff15a6bf13bf9849eb3797fc4c2e3f13b209474117289ab3107f5",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "20.0.2",
+        "literal_sha256": "295d8262a0955fab4fba1af95fe9fdeba1b9b217d1afc20d8d99f256d960a3cf",
+        "stdout_sha256": [
+          "e910d7a3e50d63cbc00437a90f5c3ebea7a13dc955ab5e8148dfe71583e0f925",
+          "03a67c53f350741ff798ddf13276222e21edf939a74c2e4723a983be95e9735d",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "node/allow_prerelease",
+      "action": "actions/setup-node",
+      "action_tag": "v5",
+      "result": {
+        "selected": "20.0.2",
+        "literal_sha256": "295d8262a0955fab4fba1af95fe9fdeba1b9b217d1afc20d8d99f256d960a3cf",
+        "stdout_sha256": [
+          "e910d7a3e50d63cbc00437a90f5c3ebea7a13dc955ab5e8148dfe71583e0f925",
+          "03a67c53f350741ff798ddf13276222e21edf939a74c2e4723a983be95e9735d",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "20.0.2",
+        "literal_sha256": "295d8262a0955fab4fba1af95fe9fdeba1b9b217d1afc20d8d99f256d960a3cf",
+        "stdout_sha256": [
+          "e910d7a3e50d63cbc00437a90f5c3ebea7a13dc955ab5e8148dfe71583e0f925",
+          "03a67c53f350741ff798ddf13276222e21edf939a74c2e4723a983be95e9735d",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "node/young",
+      "action": "actions/setup-node",
+      "action_tag": "v5",
+      "result": {
+        "selected": "20.0.1",
+        "literal_sha256": "9bbbf7d24b4944d4a52d7ca59bc125323a08cc1c79bd00980e6f325a7b2fe7f7",
+        "stdout_sha256": [
+          "c0b0d7310aaa510f498e2043fb9c89c5474c3213aed5816357955ee7ff2fb2ea",
+          "e8b0034cc51ff15a6bf13bf9849eb3797fc4c2e3f13b209474117289ab3107f5",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [
+        "20.0.2"
+      ],
+      "legacy": {
+        "selected": "20.0.2",
+        "literal_sha256": "295d8262a0955fab4fba1af95fe9fdeba1b9b217d1afc20d8d99f256d960a3cf",
+        "stdout_sha256": [
+          "e910d7a3e50d63cbc00437a90f5c3ebea7a13dc955ab5e8148dfe71583e0f925",
+          "03a67c53f350741ff798ddf13276222e21edf939a74c2e4723a983be95e9735d",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "go/stable",
+      "action": "actions/setup-go",
+      "action_tag": "v5",
+      "result": {
+        "selected": "1.23.3",
+        "literal_sha256": "74130945a1e33e4ee750b0826bea014ac0c6604c7617e8d41976e204668756dc",
+        "stdout_sha256": [
+          "a484e21bb3f019069f09d54b44634003799459e7aac57247539de892726951eb",
+          "da265dd350611cae678b0e817829b54dd5175e11feb5d8a4328b7fcf80d9a0ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "1.23.3",
+        "literal_sha256": "74130945a1e33e4ee750b0826bea014ac0c6604c7617e8d41976e204668756dc",
+        "stdout_sha256": [
+          "a484e21bb3f019069f09d54b44634003799459e7aac57247539de892726951eb",
+          "da265dd350611cae678b0e817829b54dd5175e11feb5d8a4328b7fcf80d9a0ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "go/source_prerelease",
+      "action": "actions/setup-go",
+      "action_tag": "v5",
+      "result": {
+        "selected": "1.23.2",
+        "literal_sha256": "c5e3329196503ab0d1fe40d8e99062dd5425843975828fe913c614852fc9250f",
+        "stdout_sha256": [
+          "cd9659efa065a848512d69e4c68f95156356d1eba48c253519d236efa4d6451d",
+          "054524ed581505b99d77bb9fdff94c71431b0b97c7a45605685ad19a8bb45e80",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "1.23.3",
+        "literal_sha256": "74130945a1e33e4ee750b0826bea014ac0c6604c7617e8d41976e204668756dc",
+        "stdout_sha256": [
+          "a484e21bb3f019069f09d54b44634003799459e7aac57247539de892726951eb",
+          "da265dd350611cae678b0e817829b54dd5175e11feb5d8a4328b7fcf80d9a0ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "go/allow_prerelease",
+      "action": "actions/setup-go",
+      "action_tag": "v5",
+      "result": {
+        "selected": "1.23.3",
+        "literal_sha256": "74130945a1e33e4ee750b0826bea014ac0c6604c7617e8d41976e204668756dc",
+        "stdout_sha256": [
+          "a484e21bb3f019069f09d54b44634003799459e7aac57247539de892726951eb",
+          "da265dd350611cae678b0e817829b54dd5175e11feb5d8a4328b7fcf80d9a0ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "1.23.3",
+        "literal_sha256": "74130945a1e33e4ee750b0826bea014ac0c6604c7617e8d41976e204668756dc",
+        "stdout_sha256": [
+          "a484e21bb3f019069f09d54b44634003799459e7aac57247539de892726951eb",
+          "da265dd350611cae678b0e817829b54dd5175e11feb5d8a4328b7fcf80d9a0ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "go/young",
+      "action": "actions/setup-go",
+      "action_tag": "v5",
+      "result": {
+        "selected": "1.23.2",
+        "literal_sha256": "c5e3329196503ab0d1fe40d8e99062dd5425843975828fe913c614852fc9250f",
+        "stdout_sha256": [
+          "cd9659efa065a848512d69e4c68f95156356d1eba48c253519d236efa4d6451d",
+          "054524ed581505b99d77bb9fdff94c71431b0b97c7a45605685ad19a8bb45e80",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [
+        "1.23.3"
+      ],
+      "legacy": {
+        "selected": "1.23.3",
+        "literal_sha256": "74130945a1e33e4ee750b0826bea014ac0c6604c7617e8d41976e204668756dc",
+        "stdout_sha256": [
+          "a484e21bb3f019069f09d54b44634003799459e7aac57247539de892726951eb",
+          "da265dd350611cae678b0e817829b54dd5175e11feb5d8a4328b7fcf80d9a0ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "python/stable",
+      "action": "actions/setup-python",
+      "action_tag": "v5",
+      "result": {
+        "selected": "3.11.6",
+        "literal_sha256": "991e1c3e4d22bba92fe0eb1c41fc32b901a16ba3fd9cf326b9dc44f80087ae13",
+        "stdout_sha256": [
+          "d6d0876db71f9b5d5c17caa923a5d93ee3b39b136d5813c304d800a953fd0e49",
+          "2b90ce44bc196a312660d26a9b2480ab9a4a618d9cde49491f0a12db8fad57ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.11.6",
+        "literal_sha256": "991e1c3e4d22bba92fe0eb1c41fc32b901a16ba3fd9cf326b9dc44f80087ae13",
+        "stdout_sha256": [
+          "d6d0876db71f9b5d5c17caa923a5d93ee3b39b136d5813c304d800a953fd0e49",
+          "2b90ce44bc196a312660d26a9b2480ab9a4a618d9cde49491f0a12db8fad57ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "python/source_prerelease",
+      "action": "actions/setup-python",
+      "action_tag": "v5",
+      "result": {
+        "selected": "3.11.5",
+        "literal_sha256": "6a3a4c974c4769a9a4537f9817b67a9d3c4c26d5f40b6ef98c10e1c945f83b7f",
+        "stdout_sha256": [
+          "412f406c026805a0b8451e76a9b28b085fbe38334f3d3bb7bfdff297a847babc",
+          "f2a6115d9c1fcc983db08b91ee289ea45fa706f5f68b5752a28beb0539441be8",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.11.6",
+        "literal_sha256": "991e1c3e4d22bba92fe0eb1c41fc32b901a16ba3fd9cf326b9dc44f80087ae13",
+        "stdout_sha256": [
+          "d6d0876db71f9b5d5c17caa923a5d93ee3b39b136d5813c304d800a953fd0e49",
+          "2b90ce44bc196a312660d26a9b2480ab9a4a618d9cde49491f0a12db8fad57ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "python/allow_prerelease",
+      "action": "actions/setup-python",
+      "action_tag": "v5",
+      "result": {
+        "selected": "3.11.6",
+        "literal_sha256": "991e1c3e4d22bba92fe0eb1c41fc32b901a16ba3fd9cf326b9dc44f80087ae13",
+        "stdout_sha256": [
+          "d6d0876db71f9b5d5c17caa923a5d93ee3b39b136d5813c304d800a953fd0e49",
+          "2b90ce44bc196a312660d26a9b2480ab9a4a618d9cde49491f0a12db8fad57ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.11.6",
+        "literal_sha256": "991e1c3e4d22bba92fe0eb1c41fc32b901a16ba3fd9cf326b9dc44f80087ae13",
+        "stdout_sha256": [
+          "d6d0876db71f9b5d5c17caa923a5d93ee3b39b136d5813c304d800a953fd0e49",
+          "2b90ce44bc196a312660d26a9b2480ab9a4a618d9cde49491f0a12db8fad57ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "python/young",
+      "action": "actions/setup-python",
+      "action_tag": "v5",
+      "result": {
+        "selected": "3.11.5",
+        "literal_sha256": "6a3a4c974c4769a9a4537f9817b67a9d3c4c26d5f40b6ef98c10e1c945f83b7f",
+        "stdout_sha256": [
+          "412f406c026805a0b8451e76a9b28b085fbe38334f3d3bb7bfdff297a847babc",
+          "f2a6115d9c1fcc983db08b91ee289ea45fa706f5f68b5752a28beb0539441be8",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending_source_versions": [
+        "3.11.6"
+      ],
+      "legacy": {
+        "selected": "3.11.6",
+        "literal_sha256": "991e1c3e4d22bba92fe0eb1c41fc32b901a16ba3fd9cf326b9dc44f80087ae13",
+        "stdout_sha256": [
+          "d6d0876db71f9b5d5c17caa923a5d93ee3b39b136d5813c304d800a953fd0e49",
+          "2b90ce44bc196a312660d26a9b2480ab9a4a618d9cde49491f0a12db8fad57ff",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "legacy_unchanged": true
+    }
+  ],
+  "pending_reporting_checked": false,
+  "tag_lookup": false,
+  "live_registry": false,
+  "workflow_execution": false,
+  "stage": false
+}
