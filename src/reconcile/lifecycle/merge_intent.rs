@@ -215,6 +215,26 @@ pub(super) fn validate<'a>(
     Ok(result)
 }
 
+/// Derive only from an existing complete typed source review. Missing
+/// member identities stay absent in the scoped map: the lifecycle's existing
+/// source checks hold them, and a scoped map never falls back to broad policy.
+pub(super) fn derive_source<'a>(
+    desired: &BTreeMap<&'a str, &Group>,
+    checked: &crate::planner::operations::composite::original_internal_checks::Reviewed,
+    trusted: bool,
+) -> Result<BTreeMap<&'a str, MergeIntent>, String> {
+    if checked.summary.status != "reviewed_finite_ordinary" || desired.len() > MAX_GROUPS {
+        return Err(INVALID.into());
+    }
+    let mut result = BTreeMap::new();
+    for (&name, group) in desired {
+        if let Some(flags) = checked.merge_flags_for(group)? {
+            result.insert(name, reviewed_flags(flags.iter().copied(), trusted)?);
+        }
+    }
+    Ok(result)
+}
+
 /// Derive the merge restrictions from immutable reviewed configuration/data.
 /// The group membership and artifact review remain independent prerequisites.
 pub(super) fn derive_profile<'a>(

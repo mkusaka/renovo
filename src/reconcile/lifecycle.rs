@@ -58,6 +58,8 @@ struct Snapshot {
     policy: Policy,
     #[serde(default, deserialize_with = "presets::present")]
     group_merge_intents: Option<Vec<merge_intent::Observation>>,
+    #[serde(default)]
+    source_group_merge_intents: bool,
     #[serde(default, deserialize_with = "presets::present")]
     repository_merge_profile: Option<merge_intent::Profile>,
     #[serde(default, deserialize_with = "presets::present")]
@@ -429,7 +431,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 .repository_lifecycle_policy
                 .as_ref()
                 .is_some_and(repository_policy::Profile::original_source_auto_rebase)
-            || input.group_merge_intents.is_none()
+            || (input.group_merge_intents.is_none() && !input.source_group_merge_intents)
         {
             return Err("invalid ordinary original source-auto rebase scope".into());
         }
@@ -452,6 +454,11 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     });
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
+    if input.source_group_merge_intents
+        && (input.group_merge_intents.is_some() || input.repository_merge_profile.is_some())
+    {
+        return Err("ambiguous repository merge scope".into());
+    }
     let group_merge_intents = match (&input.group_merge_intents, &input.repository_merge_profile) {
         (Some(observed), None) => Some(merge_intent::validate(
             &input.base,
@@ -463,6 +470,13 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             &input.base,
             &desired,
             profile,
+            policy.automerge,
+        )?),
+        (None, None) if input.source_group_merge_intents => Some(merge_intent::derive_source(
+            &desired,
+            source_internal_checks
+                .as_ref()
+                .ok_or("missing typed source merge intent scope")?,
             policy.automerge,
         )?),
         (None, None) => None,

@@ -2474,3 +2474,58 @@ fn frozen_original_pi_source_priority_admits_first_ready_groups_with_hourly_limi
         }
     }
 }
+
+#[test]
+fn frozen_original_source_member_merge_intent_matches_explicit_policy() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    for project in [ESLINT, PI] {
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == "common_currents")
+            .unwrap();
+        let group = array(&point["groups"])[0]["group"].clone();
+        let source_auto = project == PI;
+        let members: Vec<_> = array(&group["updates"]).iter().map(|u| json!({
+            "file":u["dep"]["file"],"manager":u["dep"]["manager"],"datasource":u["dep"]["datasource"],
+            "name":u["dep"]["name"],"current":u["dep"]["current"],"next":u["next"],
+            "automerge":source_auto,"platform_automerge":!source_auto,"automerge_type":"pr"
+        })).collect();
+        for trusted in [false, true] {
+            let mut req = app_internal_snapshot(
+                project,
+                scope,
+                point,
+                std::slice::from_ref(&group),
+                json!([]),
+            );
+            req["policy"]["automerge"] = json!(trusted);
+            req["group_merge_intents"] =
+                json!([{"base":scope["local_base"],"group":group["name"],"members":members}]);
+            let explicit = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap(),
+            )
+            .unwrap();
+            req.as_object_mut().unwrap().remove("group_merge_intents");
+            req["source_group_merge_intents"] = json!(true);
+            let derived = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(derived, explicit);
+            let item = &array(&derived["decisions"])[0];
+            assert_eq!(
+                item["merge_intent"],
+                if source_auto {
+                    json!({"status":if trusted {"requested"} else {"disabled_by_trusted_policy"},"mode":"renovo_managed_pr"})
+                } else {
+                    json!({"status":"member_opt_out","mode":null})
+                }
+            );
+        }
+    }
+}

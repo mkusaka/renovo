@@ -1,7 +1,8 @@
 //! Sealed original ordinary application Group age observations from the
 //! complete-tree candidate evaluator. All exact app Groups across the six
 //! measured source rosters are represented; other lanes remain explicit.
-use super::complete_tree_candidate;
+use super::{complete_tree_candidate, groups};
+use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -13,6 +14,54 @@ const DATA_SHA: &str = "9c7a7df5579170893edb0f3fec5550d4b221025284e8cdb6105e48c1
 const PRIOR_SHA: &str = "b2785bb4dc65a3aee8668e0395d0a213fcb747fb1fdf43a888c29aca042d1131";
 const SOURCE_SHA: &str = "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859";
 const RAW_SHA: &str = "4f72665824c4bf9e4e8e48d26111c7bf287465559c50997bb408dd764243b0f9";
+const MERGE_DATA: &str = include_str!("original_source_merge_intent_data.json");
+const MERGE_DATA_SHA: &str = "f3643751df1b966bcc9f2699b2885788c1810706e8d2b9bae162bf5328387495";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MergePoint {
+    source_observation_sha256: String,
+    groups: Vec<MergeGroup>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MergeGroup {
+    name: String,
+    flags: Vec<SourceMergeFlags>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceMergeFlags {
+    automerge: bool,
+    platform: bool,
+    pr: bool,
+}
+
+fn merge_points() -> Result<&'static [MergePoint], &'static str> {
+    static POINTS: OnceLock<Result<Vec<MergePoint>, &'static str>> = OnceLock::new();
+    POINTS
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(MERGE_DATA.as_bytes())) != MERGE_DATA_SHA {
+                return Err("invalid fixed source merge flags");
+            }
+            let points: Vec<MergePoint> =
+                serde_json::from_str(MERGE_DATA).map_err(|_| "invalid fixed source merge flags")?;
+            if points.len() != 6
+                || points.iter().map(|p| p.groups.len()).sum::<usize>() != 38
+                || points
+                    .iter()
+                    .flat_map(|p| &p.groups)
+                    .map(|g| g.flags.len())
+                    .sum::<usize>()
+                    != 57
+            {
+                return Err("invalid fixed source merge flag roster");
+            }
+            Ok(points)
+        })
+        .as_deref()
+        .map_err(|e| *e)
+}
 
 #[derive(Deserialize)]
 struct Table {
@@ -108,15 +157,54 @@ pub struct Summary {
 
 pub(crate) struct Reviewed {
     pub(crate) summary: Summary,
-    groups: BTreeMap<String, (Group, bool)>,
+    groups: BTreeMap<String, (Group, bool, Vec<MergeFlags>)>,
 }
 
 impl Reviewed {
     pub(crate) fn pending_for(&self, group: &Group) -> Option<bool> {
-        let (expected, pending) = self.groups.get(&group.name)?;
+        let (expected, pending, _) = self.groups.get(&group.name)?;
         // Preserve exact ordered source membership and target values; a
         // previous scenario's pruned/changed Group is not the present one.
         (expected == group).then_some(*pending)
+    }
+
+    /// Exact member flags only; unrepresented or stale Group identities
+    /// are not interpreted as either opt-in or opt-out.
+    pub(crate) fn merge_flags_for(
+        &self,
+        group: &Group,
+    ) -> Result<Option<&[MergeFlags]>, &'static str> {
+        let Some((expected, _, flags)) = self.groups.get(&group.name) else {
+            return Ok(None);
+        };
+        if expected != group {
+            return Ok(None);
+        }
+        let seal = self
+            .summary
+            .source_observation_sha256
+            .as_ref()
+            .ok_or("missing source merge observation")?;
+        let point = merge_points()?
+            .iter()
+            .find(|p| &p.source_observation_sha256 == seal)
+            .ok_or("source merge observation unrepresented")?;
+        let source = point
+            .groups
+            .iter()
+            .find(|g| g.name == group.name)
+            .ok_or("source merge group unrepresented")?;
+        if source.flags.len() != group.updates.len()
+            || flags.len() != source.flags.len()
+            || flags.iter().zip(&source.flags).any(|(actual, expected)| {
+                actual.automerge != expected.automerge
+                    || actual.platform != expected.platform
+                    || actual.pr != expected.pr
+            })
+        {
+            return Err("source merge flags differ from fixed member observations");
+        }
+        Ok(Some(flags))
     }
 
     pub(crate) fn unavailable(status: &'static str) -> Self {
@@ -337,9 +425,17 @@ fn check(
             updates,
         };
         represented_members += group.updates.len();
+        let flags = rows
+            .iter()
+            .map(|p| MergeFlags {
+                automerge: p.source_automerge,
+                platform: p.source_platform_automerge,
+                pr: p.source_automerge_type == groups::MergeType::Pr,
+            })
+            .collect();
         if group != expected.group
             || groups
-                .insert(group.name.clone(), (group, branch.source_pending()))
+                .insert(group.name.clone(), (group, branch.source_pending(), flags))
                 .is_some()
         {
             return Err("source_candidate_group_unverified");
