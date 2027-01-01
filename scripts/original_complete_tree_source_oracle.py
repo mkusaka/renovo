@@ -181,6 +181,17 @@ if(input.catalogCases){
    if(planned.errors.length||planned.warnings.length)throw Error('source finite branchify error '+JSON.stringify([planned.errors,planned.warnings]));
    const branches=planned.branches.map(b=>({name:b.branchName,group:b.groupName??null,slug:b.groupSlug??null,auto:b.automerge,platform:b.platformAutomerge,mode:b.automergeType,minimum_group_size:b.minimumGroupSize,pending:b.pendingChecks??false,members:b.upgrades.map(update),node_runtime_constraint:getNodeUpdate(b.upgrades)??null}));
    const report={scenario:scenario.name,now:input.now,common_response_count:catalog.size,mocked_response_calls:[...calls],digest_claim_calls:digestCalls,observed,flattened:flat.map(flattened),branches,synthetic_release_catalog:true,actual_registry_verified:false,artifact_complete:false,executable:false};
+   if(input.collectBranchLimits){
+    const {calcLimit}=await import('./lib/workers/global/limits.ts');
+    const limits=c=>({branch_concurrent_limit:c.branchConcurrentLimit??null,branch_limit_present:c.branchConcurrentLimit!==undefined,
+      pr_concurrent_limit:c.prConcurrentLimit??null,pr_hourly_limit:c.prHourlyLimit??null});
+    report.source_branch_limits=planned.branches.map(b=>{
+      if(b.isVulnerabilityAlert)throw Error('nonordinary fixed source branch limit');
+      return {source_branch:b.branchName,...limits(b),ordinary_branch_limit:calcLimit(b.upgrades,'branchConcurrentLimit'),
+        ordinary_pr_concurrent_limit:calcLimit(b.upgrades,'prConcurrentLimit'),ordinary_pr_hourly_limit:calcLimit(b.upgrades,'prHourlyLimit'),
+        members:b.upgrades.map(u=>({identity:update(u),...limits(u)}))};
+    });
+   }
    if(input.collectPriority){
     // Fixed ordinary source branches only. No alert or platform worker.
     const {sortBranches}=await import('./lib/workers/repository/process/sort.ts');
@@ -410,10 +421,11 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False,collect_manual_labels=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False,collect_manual_labels=False,collect_branch_limits=False):
     if collect_priority:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_history_all:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_manual_labels:require(collect_history_all)
+    if collect_branch_limits:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_static_body:require(collect_history)
     if collect_history:require(collect_presentation)
     if collect_presentation:
@@ -437,6 +449,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
             if collect_priority:inp['collectPriority']=True
             if collect_history_all:inp['collectHistoryAll']=True
             if collect_manual_labels:inp['collectManualLabels']=True
+            if collect_branch_limits:inp['collectBranchLimits']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
             if collect_artifacts:permissions.append(f'--allow-fs-write={dirname}')
