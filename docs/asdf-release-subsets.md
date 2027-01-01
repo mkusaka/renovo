@@ -37,7 +37,33 @@ python3 -B scripts/asdf_mixed_releases_source.py \
   --verify fixtures/asdf-mixed-releases.reference.json
 python3 -B scripts/asdf_mixed_releases_source.py --subsets \
   --reference-root "$REFERENCE" --node "$NODE" \
-  --output "$TEMP/asdf-subsets.json"
+  --verify fixtures/asdf-release-subsets.reference.json
 ```
 
-Source execution and native verification are pending.
+## Pinned source results
+
+Driver `67aad48e527772edfc48c00347a363eb10bb57a05eb01d589d5e92aeae00cbd5`,
+using the same original commit and Node binary as the full run.
+On 2027-01-01 at 04:50:18–04:50:30 UTC, the first command reproduced
+the four original records byte for byte. The
+[subset record](../fixtures/asdf-release-subsets.reference.json)
+was captured at 04:50:30–04:50:38 UTC. SHA-256:
+`83ed4b07e8e55a144ee42317a9cb475ee4551e4e9969a2e92d0e379809026605`.
+
+There were 12 single-tool and 12 two-tool manifests. Both orders of
+each pair occurred. Each of the three tools produced 24 observed
+lookups, counting first and fresh together. All 36 file edits and all
+fresh lookups matched the corresponding tools in the full record.
+
+| Profile | Node.js | Terraform | Terragrunt |
+| --- | --- | --- | --- |
+| Stable | 14.17.6 | 1.3.5 | 0.43.4 |
+| Mixed | 16.9.0 | 1.3.4 | 0.43.4 |
+| Allow unstable | 16.9.0 | 1.3.5 | 0.43.4 |
+| Age | 14.17.6 | 1.3.4 | 0.43.3 |
+
+No fresh lookup had a ready update. Terragrunt 0.43.4 was still pending
+in the three age cases that declared it. No source record was replaced
+by an inferred outcome.
+
+Native verification is pending.
