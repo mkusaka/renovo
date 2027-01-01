@@ -1,6 +1,6 @@
 # Ordinary original all-app manual request / stop label intent
 
-Status: the fixed ordinary source observation and 228 source conditions passed. Native typed connection is prepared; native actual is pending.
+Status: fixed ordinary source observation, 228 source conditional comparisons, native normal regressions and independent source-scoped ordinary intent comparisons passed.
 
 The existing manual rebase and stop-updating checks are intentionally
 restricted to the two original common-current pin Groups. The same ordinary
@@ -63,5 +63,28 @@ exact ordered Group. Existing legacy manual scope and current behavior are
 unchanged. The independent comparator uses 24 full-roster snapshots (six
 rosters × four ordinary variants) and the three actual stale Groups. The
 Rust normal positive tests use exact source-observed Pi advanced group
-`renovate/oxfmt-1.x` with manual label request then stop label. No native
-execution or external operation is claimed at this checkpoint.
+`renovate/oxfmt-1.x` with manual label request then stop label. The test executes only ordinary local intent evaluation, not any actual branch/PR/label action.
+
+## Actual native ordinary verification
+
+Verified exact production commit
+`597e876e78b3e3353534a8ad5ed920bbe186cda4bd9c7d36db7dded2674ab478`:
+
+- Original ordinary Nextest 37/37 passed (three slow, no skip), strict
+  Clippy and debug build passed.
+- Independent CLI comparison: 24 full-roster ordinary snapshots, 31 ready
+  manual rebase intents, 31 manual no-request results, 21 pending held, 38
+  stop held, 38 stop not-set, three stale source Groups held. Existing
+  absence of a manual or stop request preserves old decisions. All 31
+  represented ready app Groups can use the existing exact scope; the seven
+  pending Groups preserve the earlier ordinary internal check path. No
+  real rebase, label deletion, PR or source worker operation occurred.
+- New immutable gzip-only archive is 13,814,903 bytes, SHA-256
+  `8e16379c9ebdd0828a701e2fcf848779a10f42ee8d3aad1770f839c875a216dc`;
+  decompressed binary SHA-256
+  `9db6a246582d12308486b2afee5b9751b0e828ca4338ef1b8eea0c6e34908241`
+  matches tested binary by `gzip -dc | cmp`. Only this run's dedicated
+  stopped compiler results were cleaned (605.5 MiB).
+
+The complete-source outside-scope 41 branch records, broader checked-dashboard
+exceptions and actual artifact/worker/provider operations remain unverified.
