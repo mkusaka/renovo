@@ -19,3 +19,17 @@ general graph resolver or arbitrary duplicate identity claim.
 Explicit --split source mode, previous four actual source modes retain
 their old result types/bytes. Source-only prepare, actual fixed SDK after
 assigned slot; native only after exact source evidence.
+
+## Actual fixed ordinary source PASS (2027-01-02)
+
+Same exact fixed Cargo/Rustc hashes and isolation preflight pass. Actual
+old/new locked2, target repeat1 and stale hold1. Old five selected rows,
+new six including fixture-child1.0.0 retained and fixture-child2.0.0 added,
+qualified incoming references fixture-child 1.0.0 / fixture-child 2.0.0
+from distinct new parent descriptors, both parent versions 1.0.0→1.1.0.
+Exact archive/checksum and independently selected metadata identities, seven
+archive tuples; retained exact Keep unchanged. Raw
+fixtures/cargo-split-sdk-1.101.0.reference.json SHA256
+19ccf6237dc8f0bcdb43877018e5b632e9367cb5534a39cce3b0065f694a78dd.
+No general resolver, package runtime or network. Native typed local
+lifecycle remains unimplemented.
