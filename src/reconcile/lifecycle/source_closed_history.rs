@@ -17,6 +17,12 @@ const PRESENTATION_TABLE_SHA: &str =
 const ALL_APP_PRESENTATIONS: &str = include_str!("source_closed_history_all_app_data.json");
 const ALL_APP_PRESENTATIONS_SHA: &str =
     "465ae1f7df22b0d5bc1097f992f87bcda399cb7bb28ce5b50adfcc964181787b";
+const EXTENSION_PRESENTATIONS: &str = include_str!("source_extension_history_data.json");
+const EXTENSION_PRESENTATIONS_SHA: &str =
+    "78b58946505fe2e8cd7a772226336630a37cce7e078f0a8b8eb325c70ed92e59";
+const EXTENSION_MANUAL_LABELS: &str = include_str!("source_extension_manual_stop_data.json");
+const EXTENSION_MANUAL_LABELS_SHA: &str =
+    "be583fa65b8f1ed1d51ced8664f572305db5dc6333d995a97b8e06121292c35e";
 const ALL_APP_MANUAL_LABELS: &str = include_str!("source_manual_stop_all_app_data.json");
 const ALL_APP_MANUAL_LABELS_SHA: &str =
     "53b4867e54499e925279d47c6a883ec39e61b2faef6a68c736e675a079463587";
@@ -53,6 +59,30 @@ fn all_app_manual_labels() -> Result<&'static [ManualLabels], &'static str> {
         })
         .as_deref()
         .map_err(|error| *error)
+}
+
+fn extension_manual_labels() -> Result<&'static [ManualLabels], &'static str> {
+    static TABLE: OnceLock<Result<Vec<ManualLabels>, &'static str>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(EXTENSION_MANUAL_LABELS.as_bytes()))
+                != EXTENSION_MANUAL_LABELS_SHA
+            {
+                return Err("invalid fixed extension source labels witness");
+            }
+            let rows: Vec<ManualLabels> = serde_json::from_str(EXTENSION_MANUAL_LABELS)
+                .map_err(|_| "invalid fixed extension source labels witness")?;
+            if rows.len() != 31
+                || rows
+                    .iter()
+                    .any(|r| r.rebase_label != "rebase" || r.stop_updating_label != "stop-updating")
+            {
+                return Err("invalid fixed extension source labels witness");
+            }
+            Ok(rows)
+        })
+        .as_deref()
+        .map_err(|e| *e)
 }
 
 #[derive(Deserialize)]
@@ -170,6 +200,29 @@ fn all_app_presentations() -> Result<&'static [VerifiedPresentation], String> {
         .map_err(|error| (*error).to_owned())
 }
 
+fn extension_presentations() -> Result<&'static [VerifiedPresentation], &'static str> {
+    static TABLE: OnceLock<Result<Vec<VerifiedPresentation>, &'static str>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(EXTENSION_PRESENTATIONS.as_bytes()))
+                != EXTENSION_PRESENTATIONS_SHA
+            {
+                return Err("invalid fixed extension source presentation witness");
+            }
+            let table: Table = serde_json::from_str(EXTENSION_PRESENTATIONS)
+                .map_err(|_| "invalid fixed extension source presentation witness")?;
+            if table.schema != 1
+                || table.entries.len() != 31
+                || table.entries.iter().filter(|p| p.recreate_closed).count() != 7
+            {
+                return Err("invalid fixed extension source presentation witness");
+            }
+            Ok(table.entries)
+        })
+        .as_deref()
+        .map_err(|e| *e)
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Selection {
     entries: &'static [VerifiedPresentation],
@@ -216,6 +269,17 @@ pub(super) fn review_selected(
             Disposition::HoldIncomplete,
             Review::new(None, Status::PresentationUnavailable, None),
         );
+    }
+    // The independently reviewed exact extension group has a separate
+    // presentation table. Legacy and app Groups keep their original tables.
+    if selected.typed && checked.is_some_and(|r| r.extension_branch_limit(group).is_some()) {
+        let Ok(entries) = extension_presentations() else {
+            return (
+                Disposition::HoldIncomplete,
+                Review::new(None, Status::PresentationUnavailable, None),
+            );
+        };
+        return review(base, group, observed, entries);
     }
     review(base, group, observed, selected.entries)
 }
@@ -270,11 +334,14 @@ pub(super) fn manual_scope(
     if fixed_manual_scope(base, group, observation, presentation, target_branch) {
         return true;
     }
-    typed.is_some_and(|reviewed| {
+    let Some(reviewed) = typed.filter(|reviewed| {
         reviewed.summary.status == "reviewed_finite_ordinary"
             && reviewed.summary.source_observation_sha256.as_deref() == Some(observation)
             && reviewed.pending_for(group).is_some()
-    }) && all_app_presentations().is_ok_and(|rows| {
+    }) else {
+        return false;
+    };
+    let presentation_matches = |rows: &[VerifiedPresentation]| {
         rows.iter()
             .filter(|p| {
                 p.local_base == base
@@ -285,7 +352,8 @@ pub(super) fn manual_scope(
             })
             .count()
             == 1
-    }) && all_app_manual_labels().is_ok_and(|rows| {
+    };
+    let labels_match = |rows: &[ManualLabels]| {
         rows.iter()
             .filter(|p| {
                 p.source_observation_sha256 == observation
@@ -294,7 +362,14 @@ pub(super) fn manual_scope(
             })
             .count()
             == 1
-    })
+    };
+    if reviewed.extension_branch_limit(group).is_some() {
+        extension_presentations().is_ok_and(presentation_matches)
+            && extension_manual_labels().is_ok_and(labels_match)
+    } else {
+        all_app_presentations().is_ok_and(presentation_matches)
+            && all_app_manual_labels().is_ok_and(labels_match)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

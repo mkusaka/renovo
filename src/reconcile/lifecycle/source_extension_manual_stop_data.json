@@ -1,0 +1,219 @@
+[
+  {
+    "group": "renovate/pin-dependencies",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+    "source_presentation_sha256": "696cf96e42f09febf04579d480d873ab07a0841d1c8f01d2ce998b8bde81900a",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/actions-checkout-2.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+    "source_presentation_sha256": "f1d587d28a0aad6af8f0e42a7b28134a8e3f2143c2f25ab70c2ab552e95508bf",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pin-dependencies",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+    "source_presentation_sha256": "f1d587d28a0aad6af8f0e42a7b28134a8e3f2143c2f25ab70c2ab552e95508bf",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/all-minor-patch",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+    "source_presentation_sha256": "f1d587d28a0aad6af8f0e42a7b28134a8e3f2143c2f25ab70c2ab552e95508bf",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/actions-checkout-2.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+    "source_presentation_sha256": "766c502d6884964d6d7d75c48d886ac11ef0305231fb0316d4e72234e57322ed",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pin-dependencies",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+    "source_presentation_sha256": "766c502d6884964d6d7d75c48d886ac11ef0305231fb0316d4e72234e57322ed",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/all-minor-patch",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+    "source_presentation_sha256": "766c502d6884964d6d7d75c48d886ac11ef0305231fb0316d4e72234e57322ed",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/github-actions-non-major-updates",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/actions-checkout-8.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pnpm-action-setup-7.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/actions-setup-node-8.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/zizmorcore-zizmor-action-1.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/node-24.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/node-26.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pnpm-12.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pnpm-13.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/workflow-tool-versions",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/jdx-jactionlint-3.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_presentation_sha256": "11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/github-actions-non-major-updates",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/actions-checkout-8.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pnpm-action-setup-7.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/actions-setup-node-8.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/zizmorcore-zizmor-action-1.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/node-24.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/node-26.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pnpm-12.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/pnpm-13.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/workflow-tool-versions",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  },
+  {
+    "group": "renovate/jdx-jactionlint-3.x",
+    "rebase_label": "rebase",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_presentation_sha256": "ebb2e0e4bb902456446381b681e6da0662646b0bb9b6b73afd89c15d103e0231",
+    "stop_updating_label": "stop-updating"
+  }
+]

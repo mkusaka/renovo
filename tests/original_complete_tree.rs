@@ -3620,3 +3620,98 @@ fn frozen_original_combined_ordinary_lifecycle_rosters() {
     }
     assert_eq!(totals, (69, 155, 10, 13));
 }
+
+#[test]
+fn frozen_original_extension_ordinary_closed_history() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let ext: Value = serde_json::from_str(include_str!(
+        "../src/reconcile/lifecycle/source_extension_history_data.json"
+    ))
+    .unwrap();
+    let mut totals = (0, 0);
+    for c in array(&cases) {
+        let project = text(&c["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == c["scenario"])
+            .unwrap();
+        let entries: Vec<_> = array(&ext["entries"])
+            .iter()
+            .filter(|e| e["source_observation_sha256"] == c["source_observation_sha256"])
+            .collect();
+        if entries.is_empty() {
+            continue;
+        }
+        let desired: Vec<_> = entries.iter().map(|e| e["group"].clone()).collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!([]));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        let closed:Vec<_>=entries.iter().enumerate().map(|(i,e)|json!({"number":10+i,"branch":e["branch"],"pr_title":e["pr_title"],
+            "target_branch":e["target_branch"],"state":"closed","readback":"closed","readback_number":10+i})).collect();
+        req["source_closed_history"] = json!({"base":scope["local_base"],"target_branch":entries[0]["target_branch"],
+            "source_observation_sha256":c["source_observation_sha256"],"source_presentation_sha256":entries[0]["source_presentation_sha256"],
+            "complete":true,"closed":closed});
+        let got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let mut available = if project == PI { 2 } else { entries.len() };
+        for name in array(&c["known_order"]) {
+            let Some(e) = entries.iter().find(|e| e["branch"] == *name) else {
+                continue;
+            };
+            let r = array(&c["roster"])
+                .iter()
+                .find(|r| r["name"] == *name)
+                .unwrap();
+            let row = array(&got["decisions"])
+                .iter()
+                .find(|r| r["group"] == *name)
+                .unwrap();
+            let allow = e["recreate_closed"] == true;
+            let expected = if !allow {
+                "hold_closed"
+            } else if r["pending"] == true {
+                "hold_checks"
+            } else if available > 0 {
+                available -= 1;
+                "create"
+            } else {
+                "hold_quota"
+            };
+            assert_eq!(row["action"], expected);
+            assert_eq!(
+                row["source_closed_history"]["status"],
+                if allow {
+                    "source_recreation_allowed"
+                } else {
+                    "matching_closed_pr"
+                }
+            );
+            assert_eq!(row["source_closed_history"]["recreate_closed"], allow);
+            assert_eq!(row["source_closed_history"]["pr_title"], e["pr_title"]);
+            totals.0 += 1;
+            totals.1 += usize::from(allow);
+        }
+        assert_eq!(got["dashboard_update"], Value::Null);
+    }
+    assert_eq!(totals, (31, 7));
+}
