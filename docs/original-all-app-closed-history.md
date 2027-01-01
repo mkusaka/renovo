@@ -1,7 +1,6 @@
 # Ordinary original all-app source closed-history intent
 
-Status: fixed source observation and ordinary source conditional comparison
-passed. The native connection is prepared; native tests are pending.
+Status: fixed source observation, ordinary source conditional comparison, native ordinary regression and independent typed closed-history comparison all passed.
 
 The previously measured original common-current/historical presentation
 scope contains four entries. All 38 ordinary app Groups in the existing six
@@ -44,3 +43,27 @@ history review must exactly equal the previous typed lifecycle output.
 The Rust normal positive case checks source-observed Pi pin recreation vs
 ordinary major closed hold at the advanced all-ready source observation.
 No whole-original live SCM, artifact, or provider authorization is claimed.
+
+## Actual ordinary native verification
+
+Verified production commit
+`0d384bd9217f4a7893afb8afc24dc7fd6cbd1349545c599f4ef3fae1c3c7f02f`:
+
+- Native normal original Nextest 36/36 passed (three slow, zero skip),
+  strict Clippy and debug build passed.
+- Independent native CLI: 12 snapshots, 18 source recreation allowed, 29
+  no matching closed PR, 29 matching closed PR held; 35 create intents,
+  seven pending holds and five quota holds. The no-history response outside
+  the existing optional history review exactly matches the prior ordinary
+  typed lifecycle. Three actual previous-membership Groups are held
+  incomplete with presentation unavailable and no fabricated ownership.
+- Zero external operations. The native output is an ordinary intent only.
+- New immutable binary gzip archive 13,807,394 bytes SHA-256
+  `7e568e34f4c1bdb74657de526d4479b26668f5a3d5a024086c1dc987629113db`;
+  decompressed native binary SHA-256
+  `b12882226a1db4c62a224e13b58c8d7cba6805f57d887e340d710ee5b0f188e0`
+  matched the tested binary by `gzip -dc | cmp`. This run's stopped
+  dedicated compiler output only was cleaned (604.6 MiB).
+
+Unrepresented 41 source branch records, actual package/lock worker and
+real SCM/issue/PR operations remain outside this verified ordinary scope.
