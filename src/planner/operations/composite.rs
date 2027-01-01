@@ -32,6 +32,7 @@ pub use release_metadata::peer_engine::{
     Report as PeerEngineStageReport, Request as PeerEngineStageRequest,
     inspect as inspect_peer_engine_stage,
 };
+pub(in crate::planner) use release_metadata::{npm_exact_admitted, rank as npm_rank};
 pub mod replacement_stage;
 use super::{INVALID, age, candidate_groups, candidates, checked_with, groups, ranges};
 use crate::{

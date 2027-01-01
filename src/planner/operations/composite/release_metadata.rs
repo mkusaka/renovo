@@ -239,7 +239,7 @@ impl Mode {
 /// Native ordinary grouping supports canonical stable labels; the explicit
 /// source filter additionally observes canonical prereleases, never asks
 /// the old supplied stable-list parser to reinterpret them.
-fn rank(label: &str) -> Option<Version> {
+pub(in crate::planner) fn rank(label: &str) -> Option<Version> {
     if label.len() > 128 {
         return None;
     }
@@ -668,6 +668,33 @@ pub(super) fn node_exact_admitted(
         candidate_stable: Versioning::Node.stable(target, target_row.source_stable, now),
         same_minor_patch: current.major == target.major && current.minor == target.minor,
         allow_unstable_same_major: true,
+    }) == condition::Filter::Admitted
+}
+
+/// The ordinary packument lane requires a directly observed stable pin
+/// and latest tag. Only release eligibility is shared with the composite;
+/// there is no lock resolution, source authority or stage here.
+pub(in crate::planner) fn npm_exact_admitted(
+    current: &Version,
+    latest: &Version,
+    target: &Version,
+    current_deprecated: bool,
+    candidate_deprecated: bool,
+) -> bool {
+    condition::filter(condition::Facts {
+        target_newer: target > current,
+        current_present: true,
+        current_deprecated,
+        candidate_deprecated,
+        current_major: current.major,
+        candidate_major: target.major,
+        max_major_increment: MAX_MAJOR_INCREMENT,
+        latest_cap_applies: current <= latest,
+        candidate_above_latest: target > latest,
+        current_stable: current.pre.is_empty(),
+        candidate_stable: target.pre.is_empty(),
+        same_minor_patch: current.minor == target.minor && current.patch == target.patch,
+        allow_unstable_same_major: false,
     }) == condition::Filter::Admitted
 }
 

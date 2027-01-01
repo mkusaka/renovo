@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(packages) = input.npm_packuments.take() {
+            self.bind_npm_packuments(packages, input, deps)?;
+        }
         if let Some(projects) = input.pypi_projects.take() {
             self.bind_pypi_project(projects, input, deps)?;
         }

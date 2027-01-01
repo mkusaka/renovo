@@ -48,6 +48,8 @@ pub struct Input {
     #[serde(default)]
     pub node_index: Option<planner::SuppliedNodeIndex>,
     #[serde(default, deserialize_with = "optional_map")]
+    pub npm_packuments: Option<BTreeMap<String, crate::registry::NpmPackument>>,
+    #[serde(default, deserialize_with = "optional_map")]
     pub pypi_projects: Option<BTreeMap<String, crate::registry::PypiProject>>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,

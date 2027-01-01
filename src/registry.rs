@@ -16,6 +16,8 @@ pub mod julia_review;
 pub mod maven_review;
 mod metadata;
 pub(crate) mod node_index;
+mod npm_packument;
+pub use npm_packument::NpmPackument;
 mod orb;
 mod packages;
 mod pypi_project;

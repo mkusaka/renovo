@@ -66,4 +66,56 @@ python3 -B scripts/npm_packument_source.py \
   --verify fixtures/npm-packument.reference.json
 ```
 
+## Ordinary offline plan and patch
+
+Use the optional `npm_packuments` map instead of an `npm:<name>` entry in
+the flat `releases` list. For each exact declaration supply:
+
+* `observed_at` in integer UTC seconds, no later than `time.now`;
+* `query` with `packageName` and the full public package URL;
+* `body` with the matching name, a stable `dist-tags.latest` and
+  `versions` and `time` entries for every version. Each version record
+  includes the name, version and any deprecation notice. Dates in this
+  lane use ISO UTC with three fractional digits. Full archived bodies
+  also work as input; selection ignores unrelated fields.
+
+The command consumes supplied data; it does not contact a registry or
+prove that the response is current. To print the ordinary plan input
+for the two-pin age case and pipe it to the CLI:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from npm_packument_native import reference, request
+data = reference()
+case = next(c for c in data["cases"] if c["label"] == "combined-age")
+print(json.dumps(request(data, case, packages=data["packuments"])))
+PY
+```
+
+Use the same JSON with `patch <group-name>` to get the changed file.
+The produced file remains an offline proposal.
+
+This scope is one root `package.json`, one or two distinct plain,
+unscoped exact stable pins in `dependencies` or `devDependencies`
+and optional name, private or version fields. Every pin must be present
+in the supplied bodies, including an unchanged sibling. No other npm
+manager input, lockfile, workspace, alias, range, registry override,
+peer/engine handling, package-wide deprecated latest tag, source rule,
+current-age rule or per-rule versioning is inferred. The normal public
+and raw inventory interfaces retain their original contracts.
+
+The ordinary planner reuses the source release filter for latest,
+stability, deprecation and major advance. It inserts no default buffer
+into other managers. An explicit npm or root buffer still applies.
+Because the scheduler uses whole seconds, taking the ceiling of the
+millisecond publication time before comparing whole-second thresholds
+preserves the two sides of the observed age boundary.
+
+```sh
+python3 -B scripts/npm_packument_native.py \
+  --reference-root "$REFERENCE" --binary "$RENOVO" \
+  --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native verification is pending.

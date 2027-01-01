@@ -1649,6 +1649,9 @@ fn run() -> Result<(), String> {
         if input.github_release_pages.is_some() {
             return Err("GitHub release pages require offline plan or patch".into());
         }
+        if input.npm_packuments.is_some() {
+            return Err("npm packuments require offline plan or patch".into());
+        }
         if input.pypi_projects.is_some() {
             return Err("PyPI projects require offline plan or patch".into());
         }
@@ -1825,6 +1828,9 @@ fn run() -> Result<(), String> {
     if input.github_release_pages.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("GitHub release pages require offline plan or patch".into());
     }
+    if input.npm_packuments.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("npm packuments require offline plan or patch".into());
+    }
     if input.pypi_projects.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("PyPI projects require offline plan or patch".into());
     }
@@ -1859,6 +1865,7 @@ fn run() -> Result<(), String> {
     let mut node_edits = None;
     if input.github_release_pages.is_some()
         || input.node_index.is_some()
+        || input.npm_packuments.is_some()
         || input.pypi_projects.is_some()
     {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;

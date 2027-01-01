@@ -9,6 +9,7 @@ pub mod digest;
 pub mod docker_order;
 mod github_release;
 mod node_index;
+mod npm_packument;
 mod pypi_project;
 mod release_owners;
 #[doc(hidden)]
