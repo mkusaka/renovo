@@ -1784,3 +1784,66 @@ fn frozen_original_pi_ordinary_dashboard_body() {
 fn frozen_original_eslint_historical_closed_dashboard_body() {
     check_original_ordinary_dashboard("eslint_historical_closed");
 }
+
+// Fixed ordinary cached/fresh display observations for the same three
+// source body rosters. Checkboxes never confer provider operation approval.
+const DASHBOARD_REFRESH_RAW: &str =
+    include_str!("support/original_source_dashboard_refresh_cases.json");
+const DASHBOARD_REFRESH_SHA: &str =
+    "f3e852805c8ca16fbff89811b727c7aa4612536301d4d5b091feac905db75b98";
+
+fn check_original_dashboard_refresh(project: &str, scenario: &str, count: usize) {
+    use renovo::reconcile::lifecycle;
+    assert_eq!(sha(DASHBOARD_REFRESH_RAW.as_bytes()), DASHBOARD_REFRESH_SHA);
+    let fixture: Value = serde_json::from_str(DASHBOARD_REFRESH_RAW).unwrap();
+    assert_eq!(fixture["original_body_fixture_sha256"], DASHBOARD_BODY_SHA);
+    let rows: Vec<_> = array(&fixture["cases"])
+        .iter()
+        .filter(|r| {
+            r["request"]["source_dashboard"]["project"] == project
+                && r["request"]["source_dashboard"]["scenario"] == scenario
+        })
+        .collect();
+    assert_eq!(rows.len(), count);
+    for row in rows {
+        let mut request = row["request"].clone();
+        let mut report = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let refresh = report["source_dashboard"]
+            .as_object_mut()
+            .unwrap()
+            .remove("refresh")
+            .unwrap();
+        assert_eq!(refresh, row["expected"], "{}", row["name"]);
+        request["source_dashboard"]
+            .as_object_mut()
+            .unwrap()
+            .remove("refresh");
+        let prior = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(report, prior);
+        if scenario == "historical_compare_versions_6_1_0" {
+            assert_eq!(report["dashboard_update"], Value::Null);
+            assert_eq!(report["decisions"][0]["action"], "hold_closed");
+        }
+    }
+}
+
+#[test]
+fn frozen_original_eslint_ordinary_dashboard_refresh() {
+    check_original_dashboard_refresh(ESLINT, "common_currents", 4);
+}
+
+#[test]
+fn frozen_original_pi_ordinary_dashboard_refresh() {
+    check_original_dashboard_refresh(PI, "common_currents", 1);
+}
+
+#[test]
+fn frozen_original_eslint_historical_dashboard_refresh() {
+    check_original_dashboard_refresh(ESLINT, "historical_compare_versions_6_1_0", 2);
+}
