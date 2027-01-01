@@ -10,8 +10,8 @@ import subprocess
 import tempfile
 
 from compare import load, require
-from nuget_leaf_oracle import content_hash, OLD, NEW, KEEP, OTHER
-from nuget_cpm_package_graph_source_candidate import prepare, PACKAGE, OWNERS, restore_roster
+from nuget_leaf_oracle import content_hash, OLD, NEW, KEEP, OTHER, archive as leaf_archive
+from nuget_cpm_package_graph_source_candidate import prepare, PACKAGE, OWNERS, restore_roster, GRAPH, graph_archive
 from nuget_cpm_source_candidate import PROPS
 
 ONE="src/app/App.csproj"
@@ -62,7 +62,14 @@ def replay(root, binary, dotnet, source, object_format):
     git("add", ".")
     git("commit", "-qm", "independent old shared CPM source")
     base = git("rev-parse", "HEAD").decode().strip()
-    sdk_env, config, packages = prepare(root, dotnet)
+    if dotnet is not None:
+        sdk_env, config, packages = prepare(root, dotnet)
+    else:
+        # These are byte-exact deterministic fixture archives. Do not
+        # invoke, locate or infer availability of any SDK in fixed mode.
+        packages={(name,version):
+                  (leaf_archive(name,version) if name==OTHER else graph_archive(name,version,deps))
+                  for (name,version),deps in GRAPH.items()}
     trusted, archives = [], []
     for row in source["archives"]:
         package, version = row["package"], row["version"]
@@ -162,14 +169,17 @@ def replay(root, binary, dotnet, source, object_format):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--dotnet", type=Path, required=True)
+    source_mode = parser.add_mutually_exclusive_group(required=True)
+    source_mode.add_argument("--dotnet", type=Path)
+    source_mode.add_argument("--fixed-capture-only", action="store_true",
+                             help="Replay retained source and exact archive recipes without any SDK invocation")
     parser.add_argument("--object-format", choices=("sha1", "sha256"), default="sha1")
     args = parser.parse_args()
     raw = FIXTURE.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == "947d7f972cbb9f5c26d75d6b8c4c0d380878581fceb8d5b5505dec352f35ea0b")
     with tempfile.TemporaryDirectory(prefix="renovo-cpm-roster-native-") as directory:
         result = replay(Path(directory), args.binary.resolve(strict=True),
-                        args.dotnet.resolve(strict=True), load(raw), args.object_format)
+                        args.dotnet.resolve(strict=True) if args.dotnet else None, load(raw), args.object_format)
     print(json.dumps(result, sort_keys=True))
 
 
