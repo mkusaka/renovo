@@ -1,6 +1,8 @@
 //! Frozen HTML text only: no scripts, downloads or publication.
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
+#[path = "support/ordinary_selector.rs"]
+mod selector;
 
 use cli::{single, success};
 use serde_json::{Value, json};
@@ -107,4 +109,75 @@ fn existing_unadorned_html_and_javascript_imports_keep_their_npm_labels() {
         q["files"] = patch;
         unchanged(&q, 1);
     }
+}
+
+#[test]
+fn cdnjs_constraints_match_one_asset_not_a_whole_library_or_combined_rules() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let case = data["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "script-minor")
+        .unwrap();
+    let original = request(&data, case);
+    let ready = single(&original);
+    assert_eq!(ready["jobs"][0]["updates"][0]["next"], "2.1.1");
+    let rule = &case["config"]["packageRules"][0];
+    let mut library = rule.clone();
+    library["matchPackageNames"] = json!(["d3-force"]);
+    let mut multiple = rule.clone();
+    multiple["matchPackageNames"] = json!(["d3-force/d3-force.js", "d3-force/d3-force.min.js"]);
+    for rules in [
+        json!([library]),
+        json!([multiple]),
+        json!([rule,{"matchPackageNames":["d3-force/d3-force.min.js"],"allowedVersions":"<3.0.0"}]),
+    ] {
+        let mut q = original.clone();
+        q["config"] = json!({"packageRules":rules}).to_string().into();
+        selector::held(&q, &ready, "unsupported HTML cdnjs snapshot");
+    }
+}
+
+#[test]
+fn a_second_html_document_or_manifest_does_not_receive_a_partial_asset_edit() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let case = data["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "script-major")
+        .unwrap();
+    let original = request(&data, case);
+    let ready = single(&original);
+    for (path, content) in [
+        ("docs/demo.htm", case["manifest"].as_str().unwrap()),
+        ("package.json", r#"{"dependencies":{"q":"1.4.0"}}"#),
+    ] {
+        let mut q = original.clone();
+        q["files"][path] = content.into();
+        selector::held(&q, &ready, "unsupported HTML cdnjs snapshot");
+    }
+    // A catalog of the library is not a replacement for a missing
+    // current release or a second, potentially different label source.
+    let mut missing = original.clone();
+    let versions = missing["html_cdnjs"]["body"]["versions"]
+        .as_array_mut()
+        .unwrap();
+    let count = versions.len();
+    versions.retain(|label| label != "2.1.1");
+    assert_eq!(versions.len() + 1, count);
+    selector::held(&missing, &ready, "unsupported HTML cdnjs snapshot");
+    let mut labels = original.clone();
+    labels["releases"]["cdnjs:d3-force/d3-force.js"] = json!(["2.1.1", "3.0.0"]);
+    selector::held(&labels, &ready, "unsupported HTML cdnjs snapshot");
+    let mut q = original.clone();
+    q["files"]["docs/example.md"] = case["manifest"].clone();
+    let patch = success(&["patch", ready["name"].as_str().unwrap()], &q);
+    assert_eq!(
+        patch,
+        json!({"index.html":case["manifest"].as_str().unwrap().replace("2.1.1","3.0.0")})
+    );
+    q["files"]["index.html"] = patch["index.html"].clone();
+    unchanged(&q, 1);
 }

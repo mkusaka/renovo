@@ -3,6 +3,8 @@
 //! the independent CLI driver also replays both through the Rust planner.
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
+#[path = "support/ordinary_selector.rs"]
+mod selector;
 
 use cli::{single, success};
 use renovo::{planner, providers, snapshot::Input};
@@ -755,4 +757,158 @@ fn disabling_one_manifest_keeps_the_other_owner_of_the_same_name() {
     independent_check(&q, 2, &[(root, &root["edits"][0])]);
     q["files"][PATH] = root["after"].clone();
     independent_check(&q, 2, &[]);
+}
+
+const UNSUPPORTED_OBSERVATION: &str = "unsupported npm packument snapshot";
+
+fn config(q: &Value) -> Value {
+    serde_json::from_str(q["config"].as_str().unwrap()).unwrap()
+}
+
+fn with_manifest(q: &Value, file: &str, edit: impl FnOnce(&mut Value)) -> Value {
+    let mut request = q.clone();
+    let mut manifest: Value = serde_json::from_str(q["files"][file].as_str().unwrap()).unwrap();
+    edit(&mut manifest);
+    request["files"][file] = manifest.to_string().into();
+    request
+}
+
+#[test]
+fn supplied_npm_pages_are_not_locks_or_a_workspace_resolver() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let base = scenario(&data, "below-latest");
+    let ready = single(&base);
+    for (file, content) in [
+        (
+            "package-lock.json",
+            r#"{"name":"demo","lockfileVersion":3,"packages":{}}"#,
+        ),
+        ("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n"),
+        ("tools/package.json", r#"{"name":"tools","private":true}"#),
+    ] {
+        let mut q = base.clone();
+        q["files"][file] = content.into();
+        selector::held(&q, &ready, UNSUPPORTED_OBSERVATION);
+    }
+    let peer = with_manifest(&base, PATH, |m| {
+        m["peerDependencies"] = json!({"react":"^18.0.0"})
+    });
+    selector::held(&peer, &ready, UNSUPPORTED_OBSERVATION);
+    let repeated = with_manifest(&base, PATH, |m| m["devDependencies"] = json!({"q":"1.4.0"}));
+    selector::held(&repeated, &ready, UNSUPPORTED_OBSERVATION);
+}
+
+#[test]
+fn missing_sibling_metadata_does_not_yield_a_partial_same_manifest_edit() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let base = scenario(&data, "combined-age");
+    let plan = success(&["plan"], &base);
+    let ready = &plan["groups"][0];
+    assert_eq!(ready["jobs"][0]["updates"].as_array().unwrap().len(), 2);
+    let mut missing = base.clone();
+    assert!(
+        missing["npm_packuments"]
+            .as_object_mut()
+            .unwrap()
+            .remove("npm:q")
+            .is_some()
+    );
+    selector::held(&missing, ready, UNSUPPORTED_OBSERVATION);
+
+    let mut undated = base.clone();
+    let time = &mut undated["npm_packuments"]["npm:q"]["body"]["time"];
+    assert!(time.as_object_mut().unwrap().remove("1.4.1").is_some());
+    selector::held(&undated, ready, UNSUPPORTED_OBSERVATION);
+
+    let mut discontinued = base.clone();
+    discontinued["npm_packuments"]["npm:q"]["body"]["versions"]["1.4.1"]["deprecated"] =
+        json!("Package discontinued in this local test");
+    selector::held(&discontinued, ready, UNSUPPORTED_OBSERVATION);
+    let mut legacy = base.clone();
+    legacy["releases"]["npm:q"] = json!(["1.4.0", "1.4.1"]);
+    selector::held(&legacy, ready, UNSUPPORTED_OBSERVATION);
+}
+
+#[test]
+fn aliases_and_ranges_are_root_scoped_even_in_a_tree_of_independent_manifests() {
+    for base in [
+        scenario(&alias_data(), "alias-direct"),
+        scenario(&range_data(), "tilde-cross"),
+    ] {
+        let ready = single(&base);
+        let mut moved = base.clone();
+        let files = moved["files"].as_object_mut().unwrap();
+        let original = files.remove(PATH).unwrap();
+        files.insert("tools/package.json".into(), original);
+        selector::held(&moved, &ready, UNSUPPORTED_OBSERVATION);
+    }
+}
+
+#[test]
+fn supplied_ranges_preserve_replace_but_do_not_guess_pin_or_bump_policy() {
+    let base = scenario(&range_data(), "tilde-cross");
+    let ready = single(&base);
+    let mut q = base.clone();
+    let mut policy = config(&base);
+    policy["rangeStrategy"] = "replace".into();
+    q["config"] = policy.to_string().into();
+    let group = single(&q);
+    assert_eq!(group["jobs"][0]["updates"][0]["next"], "~1.4.0");
+    let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+    let old = base["files"][PATH].as_str().unwrap();
+    assert_eq!(patch, json!({(PATH):old.replace("~1.2.0","~1.4.0")}));
+    q["files"][PATH] = patch[PATH].clone();
+    assert_eq!(success(&["plan"], &q)["groups"], json!([]));
+
+    for (strategy, reason) in [
+        ("pin", "invalid or unsupported config"),
+        ("bump", UNSUPPORTED_OBSERVATION),
+    ] {
+        let mut q = base.clone();
+        let mut global = config(&base);
+        global["rangeStrategy"] = strategy.into();
+        q["config"] = global.to_string().into();
+        selector::held(&q, &ready, reason);
+        let mut local = config(&base);
+        local["packageRules"] = json!([{"matchPackageNames":["q"],"rangeStrategy":strategy}]);
+        q["config"] = local.to_string().into();
+        selector::held(&q, &ready, reason);
+    }
+}
+
+#[test]
+fn deno_import_aliases_cannot_share_a_page_or_imply_an_existing_lock() {
+    let base = scenario(&deno_data(), "deno-alias");
+    let ready = single(&base);
+    let locked = with_manifest(&base, DENO, |m| m["lock"] = true.into());
+    selector::held(&locked, &ready, UNSUPPORTED_OBSERVATION);
+    let mut companion = base.clone();
+    companion["files"]["deno.lock"] = r#"{"version":"4","specifiers":{}}"#.into();
+    selector::held(&companion, &ready, UNSUPPORTED_OBSERVATION);
+    let aliases = with_manifest(&base, DENO, |m| {
+        m["imports"]["legacy"] = "npm:q@1.4.0".into()
+    });
+    selector::held(&aliases, &ready, UNSUPPORTED_OBSERVATION);
+    let mut q = base.clone();
+    let mut policy = config(&base);
+    policy["rangeStrategy"] = "replace".into();
+    q["config"] = policy.to_string().into();
+    selector::held(&q, &ready, UNSUPPORTED_OBSERVATION);
+}
+
+#[test]
+fn manager_specific_buffer_can_enable_the_same_declared_pin() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let mut q = scenario(&data, "age-before");
+    assert_eq!(success(&["plan"], &q)["groups"], json!([]));
+    let mut policy = config(&q);
+    policy["npm"] = json!({"minimumReleaseAgeBuffer":"0 seconds"});
+    q["config"] = policy.to_string().into();
+    let group = single(&q);
+    assert_eq!(group["jobs"][0]["updates"][0]["next"], "1.16.0");
+    let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+    let old = q["files"][PATH].as_str().unwrap();
+    assert_eq!(patch, json!({(PATH):old.replace("1.15.7","1.16.0")}));
+    q["files"][PATH] = patch[PATH].clone();
+    assert_eq!(success(&["plan"], &q)["groups"], json!([]));
 }

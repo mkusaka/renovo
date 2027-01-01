@@ -2,6 +2,8 @@
 //! These tests reconstruct the required fields from its observed catalog.
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
+#[path = "support/ordinary_selector.rs"]
+mod selector;
 
 use cli::{single, success};
 use serde_json::{Value, json};
@@ -122,5 +124,93 @@ fn archived_precision_distinguishes_pending_older_and_ready() {
                 no_ready(&q);
             }
         }
+    }
+}
+
+fn hex_case(manager: &str, suffix: &str) -> Value {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let label = format!("{manager}-{suffix}");
+    let case = data["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == label)
+        .unwrap();
+    request(&data, case)
+}
+
+#[test]
+fn the_unlocked_exact_owner_does_not_absorb_a_second_manifest_or_lock() {
+    for (manager, file, lock, contents) in [
+        ("mix", "mix.exs", "mix.lock", "%{}\n"),
+        ("rebar", "rebar.config", "rebar.lock", "[].\n"),
+    ] {
+        let original = hex_case(manager, "patch");
+        let ready = single(&original);
+        assert_eq!(ready["jobs"][0]["updates"][0]["next"], "== 2.5.2");
+        let mut q = original.clone();
+        q["files"][lock] = contents.into();
+        selector::held(&q, &ready, "unsupported supplied Hex declaration");
+
+        let mut q = original.clone();
+        q["files"][format!("apps/tools/{file}")] = original["files"][file].clone();
+        selector::held(&q, &ready, "unsupported supplied Hex declaration");
+
+        let mut q = original.clone();
+        q["files"][file] = original["files"][file]
+            .as_str()
+            .unwrap()
+            .replace("2.5.1", "~> 2.5.1")
+            .into();
+        selector::held(&q, &ready, "unsupported supplied Hex declaration");
+    }
+}
+
+#[test]
+fn an_undated_newer_hex_release_is_only_eligible_without_an_age_policy() {
+    for manager in ["mix", "rebar"] {
+        let mut q = hex_case(manager, "after");
+        let ready = single(&q);
+        let latest = q["hex_public"]["body"]["releases"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["version"] == "2.5.2")
+            .unwrap();
+        assert!(
+            latest
+                .as_object_mut()
+                .unwrap()
+                .remove("inserted_at")
+                .is_some()
+        );
+        selector::held(&q, &ready, "unsupported supplied Hex declaration");
+        q["config"] = json!({"versioning":"hex","separateMajorMinor":false})
+            .to_string()
+            .into();
+        let group = single(&q);
+        assert_eq!(group["jobs"][0]["updates"][0]["next"], "== 2.5.2");
+        let file = group["checked_files"][0].as_str().unwrap();
+        let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+        assert_eq!(
+            patch,
+            json!({(file):q["files"][file].as_str().unwrap().replace("2.5.1","== 2.5.2")})
+        );
+        q["files"][file] = patch[file].clone();
+        no_ready(&q);
+    }
+}
+
+#[test]
+fn retirement_of_a_newer_release_and_an_older_current_are_distinct() {
+    for manager in ["mix", "rebar"] {
+        let mut q = hex_case(manager, "retirement");
+        let ready = single(&q);
+        let update = &ready["jobs"][0]["updates"][0];
+        assert_eq!(update["dep"]["current"], "0.1.1");
+        assert_eq!(update["next"], "== 2.5.2");
+        let notes = &mut q["hex_public"]["body"]["retirements"];
+        notes["2.5.2"] = json!({"reason":"other","message":"Retired in this local test"});
+        selector::held(&q, &ready, "unsupported supplied Hex declaration");
     }
 }
