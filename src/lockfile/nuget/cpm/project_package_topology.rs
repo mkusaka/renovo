@@ -299,3 +299,106 @@ pub fn restore(
         .map_err(|_| "NuGet central project package topology restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FIXTURE: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/project-package-topology-sdk-10.0.405.reference.json"
+    );
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+    fn files(phase: &str) -> Files {
+        serde_json::from_value(fixture()[phase].clone()).unwrap()
+    }
+    fn catalog() -> Catalog {
+        fixture()["archives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    (
+                        row["package"].as_str().unwrap().into(),
+                        row["version"].as_str().unwrap().into(),
+                    ),
+                    (
+                        row["content_hash"].as_str().unwrap().into(),
+                        serde_json::from_value(row["dependencies"].clone()).unwrap(),
+                    ),
+                )
+            })
+            .collect()
+    }
+    #[test]
+    fn actual_combined_old_and_target_role_order_match_all_locks() {
+        let mut used = BTreeSet::new();
+        let catalog = catalog();
+        for phase in ["before", "after"] {
+            let files = files(phase);
+            let graph = graph(&files).unwrap();
+            let versions = central(&files[PROPS], &graph.packages).unwrap();
+            let locks = snapshot(&graph, &versions, &catalog, &mut used, "demo.top").unwrap();
+            for lock in graph.owners.values() {
+                assert_eq!(locks[lock], files[lock]);
+            }
+        }
+        assert_eq!(used.len(), catalog.len());
+    }
+    #[test]
+    fn actual_combined_wrong_reference_owner_holds() {
+        let mut files = files("before");
+        let path = "src/app/App.csproj";
+        let source = files[path].replace("../core/Core.csproj", "../trace/Trace.csproj");
+        files.insert(path.into(), source);
+        assert!(graph(&files).is_err());
+    }
+    #[test]
+    fn actual_combined_ambiguous_package_candidate_holds() {
+        let files = files("after");
+        let graph = graph(&files).unwrap();
+        let versions = central(&files[PROPS], &graph.packages).unwrap();
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Middle".into(), "[2.0.0, )".into());
+        assert!(
+            snapshot(
+                &graph,
+                &versions,
+                &catalog,
+                &mut BTreeSet::new(),
+                "demo.top"
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn actual_combined_transitive_project_name_collision_holds() {
+        let files = files("after");
+        let graph = graph(&files).unwrap();
+        let versions = central(&files[PROPS], &graph.packages).unwrap();
+        let mut catalog = catalog();
+        let metadata = catalog[&("Demo.Alternate".into(), "4.0.0".into())].clone();
+        catalog.insert(("core".into(), "4.0.0".into()), metadata);
+        let middle = &mut catalog
+            .get_mut(&("Demo.Middle".into(), "2.1.0".into()))
+            .unwrap()
+            .1;
+        middle.clear();
+        middle.insert("core".into(), "[4.0.0]".into());
+        assert!(
+            snapshot(
+                &graph,
+                &versions,
+                &catalog,
+                &mut BTreeSet::new(),
+                "demo.top"
+            )
+            .is_err()
+        );
+    }
+}

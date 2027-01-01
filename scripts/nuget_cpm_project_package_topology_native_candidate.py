@@ -93,12 +93,11 @@ def replay(root, binary, dotnet, source, object_format):
     native(["verify-nuget-cpm-package-topology", "leaf", base], request, hold=b"renovo: invalid NuGet central package topology transaction\n")
     controls = (
         lambda x: x["files"].update({"src/core/Directory.Packages.props": before[PROPS]}),
-        lambda x: x["files"].pop(TWO), 
+        lambda x: x["files"].pop(TWO),
         lambda x: x["files"].update({ONE: before[ONE].replace("../core/Core.csproj","../trace/Trace.csproj")}),
-        lambda x: x["files"].update({ONE: before[ONE].replace("<ProjectReference Include="../core/Core.csproj" />","")}),
+        lambda x: x["files"].update({ONE: before[ONE].replace('<ProjectReference Include="../core/Core.csproj" />',"")}),
         lambda x: x["files"].update({LOCK1: before[LOCK1].replace('"CentralTransitive"','"Transitive"')}),
         lambda x: x["files"].update({LOCK1: before[LOCK1].replace('"core": {','"Core": {')}),
-
         lambda x: x["files"].pop(LOCK2),
         lambda x: x["files"].pop(LOCK3),
         lambda x: x["files"].update({LOCK3: before[LOCK3].replace("2.0.0","2.0.1")}),
