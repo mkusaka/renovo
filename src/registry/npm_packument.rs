@@ -49,6 +49,24 @@ fn publication(raw: &str, observed_at: u64) -> Option<u64> {
     (ceiling > 946_684_800 && ceiling <= observed_at).then_some(ceiling)
 }
 
+// The source keeps the package identity intact. Only the request URL
+// escapes the separator. This observation does not issue a request.
+fn observed_url(name: &str) -> Option<String> {
+    const REGISTRY: &str = "https://registry.npmjs.org";
+    if let Some((scope, package)) = name.split_once('/') {
+        return crate::lockfile::package_name(name)
+            .then(|| format!("{REGISTRY}/{scope}%2F{package}"));
+    }
+    // Preserve the existing unscoped spelling rules.
+    let plain = !name.is_empty()
+        && name.len() <= 214
+        && !name.starts_with(['.', '_'])
+        && name.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
+        });
+    plain.then(|| format!("{REGISTRY}/{name}"))
+}
+
 impl NpmPackument {
     pub(crate) fn catalog(self, name: &str, now: u64) -> Option<Catalog> {
         let Observation {
@@ -56,15 +74,8 @@ impl NpmPackument {
             query,
             body: Unique(body),
         } = self.0;
-        // This lane observes plain, unscoped package names only.
-        if name.is_empty()
-            || name.len() > 214
-            || name.starts_with(['.', '_'])
-            || !name.bytes().all(|b| {
-                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
-            })
-            || query.package_name != name
-            || query.url != format!("https://registry.npmjs.org/{name}")
+        if query.package_name != name
+            || query.url != observed_url(name)?
             || body.get("name")?.as_str()? != name
             || observed_at > now
             || now > 253_402_300_799

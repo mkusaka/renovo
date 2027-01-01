@@ -3,7 +3,7 @@
 The reference-root option adds the complete archived bodies to the stored
 compact responses. A previous binary compares ordinary labels and raw
 inventory separately; neither encodes the observed latest-tag policy.
-Use --owners for three to six declarations and all intermediate edits.
+Use --owners for three to six declarations, or --scoped for mixed scoped pins.
 """
 import argparse
 from datetime import datetime
@@ -15,28 +15,40 @@ import subprocess
 from compare import REVISION, load, require
 from github_release_literal_native import command, sha
 from npm_packument_source import (
-    FIXTURES, OWNER_FIXTURES, PACKAGE_FILE, bodies, check, owner_projection, projection,
+    PACKAGE_FILE, SCOPED, bodies, check, matrix, owner_projection, projection,
 )
 
 REFERENCE = Path(__file__).resolve().parents[1] / "fixtures/npm-packument.reference.json"
 SOURCE_SHA = "3ad8895cf10b966b2979bcc30c0d5bc4266b99b5e6a0f83934d90fabe39b0df7"
 OWNER_REFERENCE = REFERENCE.with_name("npm-packument-owners.reference.json")
 OWNER_SHA = "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96"
+SCOPED_REFERENCE = REFERENCE.with_name("npm-packument-scoped.reference.json")
+SCOPED_SHA = "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3"
 
 
-def reference(*, owners=False):
-    raw = (OWNER_REFERENCE if owners else REFERENCE).read_bytes()
-    require(sha(raw) == (OWNER_SHA if owners else SOURCE_SHA))
+def selected_reference(owners, scoped):
+    require(not (owners and scoped))
+    if scoped:
+        return SCOPED_REFERENCE, SCOPED_SHA
+    if owners:
+        return OWNER_REFERENCE, OWNER_SHA
+    return REFERENCE, SOURCE_SHA
+
+
+def reference(*, owners=False, scoped=False):
+    path, digest = selected_reference(owners, scoped)
+    raw = path.read_bytes()
+    require(sha(raw) == digest)
     data = load(raw)
-    fixtures = OWNER_FIXTURES if owners else FIXTURES
-    require(data["revision"] == REVISION and data["upstream_packuments_sha256"] == fixtures)
+    profile = matrix(owners, scoped)
+    require(data["revision"] == REVISION and data["upstream_packuments_sha256"] == profile.fixtures)
     require(not any(data[k] for k in ("live_registry", "project_code", "tool_execution", "stage")))
     require(data["package_file"] == PACKAGE_FILE)
-    require(data["observed"]["requests"] == (96 if owners else 44))
-    if owners:
+    require(data["observed"]["requests"] == 4 * sum(profile.widths))
+    if owners or scoped:
         require(data["schema"] == 2 and data["previous_sha256"] == SOURCE_SHA)
         data["packuments"] = owner_projection(data)
-        check(data["cases"], data["packuments"], data["observed"], owners=True)
+        check(data["cases"], data["packuments"], data["observed"], owners=owners, scoped=scoped)
     return data
 
 
@@ -131,15 +143,15 @@ def inventory(binary, package):
     return dict(labels=labels, stdout_sha256=sha(process.stdout))
 
 
-def compare(binary, previous, root, *, owners=False):
-    data = reference(owners=owners)
+def compare(binary, previous, root, *, owners=False, scoped=False):
+    data = reference(owners=owners, scoped=scoped)
     compact = data["packuments"]
     if root:
-        full = bodies(root, owners=owners)
+        full = bodies(root, owners=owners, scoped=scoped)
         projected = {key: projection(body) for key, body in full.items()}
         require(projected == compact)
         # Use the original insertion order when checking raw release order.
-        check(data["cases"], projected, data["observed"], owners=owners)
+        check(data["cases"], projected, data["observed"], owners=owners, scoped=scoped)
     else:
         full = None
     inventories = {}
@@ -167,7 +179,10 @@ def compare(binary, previous, root, *, owners=False):
         rows.append(row)
     sizes = [len(r["result"]["selected"]) for r in rows]
     pending = [r["pending_source_versions"] for r in rows if r["pending_source_versions"]]
-    if owners:
+    if scoped:
+        require(len(rows) == 7 and commands == 22 and sizes == [1, 0, 3, 1, 0, 0, 1])
+        require(pending == [{SCOPED: "0.0.35"}] * 3)
+    elif owners:
         require(len(rows) == 5 and commands == 36 and sizes == [2, 4, 3, 6, 0])
         require([len(r["result"]["remaining_after_prefixes"]) for r in rows] == [1, 3, 2, 5, 0])
         require(pending == [{"next": "4.2.3", "coffeelint": "1.16.0"}, {"typescript": "3.0.1"}])
@@ -175,7 +190,8 @@ def compare(binary, previous, root, *, owners=False):
         require(len(rows) == 9 and commands == 27)
         require(sorted(sizes) == [0, 0] + [1] * 6 + [2])
         require(pending == [{"coffeelint": "1.16.0"}] * 3)
-    return dict(revision=REVISION, source_sha256=OWNER_SHA if owners else SOURCE_SHA, rows=rows,
+    _, digest = selected_reference(owners, scoped)
+    return dict(revision=REVISION, source_sha256=digest, rows=rows,
                 binary_sha256=sha(binary.read_bytes()),
                 legacy_binary_sha256=sha(previous.read_bytes()) if previous else None,
                 compact_commands=commands, full_commands=commands if full else 0,
@@ -189,11 +205,14 @@ def main():
     cli.add_argument("--binary", type=Path, required=True)
     cli.add_argument("--legacy-binary", type=Path)
     cli.add_argument("--reference-root", type=Path)
-    cli.add_argument("--owners", action="store_true", help="compare three to six direct pins")
+    profile = cli.add_mutually_exclusive_group()
+    profile.add_argument("--owners", action="store_true", help="compare three to six direct pins")
+    profile.add_argument("--scoped", action="store_true", help="compare scoped package names")
     args = cli.parse_args()
     previous = args.legacy_binary.resolve(strict=True) if args.legacy_binary else None
     root = args.reference_root.resolve(strict=True) if args.reference_root else None
-    result = compare(args.binary.resolve(strict=True), previous, root, owners=args.owners)
+    result = compare(args.binary.resolve(strict=True), previous, root,
+                     owners=args.owners, scoped=args.scoped)
     print(json.dumps(result, indent=2))
 
 

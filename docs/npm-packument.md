@@ -96,14 +96,15 @@ PY
 Use the same JSON with `patch <group-name>` to get the changed file.
 The produced file remains an offline proposal.
 
-This scope is one root `package.json`, a nonempty set of distinct,
-unscoped exact stable pins in `dependencies` or `devDependencies`
-and optional name, private or version fields. Every pin must be present
-in the supplied bodies, including an unchanged sibling. No other npm
-manager input, lockfile, workspace, alias, range, registry override,
-peer/engine handling, package-wide deprecated latest tag, source rule,
-current-age rule or per-rule versioning is inferred. The normal public
-and raw inventory interfaces retain their original contracts.
+This scope is one root `package.json`, a nonempty set of distinct
+exact stable pins in `dependencies` or `devDependencies`, and optional
+name, private or version fields. [Scoped package names](#scoped-package-names)
+are also supported. Every pin must be present in the supplied bodies,
+including an unchanged sibling. No other npm manager input, lockfile,
+workspace, alias, range, registry override, peer/engine handling,
+package-wide deprecated latest tag, source rule, current-age rule or
+per-rule versioning is inferred. The normal public and raw inventory
+interfaces retain their original contracts.
 
 The ordinary planner reuses the source release filter for latest,
 stability, deprecation and major advance. It inserts no default buffer
@@ -327,6 +328,36 @@ same declaration advanced one second later.
 python3 -B scripts/npm_packument_source.py \
   --reference-root "$REFERENCE" --node "$NODE" \
   --scoped --verify fixtures/npm-packument-scoped.reference.json
+```
+
+Use the literal scope in `npm_packuments` (for example
+`npm:@types/helmet`) and in the package name inside the body and
+query. The query URL must match the original request, including the
+uppercase `%2F` in place of the slash. A scoped name has one lower-case
+scope and one package component; each starts with an ASCII letter or
+digit and may also contain dots, underscores and hyphens. The entire
+name, including `@` and `/`, is limited to 214 bytes. The unscoped
+rules have not changed.
+
+For example, the mixed 90-day case emits one group of three updates:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from npm_packument_native import reference, request
+data = reference(scoped=True)
+case = next(c for c in data["cases"] if c["label"] == "scope-age")
+print(json.dumps(request(data, case, packages=data["packuments"])))
+PY
+```
+
+Use the same input with `patch <group-name>` to obtain the updated
+manifest. Run both stored and complete archived bodies through the
+same CLI with:
+
+```sh
+python3 -B scripts/npm_packument_native.py --scoped \
+  --reference-root "$REFERENCE" --binary "$RENOVO"
 ```
 
 Scoped native verification is pending.
