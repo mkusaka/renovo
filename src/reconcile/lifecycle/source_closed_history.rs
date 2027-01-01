@@ -9,9 +9,9 @@ use std::sync::OnceLock;
 const MAX_HISTORY: usize = 4096;
 // Historical source and common-current presentations are separately actually
 // observed and joined only by exact source observation and Group identity.
-const PRESENTATION_TABLE: &str = include_str!(
-    "../../../fixtures/original-complete-tree-source/closed-history-presentations.reference.json"
-);
+// Keep runtime data in the source package; the ordinary integration test
+// independently checks these bytes against the captured source witness.
+const PRESENTATION_TABLE: &str = include_str!("source_closed_history_presentations.json");
 const PRESENTATION_TABLE_SHA: &str =
     "222080099b5c9f9f68808f6cceefe0eed5507a9ccfe6843c74846a8f2833a4c3";
 

@@ -1256,6 +1256,10 @@ const CLOSED_SHA: &str = "222080099b5c9f9f68808f6cceefe0eed5507a9ccfe6843c74846a
 fn check_original_source_closed_history(project: &str) {
     use renovo::reconcile::lifecycle;
     assert_eq!(sha(CLOSED_RAW.as_bytes()), CLOSED_SHA);
+    assert_eq!(
+        CLOSED_RAW,
+        include_str!("../src/reconcile/lifecycle/source_closed_history_presentations.json")
+    );
     let table: Value = serde_json::from_str(CLOSED_RAW).unwrap();
     assert_eq!(table["original_fixture_sha256"], RAW_SHA);
     assert_eq!(array(&table["source_rows"]).len(), 8);
