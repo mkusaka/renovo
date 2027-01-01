@@ -1,6 +1,6 @@
 # Ordinary original source branch capacity and existing branch observation
 
-Status: actual fixed ordinary source metadata and conditional comparisons passed. Native connection is prepared; native actual is pending.
+Status: fixed ordinary source metadata, source conditional comparisons, native ordinary regressions, and independent branch admission comparison all passed.
 
 The current ordinary native lifecycle counts open PRs and source UTC-hour PR
 creation usage, not the separately observed existing source branch count.
@@ -80,3 +80,33 @@ at count 9 existing pin + new dev intent reserves one new slot; at count 10
 with pin absent, pin holds while already-existing dev and earendil source
 branches can admit their ordinary PR intents. No actual execution or remote
 operation is claimed.
+
+## Actual native ordinary verification
+
+Verified exact production commit
+`fc3d03ccc4e2ba094847c40f2d55dd1934c75dc19236478a3951f3ca7c704f56`:
+
+- Original ordinary Nextest 40/40 passed (ten slow, zero skip), strict
+  Clippy and debug build passed. Previous normal quota and dashboard cases
+  remained as before.
+- Independent source-conditioned native CLI: 20 snapshots, 67 Create
+  intents, comprising 40 existing-source-branch admissions and 27 new
+  branch reservations; 26 pending holds, 19 branch capacity holds and 12
+  ordinary PR quota holds. Six no-existing-branch unconstrained cases match
+  the previous native intent/response exactly after the optional fields
+  are removed. Source ordinary branch count/limit comparison is independent
+  of these predicted reservations. No actual branch operation was performed.
+- Fixed source Pi 9 existing and 10 existing (different presence for pin)
+  ordinary boundary cases pass. Existing branch without PR does not consume
+  a new branch reservation; old PR/hour admission remains independent.
+- New immutable gzip archive 14,054,241 bytes SHA-256
+  `c8a873bc3e21a0cebc691ec6d4c68df661d751579bbdb74c40957a5faad04eaa`;
+  decompressed binary SHA-256
+  `b615673154fd059a6a13eecadc8cd04b2272528e89fbd2657c9eac19e05e5873`
+  matched the tested binary by `gzip -dc | cmp`. Separate preserved archive
+  remains outside the dedicated compiler output; only stopped compiler
+  outputs were cleaned (614.6 MiB).
+
+These observations do not establish actual whole-source worker branch
+creation, branch existence after execution, or real provider quota; 41
+source records outside ordinary app representation remain unverified.
