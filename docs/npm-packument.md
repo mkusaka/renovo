@@ -35,4 +35,35 @@ is inferred from those lookups.
 
 ## Source verification
 
-Source and native observations are pending.
+Reference `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, Node 24.22.3.
+[Observed decisions](../fixtures/npm-packument.reference.json)
+SHA-256 `3ad8895cf10b966b2979bcc30c0d5bc4266b99b5e6a0f83934d90fabe39b0df7`.
+Source-only driver commit `39a5853f37fddcea0a50dbcff129e5508ae7f608eafc3330ad64618c07450203`.
+Capture 2027-01-01T07:37:38Z to 2027-01-01T07:37:51Z, 44 in-memory requests. Both forms
+agreed: 7 files changed with 8 edits in one pass, then 3
+pending updates and no ready changes on the fresh scans.
+
+With the observed defaults (`respectLatest`, `ignoreDeprecated`,
+`ignoreUnstable`, maximum major increment 500 and a 30 minute age
+buffer):
+
+* `q` 1.4.0 moved to 1.4.1; 1.4.1 did not move. Starting at 2.0.0,
+  already above the latest tag, selected 2.0.3.
+* With a minimum age of 442 days, `coffeelint` 1.14.2 moved to 1.15.0.
+  1.15.1 was old enough but deprecated; versions 1.15.2, 1.15.7 and
+  1.16.0 were too recent. Without an age minimum, starting from the
+  deprecated 1.15.1 moved to 1.16.0. The combined age case changed
+  both declarations to `q` 1.4.1 and `coffeelint` 1.15.0. The other
+  combined file changed only its devDependency and kept its missing
+  final newline.
+* At 2017-07-06T00:00:00Z, 1.16.0 was 23,846,617.827 seconds old,
+  short of the effective threshold by 173 ms. One second later it was
+  eligible. Rounding the publication down would admit it too early.
+
+```sh
+python3 -B scripts/npm_packument_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --verify fixtures/npm-packument.reference.json
+```
+
+Native verification is pending.
