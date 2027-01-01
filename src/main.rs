@@ -913,9 +913,11 @@ fn run() -> Result<(), String> {
                     | "verify-nuget-cpm-roster"
                     | "verify-nuget-cpm-package-graph"
                     | "verify-nuget-cpm-package-topology"
+                    | "verify-nuget-cpm-project-package-topology"
                     | "branch-nuget-cpm-roster"
                     | "branch-nuget-cpm-package-graph"
                     | "branch-nuget-cpm-package-topology"
+                    | "branch-nuget-cpm-project-package-topology"
                     | "verify-nuget-cpm-shared"
                     | "branch-nuget-cpm-shared"
                     | "verify-nuget-cpm"
@@ -1083,6 +1085,16 @@ fn run() -> Result<(), String> {
             Some("branch-nuget-cpm-package-topology") => output(
                 &renovo::lockfile::nuget::cpm::package_topology::branch(&bytes, name, base)?,
             ),
+            Some("verify-nuget-cpm-project-package-topology") => output(
+                &renovo::lockfile::nuget::cpm::project_package_topology::verify(
+                    &bytes, name, base,
+                )?,
+            ),
+            Some("branch-nuget-cpm-project-package-topology") => output(
+                &renovo::lockfile::nuget::cpm::project_package_topology::branch(
+                    &bytes, name, base,
+                )?,
+            ),
             Some("verify-nuget-cpm-shared") => output(
                 &renovo::lockfile::nuget::cpm::shared::verify(&bytes, name, base)?,
             ),
@@ -1202,9 +1214,11 @@ fn run() -> Result<(), String> {
                 | "restore-nuget-cpm-roster"
                 | "restore-nuget-cpm-package-graph"
                 | "restore-nuget-cpm-package-topology"
+                | "restore-nuget-cpm-project-package-topology"
                 | "stage-check-nuget-cpm-roster"
                 | "stage-check-nuget-cpm-package-graph"
                 | "stage-check-nuget-cpm-package-topology"
+                | "stage-check-nuget-cpm-project-package-topology"
                 | "restore-nuget-cpm-shared"
                 | "stage-check-nuget-cpm-shared"
                 | "restore-nuget-cpm"
@@ -1310,6 +1324,16 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-nuget-cpm-package-topology") => {
                 renovo::lockfile::nuget::cpm::package_topology::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("restore-nuget-cpm-project-package-topology") => {
+                renovo::lockfile::nuget::cpm::project_package_topology::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-nuget-cpm-project-package-topology") => {
+                renovo::lockfile::nuget::cpm::project_package_topology::stage_check(
                     &bytes, name, base, tree, commit,
                 )
             }

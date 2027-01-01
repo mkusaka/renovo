@@ -122,7 +122,7 @@ fn relative_reference(from: &str, target: &str) -> String {
         .join("/")
 }
 
-fn project_name(path: &str) -> Result<String, &'static str> {
+pub(super) fn project_name(path: &str) -> Result<String, &'static str> {
     let name = path
         .rsplit('/')
         .next()
@@ -134,14 +134,14 @@ fn project_name(path: &str) -> Result<String, &'static str> {
     Ok(name.to_ascii_lowercase())
 }
 
-struct Graph {
-    owners: BTreeMap<String, String>,
+pub(super) struct Graph {
+    pub(super) owners: BTreeMap<String, String>,
     projects: BTreeMap<String, Project>,
-    edge: (String, String),
-    packages: BTreeSet<String>,
+    pub(super) edge: (String, String),
+    pub(super) packages: BTreeSet<String>,
 }
 
-fn graph(files: &Files) -> Result<Graph, &'static str> {
+pub(super) fn graph(files: &Files) -> Result<Graph, &'static str> {
     let owners = super::roster::owner_paths(files).map_err(|_| BAD)?;
     let mut projects = BTreeMap::new();
     let mut package_ids = BTreeMap::new();
@@ -252,7 +252,7 @@ fn render(rows: &Rows) -> Result<String, &'static str> {
     Ok(text)
 }
 
-fn packages_for<'a>(
+pub(super) fn packages_for<'a>(
     graph: &'a Graph,
     path: &str,
 ) -> Result<Vec<(&'a str, &'static str)>, &'static str> {

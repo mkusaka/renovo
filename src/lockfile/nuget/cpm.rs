@@ -5,6 +5,7 @@ pub mod package_topology;
 pub mod project_chain;
 pub mod project_fanout;
 pub mod project_graph;
+pub mod project_package_topology;
 pub mod repository;
 pub mod roster;
 pub mod shared;

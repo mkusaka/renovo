@@ -23,29 +23,15 @@ impl Proposal {
     }
 }
 
-fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
-    checked_inner(input, name, base).map_err(|_| BAD)
-}
-fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
-    let req = parse_request(input, name, base)?;
-    let Reviewed {
-        union,
-        mut versions,
-        owners,
-        expected,
-    } = review_original(&req)?;
-    let update = &req.group.updates[0];
-    let dep = &update.dep;
-    let source = req.files.get(PROPS).ok_or(BAD)?;
-    let selected_key = dep.name.to_ascii_lowercase();
-    let old_key = (dep.name.clone(), dep.current.clone());
-    let new_key = (dep.name.clone(), update.next.clone());
-    let selected_old = expected.get(&old_key).ok_or(BAD)?;
-    if expected.contains_key(&new_key) || req.archives.len() != req.trusted.len() {
+pub(super) fn checked_catalog(
+    trusted: Vec<super::package_graph::Receipt>,
+    archive_inputs: &[super::Archive],
+) -> Result<Catalog, &'static str> {
+    if trusted.len() != archive_inputs.len() {
         return Err(BAD);
     }
     let mut archives = BTreeMap::new();
-    for archive in &req.archives {
+    for archive in archive_inputs {
         if archives
             .insert((archive.package.clone(), archive.version.clone()), archive)
             .is_some()
@@ -56,7 +42,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     let mut catalog = Catalog::new();
     let mut names = BTreeMap::new();
     let mut edges_left = 4096usize;
-    for receipt in req.trusted {
+    for receipt in trusted {
         let key = (receipt.package, receipt.version);
         let archive = archives.remove(&key).ok_or(BAD)?;
         if !id(&key.0)
@@ -88,7 +74,35 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
             return Err(BAD);
         }
     }
-    if !archives.is_empty() || expected.iter().any(|(k, v)| catalog.get(k) != Some(v)) {
+    if !archives.is_empty() {
+        return Err(BAD);
+    }
+    Ok(catalog)
+}
+
+fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    checked_inner(input, name, base).map_err(|_| BAD)
+}
+fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    let req = parse_request(input, name, base)?;
+    let Reviewed {
+        union,
+        mut versions,
+        owners,
+        expected,
+    } = review_original(&req)?;
+    let update = &req.group.updates[0];
+    let dep = &update.dep;
+    let source = req.files.get(PROPS).ok_or(BAD)?;
+    let selected_key = dep.name.to_ascii_lowercase();
+    let old_key = (dep.name.clone(), dep.current.clone());
+    let new_key = (dep.name.clone(), update.next.clone());
+    let selected_old = expected.get(&old_key).ok_or(BAD)?;
+    if expected.contains_key(&new_key) || req.archives.len() != req.trusted.len() {
+        return Err(BAD);
+    }
+    let catalog = checked_catalog(req.trusted, &req.archives)?;
+    if expected.iter().any(|(k, v)| catalog.get(k) != Some(v)) {
         return Err(BAD);
     }
     let selected_new = catalog.get(&new_key).ok_or(BAD)?;
