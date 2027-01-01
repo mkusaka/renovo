@@ -4,6 +4,7 @@
 use super::{
     complete_tree_candidate, groups, original_mixed_app_node, original_mixed_pin_lifecycle,
     original_package_manager_lifecycle, original_pure_actions, original_regex_ordinary,
+    original_remaining_ordinary,
 };
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
@@ -101,6 +102,15 @@ pub(crate) struct MixedAppNodeSummary {
     represented_members: usize,
     local_artifact_equivalent: bool,
     actual_runtime_verified: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct RemainingOrdinarySummary {
+    represented_groups: usize,
+    represented_members: usize,
+    local_artifact_equivalent: bool,
+    actual_runtime_verified: bool,
+    actual_workflow_verified: bool,
 }
 
 #[derive(Deserialize)]
@@ -246,6 +256,8 @@ pub struct Summary {
     pub(crate) source_regex_ordinary: Option<RegexOrdinarySummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_mixed_app_node: Option<MixedAppNodeSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_remaining_ordinary: Option<RemainingOrdinarySummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -262,6 +274,7 @@ pub(crate) struct Reviewed {
     package_manager_limits: BTreeMap<String, usize>,
     regex_ordinary_limits: BTreeMap<String, usize>,
     mixed_app_node_limits: BTreeMap<String, usize>,
+    remaining_ordinary_limits: BTreeMap<String, usize>,
 }
 
 impl Reviewed {
@@ -285,6 +298,7 @@ impl Reviewed {
             .or_else(|| self.package_manager_limits.get(&group.name))
             .or_else(|| self.regex_ordinary_limits.get(&group.name))
             .or_else(|| self.mixed_app_node_limits.get(&group.name))
+            .or_else(|| self.remaining_ordinary_limits.get(&group.name))
             .copied()
     }
 
@@ -306,6 +320,7 @@ impl Reviewed {
             || self.package_manager_limits.contains_key(&group.name)
             || self.regex_ordinary_limits.contains_key(&group.name)
             || self.mixed_app_node_limits.contains_key(&group.name)
+            || self.remaining_ordinary_limits.contains_key(&group.name)
         {
             return Ok(Some(flags)); // already matched the fixed independent member flags
         }
@@ -353,6 +368,7 @@ impl Reviewed {
                 source_package_manager: None,
                 source_regex_ordinary: None,
                 source_mixed_app_node: None,
+                source_remaining_ordinary: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -366,6 +382,7 @@ impl Reviewed {
             package_manager_limits: BTreeMap::new(),
             regex_ordinary_limits: BTreeMap::new(),
             mixed_app_node_limits: BTreeMap::new(),
+            remaining_ordinary_limits: BTreeMap::new(),
         }
     }
 }
@@ -439,6 +456,7 @@ pub(crate) struct Extensions {
     pub(crate) package_manager: bool,
     pub(crate) regex_ordinary: bool,
     pub(crate) mixed_app_node: bool,
+    pub(crate) remaining_ordinary: bool,
 }
 
 fn check(
@@ -515,6 +533,13 @@ fn check(
     let mut package_manager_limits = BTreeMap::new();
     let mut regex_ordinary_limits = BTreeMap::new();
     let mut mixed_app_node_limits = BTreeMap::new();
+    let mut remaining_ordinary_limits = BTreeMap::new();
+    let mut remaining_ordinary_members = 0;
+    let remaining_ordinary_points = if extensions.remaining_ordinary {
+        original_remaining_ordinary::points()?
+    } else {
+        &[]
+    };
     let mut mixed_app_node_members = 0;
     let mixed_app_node_points = if extensions.mixed_app_node {
         original_mixed_app_node::points()?
@@ -730,6 +755,24 @@ fn check(
                     return Err("mixed application/Node source branch unverified");
                 }
             }
+            if let Some(remaining) = remaining_ordinary_points.iter().find(|n| {
+                n.source_observation_sha256 == report.observation_sha256 && n.name == branch.name
+            }) {
+                if reason != remaining.boundary {
+                    return Err("remaining ordinary source branch unverified");
+                }
+                let (group, flags) = remaining.receipt(&rows, branch.source_pending())?;
+                remaining_ordinary_members += group.updates.len();
+                if groups
+                    .insert(group.name.clone(), (group, remaining.pending, flags))
+                    .is_some()
+                    || remaining_ordinary_limits
+                        .insert(branch.name.clone(), remaining.branch_limit)
+                        .is_some()
+                {
+                    return Err("remaining ordinary source branch unverified");
+                }
+            }
             continue;
         }
         let expected = scenario
@@ -812,12 +855,17 @@ fn check(
         .iter()
         .filter(|n| n.source_observation_sha256 == report.observation_sha256)
         .count();
+    let expected_remaining = remaining_ordinary_points
+        .iter()
+        .filter(|n| n.source_observation_sha256 == report.observation_sha256)
+        .count();
     if nodenv_limits.len() != expected_nodes
         || action_limits.len() != expected_actions
         || mixed_limits.len() != expected_mixed
         || package_manager_limits.len() != expected_pm
         || regex_ordinary_limits.len() != expected_regex
         || mixed_app_node_limits.len() != expected_mixed_app_node
+        || remaining_ordinary_limits.len() != expected_remaining
         || groups.len()
             != scenario.groups.len()
                 + expected_nodes
@@ -826,6 +874,7 @@ fn check(
                 + expected_pm
                 + expected_regex
                 + expected_mixed_app_node
+                + expected_remaining
     {
         return Err("source_candidate_group_unverified");
     }
@@ -876,6 +925,15 @@ fn check(
                 local_artifact_equivalent: false,
                 actual_runtime_verified: false,
             }),
+            source_remaining_ordinary: extensions.remaining_ordinary.then_some(
+                RemainingOrdinarySummary {
+                    represented_groups: expected_remaining,
+                    represented_members: remaining_ordinary_members,
+                    local_artifact_equivalent: false,
+                    actual_runtime_verified: false,
+                    actual_workflow_verified: false,
+                },
+            ),
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()
@@ -886,6 +944,7 @@ fn check(
                         && !package_manager_limits.contains_key(&b.source_branch)
                         && !regex_ordinary_limits.contains_key(&b.source_branch)
                         && !mixed_app_node_limits.contains_key(&b.source_branch)
+                        && !remaining_ordinary_limits.contains_key(&b.source_branch)
                 })
                 .cloned()
                 .collect(),
@@ -900,6 +959,7 @@ fn check(
                         && !package_manager_limits.contains_key(&b.source_branch)
                         && !regex_ordinary_limits.contains_key(&b.source_branch)
                         && !mixed_app_node_limits.contains_key(&b.source_branch)
+                        && !remaining_ordinary_limits.contains_key(&b.source_branch)
                 })
                 .map(|b| b.source_branch.clone())
                 .collect(),
@@ -914,6 +974,7 @@ fn check(
         package_manager_limits,
         regex_ordinary_limits,
         mixed_app_node_limits,
+        remaining_ordinary_limits,
     })
 }
 

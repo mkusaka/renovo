@@ -25,6 +25,7 @@ mod original_package_manager_lifecycle;
 pub mod original_pi_node24;
 mod original_pure_actions;
 mod original_regex_ordinary;
+mod original_remaining_ordinary;
 pub mod original_tree_pins;
 pub mod original_whole_lifecycle;
 pub mod raw_pin;

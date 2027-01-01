@@ -26,6 +26,8 @@ pub(super) struct Observation {
     include_original_regex_ordinary: bool,
     #[serde(default)]
     include_original_mixed_app_node: bool,
+    #[serde(default)]
+    include_original_remaining_ordinary: bool,
 }
 
 impl Observation {
@@ -57,6 +59,7 @@ impl Observation {
                 package_manager: self.include_original_package_manager,
                 regex_ordinary: self.include_original_regex_ordinary,
                 mixed_app_node: self.include_original_mixed_app_node,
+                remaining_ordinary: self.include_original_remaining_ordinary,
             },
         )
     }
