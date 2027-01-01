@@ -72,4 +72,41 @@ python3 -B scripts/pypi_project_source.py --multiple \
   --verify fixtures/pypi-project-multiple.reference.json
 ```
 
+## Ordinary local plan and patch
+
+Use the same [project JSON input](pypi-project.md#ordinary-offline-input)
+as for one pin. For two pins provide both project bodies under their own
+`pypi:<name>` keys, each with its own query and observation time. For
+example, replay the reversed, multiline project dependencies:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from pypi_project_native import MULTIPLE, pair_request
+from pypi_project_source import single_receipt
+single = single_receipt()
+cases = json.loads(MULTIPLE.read_bytes())["cases"]
+case = next(c for c in cases if c["label"] == "reverse:pep621")
+print(json.dumps(pair_request(single, case, bodies=single["projects"])))
+PY
+```
+
+This path covers one ordinary manifest, one Python manager and one or
+two distinct direct declarations, with the whole manifest accounted
+for. The manager's default age buffer is applied only after matching the
+physical entries, extracted dependencies and supplied projects. Each
+current version controls its own eligibility for deprecated updates.
+The ordinary package rules can still independently keep a sibling fixed.
+
+The comparison checks the ready set by package, not an incidental order
+of updates in a CLI job. For each two-edit result it also starts from the
+source's first intermediate buffer, requires only the remaining sibling
+and compares that second patch with the final file.
+
+```sh
+python3 -B scripts/pypi_project_native.py --include-multiple \
+  --reference-root "$REFERENCE" --binary "$RENOVO" \
+  --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native verification is pending.

@@ -83,7 +83,7 @@ print(json.dumps(request(data, case, body=data["projects"][case["project"]])))
 PY
 ```
 
-The single map entry is keyed by `pypi:<normalized-name>`. Its value has:
+Each map entry is keyed by `pypi:<normalized-name>`. Its value has:
 
 * `observed_at`: UTC epoch seconds, no later than the supplied `time.now`.
 * `query`: `packageName` and its exact default project JSON `url`.
@@ -95,10 +95,11 @@ The single map entry is keyed by `pypi:<normalized-name>`. Its value has:
   in this scope.
 
 The current pin must be present; all labels must be canonical numeric
-triples. Only one PyPI dependency and one declaration of that manager are
-bound. Supported files are plain `requirements.txt`, `Pipfile` with only
-the packages table, or `pyproject.toml` with only the project table, one
-dependency and optional project name. No markers, extras, index flags,
+triples. Supply one project per direct dependency. The single-pin tests
+below cover one declaration; [the paired comparison](pypi-project-multiple.md)
+covers two in one manifest. Supported files are plain `requirements.txt`,
+`Pipfile` with only the packages table, or `pyproject.toml` with only the
+project table, dependencies and an optional name. No markers, extras, index flags,
 source URL selectors, secondary release/time/source overrides or Python
 lock updates are involved.
 

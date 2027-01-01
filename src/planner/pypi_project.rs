@@ -1,30 +1,59 @@
-//! Bind a supplied PyPI project to one normal exact pin. A yanked file
-//! changes upgrade eligibility, not the old registry inventory.
+//! Bind each supplied PyPI project to one normal exact pin. A yanked
+//! file changes upgrade eligibility, not the old registry inventory.
 use super::{Age, PreparedPlan, Versioning};
 use crate::{Dependency, registry::PypiProject, snapshot::Input};
 use std::collections::BTreeMap;
 use toml_edit::ImDocument;
 
 const INVALID: &str = "unsupported PyPI project snapshot";
+type Pins<'a> = BTreeMap<&'a str, &'a str>;
 
-fn plain_owner(dep: &Dependency, text: &str) -> Option<&'static str> {
-    let file = dep.file.rsplit('/').next()?;
-    let value = format!("=={}", dep.current);
-    if text.matches(&value).count() != 1 {
+fn take_requirement(pins: &mut Pins<'_>, line: &str) -> bool {
+    line.split_once("==")
+        .is_some_and(|(name, current)| pins.remove(name) == Some(current))
+}
+
+// Check the whole physical manifest, not only the rows the ordinary
+// extractor recognized. Each plain declaration consumes one owner.
+fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option<&'static str> {
+    let first = deps.first()?;
+    let text = files.get(&first.file)?;
+    let file = first.file.rsplit('/').next()?;
+    let mut pins = Pins::new();
+    for dep in deps {
+        if dep.file != first.file
+            || dep.manager != first.manager
+            || pins.insert(&dep.name, &dep.current).is_some()
+        {
+            return None;
+        }
+    }
+    // Preserve the original single-pin textual uniqueness check. A pair
+    // has independent owner identities, not necessarily different values.
+    if deps.len() == 1 && text.matches(&format!("=={}", first.current)).count() != 1 {
         return None;
     }
-    let requirement = format!("{}{value}", dep.name);
-    if dep.manager == "pip_requirements" && file == "requirements.txt" {
-        return (text.trim() == requirement).then_some("pip_requirements");
+    if first.manager == "pip_requirements" && file == "requirements.txt" {
+        let plain = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .all(|line| take_requirement(&mut pins, line));
+        return (plain && pins.is_empty()).then_some("pip_requirements");
     }
     let doc = ImDocument::parse(text).ok()?;
     if doc.as_table().len() != 1 {
         return None;
     }
-    match (dep.manager.as_str(), file) {
+    match (first.manager.as_str(), file) {
         ("pipenv", "Pipfile") => {
             let packages = doc.get("packages")?.as_table()?;
-            (packages.len() == 1 && packages.get(&dep.name)?.as_str()? == value).then_some("pipenv")
+            for (name, value) in packages {
+                if pins.remove(name)? != value.as_str()?.strip_prefix("==")? {
+                    return None;
+                }
+            }
+            pins.is_empty().then_some("pipenv")
         }
         ("pep621", "pyproject.toml") => {
             let project = doc.get("project")?.as_table()?;
@@ -35,23 +64,48 @@ fn plain_owner(dep: &Dependency, text: &str) -> Option<&'static str> {
                 return None;
             }
             let list = project.get("dependencies")?.as_array()?;
-            (list.len() == 1 && list.get(0)?.as_str()? == requirement).then_some("pep621")
+            for value in list {
+                if !take_requirement(&mut pins, value.as_str()?) {
+                    return None;
+                }
+            }
+            pins.is_empty().then_some("pep621")
         }
         _ => None,
     }
 }
 
+fn release_dates(
+    dep: &Dependency,
+    project: PypiProject,
+    now: u64,
+) -> Result<BTreeMap<String, u64>, &'static str> {
+    let catalog = project.catalog(&dep.name, now)?;
+    let current_deprecated = catalog.get(&dep.current).ok_or(INVALID)?.deprecated;
+    let mut dates = BTreeMap::new();
+    for (version, release) in catalog {
+        // The three managers share the same ordering only within the
+        // reviewed family of canonical numeric triples.
+        if Versioning::Pep440.current(&version).is_none() {
+            return Err(INVALID);
+        }
+        // A deprecated current lifts the source's default deprecation
+        // filter for this project only, never for a sibling.
+        if current_deprecated || !release.deprecated {
+            dates.insert(version, release.published);
+        }
+    }
+    Ok(dates)
+}
+
 impl PreparedPlan {
     pub(super) fn bind_pypi_project(
         &mut self,
-        projects: BTreeMap<String, PypiProject>,
+        mut projects: BTreeMap<String, PypiProject>,
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(), &'static str> {
-        // Only a single declaration has been compared. In particular,
-        // filtering one catalog globally for two different currents could
-        // silently change which release the second declaration selects.
-        if projects.len() != 1
+        if !matches!(projects.len(), 1 | 2)
             || !matches!(self.cfg.versioning, Versioning::Semver | Versioning::Pep440)
             || self
                 .cfg
@@ -67,44 +121,42 @@ impl PreparedPlan {
         {
             return Err(INVALID);
         }
-        let (key, project) = projects.into_iter().next().ok_or(INVALID)?;
-        let name = key.strip_prefix("pypi:").ok_or(INVALID)?;
-        let mut python = deps.iter().filter(|d| d.datasource == "pypi");
-        let dep = python.next().ok_or(INVALID)?;
+        let python: Vec<_> = deps
+            .iter()
+            .filter(|d| d.datasource == "pypi")
+            .take(projects.len() + 1)
+            .collect();
+        if projects.len() != python.len() {
+            return Err(INVALID);
+        }
+        let manager = plain_owner(&input.files, &python).ok_or(INVALID)?;
+        if deps.iter().filter(|d| d.manager == manager).count() != python.len() {
+            return Err(INVALID);
+        }
         let clock = input.time.as_mut().ok_or(INVALID)?;
-        if dep.name != name
-            || python.next().is_some()
-            || input.releases.contains_key(&key)
-            || clock.published.contains_key(&key)
-            || input
-                .sources
-                .as_ref()
-                .is_some_and(|sources| sources.contains_key(&key))
-        {
-            return Err(INVALID);
-        }
-        let manager =
-            plain_owner(dep, input.files.get(&dep.file).ok_or(INVALID)?).ok_or(INVALID)?;
-        if deps.iter().filter(|d| d.manager == manager).count() != 1 {
-            return Err(INVALID);
-        }
-        let catalog = project.catalog(name, clock.now)?;
-        let current_deprecated = catalog.get(&dep.current).ok_or(INVALID)?.deprecated;
-        let mut dates = BTreeMap::new();
-        for (version, release) in catalog {
-            // The three managers share the same ordering only within the
-            // reviewed family of canonical numeric triples.
-            if Versioning::Pep440.current(&version).is_none() {
+        let mut validated = Vec::with_capacity(python.len());
+        for dep in python {
+            let key = format!("pypi:{}", dep.name);
+            let project = projects.remove(&key).ok_or(INVALID)?;
+            if input.releases.contains_key(&key)
+                || clock.published.contains_key(&key)
+                || input
+                    .sources
+                    .as_ref()
+                    .is_some_and(|sources| sources.contains_key(&key))
+            {
                 return Err(INVALID);
             }
-            // The source's default ignoreDeprecated does not filter an
-            // upgrade from an already deprecated current release.
-            if current_deprecated || !release.deprecated {
-                dates.insert(version, release.published);
-            }
+            validated.push((key, release_dates(dep, project, clock.now)?));
         }
-        // Keep the observed default local to the sole manager pin. Root,
-        // manager and narrower explicit buffers (including zero) still win.
+        for (key, dates) in validated {
+            input
+                .releases
+                .insert(key.clone(), dates.keys().cloned().collect());
+            clock.published.insert(key, dates);
+        }
+        // The complete manager scope is covered. Root, manager and
+        // narrower explicit buffers (including zero) still win.
         if self.cfg.minimum_release_age_buffer.is_none() {
             self.cfg
                 .managers
@@ -113,10 +165,6 @@ impl PreparedPlan {
                 .minimum_release_age_buffer
                 .get_or_insert(Age(30 * 60));
         }
-        input
-            .releases
-            .insert(key.clone(), dates.keys().cloned().collect());
-        clock.published.insert(key, dates);
         Ok(())
     }
 }

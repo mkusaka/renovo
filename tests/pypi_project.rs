@@ -36,9 +36,9 @@ fn scenario(data: &Value, label: &str) -> Value {
     request(data, case)
 }
 
-fn unchanged(q: &Value) {
+fn unchanged(q: &Value, count: usize) {
     let plan = success(&["plan"], q);
-    assert_eq!(plan["dependencies"], 1);
+    assert_eq!(plan["dependencies"], count);
     assert_eq!(plan["warnings"], json!([]));
     assert_eq!(plan["groups"], json!([]));
 }
@@ -60,7 +60,7 @@ fn project_pins_match_all_fifteen_original_results_and_fresh_manifests() {
         let file = case["packageFile"].as_str().unwrap();
         let mut q = request(&data, case);
         if row["after"] == case["manifest"] {
-            unchanged(&q);
+            unchanged(&q, 1);
         } else {
             let group = single(&q);
             assert_eq!(group["checked_files"], json!([file]));
@@ -75,7 +75,7 @@ fn project_pins_match_all_fifteen_original_results_and_fresh_manifests() {
             q["files"][file] = edited[file].clone();
             edits += 1;
         }
-        unchanged(&q);
+        unchanged(&q, 1);
     }
     assert_eq!(edits, 12);
 }
@@ -90,7 +90,7 @@ fn a_mixed_release_stays_available_but_its_upgrade_depends_on_the_current_pin() 
     assert!(labels.iter().any(|v| v == "0.1.7"));
 
     let mut q = scenario(&data, "latest-mixed:pipenv");
-    unchanged(&q);
+    unchanged(&q, 1);
     let deprecated = scenario(&data, "current-mixed:pipenv");
     assert_eq!(
         single(&deprecated)["jobs"][0]["updates"][0]["next"],
@@ -112,9 +112,133 @@ fn the_observed_age_buffer_respects_an_explicit_zero() {
     q["config"] = json!({"minimumReleaseAge":"380 minutes"})
         .to_string()
         .into();
-    unchanged(&q);
+    unchanged(&q, 1);
     q["config"] = json!({"minimumReleaseAge":"380 minutes","minimumReleaseAgeBuffer":"0 minutes"})
         .to_string()
         .into();
     assert_eq!(single(&q)["jobs"][0]["updates"][0]["next"], "0.1.7");
+}
+
+const MULTIPLE: &[u8] = include_bytes!("../fixtures/pypi-project-multiple.reference.json");
+
+fn multiple_request(single_data: &Value, case: &Value) -> Value {
+    let path = case["packageFile"].as_str().unwrap();
+    let mut projects = json!({});
+    for pin in case["pins"].as_array().unwrap() {
+        let project = pin["project"].as_str().unwrap();
+        let key = format!("pypi:{}", pin["packageName"].as_str().unwrap());
+        projects[key] = json!({
+            "observed_at":case["now"],
+            "query":single_data["observed"]["catalogs"][project]["query"],
+            "body":single_data["projects"][project]
+        });
+    }
+    json!({
+        "files":{(path):case["manifest"],"README.md":"unchanged\n"},
+        "config":case["config"].to_string(),"time":{"now":case["now"]},
+        "releases":{},"pypi_projects":projects
+    })
+}
+
+// Source edit order is observed, not a requirement on the planner's
+// internal order. Check every ready member, then compare the file bytes.
+fn check_pair(q: &Value, case: &Value, row: &Value, remaining: &[Value]) {
+    let report = success(&["plan"], q);
+    assert_eq!(report["dependencies"], 2);
+    assert_eq!(report["warnings"], json!([]));
+    if remaining.is_empty() {
+        assert_eq!(report["groups"], json!([]));
+        return;
+    }
+    let path = case["packageFile"].as_str().unwrap();
+    let groups = report["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    let group = &groups[0];
+    assert_eq!(group["checked_files"], json!([path]));
+    assert_eq!(group["jobs"].as_array().unwrap().len(), 1);
+    let job = &group["jobs"][0];
+    assert_eq!(job["manager"], case["manager"]);
+    let updates = job["updates"].as_array().unwrap();
+    assert_eq!(updates.len(), remaining.len());
+    for edit in remaining {
+        let index = edit["depIndex"].as_u64().unwrap() as usize;
+        let pin = &case["pins"][index];
+        let update = updates
+            .iter()
+            .find(|u| u["dep"]["name"] == pin["packageName"])
+            .unwrap();
+        assert_eq!(update["dep"]["file"], path);
+        assert_eq!(update["dep"]["manager"], case["manager"]);
+        assert_eq!(update["dep"]["datasource"], "pypi");
+        assert_eq!(update["dep"]["current"], pin["current"]);
+        assert_eq!(update["next"], row["replan"][index]["currentVersion"]);
+    }
+    let edit = success(&["patch", group["name"].as_str().unwrap()], q);
+    assert_eq!(edit, json!({(path):row["after"]}));
+}
+
+#[test]
+fn paired_pins_match_the_source_initial_intermediate_and_fresh_scans() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(MULTIPLE)),
+        "f55d2253410627029e8933b1b00c39f4742750ce1f1047db0d826d6e5398ad07"
+    );
+    let data: Value = serde_json::from_slice(MULTIPLE).unwrap();
+    assert_eq!(
+        data["single_pin_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    let single_data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (15, 15));
+    assert_eq!(data["observed"]["requests"], 60);
+    let mut distribution = [0; 3];
+    for (case, row) in cases.iter().zip(rows) {
+        assert_eq!(case["label"], row["label"]);
+        let path = case["packageFile"].as_str().unwrap();
+        let mut q = multiple_request(&single_data, case);
+        let edits = row["edits"].as_array().unwrap();
+        distribution[edits.len()] += 1;
+        check_pair(&q, case, row, edits);
+        if edits.len() == 2 {
+            q["files"][path] = edits[0]["after"].clone();
+            check_pair(&q, case, row, &edits[1..]);
+        }
+        q["files"][path] = row["after"].clone();
+        check_pair(&q, case, row, &[]);
+    }
+    assert_eq!(distribution, [3, 3, 9]);
+}
+
+#[test]
+fn a_normal_package_rule_can_keep_one_pin_without_losing_its_sibling() {
+    // Native-only composition, separate from the source comparisons.
+    let data: Value = serde_json::from_slice(MULTIPLE).unwrap();
+    let single_data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let mut count = 0;
+    for case in data["cases"].as_array().unwrap() {
+        if !case["label"].as_str().unwrap().starts_with("age:") {
+            continue;
+        }
+        let mut q = multiple_request(&single_data, case);
+        let mut config = case["config"].clone();
+        config["packageRules"] = json!([{"matchPackageNames":["numpy"],"enabled":false}]);
+        q["config"] = config.to_string().into();
+        let group = single(&q);
+        let update = &group["jobs"][0]["updates"][0];
+        assert_eq!(update["dep"]["name"], "azure-cli-monitor");
+        assert_eq!(update["next"], "0.1.5");
+        let path = case["packageFile"].as_str().unwrap();
+        let edited = success(&["patch", group["name"].as_str().unwrap()], &q);
+        let expected = case["manifest"]
+            .as_str()
+            .unwrap()
+            .replace("==0.1.4", "==0.1.5");
+        assert_eq!(edited, json!({(path):expected}));
+        q["files"][path] = edited[path].clone();
+        unchanged(&q, 2);
+        count += 1;
+    }
+    assert_eq!(count, 3);
 }
