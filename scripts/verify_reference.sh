@@ -269,6 +269,8 @@ compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only --topology
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only --grouped
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only --grouped
+compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only --overlap
+compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only --overlap
 compare_stage scripts/nuget_cpm_project_package_topology_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/nuget_cpm_project_package_topology_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/nuget_cpm_grouped_package_topology_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
