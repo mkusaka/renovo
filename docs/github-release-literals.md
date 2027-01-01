@@ -140,4 +140,55 @@ python3 -B scripts/github_release_literal_native.py \
   --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native comparison not yet performed.
+## Independent native comparison
+
+* Candidate: `c130377da5f88506ee2bfdea6027cc966b1d0a163021ee5a861e88d926e4d48d`, source tree `1111e5d0bff777a55b130ddf02412cbe81fb6f01b4afcd027be90aaf4adc7531`,
+  Rust 1.101.0 stable, offline, Linux x86-64, mold 3.1.0, debug symbols
+  and incremental compilation disabled, 2 build jobs. Candidate CLI SHA-256
+  `6f767f3078568b86b541d820596bfb3b234534364e893951fd074a723b2b6f2b`.
+* Legacy comparison: original label-only requests were sent to a separate
+  release build `a909f99599c663001f16a7e5a1fc143ffb762968bf5a3336a53f4e55c495f092`
+  (CLI SHA-256
+  `6c060d930c84f0ca84327b0fd1f857fd823857226e81abf0e4bb4ddc5cca4041`).
+  This is not the immediate parent. Compared with the implementation
+  base `24cbd250`, the unrelated changes are NuGet graph commands and
+  stop-updating lifecycle support, not registry, provider, planner, input
+  or original plan/patch code. This is an old-input regression comparison,
+  not a throughput or whole-release equivalence claim.
+* Actual window: 2027-01-01 02:03:48 to 02:07:05 UTC.
+  Nextest 0.9.155 passed 21/21 tests across 5 binaries with none skipped. Formatting and strict all-target Clippy passed.
+  [Raw CLI results](ordinary-reference-evidence/independent-c130377d-github-release-literals.json),
+  SHA-256 `c89a2ff345c5b0946131ca9e5e40cf79ea7ace7d5c771ce25a7a74b6ad54cc53`.
+
+All 12 page-based cases matched the upstream ready update and
+the edited file byte for byte. Re-extraction yielded no further ready
+groups. The source still had a pending update in the three age controls;
+a pending user interface was not compared. Twelve previous-format plan,
+patch and replan cycles were also run against **both** CLIs: all 36
+pairs of stdout byte strings matched. The source flag mattered: where
+the numeric second patch was marked as a prerelease the new page input
+selected patch 1, whereas the unchanged label-only input selected patch 2
+in all three managers. Explicitly opting in restored patch 2.
+
+The independent comparator ran from 02:05:45Z to 02:05:46Z (36 new
+commands plus 72 legacy commands). Separately, three commands on the
+JSON example above yielded `12.0.1\n` and an empty replan. Six focused
+tests also exercised a 40-release index, effective rule overrides, the
+half-hour boundary, simultaneous pages with an unrelated legacy file,
+date-only UTC input, partial pages and unsupported consumers. The other
+15 checks covered the provider matrix, the unchanged Julia UTC decoder,
+manager-age policies and past catalog comparisons.
+
+```sh
+cargo fmt --all -- --check
+cargo nextest run --locked --offline --all-features \
+  --test github_release_literals --test provider_matrix --test julia_review \
+  --test planner_releases --test planner_manager_age \
+  --no-fail-fast --test-threads 4
+cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+This comparison covers ready version selection, precise offline edits
+and fresh lookup. It neither authenticates a real release nor verifies
+complete GitHub history, pending UI, branch behavior, runtime installation
+or external transport. No GitHub API call or remote operation was needed.
