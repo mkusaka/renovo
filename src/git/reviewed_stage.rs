@@ -36,6 +36,7 @@ pub(super) enum Pair<'a> {
     NugetCpm(&'a NugetCpmProposal),
     Go(&'a GoLeafProposal),
     GoMvs(&'a crate::lockfile::go_sums::mvs::Proposal),
+    GoMvsMultilevel(&'a crate::lockfile::go_sums::mvs::multilevel::Proposal),
     TerraformMirror(&'a MirrorProposal),
     Gradle(&'a GradleProposal),
     YarnDedupe(&'a DedupeProposal),
@@ -80,6 +81,10 @@ impl Pair<'_> {
             }
             Pair::GoMvs(proposal) => {
                 super::go_leaf::check_mvs(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::GoMvsMultilevel(proposal) => {
+                super::go_leaf::check_mvs_multilevel(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::TerraformMirror(proposal) => {
@@ -796,6 +801,22 @@ pub(super) fn check_go_mvs_candidate(
     base: &str,
     commit: &str,
     proposal: &crate::lockfile::go_sums::mvs::Proposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_go_mvs_multilevel_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::multilevel::Proposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,

@@ -110,6 +110,7 @@ Preview and verification
   stage-check BASE TREE COMMIT
   stage-check-go-leaf-sums GROUP BASE TREE COMMIT
   stage-check-go-mvs-sums GROUP BASE TREE COMMIT
+  stage-check-go-mvs-multilevel-sums GROUP BASE TREE COMMIT
   stage-check-nuget-cpm GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-shared GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-roster GROUP BASE TREE COMMIT
@@ -138,8 +139,10 @@ Preview and verification
   verify-cargo-update GROUP BASE_SHA
   verify-go-leaf-sums GROUP BASE_SHA
   verify-go-mvs-sums GROUP BASE_SHA
+  verify-go-mvs-multilevel-sums GROUP BASE_SHA
   branch-go-leaf-sums GROUP BASE_SHA
   branch-go-mvs-sums GROUP BASE_SHA
+  branch-go-mvs-multilevel-sums GROUP BASE_SHA
   verify-gradle GROUP BASE_SHA
   verify-homebrew GROUP BASE_SHA
   verify-homebrew-platforms GROUP BASE_SHA
@@ -261,6 +264,7 @@ Local Git writes
   migrate-branch PATH BASE_SHA
   restore-go-leaf-sums GROUP BASE_SHA TREE COMMIT
   restore-go-mvs-sums GROUP BASE_SHA TREE COMMIT
+  restore-go-mvs-multilevel-sums GROUP BASE_SHA TREE COMMIT
   restore-local BASE TREE COMMIT
   restore-nuget-cpm GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-shared GROUP BASE_SHA TREE COMMIT

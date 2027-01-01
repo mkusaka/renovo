@@ -938,8 +938,10 @@ fn run() -> Result<(), String> {
                     | "branch-nuget-static-package-topology"
                     | "verify-go-leaf-sums"
                     | "verify-go-mvs-sums"
+                    | "verify-go-mvs-multilevel-sums"
                     | "branch-go-leaf-sums"
                     | "branch-go-mvs-sums"
+                    | "branch-go-mvs-multilevel-sums"
                     | "verify-swift-lock"
                     | "branch-pnpm"
                     | "verify-workspace"
@@ -1042,12 +1044,18 @@ fn run() -> Result<(), String> {
             Some("verify-go-mvs-sums") => {
                 output(&renovo::lockfile::go_sums::mvs::verify(&bytes, name, base)?)
             }
+            Some("verify-go-mvs-multilevel-sums") => output(
+                &renovo::lockfile::go_sums::mvs::multilevel::verify(&bytes, name, base)?,
+            ),
             Some("branch-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::branch(
                 &bytes, name, base,
             )?),
             Some("branch-go-mvs-sums") => {
                 output(&renovo::lockfile::go_sums::mvs::branch(&bytes, name, base)?)
             }
+            Some("branch-go-mvs-multilevel-sums") => output(
+                &renovo::lockfile::go_sums::mvs::multilevel::branch(&bytes, name, base)?,
+            ),
             Some("verify-swift-lock") => {
                 output(&renovo::lockfile::swift::verify(&bytes, name, base)?)
             }
@@ -1268,6 +1276,7 @@ fn run() -> Result<(), String> {
                 | "restore-nuget-static-package-topology"
                 | "restore-go-leaf-sums"
                 | "restore-go-mvs-sums"
+                | "restore-go-mvs-multilevel-sums"
                 | "stage-check-nuget-lock"
                 | "stage-check-nuget-graph"
                 | "stage-check-nuget-package-topology"
@@ -1275,6 +1284,7 @@ fn run() -> Result<(), String> {
                 | "stage-check-nuget-static-package-topology"
                 | "stage-check-go-leaf-sums"
                 | "stage-check-go-mvs-sums"
+                | "stage-check-go-mvs-multilevel-sums"
                 | "stage-check-pip-hashes"
                 | "restore-pip-hashes"
                 | "stage-check-pip-hash-set"
@@ -1428,6 +1438,11 @@ fn run() -> Result<(), String> {
             Some("restore-go-mvs-sums") => {
                 renovo::lockfile::go_sums::mvs::restore(&bytes, name, base, tree, commit)
             }
+            Some("restore-go-mvs-multilevel-sums") => {
+                renovo::lockfile::go_sums::mvs::multilevel::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
             Some("stage-check-nuget-lock") => {
                 renovo::lockfile::nuget::stage_check(&bytes, name, base, tree, commit)
             }
@@ -1454,6 +1469,11 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-go-mvs-sums") => {
                 renovo::lockfile::go_sums::mvs::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-go-mvs-multilevel-sums") => {
+                renovo::lockfile::go_sums::mvs::multilevel::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
             }
             Some("stage-check-pip-hashes") => {
                 renovo::lockfile::pip::stage_check(&bytes, name, base, tree, commit)
