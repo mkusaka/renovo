@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(projects) = input.pypi_projects.take() {
+            self.bind_pypi_project(projects, input, deps)?;
+        }
         let mut owners = Owners::plain(deps, &input.files);
         if deps.iter().any(|dep| supplied_asdf(input, dep)) {
             owners.bind_asdf(input)?;

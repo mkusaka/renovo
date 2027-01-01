@@ -9,6 +9,7 @@ pub mod digest;
 pub mod docker_order;
 mod github_release;
 mod node_index;
+mod pypi_project;
 mod release_owners;
 #[doc(hidden)]
 pub use node_index::{ObservedNodeEdits, SuppliedNodeIndex};

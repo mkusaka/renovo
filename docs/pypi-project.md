@@ -68,4 +68,52 @@ the first listed file is dated 2014-07-30T22:27:08Z. The original Azure
 project marks 0.1.6 deprecated with one yanked file, not two. These
 observations concern the pinned test data, not a live package feed.
 
+## Ordinary offline input
+
+Supply `pypi_projects` to `plan` or `patch GROUP` instead of preselecting
+labels for the package. For example, to replay the Azure age decision:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from pypi_project_native import REFERENCE, request
+data = json.loads(REFERENCE.read_bytes())
+case = next(c for c in data["cases"] if c["label"] == "age:pip_requirements")
+print(json.dumps(request(data, case, body=data["projects"][case["project"]])))
+PY
+```
+
+The single map entry is keyed by `pypi:<normalized-name>`. Its value has:
+
+* `observed_at`: UTC epoch seconds, no later than the supplied `time.now`.
+* `query`: `packageName` and its exact default project JSON `url`.
+* `body`: the project JSON object, including `info.name` and `releases`.
+  A compact projection with the same consumed fields works too. Each
+  release needs one or more files with whole-second UTC `upload_time`
+  (`YYYY-MM-DDTHH:MM:SS`) and optional boolean `yanked`. Only
+  unconstrained distributions (missing or null `requires_python`) are
+  in this scope.
+
+The current pin must be present; all labels must be canonical numeric
+triples. Only one PyPI dependency and one declaration of that manager are
+bound. Supported files are plain `requirements.txt`, `Pipfile` with only
+the packages table, or `pyproject.toml` with only the project table, one
+dependency and optional project name. No markers, extras, index flags,
+source URL selectors, secondary release/time/source overrides or Python
+lock updates are involved.
+
+The observation supplies the **earliest** file timestamp and the default
+30-minute age buffer for that manager. Explicit buffers, including zero,
+take precedence. An upgrade to a version with any yanked file is skipped
+unless the current version itself has a yanked file. The separate
+`releases pypi` inventory and existing label-only inputs retain their
+availability semantics: one non-yanked file is enough to be listed.
+The local comparison checks ready updates, exact edits and re-planning,
+not upstream's presentation of pending checks.
+
+```sh
+python3 -B scripts/pypi_project_native.py --binary "$RENOVO" \
+  --reference-root "$REFERENCE" --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native verification is pending.

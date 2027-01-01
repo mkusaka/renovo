@@ -1611,6 +1611,9 @@ fn run() -> Result<(), String> {
         if input.github_release_pages.is_some() {
             return Err("GitHub release pages require offline plan or patch".into());
         }
+        if input.pypi_projects.is_some() {
+            return Err("PyPI projects require offline plan or patch".into());
+        }
         drop(data);
         let session = process::Session::new(executable, Duration::from_secs(60), recover)
             .map_err(|_| "provider unavailable")?;
@@ -1784,6 +1787,9 @@ fn run() -> Result<(), String> {
     if input.github_release_pages.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("GitHub release pages require offline plan or patch".into());
     }
+    if input.pypi_projects.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("PyPI projects require offline plan or patch".into());
+    }
     let prepared = if command == Some("plan-renovate-defaults") {
         planner::prepare_renovate_defaults(&input.config, &input.presets)
     } else if command == Some("plan") && args.len() == 1 {
@@ -1813,7 +1819,10 @@ fn run() -> Result<(), String> {
         return output(&deps);
     }
     let mut node_edits = None;
-    if input.github_release_pages.is_some() || input.node_index.is_some() {
+    if input.github_release_pages.is_some()
+        || input.node_index.is_some()
+        || input.pypi_projects.is_some()
+    {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }
     let dependencies = deps.len();

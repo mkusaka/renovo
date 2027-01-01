@@ -18,6 +18,8 @@ mod metadata;
 pub(crate) mod node_index;
 mod orb;
 mod packages;
+mod pypi_project;
+pub use pypi_project::PypiProject;
 pub mod pvp_review;
 mod quay_pages;
 pub mod rust_toolchain_review;
