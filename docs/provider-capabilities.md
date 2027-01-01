@@ -75,7 +75,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | helm-values | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | helmfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | helmsman | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | [prior ordered HTTPS digest/archive receipt and actual frozen two-file typed local lifecycle; independent earlier solver, runtime/publication authority held](helm-https-typed-local-design.md) |
+| helmv3 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed index chart timestamps and single ordinary v2 dependency edit](helm-index.md); runtime and lock held | helm | None recorded | [prior ordered HTTPS digest/archive receipt and actual frozen two-file typed local lifecycle; independent earlier solver, runtime/publication authority held](helm-https-typed-local-design.md) |
 | hermit | [Link inventory and proposed marker transition](../tests/hermit.rs) | None recorded | None recorded | Unclassified |
 | homeassistant-manifest | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | homebrew | [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs) | None recorded | None recorded | Unclassified |
@@ -195,7 +195,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | golang-version | [reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held | asdf, go-version, gomod, mise, proto | gomod |
 | gradle-version | [single-page fixture](../tests/registry_matrix.rs) | gradle-wrapper | None recorded |
 | hackage | [reviewed exact Hackage response and PVP](pvp-cabal-reference.md); legacy single-page inventory separate | haskell-cabal | None recorded |
-| helm | [single-page fixture](../tests/registry_matrix.rs) | argocd, fleet, flux, helm-requirements, helmfile, helmsman, helmv3, sveltos | None recorded |
+| helm | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed Helm repository index chart releases, timestamps and ordinary age selection](helm-index.md); live transport and digest writes held | argocd, fleet, flux, helm-requirements, helmfile, helmsman, helmv3, sveltos | None recorded |
 | hermit | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | hex | [single-page fixture](../tests/registry_matrix.rs) | gleam, mix, rebar | None recorded |
 | hexpm-bob | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |

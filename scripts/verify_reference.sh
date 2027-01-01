@@ -146,6 +146,7 @@ compare_stage scripts/npm_packument_native.py --multi --reference-root "$work" -
 compare_stage scripts/npm_packument_native.py --aliases --reference-root "$work" --binary "$binary"
 compare_stage scripts/crate_sparse_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/html_cdnjs_native.py --reference-root "$work" --binary "$binary"
+compare_stage scripts/helm_index_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"
