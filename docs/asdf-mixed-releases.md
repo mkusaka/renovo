@@ -76,4 +76,50 @@ python3 -B scripts/asdf_mixed_releases_source.py \
   --verify fixtures/asdf-mixed-releases.reference.json
 ```
 
+## Ordinary plan and patch
+
+The optional input uses the existing `node_index` and
+`github_release_pages` fields. Only `plan` and `patch GROUP` accept
+these snapshots. For a mixed asdf input, supply **all three** of:
+
+* `node_index`: the Node distribution JSON text and observation time,
+  with registry URL `https://nodejs.org/dist`.
+* `github_release_pages["github-releases:hashicorp/terraform"]`
+* `github_release_pages["github-releases:gruntwork-io/terragrunt"]`
+
+Every current literal must be in its supplied catalog. A page cannot
+stand in for a different manager's file. A second `.tool-versions`,
+`.nvmrc`, `.node-version`, `.terraform-version` or
+`.terragrunt-version` makes that ownership ambiguous. Use only plain
+numeric triples on one line per plugin, separated by spaces. A comment
+may follow a space. Repeated version tokens, fallback chains, inline
+ignore directives, plugin aliases and unsupported sibling rows are held.
+Filter by the registry package identity, not an assumed local dependency
+name. This adds no new JSON field or grant to modify a repository.
+
+To reproduce the age example from the fixed data, pipe this JSON to the
+ordinary command. The same input can be passed to `renovo patch GROUP`
+using the name returned by `plan`.
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from asdf_mixed_releases_native import FIXTURE, request
+data = json.loads(FIXTURE.read_bytes())
+case = next(c for c in data["cases"] if c["label"] == "age")
+row = next(r for r in data["observed"]["rows"] if r["label"] == "age")
+print(json.dumps(request(data, case, row, observed=True)))
+PY
+```
+
+[Integration tests](../tests/asdf_mixed_releases.rs) also start from
+each intermediate source edit to check that remaining updates do not
+undo an earlier edit. The [CLI comparison](../scripts/asdf_mixed_releases_native.py)
+replays the four combined inputs, with optional label-only controls:
+
+```sh
+python3 -B scripts/asdf_mixed_releases_native.py \
+  --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
+```
+
 Native verification is pending.

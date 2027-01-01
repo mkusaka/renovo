@@ -1,6 +1,6 @@
 //! Bind supplied GitHub pages to ordinary literal declarations, before
 //! selection. A shared repo cannot silently opt another manager in.
-use super::{PreparedPlan, TimeContext, Versioning};
+use super::{PreparedPlan, TimeContext, Versioning, release_owners::Owners};
 use crate::{Dependency, providers::actions_inputs, registry::GithubReleasePage};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,7 +76,7 @@ impl PreparedPlan {
     /// supplied observations, not authority to stage or access a provider.
     #[doc(hidden)]
     pub fn with_github_release_pages(
-        mut self,
+        self,
         pages: BTreeMap<String, GithubReleasePage>,
         deps: &[Dependency],
         files: &BTreeMap<String, String>,
@@ -84,13 +84,27 @@ impl PreparedPlan {
         time: Option<&mut TimeContext>,
         sources: &mut Option<BTreeMap<String, Option<String>>>,
     ) -> Result<Self, &'static str> {
+        self.with_github_owners(pages, Owners::plain(deps, files), releases, time, sources)
+    }
+
+    pub(super) fn with_github_owners(
+        mut self,
+        pages: BTreeMap<String, GithubReleasePage>,
+        owners: Owners<'_>,
+        releases: &mut BTreeMap<String, Vec<String>>,
+        time: Option<&mut TimeContext>,
+        sources: &mut Option<BTreeMap<String, Option<String>>>,
+    ) -> Result<Self, &'static str> {
+        let Owners { deps, files, asdf } = owners;
         let clock = time.ok_or(INVALID)?;
         if pages.is_empty() || pages.len() > 6 || !self.github_prereleases.is_empty() {
             return Err(INVALID);
         }
         for (key, page) in pages {
             let repo = key.strip_prefix("github-releases:").ok_or(INVALID)?;
-            let (manager, workflows) = if let Some(action) = actions_inputs::runtime_action(repo) {
+            let (manager, workflows) = if owners.asdf_repo(repo) {
+                ("asdf", None)
+            } else if let Some(action) = actions_inputs::runtime_action(repo) {
                 (
                     "github-actions",
                     Some(observed_workflows(action, deps, files, releases)?),
@@ -106,7 +120,7 @@ impl PreparedPlan {
             }
             // These registry names differ from the local dependency names.
             // Do not reinterpret local-name selectors/templates as repo names.
-            if matches!(manager, "scalafmt" | "github-actions")
+            if matches!(manager, "scalafmt" | "github-actions" | "asdf")
                 && (self.cfg.uses_dep_name()
                     || self
                         .cfg
@@ -132,11 +146,16 @@ impl PreparedPlan {
                 .filter(|d| d.datasource == "github-releases" && d.name == repo)
             {
                 let text = files.get(&dep.file).ok_or(INVALID)?;
+                let valid_file = if manager == "asdf" {
+                    asdf == Some(dep.file.as_str())
+                } else {
+                    supported_file(manager, text, &dep.current)
+                };
                 if dep.manager != manager
                     || workflows
                         .as_ref()
                         .is_some_and(|paths| !paths.contains(dep.file.as_str()))
-                    || !supported_file(manager, text, &dep.current)
+                    || !valid_file
                     || !catalog.dates.contains_key(&dep.current)
                 {
                     return Err(INVALID);

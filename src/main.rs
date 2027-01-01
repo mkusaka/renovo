@@ -1754,8 +1754,8 @@ fn run() -> Result<(), String> {
         planner::prepare(&[&input.config], &input.presets)
     };
     let (mut policy, custom) = prepared.map_err(|_| "invalid or unsupported config")?;
-    drop(input.config);
-    drop(input.presets);
+    drop(std::mem::take(&mut input.config));
+    drop(std::mem::take(&mut input.presets));
     let mut deps = Vec::new();
     for (path, source) in &input.files {
         if !renovo::git::valid_path(path) {
@@ -1774,30 +1774,10 @@ fn run() -> Result<(), String> {
     if command == Some("extract") {
         return output(&deps);
     }
-    if let Some(pages) = input.github_release_pages {
-        policy = policy.with_github_release_pages(
-            pages,
-            &deps,
-            &input.files,
-            &mut input.releases,
-            input.time.as_mut(),
-            &mut input.sources,
-        )?;
+    let mut node_edits = None;
+    if input.github_release_pages.is_some() || input.node_index.is_some() {
+        (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }
-    let node_edits = if let Some(index) = input.node_index {
-        let (updated, edits) = policy.with_node_index(
-            index,
-            &deps,
-            &input.files,
-            &mut input.releases,
-            input.time.as_mut(),
-            &mut input.sources,
-        )?;
-        policy = updated;
-        Some(edits)
-    } else {
-        None
-    };
     let dependencies = deps.len();
     let scoped = policy
         .workspace(deps, &input.files)

@@ -1,6 +1,6 @@
 //! One supplied Node distribution index, shared by plain NVM and nodenv
-//! pins in an offline snapshot. This is not the npm staged-lock mode.
-use super::{Age, PreparedPlan, TimeContext, Versioning};
+//! pins or bound to a mixed asdf manifest. Not the npm staged-lock mode.
+use super::{Age, PreparedPlan, TimeContext, Versioning, release_owners::Owners};
 use crate::{Dependency, Group, custom::CustomManagers, registry::node_index};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -120,7 +120,7 @@ impl ObservedNodeEdits {
 impl PreparedPlan {
     #[doc(hidden)]
     pub fn with_node_index(
-        mut self,
+        self,
         index: SuppliedNodeIndex,
         deps: &[Dependency],
         files: &Files,
@@ -128,6 +128,18 @@ impl PreparedPlan {
         time: Option<&mut TimeContext>,
         sources: &mut Option<BTreeMap<String, Option<String>>>,
     ) -> Result<(Self, ObservedNodeEdits), &'static str> {
+        self.with_node_owners(index, Owners::plain(deps, files), releases, time, sources)
+    }
+
+    pub(super) fn with_node_owners(
+        mut self,
+        index: SuppliedNodeIndex,
+        owners: Owners<'_>,
+        releases: &mut BTreeMap<String, Vec<String>>,
+        time: Option<&mut TimeContext>,
+        sources: &mut Option<BTreeMap<String, Option<String>>>,
+    ) -> Result<(Self, ObservedNodeEdits), &'static str> {
+        let Owners { deps, files, asdf } = owners;
         let clock = time.ok_or(INVALID)?;
         let Observation {
             registry_url,
@@ -172,12 +184,19 @@ impl PreparedPlan {
                 }
                 continue;
             }
-            let manager = manager.ok_or(INVALID)?;
+            let manager = if let Some(path) = asdf {
+                if dep.file != path {
+                    return Err(INVALID);
+                }
+                "asdf"
+            } else {
+                manager.ok_or(INVALID)?
+            };
             let text = files.get(&dep.file).ok_or(INVALID)?;
             let current = dep.current.strip_prefix('v').unwrap_or(&dep.current);
             if dep.manager != manager
                 || !seen.insert(dep.file.as_str())
-                || !matches_file(manager, text, &dep.current)
+                || (asdf.is_none() && !matches_file(manager, text, &dep.current))
                 || !labels.contains(current)
             {
                 return Err(INVALID);
