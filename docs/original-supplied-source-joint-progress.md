@@ -21,3 +21,49 @@ Base `1ba9f263feba2486458ba5f2c7b34d7b848e303e131769d958b1b491ecc0a178`; pinned 
 - Exact Ohm native re-verification: fmt and targeted Nextest 655/655 passed, 13 skips; matching Clippy -D warnings passed. Native CLI SHA-256 `1b1eac9c5951fe234eac58ad97de8b87266e7d20ed3e82e2752f91d2554418a3`. Immutable copy and post-test target binary have identical SHA.
 - Frozen actual reference versus final local native CLI: 10 scenario comparisons, all 30 extracted declaration identities (28 eligible +2 explicit skips), 120 common unique response observations, 221 flattened, 103 branches, 195 retained, 26 drops, **zero differences**; 16 duplicate/unknown/skip/basis/workflow/runtime/missing/stale/future/unobserved/source absence/order/raw-order/trust controls passed. CLI comparator `scripts/original_joint_source_native_oracle.py`. Source model SHA-256 `38d4eb2854d3997393f503592135f5984ff29dfaced65160ec6d1059fe66ee3e` unchanged.
 - **Scope is the original supplied seven files only.** Independent exact complete-tree inventory identifies additional dependency-relevant files in both actual repositories (additional workflow(s), .node-version, examples package/lock, pnpm workspace marker etc.). Those require separate source discovery and candidate/branch/policy comparison; no whole-repository support claim. All registry verification, artifact/runtime/lock/worker/SCM execution authority false. Additional formal models are bounded/abstract, not direct proofs of the whole branch parser/map/serde or actual registry.
+
+## Ordinary Rust regression on the original supplied profiles
+
+The Rust suite now exercises `inspect-best-practices-original-source-joint`
+directly. The recorded inputs cover exactly three ESLint files and four
+Pi files. They are not the later complete trees: the Pi runner and tool
+input retain their two explicit extraction skips without a catalog lookup.
+One response supplies all declarations of the same datasource/package.
+
+| Profile, five scenarios each | Responses | Flattened | Branches | Retained | Discarded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ESLint | 70 | 124 | 52 | 112 | 12 |
+| Pi | 50 | 97 | 51 | 83 | 14 |
+
+The tests match every inventory field in the earlier source capture,
+response identity, URL and observed age. They compare the full ordered
+candidate and branch lists by canonical JSON SHA-256, reconstruct the
+source members from the returned indices, check all drop winners and
+discarded identities, and account for every index exactly once. A passed
+review does not authorize a branch, merge, package worker or registry request.
+
+The fixture converter reads the [existing supplied source capture](original-full-lifecycle-source.md)
+with SHA-256 `3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da`.
+It uses the previous payload builder and the unchanged original profile
+strings; no expected candidate, order, or hash comes from Renovo. The
+fixed source observations use synthetic catalog rows, not live releases.
+When the matching `json.dumps(shared).encode()` snapshot is available:
+
+```sh
+python3 -B scripts/original_joint_source_test_fixture.py "$SOURCE_JSON" | cmp - tests/support/original_joint_source_cases.json
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features --test original_joint_source --no-fail-fast --test-threads 2
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+Local source `d9416b2f65ce03cec09d5a1084a83075536ac0de9a9abd732f108b172d5e0b6f`
+shares production tree `6fcc73b2cf080918a47265c1f46da35e0277c6fabf0edd2e7deb628d1b3b2df1`
+with `ded28606335a2e8aa3d10a3cff1351098497e727d7d330cdf7d94d637eb79f18`.
+2027-01-01T23:24:00Z to 2027-01-01T23:30:42Z on rustc 1.101.0 (4fe83d837 2026-12-22):
+fixture replay byte-equal, formatting passed, both tests passed (zero
+skipped), strict all-target Clippy passed. Aggregate coverage was not
+measured by this targeted check.
+
+- Fixture SHA-256: `820b47f286f98765eb9532a2c1238ea04536394d46325fef0cd0d928f54024e8`.
+- Input hash list SHA-256: `b1e997896889f84966684a616d62112a301ca9e4f05cc9e21408bf90384ffe72`.
+- Nextest log SHA-256: `f4c7e8982a8f6a3ab011c6faead74dfe8a59d6adb4d875b0f94358ce733256c3`.
+- Clippy log SHA-256: `8b7af3a86b6a407dec45828a885f3118551b5ff3df13962ef6f336c43f07a4d4`.
