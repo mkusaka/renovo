@@ -53,6 +53,8 @@ def replay(root, binary, dotnet, source, object_format):
         target = directory / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(contents.encode())
+    (directory / "README.md").write_text("base readme\n")
+    (directory / "notes.txt").write_text("base note\n")
     git("init", "-q", "-b", "main", f"--object-format={object_format}")
     git("add", ".")
     git("commit", "-qm", "independent old shared CPM source")
@@ -109,6 +111,9 @@ def replay(root, binary, dotnet, source, object_format):
         mutate(invalid)
         native(["verify-nuget-package-topology", "leaf", base], invalid, hold=BAD)
     (directory / PROJECT).write_text(before[PROJECT] + "\n")
+    (directory / "README.md").write_text("ordinary dirty readme\n")
+    (directory / "notes.txt").write_text("ordinary staged note\n")
+    git("add", "notes.txt")
     initial_status, initial_index = git("status", "--porcelain"), git("write-tree")
     created = native(["branch-nuget-package-topology", "leaf", base], request)
     require(created["created"] is True)
@@ -119,6 +124,8 @@ def replay(root, binary, dotnet, source, object_format):
     require(set(changed) == CHANGES)
     actual = {path: git("show", f"{commit}:{path}").decode() for path in before}
     require(actual == after)
+    require(git("show",f"{commit}:README.md")==b"base readme\n")
+    require(git("show",f"{commit}:notes.txt")==b"base note\n")
     retry = native(["branch-nuget-package-topology", "leaf", base], request)
     require(retry["created"] is False and retry["commit"] == commit)
     obs = dict(files=2, tree=tree, commit=commit, revision=base, reviewed_only=True, remote_stage=False)
@@ -131,6 +138,8 @@ def replay(root, binary, dotnet, source, object_format):
     require(native(["restore-nuget-package-topology", "leaf", base, tree, commit], request) == dict(restored=True,commit=commit))
     require(native(["stage-check-nuget-package-topology", "leaf", base, tree, commit], request) == obs)
     require(git("status", "--porcelain") == initial_status and git("write-tree") == initial_index)
+    require((directory/"README.md").read_text()=="ordinary dirty readme\n")
+    require((directory/"notes.txt").read_text()=="ordinary staged note\n")
     require(git("rev-parse", "HEAD").decode().strip() == base)
     # A separate frozen restore of the actual committed candidate, not the
     # expected map, uses exactly the same inert archive recipe and SDK.
@@ -152,7 +161,7 @@ def replay(root, binary, dotnet, source, object_format):
     return dict(native_exact=True, local_branch=True, retry=True, reviewed_stage_checks=2,
                 withdrawn_stage_hold=True, generic_hold=2, verified_restore=True, input_holds=len(controls)+1, hidden_owner_hold=True,
                 actual_branch_frozen=bool(dotnet), changed=changed, tree=tree, commit=commit,
-                unchanged=sorted(set(before)-CHANGES),  retained_aa_exact=load(actual[LOCK].encode())["dependencies"]["net10.0"][OTHER]==load(before[LOCK].encode())["dependencies"]["net10.0"][OTHER], object_format=object_format, remote_stage=False, whole_original_project=False)
+                unchanged=sorted(set(before)-CHANGES),  non_target_committed_exact=True, dirty_non_target_preserved=True, retained_aa_exact=load(actual[LOCK].encode())["dependencies"]["net10.0"][OTHER]==load(before[LOCK].encode())["dependencies"]["net10.0"][OTHER], object_format=object_format, remote_stage=False, whole_original_project=False)
 
 
 def main():
