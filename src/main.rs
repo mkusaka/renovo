@@ -892,8 +892,10 @@ fn run() -> Result<(), String> {
                     | "branch-cargo-update"
                     | "verify-cargo-lock-only"
                     | "verify-cargo-transitive-pair"
+                    | "verify-cargo-topology-pair"
                     | "branch-cargo-lock-only"
                     | "branch-cargo-transitive-pair"
+                    | "branch-cargo-topology-pair"
                     | "verify-cargo-update"
                     | "verify-bun"
                     | "branch-bun"
@@ -1009,6 +1011,16 @@ fn run() -> Result<(), String> {
             ),
             Some("branch-cargo-transitive-pair") => output(
                 &renovo::lockfile::cargo::graph::transitive_pair::branch(&bytes, name, base)?,
+            ),
+            Some("verify-cargo-topology-pair") => output(
+                &renovo::lockfile::cargo::graph::transitive_pair::review_topology(
+                    &bytes, name, base,
+                )?,
+            ),
+            Some("branch-cargo-topology-pair") => output(
+                &renovo::lockfile::cargo::graph::transitive_pair::branch_topology(
+                    &bytes, name, base,
+                )?,
             ),
             Some("verify-cargo-lock-only") => output(
                 &renovo::lockfile::cargo::graph::lock_only::review(&bytes, name, base)?,
@@ -1303,8 +1315,10 @@ fn run() -> Result<(), String> {
                 | "stage-check-npm-lock-only"
                 | "stage-check-cargo-lock-only"
                 | "stage-check-cargo-transitive-pair"
+                | "stage-check-cargo-topology-pair"
                 | "restore-cargo-lock-only"
                 | "restore-cargo-transitive-pair"
+                | "restore-cargo-topology-pair"
                 | "stage-check-bun-mirror"
                 | "restore-bun-mirror"
                 | "restore-npm-lock-only"
@@ -1516,6 +1530,16 @@ fn run() -> Result<(), String> {
             }
             Some("restore-cargo-transitive-pair") => {
                 renovo::lockfile::cargo::graph::transitive_pair::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-cargo-topology-pair") => {
+                renovo::lockfile::cargo::graph::transitive_pair::stage_check_topology(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("restore-cargo-topology-pair") => {
+                renovo::lockfile::cargo::graph::transitive_pair::restore_topology(
                     &bytes, name, base, tree, commit,
                 )
             }

@@ -226,6 +226,10 @@ Local Git writes
   branch-cargo-transitive-pair GROUP BASE_SHA
   stage-check-cargo-transitive-pair GROUP BASE TREE COMMIT
   restore-cargo-transitive-pair GROUP BASE TREE COMMIT
+  verify-cargo-topology-pair GROUP BASE_SHA
+  branch-cargo-topology-pair GROUP BASE_SHA
+  stage-check-cargo-topology-pair GROUP BASE TREE COMMIT
+  restore-cargo-topology-pair GROUP BASE TREE COMMIT
   branch-gitlink BASE_SHA
   branch-gradle GROUP BASE_SHA
   branch-homebrew GROUP BASE_SHA

@@ -1155,6 +1155,46 @@ pub(crate) fn check_cargo_transitive_stage(
     )
 }
 
+fn check_cargo_topology(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::TopologyProposal,
+) -> Result<(), String> {
+    yarn_dedupe::check_changed_pair_for(
+        base,
+        proposal.originals(),
+        proposal.changes(),
+        "Cargo.toml",
+        "Cargo.lock",
+        cargo_pair_reserved,
+        "unsupported reviewed Cargo topology branch layout",
+    )
+}
+pub(crate) fn create_cargo_topology_branch(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::TopologyProposal,
+) -> Result<Published, String> {
+    check_cargo_topology(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed Cargo topology pair\n",
+    )
+}
+pub(crate) fn check_cargo_topology_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::TopologyProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::CargoTopology(proposal),
+    )
+}
+
 pub(crate) fn create_cargo_lock_only_branch(
     base: &str,
     proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
@@ -2148,6 +2188,9 @@ enum CandidateMove<'a> {
     ReviewedGradleRestore(&'a crate::lockfile::gradle::GradleProposal),
     ReviewedCargoLockOnlyRestore(&'a crate::lockfile::cargo::graph::lock_only::Proposal),
     ReviewedCargoTransitiveRestore(&'a crate::lockfile::cargo::graph::transitive_pair::Proposal),
+    ReviewedCargoTopologyRestore(
+        &'a crate::lockfile::cargo::graph::transitive_pair::TopologyProposal,
+    ),
     ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
     ReviewedUvHttpsRestore(&'a crate::lockfile::uv::https_pair::Proposal),
     ReviewedHelmHttpsRestore(&'a crate::lockfile::helm::pair::LocalProposal),
@@ -2579,6 +2622,20 @@ pub(crate) fn restore_cargo_transitive(
     )
 }
 
+pub(crate) fn restore_cargo_topology(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::TopologyProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedCargoTopologyRestore(proposal),
+    )
+}
+
 pub(crate) fn restore_cargo_lock_only(
     base: &str,
     tree: &str,
@@ -2830,6 +2887,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedCargoTransitiveRestore(proposal) => {
             check_cargo_transitive(base, proposal)?;
             reviewed_stage::check_cargo_transitive_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedCargoTopologyRestore(proposal) => {
+            check_cargo_topology(base, proposal)?;
+            reviewed_stage::check_cargo_topology_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedCargoLockOnlyRestore(proposal) => {
             check_cargo_lock_only(base, proposal)?;

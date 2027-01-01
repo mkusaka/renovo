@@ -43,6 +43,7 @@ pub(super) enum Pair<'a> {
     NpmLockOnly(&'a LockOnlyProposal),
     CargoLockOnly(&'a CargoLockOnlyProposal),
     CargoTransitive(&'a crate::lockfile::cargo::graph::transitive_pair::Proposal),
+    CargoTopology(&'a crate::lockfile::cargo::graph::transitive_pair::TopologyProposal),
     BunMirror(&'a BunMirrorProposal),
     OriginalPins(&'a ReviewedOriginalPins),
     UvHttps(&'a UvHttpsProposal),
@@ -110,6 +111,10 @@ impl Pair<'_> {
             }
             Pair::CargoTransitive(proposal) => {
                 super::check_cargo_transitive(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::CargoTopology(proposal) => {
+                super::check_cargo_topology(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::CargoLockOnly(proposal) => {
@@ -1309,6 +1314,22 @@ pub(super) fn check_cargo_transitive_candidate(
     base: &str,
     commit: &str,
     proposal: &crate::lockfile::cargo::graph::transitive_pair::Proposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_cargo_topology_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::TopologyProposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,

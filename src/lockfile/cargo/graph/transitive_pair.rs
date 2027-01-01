@@ -9,6 +9,21 @@ use std::fmt::Write as _;
 
 type Files = BTreeMap<String, String>;
 const BAD: &str = "invalid or unsupported Cargo transitive pair";
+const BAD_TOPOLOGY: &str = "invalid or unsupported Cargo topology pair";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Preserve,
+    Replace,
+}
+impl Scope {
+    fn error(self) -> &'static str {
+        match self {
+            Self::Preserve => BAD,
+            Self::Replace => BAD_TOPOLOGY,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +59,18 @@ impl Proposal {
     }
     pub(crate) fn changes(&self) -> &Files {
         &self.changes
+    }
+}
+
+/// Replacement of one exact child by a distinct leaf is a separate
+/// sealed route; the existing same-child route cannot authorize it.
+pub(crate) struct TopologyProposal(Proposal);
+impl TopologyProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        self.0.originals()
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        self.0.changes()
     }
 }
 
@@ -128,7 +155,7 @@ fn render_lock(
     Some(out)
 }
 
-fn check(req: Request) -> Option<Proposal> {
+fn check(req: Request, scope: Scope) -> Option<Proposal> {
     if req.files.len() != 2 || req.group.updates.len() != 1 || req.trusted.len() != 5 {
         return None;
     }
@@ -211,13 +238,15 @@ fn check(req: Request) -> Option<Proposal> {
     let old_parent = catalog.remove(&(dep.name.as_str(), dep.current.as_str()))?;
     let new_parent = catalog.remove(&(dep.name.as_str(), update.next.as_str()))?;
     let keep = catalog.remove(&(keep_name, keep_version))?;
-    let (child_name, old_requirement) = old_parent.deps.first_key_value()?;
-    let new_requirement = new_parent.deps.get(child_name)?;
-    if !valid_name(child_name)
-        || child_name == &dep.name
-        || child_name == keep_name
-        || child_name == root
-        || !keep.deps.is_empty()
+    let (old_child_name, old_requirement) = old_parent.deps.first_key_value()?;
+    let (new_child_name, new_requirement) = new_parent.deps.first_key_value()?;
+    if [old_child_name, new_child_name].iter().any(|child| {
+        !valid_name(child)
+            || *child == &dep.name
+            || child.as_str() == keep_name
+            || child.as_str() == root
+    }) || !keep.deps.is_empty()
+        || ((old_child_name == new_child_name) != (scope == Scope::Preserve))
     {
         return None;
     }
@@ -225,11 +254,13 @@ fn check(req: Request) -> Option<Proposal> {
     let new_child_version = new_requirement.strip_prefix('=')?;
     let old_number = stable(old_child_version)?;
     let new_number = stable(new_child_version)?;
-    if new_number <= old_number || new_number.major != old_number.major {
+    if scope == Scope::Preserve
+        && (new_number <= old_number || new_number.major != old_number.major)
+    {
         return None;
     }
-    let old_child = catalog.remove(&(child_name.as_str(), old_child_version))?;
-    let new_child = catalog.remove(&(child_name.as_str(), new_child_version))?;
+    let old_child = catalog.remove(&(old_child_name.as_str(), old_child_version))?;
+    let new_child = catalog.remove(&(new_child_name.as_str(), new_child_version))?;
     if !catalog.is_empty() || !old_child.deps.is_empty() || !new_child.deps.is_empty() {
         return None;
     }
@@ -250,20 +281,38 @@ fn check(req: Request) -> Option<Proposal> {
     })
 }
 
-fn proposal(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+fn scoped_proposal(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    scope: Scope,
+) -> Result<Proposal, &'static str> {
+    let bad = scope.error();
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
         || !checksum_like(base)
         || base.bytes().all(|b| b == b'0')
     {
-        return Err(BAD);
+        return Err(bad);
     }
-    let req: Request = crate::unique_json::from_object(input).map_err(|_| BAD)?;
+    let req: Request = crate::unique_json::from_object(input).map_err(|_| bad)?;
     if req.revision != base || req.group.name != name {
-        return Err(BAD);
+        return Err(bad);
     }
-    check(req).ok_or(BAD)
+    check(req, scope).ok_or(bad)
+}
+
+fn proposal(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    scoped_proposal(input, name, base, Scope::Preserve)
+}
+
+fn topology_proposal(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<TopologyProposal, &'static str> {
+    scoped_proposal(input, name, base, Scope::Replace).map(TopologyProposal)
 }
 
 pub fn review(input: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
@@ -300,6 +349,45 @@ pub fn restore(
 ) -> Result<Value, &'static str> {
     let proposal = proposal(input, name, base)?;
     crate::git::restore_cargo_transitive(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(json!({"restored":true,"commit":commit}))
+}
+
+pub fn review_topology(input: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+    Ok(topology_proposal(input, name, base)?.0.changes)
+}
+pub fn branch_topology(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<crate::git::Published, &'static str> {
+    let proposal = topology_proposal(input, name, base)?;
+    crate::git::create_cargo_topology_branch(base, &proposal)
+        .map_err(|_| "Cargo topology publication failed")
+}
+pub fn stage_check_topology(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = topology_proposal(input, name, base)?;
+    let files = crate::git::check_cargo_topology_stage(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(
+        json!({"files":files,"revision":base,"tree":tree,"commit":commit,"publication_authorized":false}),
+    )
+}
+pub fn restore_topology(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = topology_proposal(input, name, base)?;
+    crate::git::restore_cargo_topology(base, tree, commit, &proposal)
         .map_err(|_| "reviewed local candidate mismatch")?;
     Ok(json!({"restored":true,"commit":commit}))
 }
