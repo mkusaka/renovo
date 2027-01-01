@@ -176,6 +176,19 @@ pub struct Review {
 }
 
 impl Review {
+    pub(super) fn has_closed_match(
+        &self,
+        observation: &str,
+        branch: &str,
+        number: Option<u64>,
+    ) -> bool {
+        self.status == Status::MatchingClosedPr
+            && number.is_some()
+            && self.matched_closed_number == number
+            && self.source_observation_sha256.as_deref() == Some(observation)
+            && self.source_branch.as_deref() == Some(branch)
+    }
+
     fn new(
         presentation: Option<&VerifiedPresentation>,
         status: Status,
