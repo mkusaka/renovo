@@ -86,18 +86,35 @@ pub(super) struct CheckedPr<'a> {
 
 impl Observation {
     pub(super) fn has_stop_label(&self) -> bool {
-        self.labels.as_deref().unwrap_or_default().iter().any(|label|label=="stop-updating")
+        self.labels
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|label| label == "stop-updating")
     }
 
-    pub(super) fn stop_review(&self, checked: source_stop_updating::CheckedPr<'_>, group: &Group)
-        -> source_stop_updating::Review {
-        source_stop_updating::review(source_stop_updating::Facts {
-            number:self.number,head:&self.head,base:&self.base,
-            observation_sha:&self.source_observation_sha256,presentation_sha:&self.source_presentation_sha256,
-            target_branch:&self.target_branch,complete:self.complete,labels:self.labels.as_deref(),
-            branch_exists:self.branch_exists,checkbox:self.rebase_checkbox,
-            dashboard_request_absent:self.dashboard_request_absent,
-        },checked,group)
+    pub(super) fn stop_review(
+        &self,
+        checked: source_stop_updating::CheckedPr<'_>,
+        group: &Group,
+    ) -> source_stop_updating::Review {
+        source_stop_updating::review(
+            source_stop_updating::Facts {
+                number: self.number,
+                head: &self.head,
+                base: &self.base,
+                observation_sha: &self.source_observation_sha256,
+                presentation_sha: &self.source_presentation_sha256,
+                target_branch: &self.target_branch,
+                complete: self.complete,
+                labels: self.labels.as_deref(),
+                branch_exists: self.branch_exists,
+                checkbox: self.rebase_checkbox,
+                dashboard_request_absent: self.dashboard_request_absent,
+            },
+            checked,
+            group,
+        )
     }
 
     pub(super) fn review(&self, checked: CheckedPr<'_>, group: &Group) -> Review {

@@ -101,7 +101,11 @@ pub(super) fn review(facts: Facts<'_>, checked: CheckedPr<'_>, group: &Group) ->
     if !facts.complete {
         return Review::new(Status::ObservationIncomplete, None);
     }
-    let stop = facts.labels.unwrap_or_default().iter().any(|label| label == "stop-updating");
+    let stop = facts
+        .labels
+        .unwrap_or_default()
+        .iter()
+        .any(|label| label == "stop-updating");
     if !stop {
         return Review::new(Status::NotSet, Some(false));
     }
@@ -119,12 +123,22 @@ pub(super) fn review(facts: Facts<'_>, checked: CheckedPr<'_>, group: &Group) ->
 
 impl Observation {
     pub(super) fn review(&self, checked: CheckedPr<'_>, group: &Group) -> Review {
-        review(Facts {
-            number:self.number, head:&self.head, base:&self.base,
-            observation_sha:&self.source_observation_sha256,presentation_sha:&self.source_presentation_sha256,
-            target_branch:&self.target_branch, complete:self.complete, labels:self.labels.as_deref(),
-            branch_exists:self.branch_exists,checkbox:self.rebase_checkbox,
-            dashboard_request_absent:self.dashboard_request_absent,
-        },checked,group)
+        review(
+            Facts {
+                number: self.number,
+                head: &self.head,
+                base: &self.base,
+                observation_sha: &self.source_observation_sha256,
+                presentation_sha: &self.source_presentation_sha256,
+                target_branch: &self.target_branch,
+                complete: self.complete,
+                labels: self.labels.as_deref(),
+                branch_exists: self.branch_exists,
+                checkbox: self.rebase_checkbox,
+                dashboard_request_absent: self.dashboard_request_absent,
+            },
+            checked,
+            group,
+        )
     }
 }

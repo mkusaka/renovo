@@ -9,6 +9,7 @@ mod repository_policy;
 mod source_closed_history;
 mod source_manual_rebase;
 mod source_rebase;
+mod source_stop_updating;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
 pub(crate) use merge_intent::reviewed_flags;
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
 pub use source_manual_rebase::Review as SourceManualRebaseReview;
 pub use source_rebase::Review as SourceAutoRebaseReview;
+pub use source_stop_updating::Review as SourceStopUpdatingReview;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Deserialize)]
@@ -115,6 +117,8 @@ struct Check {
     source_auto_rebase: Option<source_rebase::Observation>,
     #[serde(default)]
     source_manual_rebase: Option<source_manual_rebase::Observation>,
+    #[serde(default)]
+    source_stop_updating: Option<source_stop_updating::Observation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +151,8 @@ pub struct Item {
     pub source_auto_rebase: Option<source_rebase::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_manual_rebase: Option<source_manual_rebase::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_stop_updating: Option<source_stop_updating::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_closed_history: Option<source_closed_history::Review>,
 }
@@ -417,11 +423,11 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         {
             return Err("invalid ordinary original source-auto rebase scope".into());
         }
-    } else if input
-        .checks
-        .iter()
-        .any(|check| check.source_auto_rebase.is_some() || check.source_manual_rebase.is_some())
-    {
+    } else if input.checks.iter().any(|check| {
+        check.source_auto_rebase.is_some()
+            || check.source_manual_rebase.is_some()
+            || check.source_stop_updating.is_some()
+    }) {
         return Err("source-auto rebase observation without trusted opt-in".into());
     }
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
@@ -528,6 +534,51 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             && group_merge_intents
                 .as_ref()
                 .is_none_or(|_| merge_intent.is_some_and(MergeIntent::permits));
+        let source_stop_updating = if policy.source_auto_rebase
+            && matches!(&decision.action, Action::Update | Action::Unchanged)
+        {
+            decision
+                .number
+                .and_then(|n| reports.get(&n).copied())
+                .and_then(|check| {
+                    let dedicated = check.source_stop_updating.as_ref();
+                    let manual_stop = check
+                        .source_manual_rebase
+                        .as_ref()
+                        .filter(|m| m.has_stop_label());
+                    if dedicated.is_none() && manual_stop.is_none() {
+                        return None;
+                    }
+                    if dedicated.is_some() && check.source_manual_rebase.is_some() {
+                        return Some(source_stop_updating::Review::conflicting());
+                    }
+                    let Some(target) = desired.get(decision.group.as_str()) else {
+                        return Some(source_stop_updating::Review::scope_unavailable());
+                    };
+                    if check.base != input.base
+                        || Some(check.head.as_str()) != decision.expected_head.as_deref()
+                        || check.head.eq_ignore_ascii_case(&input.base)
+                        || check.draft
+                    {
+                        return Some(source_stop_updating::Review::scope_unavailable());
+                    }
+                    let checked = source_stop_updating::CheckedPr {
+                        number: check.number,
+                        head: &check.head,
+                        base: &input.base,
+                    };
+                    dedicated
+                        .map(|observed| observed.review(checked, target))
+                        .or_else(|| {
+                            manual_stop.map(|observed| observed.stop_review(checked, target))
+                        })
+                })
+        } else {
+            None
+        };
+        let stop_status = source_stop_updating
+            .as_ref()
+            .map(source_stop_updating::Review::status);
         let mut source_auto_rebase = None;
         let mut source_manual_rebase = None;
         let source_history = if input.complete && decision.action == Action::Create {
@@ -562,6 +613,17 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 // represented here. Leave existing dashboard bytes untouched.
                 source_history_dashboard_held = true;
                 Intent::HoldClosed
+            }
+            Action::Update | Action::Unchanged
+                if stop_status == Some(source_stop_updating::Status::StopUpdating) =>
+            {
+                Intent::Unchanged
+            }
+            Action::Update | Action::Unchanged
+                if stop_status
+                    .is_some_and(|status| status != source_stop_updating::Status::NotSet) =>
+            {
+                Intent::HoldChecks
             }
             Action::Create | Action::Update if needs_approval => Intent::RequestApproval,
             Action::Create if available == 0 => Intent::HoldQuota,
@@ -623,6 +685,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             merge_intent,
             source_auto_rebase,
             source_manual_rebase,
+            source_stop_updating,
             source_closed_history: source_history.map(|(_, review)| review),
         });
     }
