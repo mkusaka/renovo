@@ -28,3 +28,16 @@ Priority: finish actual native single-project and local frozen candidate before 
 | two/packages.lock.json | 3cfd8583fdd9f672a90146f62af1f4a98afa03c3994c8d03bfc1434051b6a305 | cd2e9e25d9250d0df21d62ed781b356648a9232bcf6c993b97b456c5f98df633 |
 
 Raw exact fixture `fixtures/nuget-cpm-source/shared-sdk-10.0.405.reference.json` SHA256 `af2f60cacc217b394104581ef4824b503a37708327ea38d46b298985a26a8f6c`. This verifies the controlled two-owner solver source prerequisite only; the shared native proposal/typed exact-three local Git lifecycle still unimplemented at this checkpoint, original net5.0 Serilog fixture archive absent, no hosted/external publication claim.
+
+## Actual native shared lifecycle (2027-01-01)
+
+The separate `nuget::cpm::shared` sealed proposal implements the exact five root paths and one version change affecting both owners. The complete old/target/retained archive receipts are consumed once across the union (shared old archive hash must match both owner locks); each lock re-render is constrained by that owner's exact current direct reference subset. `verify-nuget-cpm-shared`, `branch-nuget-cpm-shared`, `stage-check-nuget-cpm-shared`, `restore-nuget-cpm-shared` are distinct from the single-project two-path mode and ordinary generic authority.
+
+Actual official stable library targeted tests 8/8 (615 selected-out), old NuGet leaf/graph/locks/direct guard/snapshot consistency CLI 33/33 (zero skipped), strict lib/bin Clippy and debug build all passed. Independent native replay using immutable binary SHA256 `ca353dc496b043fab44b08330f9ae5bcaebe8f1afc0ddebb0ff2603b9efc487e` passed both Git formats: exactly three modified files and two unchanged versionless project files, create/retry, two live reviewed stage observations, withdrawal and exact typed restore, 14 input holds (including the predecessor single-mode denial), hidden extra committed owner hold, two generic stage/restore holds and withdrawn reviewed-stage hold per format; index/HEAD/dirty worktree unchanged. Two actual pinned SDK frozen owner restores ran independently on each committed candidate (four total), byte-exact. Pre-existing single CPM native replay in both Git formats on the same binary also passed without a new SDK invocation.
+
+| Git format | Exact candidate tree | Raw actual SHA256 (`fixtures/nuget-cpm-source/shared-native-*.reference.json`) |
+|---|---|---|
+| SHA1 | 47115ce9aeef5a5236164e09b8d1ab0d3b2ea360 | 17c5ebee3da9d6fd5b4538c066f9af7c2e0662924e539c8a04f7a9bc61cb4dd0 |
+| SHA256 | b3f962b36aa9535e4da86a13ea0ceefa443fdaf2dfdde2ec411841cc9a0ba2e1 | 6bd8133142387d980d70b79f5b77fe78f2d16534b435698f07e3469b2688911c |
+
+No external artifact writes, actual original Serilog/net5.0 archive validation, arbitrary multi-project/project-reference/conditional/MSBuild graph support, remote publication, or complete AC08/09 is claimed. This is a real controlled two-owner same-root ordinary artifact lifecycle with a closed exact roster; broader project layouts remain held.
