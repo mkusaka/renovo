@@ -28,6 +28,10 @@ def check_flags(item):
 def expected(root, tree, public, supplied):
     observed = capture(root, tree, public, read_prior(supplied),
                        collect_presentation=True, collect_history=True)
+    return checked_history(observed)
+
+
+def checked_history(observed):
     projects = {}
     for project in (ESLINT, PI):
         source = observed["results"][project]

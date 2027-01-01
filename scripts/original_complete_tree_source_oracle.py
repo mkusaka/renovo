@@ -221,6 +221,46 @@ if(input.catalogCases){
       }))
      };
     });
+    if(input.collectStaticBody){
+     // Only the formatter and its bounds are exposed through the local
+     // fixture adapter. Never initialize a platform or run ensurePr.
+     const {default:platforms}=await import('./lib/modules/platform/api.ts');
+     const {setPlatformApi}=await import('./lib/modules/platform/index.ts');
+     const {prepareLabels}=await import('./lib/workers/repository/update/pr/labels.ts');
+     const {updatePrDebugData}=await import('./lib/workers/repository/update/pr/index.ts');
+     const local=platforms.get('local'),github=platforms.get('github');
+     const format=(branch,platform)=>{
+      const {massageMarkdown,maxBodyLength,labelCharLimit}=platform;
+      platforms.set('local',{massageMarkdown,maxBodyLength,labelCharLimit});
+      setPlatformApi('local');
+      const view={...branch,upgrades:branch.upgrades.map(u=>({...u}))};
+      const debug=updatePrDebugData(view.baseBranch,prepareLabels(view),undefined);
+      return {body:getPrBody(view,{debugData:debug},view),debug};
+     };
+     try{
+      if(local.maxBodyLength()!==Infinity||github.maxBodyLength()!==50000)throw Error('unknown format limit');
+      report.source_static_body=planned.branches.map(b=>{
+       if(!b.prBodyTemplate||b.prBodyTemplate!==defaults.prBodyTemplate||b.prHeader||
+          b.prFooter!==defaults.prFooter||b.warnings?.length||b.hasReleaseNotes||
+          b.upgrades.some(u=>u.hasReleaseNotes||u.changelogContent!=null||u.logJSON!=null))
+        throw Error('outside fixed static body profile: '+b.branchName);
+       const a=format(b,local),g=format(b,github);
+       if(JSON.stringify(a.debug)!==JSON.stringify(g.debug))throw Error('debug metadata differs');
+       return {
+        source_branch:b.branchName,base_branch:b.baseBranch,pr_title:b.prTitle,
+        member_count:b.upgrades.length,local_body:a.body,github_body:g.body,debug_data:a.debug,
+        settings:{
+         update_type:b.updateType,is_pin:b.isPin??false,automerge:b.automerge,
+         automerged_previously:b.automergedPreviously??false,timezone:b.timezone??null,
+         schedule:b.schedule??null,automerge_schedule:b.automergeSchedule??null,
+         rebase_when:b.rebaseWhen??null,stop_updating:b.stopUpdating??false,
+         recreate_closed:b.recreateClosed,has_git_ref:b.upgrades.some(u=>!!u.gitRef),
+         members_with_notes:b.upgrades.filter(u=>!!u.prBodyNotes?.length).length,
+        },
+       };
+      });
+     }finally{platforms.set('local',local);setPlatformApi('local');}
+    }
    }
    if(input.collectArtifacts){report.source_literal_artifact_witness=[];for(const b of planned.branches)report.source_literal_artifact_witness.push(await sourceArtifactBranch(b));}
    reports.push(report);
@@ -355,7 +395,8 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False):
+    if collect_static_body:require(collect_history)
     if collect_history:require(collect_presentation)
     if collect_presentation:
         require(prior is not None and checkout_v1_digest is None and not collect_artifacts)
@@ -374,6 +415,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
             if collect_artifacts:inp['collectArtifacts']=True
             if collect_presentation:inp['collectPresentation']=True
             if collect_history:inp['collectHistory']=True
+            if collect_static_body:inp['collectStaticBody']=True
             probe.write_text(json.dumps(inp))
             permissions=['node','--permission','--allow-fs-read=.',f'--allow-fs-read={dirname}']
             if collect_artifacts:permissions.append(f'--allow-fs-write={dirname}')
