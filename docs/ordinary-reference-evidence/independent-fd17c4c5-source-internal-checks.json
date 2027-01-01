@@ -1,0 +1,14 @@
+{
+  "expected_source_pairs": 14,
+  "source_reference_cases": 14,
+  "native": {
+    "snapshots": 8,
+    "ready_groups": 7,
+    "pending_groups": 7,
+    "unrepresented_groups": 2,
+    "existing_ready": 4,
+    "existing_pending": 4
+  },
+  "source_only": false,
+  "external_operations": 0
+}
