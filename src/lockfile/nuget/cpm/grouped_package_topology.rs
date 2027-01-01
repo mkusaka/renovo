@@ -229,3 +229,116 @@ pub fn restore(
         .map_err(|_| "NuGet central grouped package topology restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FIXTURE: &str = include_str!(
+        "../../../../fixtures/nuget-cpm-source/grouped-package-topology-sdk-10.0.405.reference.json"
+    );
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+    fn files(phase: &str) -> Files {
+        serde_json::from_value(fixture()[phase].clone()).unwrap()
+    }
+    fn catalog() -> Catalog {
+        fixture()["archives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    (
+                        row["package"].as_str().unwrap().into(),
+                        row["version"].as_str().unwrap().into(),
+                    ),
+                    (
+                        row["content_hash"].as_str().unwrap().into(),
+                        serde_json::from_value(row["dependencies"].clone()).unwrap(),
+                    ),
+                )
+            })
+            .collect()
+    }
+    fn selected() -> BTreeSet<String> {
+        BTreeSet::from(["demo.top".into(), "aa".into()])
+    }
+    #[test]
+    fn actual_grouped_owners_source_target_all_locks_roundtrip() {
+        let mut used = BTreeSet::new();
+        let catalog = catalog();
+        for phase in ["before", "after"] {
+            let files = files(phase);
+            let scope = scope(&files).unwrap();
+            let versions = central(&files[PROPS], &scope.all).unwrap();
+            let locks = snapshot(&scope, &versions, &catalog, &mut used, &selected()).unwrap();
+            for lock in scope.owners.keys() {
+                assert_eq!(locks[lock], files[lock]);
+            }
+        }
+        assert_eq!(used.len(), catalog.len());
+    }
+    #[test]
+    fn actual_grouped_membership_distinct_and_complete() {
+        let scope = scope(&files("before")).unwrap();
+        assert_eq!(
+            scope.owners["src/app/packages.lock.json"],
+            BTreeSet::from(["Demo.Top".into(), "aa".into()])
+        );
+        assert_eq!(
+            scope.owners["src/worker/packages.lock.json"],
+            BTreeSet::from(["Demo.Top".into()])
+        );
+        assert_eq!(
+            scope.owners["tools/trace/packages.lock.json"],
+            BTreeSet::from(["aa".into()])
+        );
+    }
+    #[test]
+    fn actual_grouped_unknown_transitive_or_ambiguity_holds() {
+        let files = files("after");
+        let scope = scope(&files).unwrap();
+        let versions = central(&files[PROPS], &scope.all).unwrap();
+        let mut catalog = catalog();
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("Demo.Middle".into(), "[2.0.0, )".into());
+        assert!(
+            snapshot(
+                &scope,
+                &versions,
+                &catalog,
+                &mut BTreeSet::new(),
+                &selected()
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn actual_grouped_selected_transitive_only_holds() {
+        let files = files("after");
+        let scope = scope(&files).unwrap();
+        let versions = central(&files[PROPS], &scope.all).unwrap();
+        let mut catalog = catalog();
+        // aa is selected in App/Trace directly, but Worker has only Top.
+        // Its induced aa dependency is outside the observed direct-owner scope.
+        catalog
+            .get_mut(&("Demo.Top".into(), "1.1.0".into()))
+            .unwrap()
+            .1
+            .insert("aa".into(), "[2.1.0]".into());
+        assert!(
+            snapshot(
+                &scope,
+                &versions,
+                &catalog,
+                &mut BTreeSet::new(),
+                &selected()
+            )
+            .is_err()
+        );
+    }
+}
