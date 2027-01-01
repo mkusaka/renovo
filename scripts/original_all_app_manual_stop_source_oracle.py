@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 from best_practices_oracle import ESLINT, PI, equal
 from compare import REVISION, load, require
@@ -58,7 +59,7 @@ import {setPlatformApi} from './lib/modules/platform/index.ts';
 import {platformScmImpls} from './lib/modules/platform/scm.ts';
 import {rebaseCheck} from './lib/workers/repository/update/branch/check-existing.ts';
 import {decideBranchReuse} from './lib/workers/repository/update/branch/reuse.ts';
-const cases=JSON.parse(readFileSync(0,'utf8'));
+const cases=JSON.parse(readFileSync(process.env.ORIGINAL_MANUAL_STOP_INPUT,'utf8'));
 const source=readFileSync('./lib/workers/repository/update/branch/index.ts','utf8');
 const a=source.indexOf('      config.stopUpdating = branchPr?.labels?.includes(');
 const b=source.indexOf('      // A rebase or retry request is not consent',a);
@@ -105,9 +106,11 @@ def cases(result,history):
 
 def comparison(root,expected):
     for file,digest in {**CHECK_SCOPE,**SOURCE_FILES}.items():equal(hashlib.sha256((root/file).read_bytes()).hexdigest(),digest)
-    proc=subprocess.run(['node','--permission','--allow-fs-read=.','--input-type=module','-e',PROBE],cwd=root,
-        env={'PATH':os.environ['PATH'],'RENOVATE_X_IGNORE_RE2':'true','LOG_LEVEL':'fatal'},input=json.dumps(expected).encode(),
-        capture_output=True,timeout=60)
+    with TemporaryDirectory() as directory:
+        path=Path(directory)/'ordinary-manual-stop-input.json';path.write_text(json.dumps(expected))
+        proc=subprocess.run(['node','--permission','--allow-fs-read=.',f'--allow-fs-read={directory}','--input-type=module','-e',PROBE],cwd=root,
+            env={'PATH':os.environ['PATH'],'RENOVATE_X_IGNORE_RE2':'true','LOG_LEVEL':'fatal','ORIGINAL_MANUAL_STOP_INPUT':str(path)},
+            capture_output=True,timeout=60)
     if proc.returncode:raise ValueError('fixed ordinary source manual stop failed: '+proc.stderr.decode(errors='replace')[-2000:])
     actual=load(proc.stdout);equal(actual['results'],[dict(name=c['name'],requested=c['requested'],userRebaseRequested=c['requested'],
         reuse='no-reuse' if c['requested'] else 'check-reuse',stopped=c['stopped'])for c in expected]);return len(expected)
