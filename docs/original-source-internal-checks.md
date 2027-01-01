@@ -1,9 +1,8 @@
 # Original source age/internal-check ordinary lifecycle
 
-Status: fixed ordinary source pairs, typed inspection integration and
-independent source/native comparisons prepared; source-only preflight
-passed. Actual fixed ordinary source conditional 14 rows, native paired
-lifecycle snapshots, ordinary integration tests and strict Clippy pending.
+Status: fixed ordinary source pair conditional and native typed lifecycle
+comparison passed all measured ordinary rows/snapshots. Final ordinary
+integration 31/31 and strict Clippy passed.
 
 The fixed source revision is
 `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. Existing independently measured
@@ -59,3 +58,27 @@ snapshots, preserves ready old operations, holds mixed pending and two
 ordinary source groups outside this finite represented set. Source-only
 control fixture SHA-256
 `eff96344a7dd19ed92251b2010381d514890a6359bce55012dae23264320eb8b`.
+
+## Actual verification
+
+The source conditional comparison ran 14/14 fixed source pairs on the
+first actual execution, matching each independently measured source
+branch pending flag for both new/existing ordinary conditions. Actual
+native sealed candidate and lifecycle comparison exercised 8 snapshots:
+7 ready create-group rows, 7 pending create-group rows, 2 unrepresented
+ordinary Group holds, 4 existing ready update/rebase rows, and 4 existing
+pending update/rebase holds. The prior ready action/quota/check result
+was preserved exactly; the finite incomplete source dashboard remained
+untouched and no pending observation authorized an operation.
+
+Initial integrated ordinary regression 31/31 passed. Strict Clippy then
+reported a style-only self-named constructor; the method was renamed
+to `for_group` without changing logic. Final exact source
+`b4b99c37cd5e5bb890eb24d6aead4fce44b256bfc6ea3cc6173092fd5c90657e`
+was retested: 31/31 ordinary tests, zero skips, two existing slow tests,
+strict lib/bin/ordinary integration Clippy and same exact CLI build
+passed. The independent native 8-snapshot gate also passed afterward.
+Saved immutable native CLI SHA-256
+`2cd5bb17735c56e8e77ac9862090c932db82b38f4cf74b8feb5a9433730b6246`.
+The source worker, real registry, package artifact runtime, PR/SCM
+operations, and external communication were not performed.
