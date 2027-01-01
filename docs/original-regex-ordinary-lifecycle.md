@@ -1,6 +1,6 @@
 # Fixed original regex ordinary package version lifecycle
 
-Source-only implementation; fixed ordinary source helper 4/4 actual rc0
+Implemented fixed source/native ordinary scope; fixed ordinary source helper 4/4 actual rc0
 (create/existing, 3 ready/1 pending), no tool/workflow execution.
 Fixed original Pi ordinary regex release/version metadata
 has four exact singleton source groups (all_ready v2.3.0→v2.4.0 and v3.0.0;
@@ -24,4 +24,15 @@ packageManager scopes. Replacement path remains explicitly outside this
 ordinary scope; changed runtime/tool command or actual worker is not inferred.
 No actual tool, workflow, registry, artifact operation, security execution or
 external write. Dashboard and other review-scope gates unchanged. Existing
-legacy output and ordinary behavior untouched. Fixed source helper four passed; native ordinary comparison prepared, pending assigned gate.
+legacy output and ordinary behavior untouched. Fixed source helper four passed; independent native ordinary comparison 4/4 passed.
+
+## Native verification
+
+Production 9f8a4c73968f2a3d05894b22a4955396bd75bf99051d0950cdb73e40701909d9.
+Full ordinary original_complete_tree 45/45 passed (9 slow, 0 skips); strict
+all-features Clippy lib/bin/test -D warnings, debug build and independent
+native 4/4 all passed. Immutable new archive
+/dev/shm/renovo-c-regex-ordinary-verified.WMTB7hUE/renovo.gz
+14,325,928 bytes, SHA256 8f805137e381d833733c45027f1d0a8c1c5fe57af62a3320f7e9b9e6131e6d77;
+restored SHA256 745b5ee8086b435de9ba9c7cbf1595ef9636f18a949b9076d67adc22f705d88d,
+byte cmp equal. Dedicated stopped compiler outputs 625.3 MiB reclaimed.
