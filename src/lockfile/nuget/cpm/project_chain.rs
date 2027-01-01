@@ -145,6 +145,16 @@ struct Graph {
 }
 
 fn graph(files: &Files) -> Result<Graph, &'static str> {
+    graph_with(files, false)
+}
+
+fn shared_target_graph(files: &Files) -> Result<Graph, &'static str> {
+    graph_with(files, true)
+}
+
+// Shared grammar and graph inventory, separate topology gates. The old
+// linear wrapper explicitly retains its one-incoming connected-chain rule.
+fn graph_with(files: &Files, allow_shared_targets: bool) -> Result<Graph, &'static str> {
     let owners = super::roster::owner_paths(files).map_err(|_| BAD)?;
     let mut projects = BTreeMap::new();
     let mut package_ids = BTreeMap::new();
@@ -180,7 +190,7 @@ fn graph(files: &Files) -> Result<Graph, &'static str> {
             // One outgoing literal per project (parser), one incoming use
             // per referenced owner, and one connected chain. Branching and
             // fanout are intentionally outside this independently observed mode.
-            if !targets.insert(target.clone()) {
+            if !targets.insert(target.clone()) && !allow_shared_targets {
                 return Err(BAD);
             }
             edges.insert(path.clone(), target.clone());
@@ -189,22 +199,33 @@ fn graph(files: &Files) -> Result<Graph, &'static str> {
     if edges.is_empty() {
         return Err(BAD);
     }
-    let roots = edges
-        .keys()
-        .filter(|path| !targets.contains(*path))
-        .cloned()
-        .collect::<Vec<_>>();
-    if roots.len() != 1 {
-        return Err(BAD);
-    }
     let graph = Graph {
         owners,
         projects,
         edges,
         packages: package_ids.into_values().collect(),
     };
-    if reachable(&graph, &roots[0])?.len() != graph.edges.len() {
-        return Err(BAD);
+    if allow_shared_targets {
+        // A finite functional acyclic graph is connected iff all edge
+        // sources reach the same terminal referenced project. Independent
+        // no-edge owner nodes remain as unchanged or direct-only controls.
+        let mut terminal = None;
+        for path in graph.edges.keys() {
+            let reachable = reachable(&graph, path)?;
+            let last = *reachable.last().ok_or(BAD)?;
+            if terminal.replace(last).is_some_and(|prior| prior != last) {
+                return Err(BAD);
+            }
+        }
+    } else {
+        let roots = graph
+            .edges
+            .keys()
+            .filter(|path| !targets.contains(*path))
+            .collect::<Vec<_>>();
+        if roots.len() != 1 || reachable(&graph, roots[0])?.len() != graph.edges.len() {
+            return Err(BAD);
+        }
     }
     Ok(graph)
 }
@@ -372,6 +393,27 @@ impl Proposal {
 }
 
 fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    let (originals, changes) = checked_maps(input, name, base, graph)?;
+    Ok(Proposal { originals, changes })
+}
+
+// This internal constructor yields only maps, not the old chain's sealed
+// type. The new mode independently wraps its prevalidated shared-target
+// graph maps in its own private-field proposal; it cannot enter old Git API.
+pub(super) fn checked_shared_target(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<(Files, Files), &'static str> {
+    checked_maps(input, name, base, shared_target_graph)
+}
+
+fn checked_maps(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    admit: fn(&Files) -> Result<Graph, &'static str>,
+) -> Result<(Files, Files), &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -386,7 +428,7 @@ fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static st
     if req.revision != base || req.group.name != name || req.group.updates.len() != 1 {
         return Err(BAD);
     }
-    let graph = graph(&req.files)?;
+    let graph = admit(&req.files)?;
     let source = req.files.get(PROPS).ok_or(BAD)?;
     let mut versions = central(source, &graph.packages).map_err(|_| BAD)?;
     let update = &req.group.updates[0];
@@ -506,10 +548,7 @@ fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static st
     if !(2..=9).contains(&changes.len()) {
         return Err(BAD);
     }
-    Ok(Proposal {
-        originals: req.files,
-        changes,
-    })
+    Ok((req.files, changes))
 }
 
 pub fn verify(input: &[u8], name: &str, base: &str) -> Result<serde_json::Value, &'static str> {
@@ -637,5 +676,89 @@ mod tests {
             ),
         );
         assert!(graph(&cycle).is_err());
+    }
+
+    #[test]
+    fn actual_shared_target_role_order_and_old_linear_boundary() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/nuget-cpm-source/project-fanout-sdk-10.0.405.reference.json"
+        ))
+        .unwrap();
+        for label in ["before", "after"] {
+            let files: Files = serde_json::from_value(fixture[label].clone()).unwrap();
+            assert!(graph(&files).is_err());
+            let shared = shared_target_graph(&files).unwrap();
+            assert_eq!(shared.edges.len(), 2);
+            assert_eq!(
+                reachable(&shared, "src/left/Left.csproj").unwrap(),
+                ["src/core/Core.csproj"]
+            );
+            assert_eq!(
+                reachable(&shared, "src/right/Right.csproj").unwrap(),
+                ["src/core/Core.csproj"]
+            );
+            let versions = central(&files[PROPS], &shared.packages).unwrap();
+            let mut hashes = BTreeMap::new();
+            for (path, lock) in &shared.owners {
+                let parsed: serde_json::Value = serde_json::from_str(&files[lock]).unwrap();
+                for (package, _) in packages_for(&shared, path).unwrap() {
+                    hashes.insert(
+                        package.to_owned(),
+                        parsed["dependencies"]["net10.0"][package]["contentHash"]
+                            .as_str()
+                            .unwrap()
+                            .to_owned(),
+                    );
+                }
+            }
+            for (path, lock) in &shared.owners {
+                assert_eq!(
+                    render(&rows(&shared, path, &versions, &hashes).unwrap()).unwrap(),
+                    files[lock]
+                );
+            }
+            assert!(
+                packages_for(&shared, "src/left/Left.csproj")
+                    .unwrap()
+                    .contains(&("Demo.Leaf", "CentralTransitive"))
+            );
+            assert!(
+                packages_for(&shared, "src/right/Right.csproj")
+                    .unwrap()
+                    .contains(&("Demo.Leaf", "Direct"))
+            );
+            let mut outgoing = files.clone();
+            let left = "src/left/Left.csproj";
+            outgoing.insert(
+                left.into(),
+                files[left].replace(
+                    "</ItemGroup>",
+                    "<ProjectReference Include=\"../right/Right.csproj\" /></ItemGroup>",
+                ),
+            );
+            assert!(shared_target_graph(&outgoing).is_err());
+            let mut cycle = files.clone();
+            let core = "src/core/Core.csproj";
+            cycle.insert(
+                core.into(),
+                files[core].replace(
+                    "</ItemGroup>",
+                    "<ProjectReference Include=\"../left/Left.csproj\" /></ItemGroup>",
+                ),
+            );
+            assert!(shared_target_graph(&cycle).is_err());
+            let mut disconnected = files.clone();
+            let trace = "tools/trace/Trace.csproj";
+            disconnected.insert(
+                trace.into(),
+                files[trace].replace(
+                    "</ItemGroup>",
+                    "<ProjectReference Include=\"../other/Other.csproj\" /></ItemGroup>",
+                ),
+            );
+            disconnected.insert("tools/other/Other.csproj".into(), files[trace].clone());
+            disconnected.insert("tools/other/packages.lock.json".into(), String::new());
+            assert!(shared_target_graph(&disconnected).is_err());
+        }
     }
 }

@@ -482,6 +482,28 @@ pub(crate) fn check_nuget_cpm_project_chain_stage(
     reviewed_stage::check_cpm_project_chain_stage(base, tree, commit, proposal)
 }
 
+pub(crate) fn create_nuget_cpm_project_fanout_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_fanout::Proposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_cpm_project_fanout(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified NuGet central package shared target graph dependencies\n",
+    )
+}
+
+pub(crate) fn check_nuget_cpm_project_fanout_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_fanout::Proposal,
+) -> Result<(), String> {
+    reviewed_stage::check_cpm_project_fanout_stage(base, tree, commit, proposal)
+}
+
 /// Separate local-only graph-preserving NuGet proposal. The same closed
 /// project layout is necessary, but this authority must independently
 /// verify the graph receipt rather than reuse the leaf assertion.
@@ -1816,6 +1838,7 @@ enum CandidateMove<'a> {
     ReviewedNugetCpmRosterRestore(&'a crate::lockfile::nuget::cpm::roster::Proposal),
     ReviewedNugetCpmProjectGraphRestore(&'a crate::lockfile::nuget::cpm::project_graph::Proposal),
     ReviewedNugetCpmProjectChainRestore(&'a crate::lockfile::nuget::cpm::project_chain::Proposal),
+    ReviewedNugetCpmProjectFanoutRestore(&'a crate::lockfile::nuget::cpm::project_fanout::Proposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
     ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
     ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
@@ -1915,6 +1938,20 @@ pub(crate) fn restore_nuget_cpm_project_chain(
         tree,
         commit,
         CandidateMove::ReviewedNugetCpmProjectChainRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_cpm_project_fanout(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::project_fanout::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetCpmProjectFanoutRestore(proposal),
     )
 }
 
@@ -2225,6 +2262,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNugetCpmProjectChainRestore(proposal) => {
             nuget_leaf::check_cpm_project_chain(base, proposal)?;
             reviewed_stage::check_cpm_project_chain_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetCpmProjectFanoutRestore(proposal) => {
+            nuget_leaf::check_cpm_project_fanout(base, proposal)?;
+            reviewed_stage::check_cpm_project_fanout_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedNugetGraphRestore(proposal) => {
             // The graph-preserving receipt and closed original project
