@@ -1,0 +1,1624 @@
+{
+  "adapter_fixture": {
+    "description": "description",
+    "id": 123,
+    "isDraft": false,
+    "isPrerelease": false,
+    "name": "name",
+    "releaseTimestamp": "2024-09-24",
+    "url": "https://example.com",
+    "version": "1.2.3"
+  },
+  "in_memory_graphql_pages": 25,
+  "live_registry": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "now": 1727740800,
+  "observed": {
+    "direct": {
+      "query": {
+        "count": 100,
+        "cursor": null,
+        "packageName": "foo/bar"
+      },
+      "raw": {
+        "releases": [
+          {
+            "gitRef": "1.2.3",
+            "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+            "version": "1.2.3"
+          }
+        ],
+        "sourceUrl": "https://github.com/foo/bar"
+      }
+    },
+    "rows": [
+      {
+        "edited": "12.0.2\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": true,
+          "packageName": "hashicorp/terraform",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "12.0.2",
+              "version": "12.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terraform-version/stable",
+        "replan": {
+          "currentValue": "12.0.2",
+          "currentVersion": "12.0.2",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": true,
+          "packageName": "hashicorp/terraform",
+          "updates": [],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "hashicorp/terraform"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/hashicorp/terraform"
+          }
+        }
+      },
+      {
+        "edited": "12.0.1\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": true,
+          "packageName": "hashicorp/terraform",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "12.0.1",
+              "version": "12.0.1",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terraform-version/source_prerelease",
+        "replan": {
+          "currentValue": "12.0.1",
+          "currentVersion": "12.0.1",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": true,
+          "packageName": "hashicorp/terraform",
+          "updates": [],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "hashicorp/terraform"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/hashicorp/terraform"
+          }
+        }
+      },
+      {
+        "edited": "12.0.2\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": false,
+          "packageName": "hashicorp/terraform",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "12.0.2",
+              "version": "12.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terraform-version/allow_prerelease",
+        "replan": {
+          "currentValue": "12.0.2",
+          "currentVersion": "12.0.2",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": false,
+          "packageName": "hashicorp/terraform",
+          "updates": [],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "hashicorp/terraform"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/hashicorp/terraform"
+          }
+        }
+      },
+      {
+        "edited": "12.0.1\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": true,
+          "packageName": "hashicorp/terraform",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "12.0.1",
+              "version": "12.0.1",
+              "waiting": [
+                "12.0.2"
+              ]
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terraform-version/young",
+        "replan": {
+          "currentValue": "12.0.1",
+          "currentVersion": "12.0.1",
+          "depName": "hashicorp/terraform",
+          "extractVersion": "^v(?<version>.*)$",
+          "ignoreUnstable": true,
+          "packageName": "hashicorp/terraform",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2024-09-30T00:00:00.000Z",
+              "value": "12.0.2",
+              "version": "12.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "hashicorp/terraform"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/hashicorp/terraform"
+          }
+        }
+      },
+      {
+        "edited": "12.0.2\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": true,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "12.0.2",
+              "version": "12.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terragrunt-version/stable",
+        "replan": {
+          "currentValue": "12.0.2",
+          "currentVersion": "12.0.2",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": true,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "gruntwork-io/terragrunt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+          }
+        }
+      },
+      {
+        "edited": "12.0.1\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": true,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "12.0.1",
+              "version": "12.0.1",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terragrunt-version/source_prerelease",
+        "replan": {
+          "currentValue": "12.0.1",
+          "currentVersion": "12.0.1",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": true,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "gruntwork-io/terragrunt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+          }
+        }
+      },
+      {
+        "edited": "12.0.2\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": false,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "12.0.2",
+              "version": "12.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terragrunt-version/allow_prerelease",
+        "replan": {
+          "currentValue": "12.0.2",
+          "currentVersion": "12.0.2",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": false,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "gruntwork-io/terragrunt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+          }
+        }
+      },
+      {
+        "edited": "12.0.1\n",
+        "first": {
+          "currentValue": "12.0.0",
+          "currentVersion": "12.0.0",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": true,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "12.0.1",
+              "version": "12.0.1",
+              "waiting": [
+                "12.0.2"
+              ]
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "label": "terragrunt-version/young",
+        "replan": {
+          "currentValue": "12.0.1",
+          "currentVersion": "12.0.1",
+          "depName": "gruntwork-io/terragrunt",
+          "extractVersion": "^v(?<version>.+)$",
+          "ignoreUnstable": true,
+          "packageName": "gruntwork-io/terragrunt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2024-09-30T00:00:00.000Z",
+              "value": "12.0.2",
+              "version": "12.0.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "hashicorp"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "gruntwork-io/terragrunt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "12.0.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "12.0.4"
+              },
+              {
+                "gitRef": "v12.0.2",
+                "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                "version": "v12.0.2"
+              },
+              {
+                "gitRef": "v12.0.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v12.0.1"
+              },
+              {
+                "gitRef": "v12.0.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v12.0.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/gruntwork-io/terragrunt"
+          }
+        }
+      },
+      {
+        "edited": "version = \"3.8.2\"",
+        "first": {
+          "currentValue": "3.8.0",
+          "currentVersion": "3.8.0",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": true,
+          "packageName": "scalameta/scalafmt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "3.8.2",
+              "version": "3.8.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver"
+        },
+        "label": "scalafmt/stable",
+        "replan": {
+          "currentValue": "3.8.2",
+          "currentVersion": "3.8.2",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": true,
+          "packageName": "scalameta/scalafmt",
+          "updates": [],
+          "versioning": "semver"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "scalameta/scalafmt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "3.8.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.8.4"
+              },
+              {
+                "gitRef": "v3.8.2",
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v3.8.2"
+              },
+              {
+                "gitRef": "v3.8.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v3.8.1"
+              },
+              {
+                "gitRef": "v3.8.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v3.8.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/scalameta/scalafmt"
+          }
+        }
+      },
+      {
+        "edited": "version = \"3.8.1\"",
+        "first": {
+          "currentValue": "3.8.0",
+          "currentVersion": "3.8.0",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": true,
+          "packageName": "scalameta/scalafmt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "3.8.1",
+              "version": "3.8.1",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver"
+        },
+        "label": "scalafmt/source_prerelease",
+        "replan": {
+          "currentValue": "3.8.1",
+          "currentVersion": "3.8.1",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": true,
+          "packageName": "scalameta/scalafmt",
+          "updates": [],
+          "versioning": "semver"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "scalameta/scalafmt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "3.8.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.8.4"
+              },
+              {
+                "gitRef": "v3.8.2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v3.8.2"
+              },
+              {
+                "gitRef": "v3.8.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v3.8.1"
+              },
+              {
+                "gitRef": "v3.8.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v3.8.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/scalameta/scalafmt"
+          }
+        }
+      },
+      {
+        "edited": "version = \"3.8.2\"",
+        "first": {
+          "currentValue": "3.8.0",
+          "currentVersion": "3.8.0",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": false,
+          "packageName": "scalameta/scalafmt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-26T00:00:00.000Z",
+              "value": "3.8.2",
+              "version": "3.8.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver"
+        },
+        "label": "scalafmt/allow_prerelease",
+        "replan": {
+          "currentValue": "3.8.2",
+          "currentVersion": "3.8.2",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": false,
+          "packageName": "scalameta/scalafmt",
+          "updates": [],
+          "versioning": "semver"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "scalameta/scalafmt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "3.8.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.8.4"
+              },
+              {
+                "gitRef": "v3.8.2",
+                "isStable": false,
+                "releaseTimestamp": "2024-09-26T00:00:00.000Z",
+                "version": "v3.8.2"
+              },
+              {
+                "gitRef": "v3.8.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v3.8.1"
+              },
+              {
+                "gitRef": "v3.8.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v3.8.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/scalameta/scalafmt"
+          }
+        }
+      },
+      {
+        "edited": "version = \"3.8.1\"",
+        "first": {
+          "currentValue": "3.8.0",
+          "currentVersion": "3.8.0",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": true,
+          "packageName": "scalameta/scalafmt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": false,
+              "published": "2024-09-25T00:00:00.000Z",
+              "value": "3.8.1",
+              "version": "3.8.1",
+              "waiting": [
+                "3.8.2"
+              ]
+            }
+          ],
+          "versioning": "semver"
+        },
+        "label": "scalafmt/young",
+        "replan": {
+          "currentValue": "3.8.1",
+          "currentVersion": "3.8.1",
+          "depName": "scalafmt",
+          "extractVersion": "^v(?<version>\\S+)",
+          "ignoreUnstable": true,
+          "packageName": "scalameta/scalafmt",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2024-09-30T00:00:00.000Z",
+              "value": "3.8.2",
+              "version": "3.8.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver"
+        },
+        "source": {
+          "query": {
+            "count": 100,
+            "cursor": null,
+            "packageName": "scalameta/scalafmt"
+          },
+          "raw": {
+            "releases": [
+              {
+                "gitRef": "3.8.4",
+                "releaseTimestamp": "2024-09-28T00:00:00.000Z",
+                "version": "3.8.4"
+              },
+              {
+                "gitRef": "v3.8.2",
+                "releaseTimestamp": "2024-09-30T00:00:00.000Z",
+                "version": "v3.8.2"
+              },
+              {
+                "gitRef": "v3.8.1",
+                "releaseTimestamp": "2024-09-25T00:00:00.000Z",
+                "version": "v3.8.1"
+              },
+              {
+                "gitRef": "v3.8.0",
+                "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+                "version": "v3.8.0"
+              }
+            ],
+            "sourceUrl": "https://github.com/scalameta/scalafmt"
+          }
+        }
+      }
+    ],
+    "seedControls": [
+      {
+        "description": "description",
+        "id": 123,
+        "name": "name",
+        "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+        "url": "https://example.com",
+        "version": "1.2.3"
+      },
+      null,
+      {
+        "description": "description",
+        "id": 123,
+        "isStable": false,
+        "name": "name",
+        "releaseTimestamp": "2024-09-24T00:00:00.000Z",
+        "url": "https://example.com",
+        "version": "1.2.3"
+      }
+    ]
+  },
+  "project_code": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "synthetic_release_cases": [
+    {
+      "config": {},
+      "label": "terraform-version/stable",
+      "manager": "terraform-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terraform-version",
+      "packageName": "hashicorp/terraform"
+    },
+    {
+      "config": {},
+      "label": "terraform-version/source_prerelease",
+      "manager": "terraform-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terraform-version",
+      "packageName": "hashicorp/terraform"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false
+      },
+      "label": "terraform-version/allow_prerelease",
+      "manager": "terraform-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terraform-version",
+      "packageName": "hashicorp/terraform"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "label": "terraform-version/young",
+      "manager": "terraform-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-30T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terraform-version",
+      "packageName": "hashicorp/terraform"
+    },
+    {
+      "config": {},
+      "label": "terragrunt-version/stable",
+      "manager": "terragrunt-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terragrunt-version",
+      "packageName": "gruntwork-io/terragrunt"
+    },
+    {
+      "config": {},
+      "label": "terragrunt-version/source_prerelease",
+      "manager": "terragrunt-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terragrunt-version",
+      "packageName": "gruntwork-io/terragrunt"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false
+      },
+      "label": "terragrunt-version/allow_prerelease",
+      "manager": "terragrunt-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terragrunt-version",
+      "packageName": "gruntwork-io/terragrunt"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "label": "terragrunt-version/young",
+      "manager": "terragrunt-version",
+      "manifest": "12.0.0\n",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "12.0.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-30T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v12.0.0"
+        }
+      ],
+      "packageFile": ".terragrunt-version",
+      "packageName": "gruntwork-io/terragrunt"
+    },
+    {
+      "config": {},
+      "label": "scalafmt/stable",
+      "manager": "scalafmt",
+      "manifest": "version = \"3.8.0\"",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.8.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.0"
+        }
+      ],
+      "packageFile": ".scalafmt.conf",
+      "packageName": "scalameta/scalafmt"
+    },
+    {
+      "config": {},
+      "label": "scalafmt/source_prerelease",
+      "manager": "scalafmt",
+      "manifest": "version = \"3.8.0\"",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.8.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.0"
+        }
+      ],
+      "packageFile": ".scalafmt.conf",
+      "packageName": "scalameta/scalafmt"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false
+      },
+      "label": "scalafmt/allow_prerelease",
+      "manager": "scalafmt",
+      "manifest": "version = \"3.8.0\"",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.8.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": true,
+          "name": "name",
+          "releaseTimestamp": "2024-09-26T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.0"
+        }
+      ],
+      "packageFile": ".scalafmt.conf",
+      "packageName": "scalameta/scalafmt"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "label": "scalafmt/young",
+      "manager": "scalafmt",
+      "manifest": "version = \"3.8.0\"",
+      "nodes": [
+        {
+          "description": "description",
+          "id": 127,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-28T00:00:00Z",
+          "url": "https://example.com",
+          "version": "3.8.4"
+        },
+        {
+          "description": "description",
+          "id": 126,
+          "isDraft": true,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-27T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.3"
+        },
+        {
+          "description": "description",
+          "id": 125,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-30T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.2"
+        },
+        {
+          "description": "description",
+          "id": 124,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-25T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.1"
+        },
+        {
+          "description": "description",
+          "id": 123,
+          "isDraft": false,
+          "isPrerelease": false,
+          "name": "name",
+          "releaseTimestamp": "2024-09-24T00:00:00Z",
+          "url": "https://example.com",
+          "version": "v3.8.0"
+        }
+      ],
+      "packageFile": ".scalafmt.conf",
+      "packageName": "scalameta/scalafmt"
+    }
+  ],
+  "upstream_specs_sha256": {
+    "lib/modules/manager/scalafmt/extract.spec.ts": "cd65384bcd96e91a3eb8f68ff3b85807217b04c62a10ed7abf6d1d000341b551",
+    "lib/modules/manager/terraform-version/extract.spec.ts": "d9e425176e7928874054a221c68509501e0e34cfa11a2aba8c26c93e93a556f4",
+    "lib/modules/manager/terragrunt-version/extract.spec.ts": "223ac2cdfccfc4e571ba1fda92915104d95f5a322a6fa72aaf96c3042d428913",
+    "lib/util/github/graphql/index.spec.ts": "7045b1df5649f91423463ca9c1399b8b263e0811faf1d53f09550f445bd4dba2",
+    "lib/util/github/graphql/query-adapters/releases-query-adapter.spec.ts": "2f160dd5477cd100cf12bd9151c16efa3cd4195e7a122e35cde06b064c9dbd86"
+  }
+}
