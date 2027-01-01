@@ -40,7 +40,7 @@ LOCK = {
     "pep621": ("uv-leaf-lock-reference.md", "read-only relative-mirror pair and actual fixed private HTTPS synthetic solver plus typed local pair lifecycle; hosted namespace preflight remains failed; public registry/remote held"),
     "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held"),
-    "nuget": ("nuget-cpm-canonical-roster-candidate.md", "prior explicit leaf/graph/single/shared local lifecycles and canonical 1-8 owner central version roster (actual 3 affected/untouched scope); general projects and generic stage held"),
+    "nuget": ("nuget-cpm-canonical-roster-candidate.md", "prior explicit leaf/graph/single/shared local lifecycles and canonical 1-8 owner central version roster (actual three owners, two affected and one untouched); general projects and generic stage held"),
 }
 
 # The enum is deliberately small. Other pinned versioning modules require
