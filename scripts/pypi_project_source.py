@@ -17,7 +17,8 @@ from compare import REVISION, load, require
 from github_release_literal_source import NODE_SHA, sha
 from groups_oracle import verify
 
-REGISTRY = "https://pypi.org/pypi/"
+# The source normalizes registry bases before deriving the project path.
+REGISTRY = "https://pypi.org/pypi"
 AZURE = "azure-cli-monitor"
 YANKED = "azure-latest-mixed"
 MODULES = "lib/modules/"
@@ -27,6 +28,12 @@ FIXTURES = {
     AZURE: "262ae6d4d887911b7468842ed48f3e360ec4d3889e0a602678aeb4bce67fdf00",
 }
 SPECS = {
+    "lib/data/source-urls.json":
+        "2be67f1e64f0674ea232dc19ca3f26ef87dd62094ee701bfffcc73a48fafab60",
+    MODULES + "datasource/index.ts":
+        "46d3257001a6197b097832ac08e94b9583991301cfbff4c643fad9000f909ed8",
+    "lib/workers/repository/process/lookup/filter.ts":
+        "d35fdcfa04dc04d671925dd6af25c5f8147b133a2b31ff91f140510c86909c36",
     DATASOURCE + "index.ts":
         "1b1ed38e1316fb22ac45c1e3ff9b3bcfc872e17632580cc5838d9dca8afe93dd",
     DATASOURCE + "schema.ts":
@@ -139,7 +146,7 @@ async function lookup(c,text,body) {
     throw Error('unexpected identity '+c.label);
   let query,raw;
   pypi.http.getJson=async(url,opts,schema)=>{
-    if (String(url)!==registry+packageName+'/json'||query||schema!==PypiResponse||
+    if (String(url)!==registry+'/'+packageName+'/json'||query||schema!==PypiResponse||
         Object.keys(opts.headers).length)
       throw Error('unexpected project request '+c.label);
     query={packageName,url:String(url)};
@@ -215,7 +222,7 @@ def check(inputs, compact, report):
     for key, body in compact.items():
         receipt = report["catalogs"][key]
         name = body["info"]["name"]
-        require(receipt["query"] == dict(packageName=name, url=REGISTRY + name + "/json"))
+        require(receipt["query"] == dict(packageName=name, url=REGISTRY + "/" + name + "/json"))
         raw = receipt["raw"]
         require(raw["releases"] == release_rows(body))
         info = body["info"]
