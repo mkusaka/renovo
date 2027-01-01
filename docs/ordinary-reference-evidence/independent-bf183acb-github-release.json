@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "45681d84aa11fba8bffaae5be9985774e1540648ee38fc69810ffbd21f6ecbd9",
+  "binary_sha256": "ccbf427e5169e371f2a650223acd2d457cd5361367d2b4cd15836071b0a96eb4",
+  "legacy_binary_sha256": "6c060d930c84f0ca84327b0fd1f857fd823857226e81abf0e4bb4ddc5cca4041",
+  "new_page_commands": 36,
+  "legacy_wire_commands": 72,
+  "synthetic_release_cases": [
+    {
+      "label": "terraform-version/stable",
+      "selected": "12.0.2",
+      "literal_sha256": "2013b258fd4defb17ad242f1c447dd734dd9e1be76761494b4a9a3b6f2797241",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "71447cba78052c70065b5915c5f86797c030bf26927300a6e00265deb4d12f13",
+        "20a63dcb934dfd5c443a44c5274d2ad4e6520a2c0ce6ab1976a4efaee067a2f7",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "71447cba78052c70065b5915c5f86797c030bf26927300a6e00265deb4d12f13",
+        "20a63dcb934dfd5c443a44c5274d2ad4e6520a2c0ce6ab1976a4efaee067a2f7",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terraform-version/source_prerelease",
+      "selected": "12.0.1",
+      "literal_sha256": "3ff126c75050b6f2b69c7ca88bd8a0e76d36646db66f52245e32be93d09273aa",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "8790dfbd8418b3e8b90bb0f71fea7ce3dc382d9be39627037a3c33d91b91501f",
+        "041b8ec2f1256d1e7b9a53a5ab847e4a69bf06462607bd46d14d25af72cf59fe",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "71447cba78052c70065b5915c5f86797c030bf26927300a6e00265deb4d12f13",
+        "20a63dcb934dfd5c443a44c5274d2ad4e6520a2c0ce6ab1976a4efaee067a2f7",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terraform-version/allow_prerelease",
+      "selected": "12.0.2",
+      "literal_sha256": "2013b258fd4defb17ad242f1c447dd734dd9e1be76761494b4a9a3b6f2797241",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "71447cba78052c70065b5915c5f86797c030bf26927300a6e00265deb4d12f13",
+        "20a63dcb934dfd5c443a44c5274d2ad4e6520a2c0ce6ab1976a4efaee067a2f7",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "71447cba78052c70065b5915c5f86797c030bf26927300a6e00265deb4d12f13",
+        "20a63dcb934dfd5c443a44c5274d2ad4e6520a2c0ce6ab1976a4efaee067a2f7",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terraform-version/young",
+      "selected": "12.0.1",
+      "literal_sha256": "3ff126c75050b6f2b69c7ca88bd8a0e76d36646db66f52245e32be93d09273aa",
+      "pending_source_versions": [
+        "12.0.2"
+      ],
+      "stdout_sha256": [
+        "8790dfbd8418b3e8b90bb0f71fea7ce3dc382d9be39627037a3c33d91b91501f",
+        "041b8ec2f1256d1e7b9a53a5ab847e4a69bf06462607bd46d14d25af72cf59fe",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.1",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "8790dfbd8418b3e8b90bb0f71fea7ce3dc382d9be39627037a3c33d91b91501f",
+        "041b8ec2f1256d1e7b9a53a5ab847e4a69bf06462607bd46d14d25af72cf59fe",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terragrunt-version/stable",
+      "selected": "12.0.2",
+      "literal_sha256": "2013b258fd4defb17ad242f1c447dd734dd9e1be76761494b4a9a3b6f2797241",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "44bce1561052a1782bcfef0e83f5396bb34184b535ba695a435a5315803a1b5b",
+        "4d4d46d7daba8ddbb3a349ee20d85b80b38fd68afbd8c291ec465f52478c591c",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "44bce1561052a1782bcfef0e83f5396bb34184b535ba695a435a5315803a1b5b",
+        "4d4d46d7daba8ddbb3a349ee20d85b80b38fd68afbd8c291ec465f52478c591c",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terragrunt-version/source_prerelease",
+      "selected": "12.0.1",
+      "literal_sha256": "3ff126c75050b6f2b69c7ca88bd8a0e76d36646db66f52245e32be93d09273aa",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "39bb966e8b315b485eb2ff48ef79ddd285a92839272109925787d4978c245333",
+        "50ed127c4bd97bc804689221026c263d80285bf65b7799c60228712ca18e9cbd",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "44bce1561052a1782bcfef0e83f5396bb34184b535ba695a435a5315803a1b5b",
+        "4d4d46d7daba8ddbb3a349ee20d85b80b38fd68afbd8c291ec465f52478c591c",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terragrunt-version/allow_prerelease",
+      "selected": "12.0.2",
+      "literal_sha256": "2013b258fd4defb17ad242f1c447dd734dd9e1be76761494b4a9a3b6f2797241",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "44bce1561052a1782bcfef0e83f5396bb34184b535ba695a435a5315803a1b5b",
+        "4d4d46d7daba8ddbb3a349ee20d85b80b38fd68afbd8c291ec465f52478c591c",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "44bce1561052a1782bcfef0e83f5396bb34184b535ba695a435a5315803a1b5b",
+        "4d4d46d7daba8ddbb3a349ee20d85b80b38fd68afbd8c291ec465f52478c591c",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "terragrunt-version/young",
+      "selected": "12.0.1",
+      "literal_sha256": "3ff126c75050b6f2b69c7ca88bd8a0e76d36646db66f52245e32be93d09273aa",
+      "pending_source_versions": [
+        "12.0.2"
+      ],
+      "stdout_sha256": [
+        "39bb966e8b315b485eb2ff48ef79ddd285a92839272109925787d4978c245333",
+        "50ed127c4bd97bc804689221026c263d80285bf65b7799c60228712ca18e9cbd",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "12.0.1",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "39bb966e8b315b485eb2ff48ef79ddd285a92839272109925787d4978c245333",
+        "50ed127c4bd97bc804689221026c263d80285bf65b7799c60228712ca18e9cbd",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "scalafmt/stable",
+      "selected": "3.8.2",
+      "literal_sha256": "4921f13cb07eab4359396fa4b2c7f10952aba01430393f3dbafbecb246b9c7f4",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "a0f1ea45702bc666e03bab79749c8f0ee7fa52ea85182d6058865d9279d270e7",
+        "01027168df4d9e3dd77e103b415f2bbb696fea0a0d018d7ba941322f7a3e01b6",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "3.8.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "a0f1ea45702bc666e03bab79749c8f0ee7fa52ea85182d6058865d9279d270e7",
+        "01027168df4d9e3dd77e103b415f2bbb696fea0a0d018d7ba941322f7a3e01b6",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "scalafmt/source_prerelease",
+      "selected": "3.8.1",
+      "literal_sha256": "57d2ab973bfc8c94144aabae8f58c0b0dcd0cbfc21244b423ea3ca0299398bb8",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "0d3c2d9ee945043144e8835964635daad5989d396a2c445746ac1898a29443d7",
+        "43cdfa66640690c1ab41b623067f9750ad33cbcf37722c4f37414ff7ef8d07f4",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "3.8.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "a0f1ea45702bc666e03bab79749c8f0ee7fa52ea85182d6058865d9279d270e7",
+        "01027168df4d9e3dd77e103b415f2bbb696fea0a0d018d7ba941322f7a3e01b6",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "scalafmt/allow_prerelease",
+      "selected": "3.8.2",
+      "literal_sha256": "4921f13cb07eab4359396fa4b2c7f10952aba01430393f3dbafbecb246b9c7f4",
+      "pending_source_versions": [],
+      "stdout_sha256": [
+        "a0f1ea45702bc666e03bab79749c8f0ee7fa52ea85182d6058865d9279d270e7",
+        "01027168df4d9e3dd77e103b415f2bbb696fea0a0d018d7ba941322f7a3e01b6",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "3.8.2",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "a0f1ea45702bc666e03bab79749c8f0ee7fa52ea85182d6058865d9279d270e7",
+        "01027168df4d9e3dd77e103b415f2bbb696fea0a0d018d7ba941322f7a3e01b6",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    },
+    {
+      "label": "scalafmt/young",
+      "selected": "3.8.1",
+      "literal_sha256": "57d2ab973bfc8c94144aabae8f58c0b0dcd0cbfc21244b423ea3ca0299398bb8",
+      "pending_source_versions": [
+        "3.8.2"
+      ],
+      "stdout_sha256": [
+        "0d3c2d9ee945043144e8835964635daad5989d396a2c445746ac1898a29443d7",
+        "43cdfa66640690c1ab41b623067f9750ad33cbcf37722c4f37414ff7ef8d07f4",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ],
+      "legacy_selected": "3.8.1",
+      "legacy_unchanged": true,
+      "legacy_stdout_sha256": [
+        "0d3c2d9ee945043144e8835964635daad5989d396a2c445746ac1898a29443d7",
+        "43cdfa66640690c1ab41b623067f9750ad33cbcf37722c4f37414ff7ef8d07f4",
+        "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+      ]
+    }
+  ],
+  "source_ready_update_differences": 0,
+  "pending_reporting_checked": false,
+  "live_registry": false,
+  "remote_stage": false
+}
