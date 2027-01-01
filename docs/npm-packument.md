@@ -118,4 +118,55 @@ python3 -B scripts/npm_packument_native.py \
   --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native verification is pending.
+## Native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-95ecc112-npm-packument.json)
+SHA-256 `3745e9b6cb7206f78cc3f2380bfcb3dee892452b78f3de8187cfd3fe4f62e531`.
+
+Both complete archives and compact observations matched all nine
+manifests. Each form used 27 ordinary commands: nine initial plans,
+seven patches, nine fresh plans and one intermediate plan/patch pair.
+The two-edit case also matched when starting after the first source
+edit. The age threshold did not admit the fractional upload early.
+No fresh plan had a ready change; three fresh pending source updates
+are recorded without claiming equivalent status presentation.
+
+The label-only inputs included the raw versions, equivalent integer
+dates and an explicit 30 minute buffer, but no latest tag or
+deprecation flags. Compared with those labels, 5 files had different
+version decisions using the supplied metadata. Old and new executables
+agreed on the same 26 label-only command pairs and two raw inventory
+pairs, including the archived prerelease and deprecated version.
+
+The earlier GitHub release, Node, setup-action and asdf comparisons
+matched in 192 pairs. Single and paired PyPI comparisons added 204
+matching pairs across both input forms. Including the worked example
+(plan, patch, fresh plan), these checks used 905 CLI invocations.
+These are functional observations, not performance measurements.
+
+* Candidate `95ecc1124756e9b6e74e334d41dd24f4dbf352c8a8e878ab25dc08dbd9c6cdb4`
+  (source tree `56e86c00b76cb857144d4b4fdc8b73a00062bbca7d84855d7d59969cbce882c3`),
+  debug CLI SHA-256 `72eea1a0a01aae17f22dc90ad8f7221a7b97e2665f05eb0231f7320a58cc5e19`,
+  gzip archive `2e7bc1e8f1c47eea0cc47c037b90f15d3ec3b12c3a94890161e6e0c6ad4df08d`.
+* Baseline `7a6367826500c585687a98fe0b8198ca34a7a8e1adfe2b203310a774bbc7bc28`
+  (source tree `cc639aaed47c98760eb516a13d445f2d507a3971bdca75f98579af9455dc3c49`),
+  optimized CLI SHA-256 `cd79667c3c5514109e17e2cb72da12d314cecfc339e71ebc155ef5b5203faad9`,
+  gzip archive `341a4d7c15c0cc439bfd92832087679aaa616b3c0c04424792c0a69e56775478`.
+* The candidate was restored byte for byte and rechecked after
+  compiler cleanup. The baseline matched its recorded build digest.
+  Native gate 2027-01-01T08:21:13Z to 2027-01-01T08:27:22Z.
+
+Stable Rust 1.101.0, mold, one build job, debug symbols and incremental
+compilation disabled. Formatting, 56 tests in ten selected suites (none
+skipped), and strict all-target Clippy passed. Two native-only checks
+exercise an explicit zero buffer and disabling a single sibling.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test npm_packument --test pypi_project --test planner_current_age \
+  --test planner_python_types --test planner_manager_age --test provider_matrix \
+  --test asdf_mixed_releases --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
