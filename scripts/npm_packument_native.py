@@ -3,7 +3,8 @@
 The reference-root option adds the complete archived bodies to the stored
 compact responses. A previous binary compares ordinary labels and raw
 inventory separately; neither encodes the observed latest-tag policy.
-Use --owners for three to six declarations, or --scoped for mixed scoped pins.
+Use --owners for wider inputs, --scoped for scoped pins or --ranges for
+simple unlocked caret and tilde requirements (including mixed exact pins).
 """
 import argparse
 from datetime import datetime
@@ -24,10 +25,14 @@ OWNER_REFERENCE = REFERENCE.with_name("npm-packument-owners.reference.json")
 OWNER_SHA = "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96"
 SCOPED_REFERENCE = REFERENCE.with_name("npm-packument-scoped.reference.json")
 SCOPED_SHA = "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3"
+RANGE_REFERENCE = REFERENCE.with_name("npm-packument-ranges.reference.json")
+RANGE_SHA = "185adb7e4b6d194b4b1cbc74d337df921600d87199e6f18e97d279e3f8bd2d8e"
 
 
-def selected_reference(owners, scoped):
-    require(not (owners and scoped))
+def selected_reference(owners, scoped, ranges=False):
+    require(sum((owners, scoped, ranges)) <= 1)
+    if ranges:
+        return RANGE_REFERENCE, RANGE_SHA
     if scoped:
         return SCOPED_REFERENCE, SCOPED_SHA
     if owners:
@@ -35,20 +40,31 @@ def selected_reference(owners, scoped):
     return REFERENCE, SOURCE_SHA
 
 
-def reference(*, owners=False, scoped=False):
-    path, digest = selected_reference(owners, scoped)
+def reference(*, owners=False, scoped=False, ranges=False):
+    path, digest = selected_reference(owners, scoped, ranges)
     raw = path.read_bytes()
     require(sha(raw) == digest)
     data = load(raw)
-    profile = matrix(owners, scoped)
+    profile = matrix(owners, scoped, ranges)
     require(data["revision"] == REVISION and data["upstream_packuments_sha256"] == profile.fixtures)
     require(not any(data[k] for k in ("live_registry", "project_code", "tool_execution", "stage")))
     require(data["package_file"] == PACKAGE_FILE)
     require(data["observed"]["requests"] == 4 * sum(profile.widths))
-    if owners or scoped:
-        require(data["schema"] == 2 and data["previous_sha256"] == SOURCE_SHA)
+    if owners or scoped or ranges:
+        require(data["schema"] == (3 if ranges else 2) and data["previous_sha256"] == SOURCE_SHA)
+        if ranges:
+            require(data["prior_catalogs"] == {
+                OWNER_REFERENCE.name: OWNER_SHA, SCOPED_REFERENCE.name: SCOPED_SHA,
+            })
+            originals = {}
+            for source in (OWNER_REFERENCE, SCOPED_REFERENCE):
+                earlier = source.read_bytes()
+                require(sha(earlier) == data["prior_catalogs"][source.name])
+                originals.update(load(earlier)["observed"]["catalogs"])
+            require(originals == data["observed"]["catalogs"])
         data["packuments"] = owner_projection(data)
-        check(data["cases"], data["packuments"], data["observed"], owners=owners, scoped=scoped)
+        check(data["cases"], data["packuments"], data["observed"],
+              owners=owners, scoped=scoped, ranges=ranges)
     return data
 
 
@@ -115,10 +131,12 @@ def cycle(binary, q, source=None):
     selected, after = plan_and_patch()
     prefixes = []
     if source is not None:
-        ready = {d["packageName"]: u["version"] for d in source["first"]
+        # The CLI emits the edited requirement. A resolved newVersion
+        # may have a different numeric floor from this newValue.
+        ready = {d["packageName"]: u["value"] for d in source["first"]
                  for u in d["updates"] if not u["pending"]}
         require(len(ready) == len(source["edits"]) and ready == selected and after == source["after"])
-        require(declarations(after) == {d["packageName"]: d["current"] for d in source["replan"]})
+        require(declarations(after) == {d["packageName"]: d["currentValue"] for d in source["replan"]})
         require(all(u["pending"] for d in source["replan"] for u in d["updates"]))
         for initial in source["edits"][:-1]:
             q["files"][PACKAGE_FILE] = initial["after"]
@@ -143,15 +161,15 @@ def inventory(binary, package):
     return dict(labels=labels, stdout_sha256=sha(process.stdout))
 
 
-def compare(binary, previous, root, *, owners=False, scoped=False):
-    data = reference(owners=owners, scoped=scoped)
+def compare(binary, previous, root, *, owners=False, scoped=False, ranges=False):
+    data = reference(owners=owners, scoped=scoped, ranges=ranges)
     compact = data["packuments"]
     if root:
-        full = bodies(root, owners=owners, scoped=scoped)
+        full = bodies(root, owners=owners, scoped=scoped, ranges=ranges)
         projected = {key: projection(body) for key, body in full.items()}
         require(projected == compact)
         # Use the original insertion order when checking raw release order.
-        check(data["cases"], projected, data["observed"], owners=owners, scoped=scoped)
+        check(data["cases"], projected, data["observed"], owners=owners, scoped=scoped, ranges=ranges)
     else:
         full = None
     inventories = {}
@@ -179,7 +197,10 @@ def compare(binary, previous, root, *, owners=False, scoped=False):
         rows.append(row)
     sizes = [len(r["result"]["selected"]) for r in rows]
     pending = [r["pending_source_versions"] for r in rows if r["pending_source_versions"]]
-    if scoped:
+    if ranges:
+        require(len(rows) == 11 and commands == 51 and sizes == [0, 1, 0, 0, 1, 6, 2, 0, 6, 1, 1])
+        require(pending == [{"typescript": "3.0.1"}] * 2)
+    elif scoped:
         require(len(rows) == 7 and commands == 22 and sizes == [1, 0, 3, 1, 0, 0, 1])
         require(pending == [{SCOPED: "0.0.35"}] * 3)
     elif owners:
@@ -190,7 +211,7 @@ def compare(binary, previous, root, *, owners=False, scoped=False):
         require(len(rows) == 9 and commands == 27)
         require(sorted(sizes) == [0, 0] + [1] * 6 + [2])
         require(pending == [{"coffeelint": "1.16.0"}] * 3)
-    _, digest = selected_reference(owners, scoped)
+    _, digest = selected_reference(owners, scoped, ranges)
     return dict(revision=REVISION, source_sha256=digest, rows=rows,
                 binary_sha256=sha(binary.read_bytes()),
                 legacy_binary_sha256=sha(previous.read_bytes()) if previous else None,
@@ -208,11 +229,12 @@ def main():
     profile = cli.add_mutually_exclusive_group()
     profile.add_argument("--owners", action="store_true", help="compare three to six direct pins")
     profile.add_argument("--scoped", action="store_true", help="compare scoped package names")
+    profile.add_argument("--ranges", action="store_true", help="compare unlocked ^ and ~")
     args = cli.parse_args()
     previous = args.legacy_binary.resolve(strict=True) if args.legacy_binary else None
     root = args.reference_root.resolve(strict=True) if args.reference_root else None
     result = compare(args.binary.resolve(strict=True), previous, root,
-                     owners=args.owners, scoped=args.scoped)
+                     owners=args.owners, scoped=args.scoped, ranges=args.ranges)
     print(json.dumps(result, indent=2))
 
 

@@ -69,7 +69,7 @@ python3 -B scripts/npm_packument_source.py \
 ## Ordinary offline plan and patch
 
 Use the optional `npm_packuments` map instead of an `npm:<name>` entry in
-the flat `releases` list. For each exact declaration supply:
+the flat `releases` list. For each declaration supply:
 
 * `observed_at` in integer UTC seconds, no later than `time.now`;
 * `query` with `packageName` and the full public package URL;
@@ -97,11 +97,13 @@ Use the same JSON with `patch <group-name>` to get the changed file.
 The produced file remains an offline proposal.
 
 This scope is one root `package.json`, a nonempty set of distinct
-exact stable pins in `dependencies` or `devDependencies`, and optional
+direct names in `dependencies` or `devDependencies`, and optional
 name, private or version fields. [Scoped package names](#scoped-package-names)
-are also supported. Every pin must be present in the supplied bodies,
-including an unchanged sibling. No other npm manager input, lockfile,
-workspace, alias, range, registry override, peer/engine handling,
+are supported. Use exact stable pins or
+[simple unlocked requirements](#unlocked-caret-and-tilde-requirements).
+Each declaration, including an unchanged sibling, must resolve to a
+release in the supplied body. No other npm manager input, lockfile,
+workspace, alias, general range, registry override, peer/engine handling,
 package-wide deprecated latest tag, source rule, current-age rule or
 per-rule versioning is inferred. The normal public and raw inventory
 interfaces retain their original contracts.
@@ -469,6 +471,36 @@ The 17 auto declarations resolved to the strategy named
 python3 -B scripts/npm_packument_source.py \
   --reference-root "$REFERENCE" --node "$NODE" \
   --ranges --verify fixtures/npm-packument-ranges.reference.json
+```
+
+For these unlocked inputs, use the same supplied bodies with an
+explicit caret or tilde followed by a full canonical stable triplet.
+The ordinary planner first resolves the highest satisfying clean
+(non-deprecated) current, falling back to deprecated releases if needed.
+A matching clean latest tag caps that choice. It then filters newer
+releases using the resolved current, not a made-up publication at the
+lower bound. The ordinary age and group policies still select changes.
+The output `current` and `next` fields are requirement strings, not
+claims that numeric lower bounds are available releases.
+
+This path supports auto and replace, including an omitted strategy.
+It does not infer a lock, bump, pin, peer widening, composite range,
+`matchCurrentVersion` policy on ranges, or pending-state UI. Age rules
+on the candidate are separate from rules on the installed release.
+
+To print the mixed seven-owner plan input and compare both bodies:
+
+```sh
+PYTHONPATH=scripts python3 -B - <<'PY' | "$RENOVO" plan
+import json
+from npm_packument_native import reference, request
+data = reference(ranges=True)
+case = next(c for c in data["cases"] if c["label"] == "mixed-age")
+print(json.dumps(request(data, case, packages=data["packuments"])))
+PY
+
+python3 -B scripts/npm_packument_native.py --ranges \
+  --reference-root "$REFERENCE" --binary "$RENOVO"
 ```
 
 Range native verification is pending.

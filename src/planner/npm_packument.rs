@@ -2,7 +2,7 @@
 //! Account for every direct declaration in a single unlocked manifest
 //! before adding any release labels or treating its dates as complete.
 use super::{
-    Age, PreparedPlan, Versioning,
+    Age, PreparedPlan, RangeStrategy, Versioning,
     operations::composite::{npm_exact_admitted, npm_rank},
 };
 use crate::{
@@ -12,12 +12,13 @@ use crate::{
     unique_json::{Unique, from_object},
     workspace::node_lock_name,
 };
+use semver::{Version, VersionReq};
 use std::collections::BTreeMap;
 
 const INVALID: &str = "unsupported npm packument snapshot";
 const MANIFEST: &str = "package.json";
 
-fn plain_pins<'a>(
+fn plain_declarations<'a>(
     files: &BTreeMap<String, String>,
     deps: &'a [Dependency],
 ) -> Option<Vec<&'a Dependency>> {
@@ -38,14 +39,14 @@ fn plain_pins<'a>(
         }
     }
     let Unique(doc) = from_object::<Unique<true>>(files.get(MANIFEST)?.as_bytes()).ok()?;
-    let mut pins = BTreeMap::new();
+    let mut declared = BTreeMap::new();
     for (field, value) in doc.as_object()? {
         match field.as_str() {
             "name" | "version" if value.is_string() => {}
             "private" if value.is_boolean() => {}
             "dependencies" | "devDependencies" => {
                 for (name, current) in value.as_object()? {
-                    if pins.insert(name.as_str(), current.as_str()?).is_some() {
+                    if declared.insert(name.as_str(), current.as_str()?).is_some() {
                         return None;
                     }
                 }
@@ -53,12 +54,12 @@ fn plain_pins<'a>(
             _ => return None,
         }
     }
-    // Admission depends on covering every physical pin exactly once,
+    // Admission depends on covering every physical declaration exactly once,
     // not on the number of distinct names in this manifest.
-    if pins.is_empty() {
+    if declared.is_empty() {
         return None;
     }
-    let mut owners = Vec::with_capacity(pins.len());
+    let mut owners = Vec::with_capacity(declared.len());
     for dep in deps {
         if dep.manager != "npm" && dep.datasource != "npm" && dep.file != MANIFEST {
             continue;
@@ -66,13 +67,45 @@ fn plain_pins<'a>(
         if dep.manager != "npm"
             || dep.datasource != "npm"
             || dep.file != MANIFEST
-            || pins.remove(dep.name.as_str()) != Some(dep.current.as_str())
+            || declared.remove(dep.name.as_str()) != Some(dep.current.as_str())
         {
             return None;
         }
         owners.push(dep);
     }
-    pins.is_empty().then_some(owners)
+    declared.is_empty().then_some(owners)
+}
+
+// A lock-free npm auto requirement resolves the same current as
+// replace. Prefer non-deprecated satisfying releases, then fall back
+// to the full range. A matching latest wins: it is present and clean
+// by catalog validation, and the source caps the range at that tag.
+fn unlocked_current<'a>(
+    declared: &str,
+    latest: &Version,
+    versions: impl Iterator<Item = (&'a str, bool)>,
+) -> Option<(Version, bool)> {
+    // Only an explicit caret or tilde plus a stable full triplet.
+    // The declared floor need not itself have been published.
+    let floor = npm_rank(declared.strip_prefix(['^', '~'])?)?;
+    if !floor.pre.is_empty() {
+        return None;
+    }
+    let requirement = VersionReq::parse(declared).ok()?;
+    if requirement.matches(latest) {
+        return Some((latest.clone(), false));
+    }
+    let mut best = None;
+    for (label, deprecated) in versions {
+        let version = npm_rank(label)?;
+        if requirement.matches(&version) {
+            let candidate = (!deprecated, version);
+            if best.as_ref().is_none_or(|previous| candidate > *previous) {
+                best = Some(candidate);
+            }
+        }
+    }
+    best.map(|(clean, version)| (version, !clean))
 }
 
 fn release_dates(
@@ -81,16 +114,30 @@ fn release_dates(
     now: u64,
 ) -> Option<BTreeMap<String, u64>> {
     let catalog = package.catalog(&dep.name, now)?;
-    let current = npm_rank(&dep.current)?;
     let latest = npm_rank(&catalog.latest)?;
-    if !current.pre.is_empty() || !latest.pre.is_empty() {
+    if !latest.pre.is_empty() {
         return None;
     }
-    let deprecated = catalog.versions.get(&dep.current)?.deprecated;
+    let (current, deprecated) = if dep.current.starts_with(['^', '~']) {
+        unlocked_current(
+            &dep.current,
+            &latest,
+            catalog
+                .versions
+                .iter()
+                .map(|(version, row)| (version.as_str(), row.deprecated)),
+        )?
+    } else {
+        let exact = npm_rank(&dep.current)?;
+        if !exact.pre.is_empty() {
+            return None;
+        }
+        (exact, catalog.versions.get(&dep.current)?.deprecated)
+    };
     let mut dates = BTreeMap::new();
     for (label, release) in catalog.versions {
         let target = npm_rank(&label)?;
-        // The exact current remains available to the planner. A release
+        // The resolved current remains available to the planner. A release
         // above the latest tag can be considered only if current is too.
         if target == current
             || npm_exact_admitted(&current, &latest, &target, deprecated, release.deprecated)
@@ -108,7 +155,7 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(), &'static str> {
-        let owners = plain_pins(&input.files, deps).ok_or(INVALID)?;
+        let owners = plain_declarations(&input.files, deps).ok_or(INVALID)?;
         if packages.len() != owners.len()
             || !matches!(self.cfg.versioning, Versioning::Semver | Versioning::Npm)
             || self.cfg.package_rules.iter().any(|rule| {
@@ -116,6 +163,21 @@ impl PreparedPlan {
             })
         {
             return Err(INVALID);
+        }
+        let ranges = owners.iter().any(|dep| dep.current.starts_with(['^', '~']));
+        let strategy = self.cfg.manager_range("npm").or(self.cfg.range_strategy);
+        if ranges {
+            let unsupported =
+                |setting| matches!(setting, Some(RangeStrategy::Bump | RangeStrategy::Pin));
+            // The ordinary rule engine sees the declared floor, not the
+            // observed current, for matchCurrentVersion. Do not conflate them.
+            if unsupported(strategy)
+                || self.cfg.package_rules.iter().any(|rule| {
+                    unsupported(rule.range_strategy) || rule.match_current_version.is_some()
+                })
+            {
+                return Err(INVALID);
+            }
         }
         let clock = input.time.as_mut().ok_or(INVALID)?;
         let mut validated = Vec::with_capacity(owners.len());
@@ -139,6 +201,11 @@ impl PreparedPlan {
                 .releases
                 .insert(key.clone(), dates.keys().cloned().collect());
             clock.published.insert(key, dates);
+        }
+        // Project selected releases back onto their npm compatibility
+        // lines. Keep the exact-only and label-only policies unchanged.
+        if ranges && strategy.is_none() {
+            self.cfg.managers.entry("npm").or_default().range_strategy = Some(RangeStrategy::Auto);
         }
         // All npm declarations are covered. Keep explicit root, manager
         // and narrower buffers, including an explicit zero.

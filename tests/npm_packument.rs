@@ -1,10 +1,12 @@
-//! Compare the actual pin decisions, exact buffers and fresh observations.
+//! Compare actual declaration decisions, exact buffers and fresh observations.
 //! The capture uses both full archives and projected selection data;
 //! the independent CLI driver also replays both through the Rust planner.
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
 
 use cli::{single, success};
+use renovo::{planner, providers, snapshot::Input};
+use semver::Version;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -60,8 +62,8 @@ fn check(q: &Value, row: &Value, remaining: &[Value]) {
         assert_eq!(update["dep"]["manager"], "npm");
         assert_eq!(update["dep"]["file"], PATH);
         assert_eq!(update["dep"]["datasource"], "npm");
-        assert_eq!(update["dep"]["current"], original["current"]);
-        assert_eq!(update["next"], row["replan"][index]["current"]);
+        assert_eq!(update["dep"]["current"], original["currentValue"]);
+        assert_eq!(update["next"], row["replan"][index]["currentValue"]);
     }
     let edit = success(&["patch", group["name"].as_str().unwrap()], q);
     assert_eq!(edit, json!({(PATH):row["after"]}));
@@ -149,6 +151,7 @@ fn wider_data() -> Value {
     projected_data(
         include_bytes!("../fixtures/npm-packument-owners.reference.json"),
         "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96",
+        2,
         96,
         6,
         2109,
@@ -159,6 +162,7 @@ fn scoped_data() -> Value {
     projected_data(
         include_bytes!("../fixtures/npm-packument-scoped.reference.json"),
         "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3",
+        2,
         48,
         3,
         163,
@@ -168,13 +172,14 @@ fn scoped_data() -> Value {
 fn projected_data(
     raw: &[u8],
     digest: &str,
+    schema: usize,
     requests: usize,
     packages_expected: usize,
     releases_expected: usize,
 ) -> Value {
     assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
     let mut data: Value = serde_json::from_slice(raw).unwrap();
-    assert_eq!(data["schema"], 2);
+    assert_eq!(data["schema"], schema);
     assert_eq!(
         data["previous_sha256"],
         format!("{:x}", Sha256::digest(SOURCE))
@@ -303,4 +308,100 @@ fn scoped_package_rule_matches_the_literal_name_without_hiding_siblings() {
     let fresh = success(&["plan"], &q);
     assert_eq!(fresh["groups"], json!([]));
     assert_eq!(fresh["warnings"], json!([]));
+}
+
+fn range_data() -> Value {
+    projected_data(
+        include_bytes!("../fixtures/npm-packument-ranges.reference.json"),
+        "185adb7e4b6d194b4b1cbc74d337df921600d87199e6f18e97d279e3f8bd2d8e",
+        3,
+        92,
+        7,
+        2126,
+    )
+}
+
+#[test]
+fn unlocked_ranges_preserve_literals_and_all_intermediate_edits() {
+    let data = range_data();
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (11, 11));
+    let mut edits = Vec::new();
+    for (case, row) in cases.iter().zip(rows) {
+        edits.push(check_cycle(&data, case, row));
+    }
+    assert_eq!(edits, [0, 1, 0, 0, 1, 6, 2, 0, 6, 1, 1]);
+}
+
+fn observed_input(q: &Value) -> Input {
+    let mut input: Input = serde_json::from_slice(&serde_json::to_vec(q).unwrap()).unwrap();
+    let (policy, _) = planner::prepare_read_only_plan(&input.config, &input.presets).unwrap();
+    let deps = providers::extract_in_snapshot(PATH, &input.files).unwrap();
+    let (_, node_edits) = policy.with_supplied_releases(&mut input, &deps).unwrap();
+    assert!(node_edits.is_none());
+    input
+}
+
+#[test]
+fn both_passes_bind_the_resolved_release_not_a_presumed_published_floor() {
+    let data = range_data();
+    let mut checked = 0;
+    for (case, row) in data["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(data["observed"]["rows"].as_array().unwrap())
+    {
+        let mut q = request(&data, case);
+        for phase in ["first", "replan"] {
+            let input = observed_input(&q);
+            let dates = &input.time.as_ref().unwrap().published;
+            for owner in row[phase].as_array().unwrap() {
+                let key = format!("npm:{}", owner["packageName"].as_str().unwrap());
+                let current = owner["current"].as_str().unwrap();
+                // The production filter retains current and strictly newer
+                // admitted releases. Compare by SemVer, not lexical order.
+                let first = input.releases[&key]
+                    .iter()
+                    .map(|label| Version::parse(label).unwrap())
+                    .min()
+                    .unwrap();
+                assert_eq!(first.to_string(), current, "{phase}: {key}");
+                assert!(dates[&key].contains_key(current));
+                if key == "npm:typescript" {
+                    assert!(!dates[&key].contains_key("3.0.0"));
+                    assert_eq!(dates[&key]["3.0.1"], 1_532_967_674);
+                }
+                checked += 1;
+            }
+            q["files"][PATH] = row["after"].clone();
+        }
+    }
+    assert_eq!(checked, 46);
+}
+
+#[test]
+fn different_raw_age_decisions_can_render_the_same_webpack_requirement() {
+    // Both original requests change ~3.7.0 to ~3.8.0. Isolate 3.8.1
+    // with a native-only policy so its later eligibility is observable.
+    let data = range_data();
+    for (label, ready) in [("same-text-before", false), ("same-text-after", true)] {
+        let mut q = scenario(&data, label);
+        let input = observed_input(&q);
+        let clock = input.time.as_ref().unwrap();
+        let dates = &clock.published["npm:webpack"];
+        assert_eq!(dates["3.8.0"], 1_508_231_778);
+        assert_eq!(dates["3.8.1"], 1_508_253_757);
+        let mut config: Value = serde_json::from_str(q["config"].as_str().unwrap()).unwrap();
+        config["allowedVersions"] = ">=3.8.1".into();
+        q["config"] = config.to_string().into();
+        if ready {
+            assert_eq!(single(&q)["jobs"][0]["updates"][0]["next"], "~3.8.0");
+        } else {
+            let plan = success(&["plan"], &q);
+            assert_eq!(plan["groups"], json!([]));
+            assert_eq!(plan["warnings"], json!([]));
+        }
+    }
 }
