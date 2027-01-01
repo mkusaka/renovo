@@ -283,6 +283,87 @@ pub(super) fn check_cpm_project_fanout(
     })
 }
 
+/// Extend only the separately sealed ordinary repository mode's committed
+/// roster: exact relevant source plus an explicit regular .md/.cs subset.
+/// Every path participates in portable alias checks; unknown files and
+/// reserved/implicit MSBuild controls stay outside this mode.
+fn repository_entry(
+    path: &str,
+    mode: &str,
+    files: &Files,
+    known: &BTreeMap<String, &str>,
+    folded: &mut String,
+    prefixes: &mut BTreeMap<String, String>,
+    count: &mut usize,
+) -> bool {
+    *count += 1;
+    if *count > 4096
+        || mode != "100644"
+        || !crate::lockfile::nuget::cpm::roster::portable(path)
+        || !eligible(path, mode, files, known, folded)
+    {
+        return false;
+    }
+    if !files.contains_key(path) && ![".md", ".cs"].iter().any(|suffix| path.ends_with(*suffix)) {
+        return false;
+    }
+    for end in path
+        .match_indices('/')
+        .map(|(end, _)| end)
+        .chain(iter::once(path.len()))
+    {
+        let prefix = &path[..end];
+        let key = prefix.to_ascii_lowercase();
+        if let Some(previous) = prefixes.get(&key) {
+            if previous != prefix {
+                return false;
+            }
+        } else {
+            if prefixes.len() >= 8192 {
+                return false;
+            }
+            prefixes.insert(key, prefix.to_owned());
+        }
+    }
+    true
+}
+
+pub(super) fn check_cpm_repository(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::repository::Proposal,
+) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    if !(3..=17).contains(&originals.len())
+        || originals.len().is_multiple_of(2)
+        || !(2..=9).contains(&changes.len())
+        || !changes.contains_key(crate::lockfile::nuget::cpm::PROPS)
+        || changes.keys().any(|path| !originals.contains_key(path))
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, actual) = super::capture(&paths)?;
+    if observed != base || &actual != originals {
+        return Err(BAD.into());
+    }
+    let known = aliases(originals)?;
+    let mut folded = String::new();
+    let mut prefixes = BTreeMap::new();
+    let mut count = 0;
+    super::check_tree(base, |path, _, mode| {
+        repository_entry(
+            path,
+            mode,
+            originals,
+            &known,
+            &mut folded,
+            &mut prefixes,
+            &mut count,
+        )
+    })
+}
+
 // The common immutable boundary is private; callers must enter through
 // one of the separate sealed leaf/graph proposal wrappers above.
 fn check_layout(
@@ -420,5 +501,81 @@ mod tests {
         }
         assert!(lock_name("lock.json.lock.json"));
         assert!(!lock_name("arbitrary.json"));
+    }
+
+    #[test]
+    fn ordinary_repository_admits_only_explicit_regular_non_target_source() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../fixtures/nuget-cpm-source/repository-sdk-10.0.405.reference.json"
+        ))
+        .unwrap();
+        let all: Files = serde_json::from_value(fixture["before"].clone()).unwrap();
+        let extras: Vec<String> =
+            serde_json::from_value(fixture["non_target_regular"].clone()).unwrap();
+        let original: Files = all
+            .iter()
+            .filter(|(path, _)| !extras.contains(path))
+            .map(|(p, v)| (p.clone(), v.clone()))
+            .collect();
+        let known = aliases(&original).unwrap();
+        let mut folded = String::new();
+        let mut prefixes = BTreeMap::new();
+        let mut count = 0;
+        for path in all.keys() {
+            assert!(repository_entry(
+                path,
+                "100644",
+                &original,
+                &known,
+                &mut folded,
+                &mut prefixes,
+                &mut count
+            ));
+        }
+        assert!(!repository_entry(
+            "readme.md",
+            "100644",
+            &original,
+            &known,
+            &mut folded,
+            &mut prefixes,
+            &mut count
+        ));
+        assert!(!repository_entry(
+            "src/core/Directory.Build.props",
+            "100644",
+            &original,
+            &known,
+            &mut folded,
+            &mut prefixes,
+            &mut count
+        ));
+        assert!(!repository_entry(
+            "src/core/Another.csproj",
+            "100644",
+            &original,
+            &known,
+            &mut folded,
+            &mut prefixes,
+            &mut count
+        ));
+        assert!(!repository_entry(
+            "notes.txt",
+            "100644",
+            &original,
+            &known,
+            &mut folded,
+            &mut prefixes,
+            &mut count
+        ));
+        assert!(!repository_entry(
+            "src/core/Core.cs",
+            "100755",
+            &original,
+            &known,
+            &mut folded,
+            &mut prefixes,
+            &mut count
+        ));
     }
 }

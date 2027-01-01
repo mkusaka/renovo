@@ -13,7 +13,7 @@ const BAD: &str = "invalid canonical NuGet central package roster transaction";
 const MAX_OWNERS: usize = 8;
 const MAX_FILES: usize = 2 * MAX_OWNERS + 1;
 
-fn portable(path: &str) -> bool {
+pub(crate) fn portable(path: &str) -> bool {
     super::super::relative(path)
         && path.split('/').count() <= 16
         && path.split('/').all(|part| {

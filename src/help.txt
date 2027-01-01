@@ -115,6 +115,7 @@ Preview and verification
   stage-check-nuget-cpm-project-graph GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-project-chain GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-project-fanout GROUP BASE TREE COMMIT
+  stage-check-nuget-cpm-repository GROUP BASE TREE COMMIT
   stage-check-nuget-lock GROUP BASE TREE COMMIT
   stage-check-nuget-graph GROUP BASE TREE COMMIT
   stage-check-pip-hashes GROUP BASE TREE COMMIT
@@ -147,6 +148,7 @@ Preview and verification
   verify-nuget-cpm-project-graph GROUP BASE_SHA
   verify-nuget-cpm-project-chain GROUP BASE_SHA
   verify-nuget-cpm-project-fanout GROUP BASE_SHA
+  verify-nuget-cpm-repository GROUP BASE_SHA
   verify-nuget-lock GROUP BASE_SHA
   verify-pip-hashes GROUP BASE_SHA
   verify-pip-hash-set GROUP BASE_SHA
@@ -216,6 +218,7 @@ Local Git writes
   branch-nuget-cpm-project-graph GROUP BASE_SHA
   branch-nuget-cpm-project-chain GROUP BASE_SHA
   branch-nuget-cpm-project-fanout GROUP BASE_SHA
+  branch-nuget-cpm-repository GROUP BASE_SHA
   branch-nuget-lock GROUP BASE_SHA
   branch-pip-hashes GROUP BASE_SHA
   branch-pip-hash-set GROUP BASE_SHA
@@ -240,6 +243,7 @@ Local Git writes
   restore-nuget-cpm-project-graph GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-project-chain GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-project-fanout GROUP BASE_SHA TREE COMMIT
+  restore-nuget-cpm-repository GROUP BASE_SHA TREE COMMIT
   restore-nuget-lock GROUP BASE_SHA TREE COMMIT
   restore-nuget-graph GROUP BASE_SHA TREE COMMIT
   restore-pip-hashes GROUP BASE_SHA TREE COMMIT
