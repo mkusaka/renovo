@@ -30,7 +30,7 @@ PUBLIC = {
 LOCK = {
     "npm": ("lockfile.md", "npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held"),
     "bun": ("bun-private-typed-verified.md", "prior graph/leaf profiles and actual fixed private-mirror paired/maintenance typed local lifecycle; general registry/remote held"),
-    "cargo": ("lockfile.md", "offline Cargo worker, selected graph checks and reviewed standalone default-caret lock-only local lifecycle"),
+    "cargo": ("cargo-transitive-candidate.md", "offline Cargo worker, selected graph checks, reviewed default-caret lock-only and finite exact direct/transitive paired local lifecycle"),
     "bundler": ("lockfile.md", "offline Bundler worker and selected leaf checks"),
     "gomod": ("go-mvs-multilevel-candidate.md", "verified Go leaf and finite one/two-indirect ordinary minimum-version selection checksum history, exact local branch and receipt-bound recovery and stage observation; broader graphs, generic stage/restore and workspace held"),
     "haskell-cabal": ("pvp-cabal-reference.md", "reviewed single Cabal range widening; project/freeze companion holds; no solver"),
