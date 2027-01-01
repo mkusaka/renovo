@@ -226,6 +226,8 @@ compare_stage scripts/nuget_cpm_shared_native_candidate.py --binary "$binary" --
 compare_stage scripts/nuget_cpm_shared_native_candidate.py --binary "$binary" --object-format sha256
 compare_stage scripts/nuget_cpm_roster_native_candidate.py --binary "$binary" --object-format sha1
 compare_stage scripts/nuget_cpm_roster_native_candidate.py --binary "$binary" --object-format sha256
+compare_stage scripts/nuget_cpm_project_graph_native_candidate.py --binary "$binary" --object-format sha1
+compare_stage scripts/nuget_cpm_project_graph_native_candidate.py --binary "$binary" --object-format sha256
 compare_stage scripts/gradle_oracle.py --root "$work" --binary "$binary" --reviewed-local
 # Optional exact independently pinned Yarn standalone/Classic runtime gate.
 # No implicit network fetch or relaxed kernel isolation: all three trusted
