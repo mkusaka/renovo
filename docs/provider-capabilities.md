@@ -121,16 +121,16 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | runtime-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
 | rust-toolchain | [reviewed finite Rust channel preview](rust-toolchain-release-reference.md); host/runtime execution and automatic publication held | rust | None recorded | Unclassified |
 | sbt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
-| scalafmt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
+| scalafmt | [offline supplied GitHub page stability/age, literal patch and replan](github-release-literals.md); exact numeric pins only | github-releases | None recorded | Unclassified |
 | setup-cfg | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | smithy | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | sveltos | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | swift | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | [read-only exact reviewed GitHub HTTPS pin pairs; range/registry/remote branch held](swift-exact-pin.md) |
 | tekton | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | terraform | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | terraform-module, terraform-provider | None recorded | [reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held](providers.md) |
-| terraform-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
+| terraform-version | [offline supplied GitHub page stability/age, literal patch and replan](github-release-literals.md); exact numeric pins only | github-releases | None recorded | Unclassified |
 | terragrunt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| terragrunt-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
+| terragrunt-version | [offline supplied GitHub page stability/age, literal patch and replan](github-release-literals.md); exact numeric pins only | github-releases | None recorded | Unclassified |
 | tflint-plugin | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases | None recorded | Unclassified |
 | travis | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | typst | [reviewed canonical literal Typst preview](typst-coerced-source.md); raw coercion and runtime held | typst | None recorded | Unclassified |
@@ -184,7 +184,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitea-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-digest | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | github-release-attachments | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| github-releases | [single-page fixture](../tests/registry_matrix.rs) | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
+| github-releases | [supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held | asdf, bazelisk, bazelversion, mise, opentofu-version, proto, scalafmt, terraform-version, terragrunt-version, tflint-plugin | None recorded |
 | github-runners | [single-page fixture](../tests/registry_matrix.rs) | github-actions | None recorded |
 | github-tags | [single-page fixture](../tests/registry_matrix.rs) | apm, bazel, buildkite, elm, github-actions, jsonnet-bundler, mint, nix, pre-commit, renovate-config, swift, terragrunt, xcodegen | None recorded |
 | gitlab-packages | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |

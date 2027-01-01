@@ -218,6 +218,8 @@ def render(root=ROOT):
             manifest = "[reviewed canonical literal Typst preview](typst-coerced-source.md); raw coercion and runtime held"
         if manager == "gomod":
             manifest = "[literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held"
+        if manager in ("scalafmt", "terraform-version", "terragrunt-version"):
+            manifest = "[offline supplied GitHub page stability/age, literal patch and replan](github-release-literals.md); exact numeric pins only"
         if manager == "nodenv":
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager == "rust-toolchain":
@@ -250,6 +252,8 @@ def render(root=ROOT):
             page = "[reviewed complete finite dated index](typst-coerced-source.md); actual transport and installation held"
         if source == "golang-version":
             page = "[reviewed finite dated Go release history](go-directive-reference.md); source transport and target runtime held"
+        if source == "github-releases":
+            page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held"
         if source == "node-version":
             page = "[supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held"
         if source == "rust-version":
