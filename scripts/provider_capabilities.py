@@ -227,7 +227,7 @@ def render(root=ROOT):
         if manager == "deno":
             manifest += "; [supplied exact Deno npm imports, archived metadata and ordinary patch/replan](npm-packument.md); runtime/lock held"
         if manager == "npm":
-            manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock](npm-packument.md)"
+            manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; independent ordinary multi-file owner-specific exact selection; [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock](npm-packument.md)"
         if manager == "asdf":
             manifest += "; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md)"
         if manager == "github-actions":
@@ -269,7 +269,7 @@ def render(root=ROOT):
         if source == "github-releases":
             page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) and [three-tool asdf input](asdf-mixed-releases.md), [all singles and pairs](asdf-release-subsets.md)"
         if source == "npm":
-            page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata](npm-packument.md); general/live/lock held"
+            page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; [independent multi-file owner-specific selection](npm-packument.md)](npm-packument.md); general/live/lock held"
         if source == "pypi":
             page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held"
         if source == "node-version":
