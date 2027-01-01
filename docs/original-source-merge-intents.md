@@ -1,6 +1,6 @@
 # Exact original ordinary source group merge intent
 
-Status: source-only implementation prepared; native compilation and independent comparison are pending.
+Status: exact source-derived fixed data, native compilation, ordinary regressions and independent intent comparison passed. Whole-original artifact and live SCM parity remain unverified.
 
 The existing ordinary complete source candidate review validates the exact
 original observation, retained member identities and Group current/target
@@ -47,3 +47,37 @@ source-auto rebase ordinary cases using the exact common-current Groups. The
 new Rust positive test uses the two actual common-current source Groups under
 both trusted policy choices. No new external or source runtime probe is
 required. This is not whole-original repository artifact or live SCM parity.
+
+## Actual ordinary native verification
+
+Fixed source data was re-derived from the independently preserved branch
+witness and compared byte-for-byte. The first fixture verification wrapper
+called the JSON helper on raw bytes; replacing that comparison with exact
+byte equality corrected the wrapper; the data and original expectations
+are unchanged.
+
+Verified exact production commit
+`dd55101f94589c1fab7d3c3b7fccc1a2b3a7f55e3afbeeaf158893fede71ba63`:
+
+- Native ordinary original integration nextest 35/35; three slow; zero skip.
+- Strict Clippy and debug build passed.
+- Independent existing/derived intent CLI comparison: 12 snapshots, 114
+  member observations (57 twice under independent trusted false/true),
+  13 requested source-mode intents, 13 disabled by trusted policy, 50
+  member opt-out. All 14 pending cases remain held.
+- Three actual stale previous Group identities under the mixed-age
+  source remain held with no fabricated merge intent.
+- Two exact existing PR **intent** cases use the retained common-current
+  member source flags instead of duplicate manual flags, and match the
+  previous explicit source-auto rebase result exactly.
+- Zero external operations; all 41 currently unrepresented source branches
+  remain explicit.
+
+The new immutable binary was preserved as deterministic gzip-only archive
+(13,788,335 bytes) SHA-256
+`b909377ad51994f7c41c3f2cb8d74637c82e44c0bfc8528e8f7910f686994030`.
+Decompressed binary SHA-256
+`7edcef17f68199b7870b2d78e7c7f8b9e15f1cb30f3df56627b59899269081ba`;
+`gzip -dc | cmp` against the independently tested binary succeeded. Only
+this run's private stopped compiler outputs were cleaned (604.0 MiB).
+Existing preserved raw binaries and source evidence were untouched.
