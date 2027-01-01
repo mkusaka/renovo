@@ -4,6 +4,7 @@ use crate::{Dependency, Group, Update, providers::package_manager};
 mod action_tags;
 mod categories;
 mod config;
+mod crate_sparse;
 mod current_age;
 pub mod digest;
 pub mod docker_order;

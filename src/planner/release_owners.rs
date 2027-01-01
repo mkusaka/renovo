@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(pages) = input.crate_sparse.take() {
+            self.bind_crate_sparse(pages, input, deps)?;
+        }
         if let Some(packages) = input.npm_packuments.take() {
             self.bind_npm_packuments(packages, input, deps)?;
         }

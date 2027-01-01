@@ -2,6 +2,8 @@
 mod buildpacks;
 mod cocoapods;
 pub mod conan_review;
+mod crate_sparse;
+pub use crate_sparse::CrateSparse;
 pub mod eks_addon_review;
 mod galaxy;
 mod github_release;
