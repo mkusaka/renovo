@@ -1,7 +1,7 @@
 # Fixed original ESLint mixed application/Node ordinary lifecycle
 
-Source-only implementation prepared; actual fixed ordinary source helper 2/2
-passed (both create/existing ready, rc0). Native gate pending.
+Implemented fixed ordinary source/native; actual fixed ordinary source helper 2/2
+passed (both create/existing ready, rc0). Independent native 4/4 passed.
 Two fixed original all-minor-patch groups: all_ready contains five ordered
 members (four npm, one nodenv); mixed_age contains three ordered members
 (two npm, one nodenv), with compare-versions and typescript absent after
@@ -25,3 +25,15 @@ all-ready group; stale old desired group must hold rather than be treated
 as current ready. Prior source app38, mixed pin, nodenv, Actions, packageManager,
 regex and legacy default wire remain unchanged, separate count. No claim of
 lock/runtime/artifact equivalence or actual source worker/remote operation.
+
+## Native verification
+
+Production 0e090b98ba93187c899ef57f4e730d07fb20ac3385ed1274d89ad5f847dc2449.
+Full ordinary original_complete_tree 46/46 passed (13 slow, no skips);
+strict all-features Clippy lib/bin/test -D warnings, debug build and independent
+native comparison 4/4 (two create, current exact group update against previous
+5-member identity, previous stale desired hold) passed.
+Immutable archive /dev/shm/renovo-c-mixed-app-node-verified.KQ6v9DE2/renovo.gz
+14,352,592 bytes, SHA256 80a9ebc5ffdf155919333882cfa1373c0c67646d417cf0fd2455d1d99df40295;
+restored SHA256 5caf4af4a21448da539be5a24009ec80e1e70c05aa3602357eba41c56d8156f1
+and byte cmp equal. Dedicated stopped compiler outputs 626.7 MiB reclaimed.
