@@ -31,3 +31,7 @@ Actual official stable targeted library tests 9/9 (615 filtered), old dedicated 
 | SHA256 | 20689d22df47c886695475a638994172a9550dc16b2764356f222e9749b36d44 | 08b8f620af03e7bc22005dea70428c8e2480c710cae231ff408e0d0926170f8d |
 
 This covers a meaningful bounded canonical path/owner ordinary lifecycle, not general MSBuild evaluation or all dependency graphs. Legacy schema1 original fixture/archive, arbitrary nested CPM, custom lock paths, multi-project per directory/solution/project references, conditions, transitive graphs, hosted/external publication and complete AC08/09 remain separate unfulfilled gates.
+
+## Further original-source distinction
+
+A closer read of the pinned original `two-one-reference-with-central-versions` shows `two/two.csproj` additionally includes `ProjectReference Include="../one/one.csproj"`, with a `type: "Project"` row `one` and dependency `Serilog: "2.10.0"` in its actual schema-1 lock. The earlier central-package source grammar remains correct but this original is also a project-reference graph, not merely two independent direct owners. Our actual synthetic single/shared/canonical direct-owner evidence explicitly does **not** cover that graph. Its exact external package bytes are also absent. Supporting ordinary acyclic project-reference graph propagation requires a separate fixed SDK source capture and native graph lifecycle; do not infer it from the independent direct owner subset.
