@@ -1,0 +1,25 @@
+{
+  "expected_scopes": 3,
+  "source_reference_cases": 3,
+  "native_cases": 3,
+  "source_only": false,
+  "external_issue_operations": 0,
+  "nonordinary_source_execution": false,
+  "bodies": [
+    {
+      "name": "eslint_common",
+      "sha256": "6c26dc4fbe00f31e7b5daefab6db29459102b1559e8c2abda5eab155ab750c55",
+      "bytes": 2258
+    },
+    {
+      "name": "pi_common",
+      "sha256": "2e8cedb6ee67ca9fe576d69bcf4be8e4bd1654bb9c91d8fc6c7ccefb58de77ec",
+      "bytes": 3478
+    },
+    {
+      "name": "eslint_historical_closed",
+      "sha256": "b08fefff9b82f371b0fc7d8164eeb97965a19d224132af4258823ed3383df882",
+      "bytes": 2495
+    }
+  ]
+}

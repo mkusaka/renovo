@@ -1,0 +1,10 @@
+{
+  "source_only": false,
+  "expected_cases": 12,
+  "source_reference_cases": 11,
+  "native_cases": 12,
+  "expected_fixture_bytes": 5632,
+  "expected_fixture_sha256": "ae5649eca9c9cb663a7fecb1ad29698466e5943b7274c42912f7c8e61fc7fd15",
+  "actual_remote_operations": 0,
+  "scoped_synthetic_ledger": true
+}
