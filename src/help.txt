@@ -113,6 +113,7 @@ Preview and verification
   stage-check-nuget-cpm-shared GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-roster GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-package-graph GROUP BASE TREE COMMIT
+  stage-check-nuget-cpm-package-topology GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-project-graph GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-project-chain GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-project-fanout GROUP BASE TREE COMMIT
@@ -147,6 +148,7 @@ Preview and verification
   verify-nuget-cpm-shared GROUP BASE_SHA
   verify-nuget-cpm-roster GROUP BASE_SHA
   verify-nuget-cpm-package-graph GROUP BASE_SHA
+  verify-nuget-cpm-package-topology GROUP BASE_SHA
   verify-nuget-cpm-project-graph GROUP BASE_SHA
   verify-nuget-cpm-project-chain GROUP BASE_SHA
   verify-nuget-cpm-project-fanout GROUP BASE_SHA
@@ -218,6 +220,7 @@ Local Git writes
   branch-nuget-cpm-shared GROUP BASE_SHA
   branch-nuget-cpm-roster GROUP BASE_SHA
   branch-nuget-cpm-package-graph GROUP BASE_SHA
+  branch-nuget-cpm-package-topology GROUP BASE_SHA
   branch-nuget-cpm-project-graph GROUP BASE_SHA
   branch-nuget-cpm-project-chain GROUP BASE_SHA
   branch-nuget-cpm-project-fanout GROUP BASE_SHA
@@ -244,6 +247,7 @@ Local Git writes
   restore-nuget-cpm-shared GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-roster GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-package-graph GROUP BASE_SHA TREE COMMIT
+  restore-nuget-cpm-package-topology GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-project-graph GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-project-chain GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-project-fanout GROUP BASE_SHA TREE COMMIT

@@ -11,26 +11,26 @@ use std::collections::{BTreeMap, BTreeSet};
 const BAD: &str = "invalid NuGet central package graph transaction";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Receipt {
-    package: String,
-    version: String,
-    content_hash: String,
-    framework: String,
+pub(super) struct Receipt {
+    pub(super) package: String,
+    pub(super) version: String,
+    pub(super) content_hash: String,
+    pub(super) framework: String,
     #[serde(deserialize_with = "unique_json::unique_map")]
-    dependencies: BTreeMap<String, String>,
+    pub(super) dependencies: BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Input {
-    revision: String,
+pub(super) struct Input {
+    pub(super) revision: String,
     #[serde(deserialize_with = "super::super::group")]
-    group: Group,
+    pub(super) group: Group,
     #[serde(deserialize_with = "super::super::files::<17, _>")]
-    files: Files,
+    pub(super) files: Files,
     #[serde(deserialize_with = "super::super::objects")]
-    trusted: Vec<Receipt>,
+    pub(super) trusted: Vec<Receipt>,
     #[serde(deserialize_with = "super::super::objects")]
-    archives: Vec<Archive>,
+    pub(super) archives: Vec<Archive>,
 }
 pub(crate) struct Proposal {
     originals: Files,
@@ -45,12 +45,9 @@ impl Proposal {
     }
 }
 
-type PackageKey = (String, String);
-type Metadata = (String, BTreeMap<String, String>);
-fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
-    checked_inner(input, name, base).map_err(|_| BAD)
-}
-fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+pub(super) type PackageKey = (String, String);
+pub(super) type Metadata = (String, BTreeMap<String, String>);
+pub(super) fn parse_request(input: &[u8], name: &str, base: &str) -> Result<Input, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -65,6 +62,15 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if req.revision != base || req.group.name != name || req.group.updates.len() != 1 {
         return Err(BAD);
     }
+    Ok(req)
+}
+pub(super) struct Reviewed {
+    pub(super) union: BTreeSet<String>,
+    pub(super) versions: BTreeMap<String, String>,
+    pub(super) owners: BTreeMap<String, (Project, Records)>,
+    pub(super) expected: BTreeMap<PackageKey, Metadata>,
+}
+pub(super) fn review_original(req: &Input) -> Result<Reviewed, &'static str> {
     let roster = super::roster::owner_paths(&req.files)?;
     let source = req.files.get(PROPS).ok_or(BAD)?;
     let update = &req.group.updates[0];
@@ -95,13 +101,11 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
         }
         owner_refs.insert(lock, refs);
     }
-    let mut versions = central(source, &union)?;
+    let versions = central(source, &union)?;
     if versions.get(&dep.name) != Some(&dep.current) {
         return Err(BAD);
     }
     let selected_key = dep.name.to_ascii_lowercase();
-    let old_key = (dep.name.clone(), dep.current.clone());
-    let new_key = (dep.name.clone(), update.next.clone());
     let mut owners = BTreeMap::<String, (Project, Records)>::new();
     let mut expected = BTreeMap::<PackageKey, Metadata>::new();
     let mut identities = BTreeMap::new();
@@ -147,6 +151,30 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
         }
         owners.insert(lock, (model, rows));
     }
+    Ok(Reviewed {
+        union,
+        versions,
+        owners,
+        expected,
+    })
+}
+fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    checked_inner(input, name, base).map_err(|_| BAD)
+}
+fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    let req = parse_request(input, name, base)?;
+    let Reviewed {
+        union,
+        mut versions,
+        owners,
+        mut expected,
+    } = review_original(&req)?;
+    let source = req.files.get(PROPS).ok_or(BAD)?;
+    let update = &req.group.updates[0];
+    let dep = &update.dep;
+    let selected_key = dep.name.to_ascii_lowercase();
+    let old_key = (dep.name.clone(), dep.current.clone());
+    let new_key = (dep.name.clone(), update.next.clone());
     let (old_hash, selected_edges) = expected.get(&old_key).ok_or(BAD)?.clone();
     if selected_edges.is_empty()
         || expected.contains_key(&new_key)

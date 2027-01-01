@@ -126,6 +126,10 @@ impl Constraint {
     }
 }
 
+pub(super) fn constraint_matches(raw: &str, version: &str) -> Result<bool, &'static str> {
+    Ok(Constraint::parse(raw)?.matches(&stable(version)?))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 pub(super) enum Kind {
     Direct,
