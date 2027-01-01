@@ -7,17 +7,20 @@ mod original_source_dashboard;
 mod presets;
 mod repository_policy;
 mod source_closed_history;
+mod source_internal_checks;
 mod source_manual_rebase;
 mod source_rebase;
 mod source_stop_updating;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
+pub use crate::planner::operations::composite::original_internal_checks::Summary as SourceInternalChecksSummary;
 pub(crate) use merge_intent::reviewed_flags;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 pub use original_source_dashboard::Review as SourceDashboardReview;
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
+pub use source_internal_checks::Review as SourceInternalChecksReview;
 pub use source_manual_rebase::Review as SourceManualRebaseReview;
 pub use source_rebase::Review as SourceAutoRebaseReview;
 pub use source_stop_updating::Review as SourceStopUpdatingReview;
@@ -63,6 +66,8 @@ struct Snapshot {
     source_utc_hour_observation: Option<SourceUtcHourObservation>,
     #[serde(default)]
     source_closed_history: Option<source_closed_history::Observation>,
+    #[serde(default)]
+    source_internal_checks: Option<source_internal_checks::Observation>,
     #[serde(default)]
     source_dashboard: Option<original_source_dashboard::Observation>,
     #[serde(default)]
@@ -155,6 +160,8 @@ pub struct Item {
     pub source_stop_updating: Option<source_stop_updating::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_closed_history: Option<source_closed_history::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_internal_checks: Option<source_internal_checks::Review>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +195,8 @@ pub struct Report {
     pub source_utc_hour_usage: Option<SourceUtcHourUsage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_dashboard: Option<original_source_dashboard::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_internal_checks_summary: Option<SourceInternalChecksSummary>,
 }
 
 pub(super) fn revision(value: &str) -> bool {
@@ -388,7 +397,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     if data.len() > 16 * 1024 * 1024 {
         return Err("invalid lifecycle state".into());
     }
-    let input: Snapshot =
+    let mut input: Snapshot =
         crate::unique_json::from_object(data).map_err(|_| "invalid lifecycle state")?;
     let policy = &input.policy;
     let mut settings = policy.settings()?;
@@ -430,6 +439,15 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     }) {
         return Err("source-auto rebase observation without trusted opt-in".into());
     }
+    let source_internal_checks = input.source_internal_checks.take().map(|observation| {
+        observation.resolve(
+            &input.base,
+            input
+                .repository_lifecycle_policy
+                .as_ref()
+                .map(repository_policy::Profile::source_config_sha256),
+        )
+    });
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
     let group_merge_intents = match (&input.group_merge_intents, &input.repository_merge_profile) {
@@ -518,6 +536,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         .map(|_| source_closed_history::fixed_presentations())
         .transpose()?;
     let mut source_history_dashboard_held = false;
+    let mut source_internal_dashboard_held = false;
     let mut dashboard = Vec::new();
     let mut items = Vec::new();
     for decision in decisions {
@@ -579,6 +598,22 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         let stop_status = source_stop_updating
             .as_ref()
             .map(source_stop_updating::Review::status);
+        let internal_checks = if input.complete
+            && matches!(
+                &decision.action,
+                Action::Create | Action::Update | Action::Unchanged
+            ) {
+            source_internal_checks
+                .as_ref()
+                .zip(desired.get(decision.group.as_str()))
+                .map(|(checked, group)| source_internal_checks::Review::review(checked, group))
+        } else {
+            None
+        };
+        let internal_status = internal_checks
+            .as_ref()
+            .map(source_internal_checks::Review::status);
+
         let mut source_auto_rebase = None;
         let mut source_manual_rebase = None;
         let source_history = if input.complete && decision.action == Action::Create {
@@ -623,6 +658,16 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 if stop_status
                     .is_some_and(|status| status != source_stop_updating::Status::NotSet) =>
             {
+                Intent::HoldChecks
+            }
+            Action::Create | Action::Update | Action::Unchanged
+                if internal_status
+                    .is_some_and(|status| status != source_internal_checks::Status::Ready) =>
+            {
+                // Source internal age checks precede ordinary operation.
+                // Full pending dashboard state is not inferred from a
+                // partial ordinary Group representation.
+                source_internal_dashboard_held = true;
                 Intent::HoldChecks
             }
             Action::Create | Action::Update if needs_approval => Intent::RequestApproval,
@@ -687,6 +732,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             source_manual_rebase,
             source_stop_updating,
             source_closed_history: source_history.map(|(_, review)| review),
+            source_internal_checks: internal_checks,
         });
     }
     if input.pr_creation_order.is_some() {
@@ -696,6 +742,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     }
     let dashboard_update = (input.complete
         && !source_history_dashboard_held
+        && !source_internal_dashboard_held
         && settings.dashboard
         && input.dashboard.as_deref() != Some(dashboard.as_slice())
         && (input.dashboard.is_some() || !dashboard.is_empty()))
@@ -715,6 +762,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         dashboard_update,
         source_utc_hour_usage,
         source_dashboard,
+        source_internal_checks_summary: source_internal_checks.map(|checked| checked.summary),
     })
 }
 

@@ -65,7 +65,7 @@ fn table() -> Result<&'static [Scope], &'static str> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Summary {
+pub struct Summary {
     pub(crate) status: &'static str,
     pub(crate) source_observation_sha256: Option<String>,
     pub(crate) source_branch_count: usize,

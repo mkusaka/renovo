@@ -19,6 +19,10 @@ pub(super) struct Profile {
 }
 
 impl Profile {
+    pub(super) fn source_config_sha256(&self) -> &str {
+        &self.config_sha256
+    }
+
     pub(super) fn matches_merge_profile(&self, merge: &super::merge_intent::Profile) -> bool {
         merge.matches_config(&self.config, &self.config_sha256)
     }

@@ -1,0 +1,80 @@
+//! Ordinary original app Group internal release-check intent based only on
+//! the existing sealed complete-tree candidate result for the same source
+//! observation. Pending facts never become authorization or artifact work.
+use crate::{
+    Group,
+    planner::operations::composite::{complete_tree_candidate, original_internal_checks},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Observation {
+    candidate_request: complete_tree_candidate::Request,
+    expected_observation_sha256: String,
+    complete: bool,
+    ordinary_unpend_request_absent: bool,
+}
+
+impl Observation {
+    pub(super) fn resolve(
+        self,
+        base: &str,
+        config_sha: Option<&str>,
+    ) -> original_internal_checks::Reviewed {
+        if !self.complete || !self.ordinary_unpend_request_absent {
+            return original_internal_checks::Reviewed::unavailable(
+                "ordinary_internal_check_scope_incomplete",
+            );
+        }
+        let Some(config_sha) = config_sha else {
+            return original_internal_checks::Reviewed::unavailable(
+                "source_candidate_scope_unavailable",
+            );
+        };
+        original_internal_checks::review(
+            self.candidate_request,
+            base,
+            config_sha,
+            &self.expected_observation_sha256,
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Status {
+    Ready,
+    Pending,
+    Unrepresented,
+    Incomplete,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Review {
+    status: Status,
+    source_observation_sha256: Option<String>,
+    source_pending: Option<bool>,
+    executable: bool,
+}
+
+impl Review {
+    pub(super) fn review(checked: &original_internal_checks::Reviewed, group: &Group) -> Self {
+        let pending = checked.pending_for(group);
+        let status = match pending {
+            Some(true) => Status::Pending,
+            Some(false) => Status::Ready,
+            None if checked.summary.status == "reviewed_finite_ordinary" => Status::Unrepresented,
+            None => Status::Incomplete,
+        };
+        Self {
+            status,
+            source_observation_sha256: checked.summary.source_observation_sha256.clone(),
+            source_pending: pending,
+            executable: false,
+        }
+    }
+    pub(super) fn status(&self) -> Status {
+        self.status
+    }
+}
