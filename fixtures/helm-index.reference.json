@@ -1,0 +1,1281 @@
+{
+  "cases": [
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "2.2.2",
+      "label": "acs-current",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "acs-engine-autoscaler",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "2.2.1",
+      "label": "acs-raw-deprecated",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.1\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "acs-engine-autoscaler",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "acs-major",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"1.0.0\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "acs-engine-autoscaler",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "packageRules": [
+          {
+            "allowedVersions": "<2.2.2",
+            "matchPackageNames": [
+              "acs-engine-autoscaler"
+            ]
+          }
+        ],
+        "separateMajorMinor": false
+      },
+      "current": "2.2.0",
+      "label": "acs-bound",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.0\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "acs-engine-autoscaler",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "0.2.8",
+      "label": "aerospike-current",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "aerospike",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "0.2.7",
+      "label": "aerospike-patch",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.7\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "aerospike",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "0.1.7",
+      "label": "aerospike-minor",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.1.7\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "aerospike",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "2 days",
+        "separateMajorMinor": false
+      },
+      "current": "0.2.6",
+      "label": "aerospike-age",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.6\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "aerospike",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "2.8.5",
+      "label": "airflow-before",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "airflow",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "2.8.5",
+      "label": "airflow-after",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "airflow",
+      "now": 1559553997
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "minimumReleaseAgeBuffer": "0 seconds",
+        "separateMajorMinor": false
+      },
+      "current": "2.8.5",
+      "label": "airflow-no-buffer",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "airflow",
+      "now": 1559553996
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "2.8.4",
+      "label": "airflow-older",
+      "manifest": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.4\"\n    repository: https://charts.helm.sh/stable\n",
+      "name": "airflow",
+      "now": 1559553996
+    }
+  ],
+  "downloaded_charts": false,
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "catalogs": {
+      "acs-engine-autoscaler": {
+        "homepage": "https://github.com/wbuchwalter/Kubernetes-acs-engine-autoscaler",
+        "releases": [
+          {
+            "newDigest": "93f924d4498d588bcdda88c7401e27c6fa0f50ff0601e78885eca13eb683c1e2",
+            "releaseTimestamp": "2019-06-02T08:56:36.116Z",
+            "version": "2.2.2"
+          },
+          {
+            "newDigest": "3232999ebabc42cd7c5475251b5cd2e0c6bf4363551cff13ebe3a78cee1dfba6",
+            "releaseTimestamp": "2018-12-11T02:55:17.969Z",
+            "version": "2.2.1"
+          },
+          {
+            "newDigest": "5904caae456eecd1fed0a5d58f4a6f46e1fe97f954c4467e49fc80f91d912a10",
+            "releaseTimestamp": "2018-11-28T23:56:19.641Z",
+            "version": "2.2.0"
+          },
+          {
+            "newDigest": "8b4e05fd9357296ba20d20ff4f163d25abd511fc0db9aee8e34b6de17a7d6bc0",
+            "releaseTimestamp": "2018-05-24T20:26:32.448Z",
+            "version": "2.1.5"
+          },
+          {
+            "newDigest": "1e86ff353b82a832c88d05bf73c6cef3dea3673c4cb93d4816aa0d2e75929e5e",
+            "releaseTimestamp": "2018-05-17T21:41:20.048Z",
+            "version": "2.1.4"
+          },
+          {
+            "newDigest": "5c016fefd8942b008abf41f282906d055f4a61f650ad125746843e62efc01bd0",
+            "releaseTimestamp": "2018-04-07T09:56:31.271Z",
+            "version": "2.1.3"
+          },
+          {
+            "newDigest": "c3d0aa9f61913913735a0904577681328ae9374ff30d2bfa0ee33348b069cb7d",
+            "releaseTimestamp": "2018-02-28T19:04:23.819Z",
+            "version": "2.1.2"
+          },
+          {
+            "newDigest": "39e66eb53c310529bd9dd19776f8ba662e063a4ebd51fc5ec9f2267e2e073e3e",
+            "releaseTimestamp": "2018-02-13T23:19:19.729Z",
+            "version": "2.1.1"
+          },
+          {
+            "newDigest": "4295248d9c9bdc0455197b584525cbaf181b88293aef2b8bd7ca82a081642d85",
+            "releaseTimestamp": "2017-11-17T16:18:51.210Z",
+            "version": "2.1.0"
+          },
+          {
+            "newDigest": "4514cdd7ae86186ab2b9b56e31753b7e2ec90d745fb550dee53a90a042a20ac4",
+            "releaseTimestamp": "2017-10-09T19:34:08.355Z",
+            "version": "2.0.0"
+          },
+          {
+            "newDigest": "d3e77659da2b22b6dcb6990ab71ee443b48ac79323473e74e6bb5667e07f14a7",
+            "releaseTimestamp": "2017-09-10T16:34:04.515Z",
+            "version": "1.0.0"
+          },
+          {
+            "newDigest": "a6505719ff0efb8c1d26f8d8de7129c6d5c05572cdbdb1cadd79f0c7e42ce4d5",
+            "releaseTimestamp": "2017-08-02T01:33:51.769Z",
+            "version": "0.1.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/wbuchwalter/Kubernetes-acs-engine-autoscaler"
+      },
+      "aerospike": {
+        "homepage": "http://aerospike.com",
+        "releases": [
+          {
+            "newDigest": "009a0d08fdbf33c1cd51732cbecb116c57a9e7d3d2b88a8038005b819bc301ca",
+            "releaseTimestamp": "2019-06-02T08:56:36.116Z",
+            "version": "0.2.8"
+          },
+          {
+            "newDigest": "1b871d5d8d3adb54d29383ffde7bbb3392bd37001d06c429b130a95cdd400321",
+            "releaseTimestamp": "2019-05-26T05:57:40.573Z",
+            "version": "0.2.7"
+          },
+          {
+            "newDigest": "be68d75430ae391f80cca6b54a22db0492709485a0d3d10db0b7900f6167b9c0",
+            "releaseTimestamp": "2019-05-21T08:56:17.921Z",
+            "version": "0.2.6"
+          },
+          {
+            "newDigest": "11a41d66bcc6b4a60efe8d36f3df51b029a516d78bcb7f1586b2754131347bd8",
+            "releaseTimestamp": "2019-05-21T05:56:32.547Z",
+            "version": "0.2.5"
+          },
+          {
+            "newDigest": "a0a1b0af91761b7175a644344dc12f141d0f5f5e1219fbd5f8458a7c9ce8b09f",
+            "releaseTimestamp": "2019-05-14T19:56:18.413Z",
+            "version": "0.2.4"
+          },
+          {
+            "newDigest": "be9abde8a99e7dee157c0df42135910c6fcf65fc4b1b26441275e1fd410a2f72",
+            "releaseTimestamp": "2019-05-06T20:56:39.728Z",
+            "version": "0.2.3"
+          },
+          {
+            "newDigest": "ca2889e7542a67d12480d950b9b8291da0a620bafb0604666e0e52d6247da74b",
+            "releaseTimestamp": "2019-03-18T09:29:12.447Z",
+            "version": "0.2.1"
+          },
+          {
+            "newDigest": "4e30c6619f40411529ff6622f155b5fd833feba2b54c8e358a5792a96765764d",
+            "releaseTimestamp": "2018-12-17T20:55:58.282Z",
+            "version": "0.2.0"
+          },
+          {
+            "newDigest": "298cdd1f148e7962ee36b9cf9accff22b15fbb587e44ddaa59c8e0374739b47e",
+            "releaseTimestamp": "2018-12-17T18:55:34.258Z",
+            "version": "0.1.7"
+          },
+          {
+            "newDigest": "0ea6a93098ddb2016f9adb6da1e6a6076f1750a9ac5222e6a4e5f0ca0c9e625e",
+            "releaseTimestamp": "2018-02-25T19:49:20.935Z",
+            "version": "0.1.6"
+          },
+          {
+            "newDigest": "9b21417f989f4beba7174ffcbeeb34e91254f7494ed39f61905b3f3b8cfae002",
+            "releaseTimestamp": "2018-01-24T15:49:08.893Z",
+            "version": "0.1.5"
+          }
+        ],
+        "sourceUrl": "https://github.com/aerospike/aerospike-server"
+      },
+      "airflow": {
+        "homepage": "https://airflow.apache.org/",
+        "releases": [
+          {
+            "newDigest": "81caa34a84678d642cc5ccf83f3583419c8f1125c701dc6f0a653e287d2291bd",
+            "releaseTimestamp": "2019-06-02T08:56:36.118Z",
+            "version": "2.8.6"
+          },
+          {
+            "newDigest": "621a1e180fafd3d9cd8faab31bfb44a4db49b7b13272c444956a6ebff50688dc",
+            "releaseTimestamp": "2019-05-30T20:27:02.601Z",
+            "version": "2.8.5"
+          },
+          {
+            "newDigest": "a27a76924fa4a9b6022d6fe5cedd4abb81eda1e4eb48c03dbeab992aac063621",
+            "releaseTimestamp": "2019-05-30T11:26:40.627Z",
+            "version": "2.8.4"
+          },
+          {
+            "newDigest": "a17762aa99ff2df65c3a7f0303ebbb414aa2d15a25986d4da80027a1c8c1227e",
+            "releaseTimestamp": "2019-05-29T15:27:10.653Z",
+            "version": "2.8.3"
+          },
+          {
+            "newDigest": "0e0e79c5ca5519b322fc6e6ab3a5ee51b64d2731655188e7c6a7b3ae8abf1f91",
+            "releaseTimestamp": "2019-05-28T21:57:26.935Z",
+            "version": "2.8.2"
+          },
+          {
+            "newDigest": "4ae6f67f883d6ef2fea9ea5605e4f4b60529a31d415f5f01e5dbccb5409f11ec",
+            "releaseTimestamp": "2019-05-14T20:56:18.316Z",
+            "version": "2.8.1"
+          },
+          {
+            "newDigest": "d879fa54b3499c32fadc9d480d917db38dd3eba6cd0ae3658c3e28771e649794",
+            "releaseTimestamp": "2019-05-10T14:26:52.105Z",
+            "version": "2.8.0"
+          },
+          {
+            "newDigest": "a6c14d15e78b00e2ebae6367ca7007ba3983b0a2155aaaba7ccc0574e960c0f1",
+            "releaseTimestamp": "2019-05-09T20:57:10.982Z",
+            "version": "2.7.1"
+          },
+          {
+            "newDigest": "83f14a99b3509d596e816caac87bf1e40d04b1f60190e8b68cc827efffba9d7f",
+            "releaseTimestamp": "2019-05-02T12:57:23.336Z",
+            "version": "2.7.0"
+          },
+          {
+            "newDigest": "dfd7e2441334ffb4e029212e6dc345e4257c3f9decbff57d505efdda06265429",
+            "releaseTimestamp": "2019-05-01T15:00:20.703Z",
+            "version": "2.6.0"
+          },
+          {
+            "newDigest": "81006dd61e3d00ff956d5d6180728ae1a8bfbe93515b8f7bd081b14d6ce94598",
+            "releaseTimestamp": "2019-04-27T13:29:23.158Z",
+            "version": "2.5.0"
+          },
+          {
+            "newDigest": "d282abf7a9e41df7f276c70113af050f0b58cc884ebd56b1e093b6f1c2b74efa",
+            "releaseTimestamp": "2019-04-26T15:27:19.503Z",
+            "version": "2.4.4"
+          },
+          {
+            "newDigest": "a0f62f05b246b38a8a579946a9edfe8d5ce5d6071522941b26bd6d0bc1656e66",
+            "releaseTimestamp": "2019-04-06T19:56:20.369Z",
+            "version": "2.4.3"
+          },
+          {
+            "newDigest": "b643867f87a00a08498bde662c065a5cd4ec394b84973fb6b4cc810b7b147745",
+            "releaseTimestamp": "2019-04-03T17:56:25.122Z",
+            "version": "2.4.2"
+          },
+          {
+            "newDigest": "f1418b67700116d206a7ff640bb6c494cc5e42775c70e1849a607d6e1f937230",
+            "releaseTimestamp": "2019-04-03T15:26:00.331Z",
+            "version": "2.4.1"
+          },
+          {
+            "newDigest": "b86009e7023596302d99301f88a5542d95dac09d981d8c835079dc6335d88cf4",
+            "releaseTimestamp": "2019-04-03T09:26:11.517Z",
+            "version": "2.4.0"
+          },
+          {
+            "newDigest": "4bc29c7b6a734f897e1a5a2fc1e8a156383ac2fbe94f555056fa011b18e39d5d",
+            "releaseTimestamp": "2019-03-30T07:56:19.591Z",
+            "version": "2.3.0"
+          },
+          {
+            "newDigest": "9c5b888726326c16d7495f91dda37d72f43a1feee891c94fab36cb0693e13db7",
+            "releaseTimestamp": "2019-03-15T13:56:12.863Z",
+            "version": "2.2.1"
+          },
+          {
+            "newDigest": "d72ad5303cea3d7d24c02345914f267e4cd5db59933957e758234dbf407337f7",
+            "releaseTimestamp": "2019-03-14T13:55:58.320Z",
+            "version": "2.2.0"
+          },
+          {
+            "newDigest": "4bc7440faf0a4c3dddaff8541840b4b9681ffc27dccb61c79de2990df70fff98",
+            "releaseTimestamp": "2019-03-14T00:55:53.375Z",
+            "version": "2.1.0"
+          },
+          {
+            "newDigest": "d41fd574e0e8ef35e6d4fbbcac1e52862f9ffd50612c0225bd40bd16196ed35d",
+            "releaseTimestamp": "2019-02-27T15:56:28.248Z",
+            "version": "2.0.2"
+          },
+          {
+            "newDigest": "d877fee104ec1354c50816b135c374deb3e72114d0ecb4f1027693c88a2c348c",
+            "releaseTimestamp": "2019-02-26T23:25:43.766Z",
+            "version": "2.0.1"
+          },
+          {
+            "newDigest": "990f1a9de1973673167be252426542b8df3a3dae529bb424f1bfaa9818c95aa3",
+            "releaseTimestamp": "2019-02-25T14:56:12.675Z",
+            "version": "2.0.0"
+          },
+          {
+            "newDigest": "be85241b1d2fb8e3167211605e6b2c53b5a458053d9f92dd13c56defa3a78da8",
+            "releaseTimestamp": "2019-02-24T20:56:29.554Z",
+            "version": "1.0.1"
+          },
+          {
+            "newDigest": "6769f802d5b1a3f8bcc2c513d7257ee8e5b2698f2b7db54669c838185e79abfe",
+            "releaseTimestamp": "2019-02-23T19:55:57.905Z",
+            "version": "1.0.0"
+          },
+          {
+            "newDigest": "57973bb800dd2112f1849766891bb11ade8b32c50f8b2bdf11c17c1aa9d5b0f1",
+            "releaseTimestamp": "2019-02-22T16:28:27.397Z",
+            "version": "0.17.4"
+          },
+          {
+            "newDigest": "24d7912e9486fce35a5fec2b7526d63ad8fd797bddc2310cff9e27f7fd70d873",
+            "releaseTimestamp": "2019-02-18T16:25:43.319Z",
+            "version": "0.17.3"
+          },
+          {
+            "newDigest": "1af7136326c6ef171ed7abf91e700d732e65243be070ea6160cb45e237c04fc2",
+            "releaseTimestamp": "2019-02-14T17:25:50.814Z",
+            "version": "0.17.2"
+          },
+          {
+            "newDigest": "684f2c0ecf7dac6d05b0665ea4ca10b4c466130ccf915fe5f31ca922a742adc9",
+            "releaseTimestamp": "2019-02-12T16:55:32.367Z",
+            "version": "0.17.1"
+          },
+          {
+            "newDigest": "f80919b409a2cc7fe1b6b6fe63985752c18f7cebcfeabeb81b0167494583fe0b",
+            "releaseTimestamp": "2019-02-12T16:26:17.092Z",
+            "version": "0.17.0"
+          },
+          {
+            "newDigest": "b830cd4e38d7165ebf8200e557cca384ab4cdd1a50832889e4370b94cb3b1378",
+            "releaseTimestamp": "2019-02-11T20:26:21.078Z",
+            "version": "0.16.0"
+          },
+          {
+            "newDigest": "8988257e504c848e50173b27b3ebfe141f8d24f1ed2950eae989f2089a7f2d93",
+            "releaseTimestamp": "2019-02-09T16:56:03.198Z",
+            "version": "0.15.0"
+          },
+          {
+            "newDigest": "4e95a74099831bf14b7ac57146b463d1ae68ccfa437ac9f83bb706888ccc50e9",
+            "releaseTimestamp": "2019-01-30T16:25:43.262Z",
+            "version": "0.14.0"
+          },
+          {
+            "newDigest": "f106d9fb7e8d3dde0084ce3b3b6090f3b2a1d527449647f8f3147f3cbc011a86",
+            "releaseTimestamp": "2019-01-25T20:56:10.906Z",
+            "version": "0.13.0"
+          },
+          {
+            "newDigest": "e6460ed59ca074feff0e7e84f87916a95f03c09ebfcc165f0e3dcf2d0aa6f9e0",
+            "releaseTimestamp": "2019-01-15T20:25:33.538Z",
+            "version": "0.12.0"
+          },
+          {
+            "newDigest": "fed02ef01f05f7b2412a374c9694a2d40be5b1515d636cd65da40b9c98c557bf",
+            "releaseTimestamp": "2019-01-07T11:55:25.852Z",
+            "version": "0.11.0"
+          },
+          {
+            "newDigest": "cd338423a09b71d9166cc1ddb688ffbbed9e4efee828b7f206851f1bc6c7bbe2",
+            "releaseTimestamp": "2019-01-03T17:26:21.383Z",
+            "version": "0.10.0"
+          },
+          {
+            "newDigest": "9bb74fce1a611c81a098722201b608e78fc4bc464aec584f847bb9f62d74cf9d",
+            "releaseTimestamp": "2018-12-21T14:25:30.471Z",
+            "version": "0.9.1"
+          },
+          {
+            "newDigest": "0d2c965f5412309df0514660e212753099c7b61e74fd04bba8520e86adf02ca0",
+            "releaseTimestamp": "2018-12-11T12:55:33.837Z",
+            "version": "0.9.0"
+          }
+        ],
+        "sourceUrl": "https://airflow.apache.org/"
+      }
+    },
+    "lookups": 24,
+    "requests": 24,
+    "rows": [
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.2.2",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "2.2.2",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        },
+        "label": "acs-current",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.2.2",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "2.2.2",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.2.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2018-12-11T02:55:17.969Z",
+          "currentValue": "2.2.1",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "93f924d4498d588bcdda88c7401e27c6fa0f50ff0601e78885eca13eb683c1e2",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-06-02T08:56:36.116Z",
+              "value": "2.2.2",
+              "version": "2.2.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "acs-raw-deprecated",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.2.2",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "2.2.2",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.2\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2017-09-10T16:34:04.515Z",
+          "currentValue": "1.0.0",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "93f924d4498d588bcdda88c7401e27c6fa0f50ff0601e78885eca13eb683c1e2",
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-06-02T08:56:36.116Z",
+              "value": "2.2.2",
+              "version": "2.2.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "acs-major",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.2.2",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "2.2.2",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: acs-engine-autoscaler\n    version: \"2.2.1\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": "<2.2.2",
+          "configuredStrategy": "auto",
+          "current": "2.2.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2018-11-28T23:56:19.641Z",
+          "currentValue": "2.2.0",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "3232999ebabc42cd7c5475251b5cd2e0c6bf4363551cff13ebe3a78cee1dfba6",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2018-12-11T02:55:17.969Z",
+              "value": "2.2.1",
+              "version": "2.2.1",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "acs-bound",
+        "replan": {
+          "allowedVersions": "<2.2.2",
+          "configuredStrategy": "auto",
+          "current": "2.2.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2018-12-11T02:55:17.969Z",
+          "currentValue": "2.2.1",
+          "datasource": "helm",
+          "depName": "acs-engine-autoscaler",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "acs-engine-autoscaler",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.8",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "0.2.8",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        },
+        "label": "aerospike-current",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.8",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "0.2.8",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.7",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-26T05:57:40.573Z",
+          "currentValue": "0.2.7",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "009a0d08fdbf33c1cd51732cbecb116c57a9e7d3d2b88a8038005b819bc301ca",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-06-02T08:56:36.116Z",
+              "value": "0.2.8",
+              "version": "0.2.8",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "aerospike-patch",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.8",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "0.2.8",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.8\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.1.7",
+          "currentSatisfies": true,
+          "currentTimestamp": "2018-12-17T18:55:34.258Z",
+          "currentValue": "0.1.7",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "009a0d08fdbf33c1cd51732cbecb116c57a9e7d3d2b88a8038005b819bc301ca",
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-06-02T08:56:36.116Z",
+              "value": "0.2.8",
+              "version": "0.2.8",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "aerospike-minor",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.8",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.116Z",
+          "currentValue": "0.2.8",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: aerospike\n    version: \"0.2.7\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.6",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-21T08:56:17.921Z",
+          "currentValue": "0.2.6",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 174600000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "2 days",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "1b871d5d8d3adb54d29383ffde7bbb3392bd37001d06c429b130a95cdd400321",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-05-26T05:57:40.573Z",
+              "value": "0.2.7",
+              "version": "0.2.7",
+              "waiting": [
+                "0.2.8"
+              ]
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "aerospike-age",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "0.2.7",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-26T05:57:40.573Z",
+          "currentValue": "0.2.7",
+          "datasource": "helm",
+          "depName": "aerospike",
+          "effectiveAgeMs": 174600000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "2 days",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "aerospike",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "009a0d08fdbf33c1cd51732cbecb116c57a9e7d3d2b88a8038005b819bc301ca",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-06-02T08:56:36.116Z",
+              "value": "0.2.8",
+              "version": "0.2.8",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.5",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-30T20:27:02.601Z",
+          "currentValue": "2.8.5",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "81caa34a84678d642cc5ccf83f3583419c8f1125c701dc6f0a653e287d2291bd",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-06-02T08:56:36.118Z",
+              "value": "2.8.6",
+              "version": "2.8.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "airflow-before",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.5",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-30T20:27:02.601Z",
+          "currentValue": "2.8.5",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "81caa34a84678d642cc5ccf83f3583419c8f1125c701dc6f0a653e287d2291bd",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-06-02T08:56:36.118Z",
+              "value": "2.8.6",
+              "version": "2.8.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.5",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-30T20:27:02.601Z",
+          "currentValue": "2.8.5",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "81caa34a84678d642cc5ccf83f3583419c8f1125c701dc6f0a653e287d2291bd",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-06-02T08:56:36.118Z",
+              "value": "2.8.6",
+              "version": "2.8.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "airflow-after",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.6",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.118Z",
+          "currentValue": "2.8.6",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.6\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.5",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-30T20:27:02.601Z",
+          "currentValue": "2.8.5",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "81caa34a84678d642cc5ccf83f3583419c8f1125c701dc6f0a653e287d2291bd",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-06-02T08:56:36.118Z",
+              "value": "2.8.6",
+              "version": "2.8.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "airflow-no-buffer",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.6",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-06-02T08:56:36.118Z",
+          "currentValue": "2.8.6",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "helm"
+        }
+      },
+      {
+        "after": "apiVersion: v2\nname: demo\nversion: 0.8.0\ndependencies:\n  - name: airflow\n    version: \"2.8.5\"\n    repository: https://charts.helm.sh/stable\n",
+        "first": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.4",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-30T11:26:40.627Z",
+          "currentValue": "2.8.4",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "621a1e180fafd3d9cd8faab31bfb44a4db49b7b13272c444956a6ebff50688dc",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-05-30T20:27:02.601Z",
+              "value": "2.8.5",
+              "version": "2.8.5",
+              "waiting": [
+                "2.8.6"
+              ]
+            }
+          ],
+          "versioning": "helm"
+        },
+        "label": "airflow-older",
+        "replan": {
+          "allowedVersions": null,
+          "configuredStrategy": "auto",
+          "current": "2.8.5",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-05-30T20:27:02.601Z",
+          "currentValue": "2.8.5",
+          "datasource": "helm",
+          "depName": "airflow",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "helmv3",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageName": "airflow",
+          "registryUrls": [
+            "https://charts.helm.sh/stable"
+          ],
+          "rootVersion": "0.8.0",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": "81caa34a84678d642cc5ccf83f3583419c8f1125c701dc6f0a653e287d2291bd",
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-06-02T08:56:36.118Z",
+              "value": "2.8.6",
+              "version": "2.8.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "helm"
+        }
+      }
+    ]
+  },
+  "package_file": "Chart.yaml",
+  "project_code": false,
+  "registry": "https://charts.helm.sh/stable",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "tool_execution": false,
+  "upstream_index_sha256": "170219d3ad0bb12e7b7a4a95a00184cfab9b825dbc03f5fe53aa2676727995d4"
+}

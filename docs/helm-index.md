@@ -2,7 +2,7 @@
 
 ## Fixed source comparison
 
-Status: prepared, not measured. No native selection result yet.
+Status: the fixed upstream behavior is recorded below.
 
 The existing [Helm inventory](../scripts/helm_oracle.py) compares labels.
 [This comparison](../scripts/helm_index_source.py) instead asks Renovate
@@ -40,3 +40,47 @@ python3 -B scripts/helm_index_source.py --reference-root "$REF" \
 No live repository request, URL traversal, chart download, digest pin,
 Helm tool invocation, project code, lock file, artifact worker, public
 planner, staging or publishing is part of this comparison.
+
+## Measured source behavior
+
+[Captured source rows](../fixtures/helm-index.reference.json), SHA-256
+`c705e626c31cc274a88f0b4d74ef427e54cd13ccd7838c7d83996f46044082da`, use
+Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114` and Node 24.22.3.
+The 2027-01-01 19:11:02–19:11:12 UTC run made 24 in-memory index
+reads and 24 manager lookups. The normalized release lists match all
+62 selected versions in archive order, including dates truncated to
+milliseconds, and preserve the supplied digests as metadata.
+
+| Chart | Initial results | Fresh lookup |
+|---|---|---|
+| acs-engine-autoscaler | 2.2.2 unchanged; 2.2.1 and 1.0.0 advance to 2.2.2; the `<2.2.2` rule takes 2.2.0 to 2.2.1 | No ready or pending update |
+| aerospike | 0.2.8 unchanged; 0.2.7 and 0.1.7 advance to 0.2.8; with two days, 0.2.6 takes 0.2.7 | Only the delayed case has 0.2.8 pending |
+| airflow | 2.8.5 waits for 2.8.6 at UTC second 1559553996, advances one second later or with zero buffer; 2.8.4 takes 2.8.5 at the earlier instant | 2.8.6 still pending in the two earlier buffered cases |
+
+Nine literal edits, two already current and one pending-only input.
+Two edits passed over a newer pending version. There are zero further
+ready updates, not zero outstanding releases: three remain pending after
+the fresh scan. The raw `deprecated: true` on 2.2.2 did not translate to
+a deprecation flag in the Helm schema. The 2.8.6 release timestamp
+`2019-06-02T08:56:36.118Z` explains why one whole second changes the
+outcome at the 88,200-second threshold.
+
+The first run (19:09:08–19:09:16 UTC) stopped in the Python comparison,
+after all source observations, because it assumed digest metadata would
+be absent. The original lookup actually retains each candidate's
+`newDigest`: all 13 first and fresh candidates match the selected version's
+index value, none is lock-only, and no digest is written to the manifest.
+Only that Python assertion changed. The unchanged Node probe and inputs
+produced identical observations in both runs (compact, sorted-key JSON
+SHA-256 `8276a4f3430aba90144c52467a825c371b00d38fde12ffb71c0f40946ea0af3c`).
+That does not establish digest pinning, integrity of an archive, or any
+artifact update.
+
+Recheck the source receipt without replacing the fixture:
+
+```sh
+python3 -B scripts/helm_index_source.py --reference-root "$REF" \
+  --node "$NODE" --verify fixtures/helm-index.reference.json
+```
+
+Native verification is pending.
