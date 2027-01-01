@@ -1,8 +1,8 @@
 # Original ordinary dependency dashboard lifecycle
 
-Status: fixed source metadata capture prepared, source-only immutable
-fixture preflight passed. Actual dashboard metadata capture and independent
-ordinary native rendering remain pending.
+Status: actual fixed ordinary source metadata complete; native finite
+ordinary body rendering and independent three-roster source comparison
+prepared. Both body comparison and native gate remain pending.
 
 The original source revision is
 `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. Existing native lifecycle dashboard
@@ -68,3 +68,39 @@ witnesses, common 50 inventory, fixed dashboard/package-files/source/spec
 hashes and earlier closed-ignored ordinary fixture exactly checked. Source
 metadata capture is pending allocated runtime; no external/project/security
 operations.
+
+## Actual ordinary source metadata
+
+Verified actual fixed source captures for both common-current original
+repositories and the separate historical ESLint scenario passed. Common
+ESLint: 3 branches, 20 occurrences (19 listed), source detected dependencies
+1263 UTF-8 bytes. Common Pi: 4 branches, 30 occurrences (22 listed), 1975
+bytes. Historical ESLint separately: 4 branches, 20 occurrences (19 listed),
+1287 bytes. Actual source metadata SHA-256
+`14749012d409b75ac580a1428b2600a7fdd5a38998bbd7980a1fc583093a35fb`.
+All three actual ordinary config scopes enable the dashboard, single base
+main, ungrouped categories, no footer and the same literal default header;
+ordinary warning and abandonment text is empty. Pi's actual replacement
+metadata contributes the ordinary Deprecations / Replacements section.
+The resolved optional nonordinary summary is `none` in all three;
+that code path was not executed or compared.
+
+The runtime-adjacent native input-only metadata
+`a55088e462cf9743344ac4406781d2704ba3a826ec8bc67ecb896825cf220847`
+explicitly strips measured rendered results. Native independently renders
+ordinary detected dependencies, replacement rows and complete branch
+categories. Optional native lifecycle `source_dashboard` is read-only;
+existing dashboard update/empty/hold and legacy omitted output shapes remain
+unchanged. For a historical closed category the previously verified native
+closed history decision and matched number are required. Complete branch
+telemetry is a scoped synthetic ordinary ledger, never actual source/live
+provider state. The ordinary body may be complete in that bounded fixture
+while the full live dashboard remains explicitly false.
+
+The independent source comparator prepared three complete-roster ordinary
+cases using only exact SHA-checked pure source formatting helper definitions
+and their ordinary category/replacement call text. It does not import or
+call the issue worker, provider, project runtime, or nonordinary source
+section. It combines only the previously independently measured ordinary
+detected dependency display and exact literal header. Actual pure source
+body result and native comparison remain pending allocated runtime.
