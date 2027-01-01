@@ -360,4 +360,57 @@ python3 -B scripts/npm_packument_native.py --scoped \
   --reference-root "$REFERENCE" --binary "$RENOVO"
 ```
 
-Scoped native verification is pending.
+### Scoped native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-6a96f32a-npm-scoped.json)
+SHA-256 `4d5f132e96f9d58bde24acc9c242f19d1d8f00c6ef8287d8a2df24667da4501a`.
+
+With complete archives and again with only the selection fields,
+the CLI matched all 7 manifests: 12 declarations and 6 edits.
+The source retained 3 age holds. Neither side proposed another
+ready change on a fresh scan. Each form used 22 commands:
+seven initial plans, four patches, seven fresh
+plans and two intermediate plan/patch pairs. Each partial edit left
+precisely the remaining owners and converged to the same final bytes.
+The largest initial full-body input used 308,392 bytes. These observations
+cover version selection and file contents, not pending UI parity.
+
+The old label-only decisions differed from the supplied observations
+in 2 of the seven manifests. In both cases the flat labels picked
+`q` 2.0.3. The observed `latest` tag instead capped `q` at 1.4.1:
+one declaration advanced to it and one stayed there. Both binaries
+agreed on all 19 label-only command pairs and three inventory pairs.
+Both previous unscoped observations still matched: 82 pairs across
+the narrow manifests and 93 across the wider ones, including old
+labels and inventory. The GitHub release, Node, setup-action, asdf
+and PyPI controls matched in 396 more pairs, for 593 matching pairs
+in total. Including the three commands from the worked
+example, these checks used 1,233 CLI invocations. They do not measure speed.
+
+* Candidate `6a96f32a627aa6a03a563012e650648663fdf7192158b4ae9f917ec51469244b`
+  (source tree `d37dde0f694179b9b5270bc849e9b60060aaf477bf2153a344acebae03e5939d`),
+  debug CLI SHA-256 `f15f9fa5dceac0f832d38acd64827755ada80f44f5cb4f9ab5aa59665c5b885e`,
+  gzip archive `a3c189b7eebb690b53ebd73b8f951548cd3c2e9e83336d6eb1f5cadd2cdbedf3`.
+* Baseline `eae4d2e68c10d8e55784d986e71e34b041364944adebd47abe318190204b7c36`
+  (source tree `44370c668dfc920af36a6b4c08b36cdb003be5fea99b745b3144b32267c887c5`),
+  optimized CLI SHA-256 `f9ea13130965a5785260e1c245addaa511973caa47d82a052adf7be89ba085da`,
+  gzip archive `2e8d582cd0069c9de6da5edde1e4fb0d681be924a2f6eb6383c94dadb70f0827`.
+* The candidate was restored byte for byte and rechecked after
+  compiler cleanup. The baseline matched its recorded build digest.
+  Native gate 2027-01-01T10:16:59Z to 2027-01-01T10:24:53Z.
+
+Stable Rust 1.101.0, mold, one build job, debug symbols and incremental
+compilation disabled. Formatting, 60 tests in ten selected suites (none
+skipped), and strict all-target Clippy passed. A native-only check also
+disabled the scoped name with a package rule while leaving q and
+coffeelint eligible. The scope remained unchanged in that proposal.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test npm_packument --test pypi_project --test planner_current_age \
+  --test planner_python_types --test planner_manager_age --test provider_matrix \
+  --test asdf_mixed_releases --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
