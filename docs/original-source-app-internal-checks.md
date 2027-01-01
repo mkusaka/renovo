@@ -1,10 +1,9 @@
 # Generalized original ordinary npm application internal checks
 
-Status: source-only generalized typed lifecycle connection prepared;
-fixed source table and previous seven-pair hashes verified. Actual
-38-group fixed ordinary source conditional, native independent complete
-source scopes/membership transitions and ordinary regression/Clippy
-pending assigned runtime.
+Status: generalized typed lifecycle connection independently verified
+against all 38 ordinary source Group conditionals, complete native source
+rosters/membership transitions, the old seven-pair controls, ordinary
+regressions, and strict Clippy.
 
 This extends the previously verified
 [seven-pair ordinary internal-check intent](original-source-internal-checks.md)
@@ -63,3 +62,29 @@ current pending flags, plus two paired ordinary membership-update
 snapshots and two ordinary stale-source identity hold snapshots.
 No actual source worker, artifact/runtime, registry, PR/SCM, publication,
 or external operation.
+
+## Actual verification
+
+The fixed ordinary source conditional matched 38/38 source Group states
+on first execution. Independent native complete-roster run verified six
+creation snapshots: 31 ready ordinary groups preserving prior quota and
+approval decisions, 7 pending held groups, all 79 source branch records in
+fixed order, all 57 represented members, and 41 explicit unrepresented
+source boundaries. Two further existing-branch snapshots produced all
+three exact source pruned/current target membership update intentions;
+two previous-source-only snapshots held all three stale Group identities.
+The previous seven-pair native comparison was also executed separately:
+8 snapshots, 9 ready creation rows (including the two newly admitted
+exact app Groups), 7 pending rows, 4 existing ready and 4 existing
+pending. Previously accepted seven exact Group operations were maintained.
+
+Exact verified production source
+`de5c7e3d41bf94914770d0c31ff526055c5445253ec39702fa508e675f3eca61`;
+fresh target build and ordinary
+`cargo +ohm nextest run --locked --all-features --test original_complete_tree`
+33/33 passed, zero skips (10 slow with shared machine load; no performance
+claim). Strict lib/bin/ordinary integration Clippy and same exact CLI build
+passed. Saved verified immutable native CLI SHA-256
+`a8761a6cf10661e8f046908d42360eb3c994980f11abea9233fa5882e84bb628`.
+No actual source branch worker, package artifact/runtime, real registry,
+PR/SCM/publication or external operation occurred.
