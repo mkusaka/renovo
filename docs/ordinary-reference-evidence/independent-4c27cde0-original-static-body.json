@@ -1,0 +1,42 @@
+[
+  {
+    "project": "eslint-plugin-with-tsc-error",
+    "exact_source_branches": 3,
+    "source_members": 13,
+    "presentation_branches_checked": 3,
+    "full_pr_body_checked": false,
+    "static_bodies_checked": 6,
+    "dynamic_enrichment_checked": false,
+    "actual_local_components": 2,
+    "explicit_unverified_holds": 1,
+    "maintenance_source_proposals": 1,
+    "maintenance_lock_owner_count": 1,
+    "actual_refs": 3,
+    "dashboard_unchanged": true,
+    "head_index_unchanged": true,
+    "actual_registry_verified": false,
+    "common_live_source_plan": false,
+    "artifact_complete": false,
+    "remote_stage": false
+  },
+  {
+    "project": "pi-speed-mode",
+    "exact_source_branches": 4,
+    "source_members": 7,
+    "presentation_branches_checked": 4,
+    "full_pr_body_checked": false,
+    "static_bodies_checked": 8,
+    "dynamic_enrichment_checked": false,
+    "actual_local_components": 1,
+    "explicit_unverified_holds": 3,
+    "maintenance_source_proposals": 2,
+    "maintenance_lock_owner_count": 1,
+    "actual_refs": 2,
+    "dashboard_unchanged": true,
+    "head_index_unchanged": true,
+    "actual_registry_verified": false,
+    "common_live_source_plan": false,
+    "artifact_complete": false,
+    "remote_stage": false
+  }
+]

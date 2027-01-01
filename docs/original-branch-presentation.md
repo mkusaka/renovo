@@ -133,3 +133,7 @@ live target selection or final PR text after template assembly, release
 notes, platform formatting and size limits. No branch action or PR write
 is requested by the presentation field. AC-05 and AC-11 still require their
 separate artifact, lifecycle and publication evidence.
+
+For the separate opt-in fixed-template comparison, see
+[static local and GitHub PR bodies](original-branch-static-body.md).
+That comparison does not include dynamic enrichment or publication.
