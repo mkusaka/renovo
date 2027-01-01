@@ -11,6 +11,8 @@ from original_complete_tree_candidates_native_oracle import fixture
 from original_source_auto_rebase_oracle import evaluate
 from original_source_internal_checks_oracle import app_table, fixtures
 
+SOURCE_SHA="5ada668dbe044bd4c5283fa24664b6d01173b09eacb9c81408129b302de25d06"
+
 
 def native(binary,original,source):
     previous=fixture('dashboard-advanced.reference.json',ADVANCED_SHA);app=app_table()
@@ -36,6 +38,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('reference-root','source-reference','binary'):p.add_argument('--'+name,type=Path,required=True)
     a=p.parse_args();original,_,_=fixtures(a.reference_root)
-    print(json.dumps(dict(native=native(a.binary.resolve(),original,json.loads(a.source_reference.read_bytes())),external_issue_operations=0),indent=2))
+    raw=a.source_reference.read_bytes();equal(hashlib.sha256(raw).hexdigest(),SOURCE_SHA)
+    print(json.dumps(dict(native=native(a.binary.resolve(),original,json.loads(raw)),external_issue_operations=0),indent=2))
 
 if __name__=='__main__':main()

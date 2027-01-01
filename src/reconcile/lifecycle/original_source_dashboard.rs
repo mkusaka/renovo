@@ -112,7 +112,7 @@ fn advanced_previous_matches(point: &Point, previous: &[BranchResult]) -> bool {
                 entry.project == point.project
                     && entry.scenario == point.scenario
                     && entry.source_observation_sha256 == point.source_observation_sha256
-                    && entry.branches == previous
+                    && entry.branches.as_slice() == previous
             })
             .count()
             == 1

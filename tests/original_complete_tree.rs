@@ -2724,3 +2724,104 @@ fn frozen_original_pi_advanced_dashboard_body_and_ordinary_result_consistency() 
     assert_eq!(report["source_dashboard"]["ordinary_body"], Value::Null);
     assert_eq!(report["dashboard_update"], Value::Null);
 }
+
+#[test]
+fn frozen_original_pi_advanced_dashboard_refresh_drops_old_quota_marker_when_pr_exists() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let point = array(&scope["scenarios"])
+        .iter()
+        .find(|p| p["scenario"] == "all_ready")
+        .unwrap();
+    let groups: Vec<_> = array(&point["groups"])
+        .iter()
+        .map(|g| g["group"].clone())
+        .collect();
+    let pin = groups
+        .iter()
+        .find(|g| g["name"] == "renovate/pin-dependencies")
+        .unwrap();
+    let newly_open = "renovate/npm-non-major-development-dependencies";
+    let new_group = groups.iter().find(|g| g["name"] == newly_open).unwrap();
+    let old: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let head = &old["heads"][PI];
+    let base = &scope["local_base"];
+    let mut req = app_internal_snapshot(
+        PI,
+        scope,
+        point,
+        &groups,
+        json!([{"number":200,"group":pin,"head":head,"bot_owned":true,"manually_edited":false}]),
+    );
+    req.as_object_mut().unwrap().remove("pr_creation_order");
+    req["created_last_hour"] = json!(2);
+    let closed = "renovate/earendil-works-pi-coding-agent-2.x";
+    let branches: Vec<_> = array(&point["source_roster_order"])
+        .iter()
+        .map(|branch| {
+            let (result, number) = if branch == closed {
+                ("already-existed", Some(1001))
+            } else if branch == "renovate/pin-dependencies" {
+                ("done", Some(200))
+            } else if groups.iter().any(|g| g["name"] == *branch) {
+                ("pr-limit-reached", None)
+            } else {
+                ("not-scheduled", None)
+            };
+            json!({"source_branch":branch,"result":result,"pr_number":number,"blocked_by":null})
+        })
+        .collect();
+    req["source_closed_history"] = json!({"base":base,"target_branch":"main","source_observation_sha256":point["observation_sha256"],
+        "source_presentation_sha256":"11419196a8afd5d358a826b95f5c6e450f38fbd3d025203db92ecd6b4301e8dd","complete":true,
+        "closed":[{"number":1001,"branch":closed,"pr_title":"Update dependency @earendil-works/pi-coding-agent to v2","target_branch":"main","state":"closed","readback":"closed","readback_number":1001}]});
+    req["source_dashboard"] = json!({"project":PI,"scenario":"all_ready","base":base,"source_observation_sha256":point["observation_sha256"],
+        "complete":true,"ordinary_repo_problems_absent":true,"ordinary_config_migration_absent":true,"branches":branches});
+    let before =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    let previous = text(&before["source_dashboard"]["ordinary_body"]);
+    assert_eq!(
+        sha(previous.as_bytes()),
+        "76ae4a39f5c6a0732151b6755b106cb00d336e8c7532b1983a3c17da6a4d60e7"
+    );
+    let mark = |body: &str, comment: &str| {
+        let old = format!(" - [ ] <!-- {comment} -->");
+        assert_eq!(body.matches(old.as_str()).count(), 1);
+        body.replacen(old.as_str(), &format!(" - [x] <!-- {comment} -->"), 1)
+    };
+    let cached = mark(previous, &format!("recreate-branch={closed}"));
+    let fresh = mark(&cached, &format!("unlimit-branch={newly_open}"));
+    req["open"].as_array_mut().unwrap().push(json!({"number":800,"group":new_group,"head":head,"bot_owned":true,"manually_edited":false}));
+    let row = req["source_dashboard"]["branches"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["source_branch"] == newly_open)
+        .unwrap();
+    row["result"] = json!("done");
+    row["pr_number"] = json!(800);
+    req["source_dashboard"]["refresh"] = json!({"previous_branches":branches,"readback":{"complete":true,
+        "cached":{"issue_number":42,"body":cached,"body_sha256":sha(cached.as_bytes())},
+        "fresh":{"issue_number":42,"body":fresh,"body_sha256":sha(fresh.as_bytes())}}});
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    let dashboard = &report["source_dashboard"];
+    assert_eq!(dashboard["status"], "ready_finite_ordinary");
+    let current = text(&dashboard["ordinary_body"]);
+    assert_eq!(
+        sha(current.as_bytes()),
+        "dc59c77b5177aea797ca1724f79ba553cdcd2e5b4abef78c98b9ab739898443f"
+    );
+    assert_eq!(
+        dashboard["refresh"],
+        json!({"status":"would_update","issue_number":42,"would_update":true,"proposed_ordinary_body":current,
+        "checked_branches":[{"source_branch":newly_open,"action":"unlimit","carried":false}],"actual_issue_operation":false,"operation_authorized":false})
+    );
+    assert_eq!(dashboard["full_live_dashboard_complete"], false);
+    assert_eq!(report["dashboard_update"], Value::Null);
+}

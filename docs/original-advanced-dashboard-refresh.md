@@ -1,6 +1,6 @@
 # Ordinary advanced dashboard checked state refresh
 
-Status: source and native comparison drafts prepared, actual pending.
+Status: all twelve fixed source refresh comparisons and four changed source bodies passed first run. Native verification is prepared and pending.
 
 The previous advanced dashboard change intentionally renders only the
 current ordinary source body, and holds cached/fresh refresh. The earlier
@@ -37,3 +37,25 @@ The unknown 36 advanced branch rows and 41 across all original scenarios
 remain explicit synthetic display-only results. No real prior/actual branch
 worker, issue read/write, PR or operation authorization is represented, and
 full live dashboard remains false.
+
+## Actual fixed source evidence
+
+The pinned pure ordinary source body helper rendered four changed-current
+synthetic ledgers, and the pinned ordinary refresh parser/carry loop passed
+all twelve first-run source comparisons. The exact source reference SHA-256
+is `5ada668dbe044bd4c5283fa24664b6d01173b09eacb9c81408129b302de25d06`.
+Source cached/fresh same issue and ordinary body bytes are preserved. Four
+no-ops, eight ordinary would-update results, six carried markers and two
+newly selected old rate-limit markers that no longer exist in the current
+synthetic Pi body (not carried) match source. Zero external issue operations
+and operation authorization false.
+
+The native independent comparator uses the same measured source rows and
+compares all optional refresh fields, exact current ordinary body bytes,
+and previous response without the optional refresh. The new frozen Pi
+ordinary case uses source previous body SHA `76ae4a39...` and changed
+current body SHA-256
+`dc59c77b5177aea797ca1724f79ba553cdcd2e5b4abef78c98b9ab739898443f`,
+with the source-observed unlimit marker not carried when the ordinary
+current synthetic ledger contains the known existing PR. No native actual
+is claimed at this checkpoint.
