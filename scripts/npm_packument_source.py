@@ -1,18 +1,20 @@
 """Pinned ordinary npm package metadata, selection, local edit and fresh scan.
 
-The two (or, with --owners, six) bodies are historical archives. The
+The ordinary, wider and scoped bodies are historical archives. The
 package.json files, clock and HTTP cache-control header are controlled.
 The worker executes only the pinned source modules, not a package manager,
 repository code, lock worker or network transport.
 """
 import argparse
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime
 import json
 import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 from compare import REVISION, load, require
 from github_release_literal_source import NODE_SHA, sha
@@ -20,11 +22,16 @@ from groups_oracle import verify
 
 REGISTRY = "https://registry.npmjs.org"
 LOOKUP = "lib/workers/repository/process/lookup/__fixtures__/"
-FILES = {"q": "01.json", "coffeelint": "coffeelint.json"}
 FIXTURES = {
     "q": "eee25e0e1f2726ecd87d7aefe1b7e2e25630fb37ccf2db5f56e5ccca102eebae",
     "coffeelint": "0581d387c2529573638a31a38eb9b809b288551572a47ab52df7e27af552f3ea",
 }
+SCOPED = "@types/helmet"
+SCOPED_FIXTURES = {
+    **FIXTURES,
+    SCOPED: "7c32e88ec5595ad860a0a4061415d04a534f8c4d344406f21f935735f2220fc6",
+}
+FILES = {"q": "01.json", SCOPED: "02.json"}
 OWNER_FIXTURES = {
     **FIXTURES,
     "next": "73015804d74a78d33c60fb6e85751f5d67c31f24acb22fd543d0c0a00b360bbc",
@@ -66,6 +73,10 @@ SPECS = {
         "f44e218e1a2f9a0ae2ed7c5e2879da5799ec49b8fb40f78d21e9b764bdc5a179",
     "lib/config/options/index.ts":
         "46790ebd3497e2a10492eba8694e9fd7074fe3cfcea443fc177dcd6d4a11de81",
+}
+SCOPED_SPECS = {
+    **SPECS,
+    "lib/util/url.ts": "a2f8c2440516e003b7c2b7f0466c7b1ec94d5e13d8efce427dc4b6b240a044cc",
 }
 NOW = int(datetime.fromisoformat("2017-07-06T00:00:00+00:00").timestamp())
 # With the source's 30 minute buffer the threshold is 23846618s.
@@ -126,9 +137,53 @@ def owner_cases():
         yield dict(label=label, now=now, config=config, manifest=manifest)
 
 
-def bodies(root, *, owners=False):
+def scoped_cases():
+    # Keep the identity in the manifest and at the datasource separate
+    # from the URL spelling of its single scope separator.
+    cutoff = "5985054 seconds"  # 479 ms short including the 30 minute buffer
+    for label, direct, dev, age, tick in (
+        ("scope-dev", {}, {SCOPED: "0.0.34"}, None, 0),
+        ("scope-current", {SCOPED: "0.0.35"}, {}, None, 0),
+        ("scope-age", {"q": "1.4.0"}, {SCOPED: "0.0.33", "coffeelint": "1.15.1"},
+         "90 days", 0),
+        ("scope-held", {SCOPED: "0.0.34"}, {"q": "2.0.0"}, "90 days", 0),
+        ("scope-at-latest", {"coffeelint": "1.16.0", "q": "1.4.1"},
+         {SCOPED: "0.0.35"}, None, 0),
+        ("scope-before", {}, {SCOPED: "0.0.34"}, cutoff, 0),
+        ("scope-after", {}, {SCOPED: "0.0.34"}, cutoff, 1),
+    ):
+        doc = dict(name="demo", private=True)
+        if direct:
+            doc["dependencies"] = direct
+        if dev:
+            doc["devDependencies"] = dev
+        config = dict(groupName="exact npm pins", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        manifest = json.dumps(doc, indent=2) + ("" if label == "scope-held" else "\n")
+        yield dict(label=label, now=NOW + tick, config=config, manifest=manifest)
+
+
+class Matrix(NamedTuple):
+    fixtures: dict[str, str]
+    widths: tuple[int, ...]
+    counts: Counter
+    manifests: Callable
+
+
+def matrix(owners, scoped):
+    require(not (owners and scoped))
+    if scoped:
+        return Matrix(SCOPED_FIXTURES, (1, 1, 3, 2, 3, 1, 1),
+                      Counter({SCOPED: 7, "q": 3, "coffeelint": 2}), scoped_cases)
+    if owners:
+        return Matrix(OWNER_FIXTURES, (3, 4, 5, 6, 6), OWNER_COUNTS, owner_cases)
+    return Matrix(FIXTURES, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
+
+
+def bodies(root, *, owners=False, scoped=False):
     result = {}
-    fixtures = OWNER_FIXTURES if owners else FIXTURES
+    fixtures = matrix(owners, scoped).fixtures
     for name, digest in fixtures.items():
         file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
@@ -188,7 +243,8 @@ async function queryPin(c,dep,bodies){
     throw Error('unsupported declaration '+c.label);
   let query,raw;
   npm.http.getJson=async(url,opts,schema)=>{
-    if(query||String(url)!==registry+'/'+packageName||schema!==NpmResponse)
+    const expected=registry+'/'+packageName.replace('/', '%2F');
+    if(query||String(url)!==expected||schema!==NpmResponse)
       throw Error('unexpected npm lookup '+c.label);
     requests++;
     query={packageName,url:String(url)};
@@ -267,7 +323,8 @@ console.log(JSON.stringify({requests,catalogs,rows}));
 
 
 def check_catalog(name, body, receipt):
-    require(receipt["query"] == dict(packageName=name, url=REGISTRY + "/" + name))
+    url = REGISTRY + "/" + name.replace("/", "%2F")
+    require(receipt["query"] == dict(packageName=name, url=url))
     raw = receipt["raw"]
     tags = body["dist-tags"]
     require(raw["tags"] == tags and tags["latest"] in body["versions"])
@@ -320,9 +377,11 @@ def owner_projection(data):
     return result
 
 
-def check(inputs, compact, report, *, owners=False):
-    require(len(inputs) == len(report["rows"]) == (5 if owners else 9))
-    require(report["requests"] == (96 if owners else 44))
+def check(inputs, compact, report, *, owners=False, scoped=False):
+    expected = matrix(owners, scoped)
+    require(len(inputs) == len(report["rows"]) == len(expected.widths))
+    require(tuple(len(row["first"]) for row in report["rows"]) == expected.widths)
+    require(report["requests"] == 4 * sum(expected.widths))
     require(set(report["catalogs"]) == set(compact))
     for name, body in compact.items():
         check_catalog(name, body, report["catalogs"][name])
@@ -346,18 +405,19 @@ def check(inputs, compact, report, *, owners=False):
                 edits.append(dict(depIndex=index, after=text))
             check_observation(fresh, name, dep_type, target[name], compact[name], True)
         require(row["edits"] == edits and row["after"] == text)
-    require(counts == (OWNER_COUNTS if owners else Counter(q=5, coffeelint=6)))
+    require(counts == expected.counts)
 
 
-def capture(root, node, *, owners=False):
+def capture(root, node, *, owners=False, scoped=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
-    for path, digest in SPECS.items():
+    specs = SCOPED_SPECS if scoped else SPECS
+    for path, digest in specs.items():
         require(sha((root / path).read_bytes()) == digest)
-    fixtures = OWNER_FIXTURES if owners else FIXTURES
-    originals = bodies(root, owners=owners)
+    profile = matrix(owners, scoped)
+    originals = bodies(root, owners=owners, scoped=scoped)
     compact = {key: projection(body) for key, body in originals.items()}
-    inputs = list(owner_cases() if owners else cases())
+    inputs = list(profile.manifests())
     payload = dict(registry=REGISTRY, header=HEADER, packageFile=PACKAGE_FILE,
                    originals=originals, compact=compact, cases=inputs)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
@@ -371,15 +431,15 @@ def capture(root, node, *, owners=False):
         raise ValueError(run.stderr.decode(errors="replace")[-1800:])
     report = load(run.stdout)
     try:
-        check(inputs, compact, report, owners=owners)
+        check(inputs, compact, report, owners=owners, scoped=scoped)
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(report)) from exc
     result = dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
-                  upstream_specs_sha256=SPECS, upstream_packuments_sha256=fixtures,
+                  upstream_specs_sha256=specs, upstream_packuments_sha256=profile.fixtures,
                   synthetic_cache_control=HEADER, package_file=PACKAGE_FILE,
                   cases=inputs, observed=report,
                   live_registry=False, project_code=False, tool_execution=False, stage=False)
-    if not owners:
+    if not (owners or scoped):
         return {**result, "packuments": compact}
     prior = PREVIOUS.read_bytes()
     require(sha(prior) == PREVIOUS_SHA)
@@ -398,12 +458,15 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reference-root", required=True, type=Path)
     cli.add_argument("--node", required=True, type=Path)
-    cli.add_argument("--owners", action="store_true", help="observe three to six direct pins")
+    profile = cli.add_mutually_exclusive_group()
+    profile.add_argument("--owners", action="store_true", help="observe three to six direct pins")
+    profile.add_argument("--scoped", action="store_true", help="observe the scoped archive")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
-    result = capture(args.reference_root.resolve(), args.node.resolve(), owners=args.owners)
+    result = capture(args.reference_root.resolve(), args.node.resolve(),
+                     owners=args.owners, scoped=args.scoped)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)

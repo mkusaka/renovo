@@ -283,3 +283,22 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Scoped package names
+
+The optional `--scoped` comparison adds the historical
+`@types/helmet` packument (17 releases, 8 stable, latest 0.0.35).
+The manifest and lookup key use the actual package name. The original
+npm datasource separately encodes the slash in its observed URL. This
+is an offline observation, not a request to that URL or a change to the
+public registry transport.
+
+Seven small manifests cover standalone declarations in both sections,
+a scoped owner with ordinary siblings, an already-current group and a
+fractional-second age boundary. At the synthetic 2017-07-06 UTC clock,
+a 90-day minimum distinguishes 0.0.34 and 0.0.35. Another pair advances
+the clock by one second at the threshold. Both source input forms
+preserve each manifest's exact bytes, including a missing final newline.
+The earlier unscoped captures must still match their fixture digests.
+
+Scoped source verification is pending.
