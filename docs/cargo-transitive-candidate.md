@@ -42,3 +42,28 @@ fixtures/cargo-transitive-sdk-1.101.0.reference.json SHA256
 No project code built/run/tested, no registry or new environment. Actual
 native/local lifecycle remains unimplemented, general solver/other graph
 shapes unverified.
+
+## Native source-only finite paired scope
+
+Separate verify/branch/stage-check/restore-cargo-transitive-pair sealed mode.
+Actual canonical standalone edition2021 manifest, precisely two direct
+scalars: one bare stable update and one unchanged exact-pinned direct crate.
+Both old and new selected parent descriptors must specify the same single
+exact child identity, with increasing stable child versions; child and
+retained crate are leaves. Five precise source-complete supervisor-attested
+archive tuples with byte SHA256, no additional/duplicate tuple, old and new
+complete canonical Cargo.lock v4 rendered with same topology and unchanged
+retained row. The actual source oracle independently generates the inert
+crate archives and derives their metadata; native validates submitted archive
+hashes and exact metadata constraints, not arbitrary archive decompression
+or registry authenticity. Canonical shape only, no general Cargo solver,
+features/workspace/aliases/extra dependency shapes remain unverified. Existing
+Cargo graph and lock-only types and generic authority unchanged.
+
+Typed local pair requires both original committed bytes, closed standalone
+regular portable roster, no hidden Cargo controls/nested manifests, exactly
+two candidate changed files, independent stage readback and reviewed restore.
+Existing local withdrawal and unrelated files/index preserved. Source-only
+Rust fixture tests and independent native/actual frozen source replay plus
+explicit SDK-free replay both Git formats prepared; no actual native build
+or validation yet, next allocated gate.
