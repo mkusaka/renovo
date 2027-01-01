@@ -103,6 +103,15 @@ RANGE_SPECS = {
     "lib/workers/repository/process/lookup/update-type.ts":
         "1d6343c80b9b95b220d5c05a07ec66dfeaab2ba6ba776d39c57138fa07699184",
 }
+OPTIONAL_SPECS = {
+    **RANGE_SPECS,
+    "lib/modules/manager/npm/dep-types.ts":
+        "2546724fd36cee510d0fdf0ab8b5f151e5f7efdb23819299a1cd807f1314cd52",
+    "lib/modules/manager/npm/update/dependency/common.ts":
+        "20592104c49ceea586fcf12625f8517479e67c3c3fcc320aa82b4ca297fb1b97",
+    "lib/util/string.ts":
+        "1ddec1aa925f3749025f660f62497e46f155138331d92b55641dd33c17be8334",
+}
 NOW = int(datetime.fromisoformat("2017-07-06T00:00:00+00:00").timestamp())
 # With the source's 30 minute buffer the threshold is 23846618s.
 # At NOW the 1.16.0 upload has aged 23846617.827s.
@@ -226,30 +235,76 @@ def range_cases():
         yield dict(label=label, now=now + tick, config=config, manifest=manifest)
 
 
+def optional_text(doc, label):
+    # The third layout is deliberately reversed in the JSON buffer.
+    # The manager still visits direct, development, then optional.
+    tabs = label == "optional-reversed"
+    text = json.dumps(doc, ensure_ascii=False, indent="\t" if tabs else 2)
+    if label != "optional-three":
+        text += "\n"
+    return text.replace("\n", "\r\n") if tabs else text
+
+
+def optional_cases():
+    cutoff = "5985054 seconds"
+    for label, direct, dev, optional, age, tick in (
+        ("optional-only", {}, {}, {"q": "1.4.0"}, None, 0),
+        ("metadata-only", {"q": "1.4.0"}, {SCOPED: "0.0.34"}, {}, None, 0),
+        ("optional-reversed", {"q": "1.4.0"}, {"coffeelint": "1.15.1"},
+         {SCOPED: "0.0.33"}, None, 0),
+        ("optional-held", {}, {}, {SCOPED: "0.0.34", "q": "2.0.0"}, "90 days", 0),
+        ("optional-before", {}, {}, {SCOPED: "0.0.34"}, cutoff, 0),
+        ("optional-ranges", {"coffeelint": "~1.15.1"}, {SCOPED: "^0.0.34"},
+         {"q": "~1.2.0"}, None, 0),
+        ("optional-three", {}, {}, {"q": "1.4.0", SCOPED: "0.0.34", "coffeelint": "1.15.1"},
+         None, 0),
+        ("optional-after", {}, {}, {SCOPED: "0.0.34"}, cutoff, 1),
+    ):
+        # Inert JSON data. The name q and the document version recur
+        # outside dependency sections and must not be rewritten there.
+        doc = dict(name="demo", version="1.4.0", private=True,
+                   description="1.4.0" if label == "optional-only" else "Édition locale",
+                   license="MIT", type="commonjs" if label == "metadata-only" else "module",
+                   scripts={"lint": "coffeelint", "q": "q"})
+        columns = [("dependencies", direct), ("devDependencies", dev),
+                   ("optionalDependencies", optional)]
+        if label == "optional-reversed":
+            columns.reverse()
+        doc.update((section, deps) for section, deps in columns if deps)
+        config = dict(groupName="ordinary npm declarations", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        yield dict(label=label, now=NOW + tick, config=config, manifest=optional_text(doc, label))
+
+
 class Matrix(NamedTuple):
     fixtures: dict[str, str]
+    specs: dict[str, str]
     widths: tuple[int, ...]
     counts: Counter
     manifests: Callable
 
 
-def matrix(owners, scoped, ranges=False):
-    require(sum((owners, scoped, ranges)) <= 1)
+def matrix(owners, scoped, ranges=False, optional=False):
+    require(sum((owners, scoped, ranges, optional)) <= 1)
+    if optional:
+        return Matrix(SCOPED_FIXTURES, OPTIONAL_SPECS, (1, 2, 3, 2, 1, 3, 3, 1),
+                      Counter({SCOPED: 7, "q": 6, "coffeelint": 3}), optional_cases)
     if ranges:
         widths = (1, 1, 1, 1, 1, 6, 2, 1, 7, 1, 1)
         counts = Counter({SCOPED: 3}, q=5, coffeelint=3, next=2, vue=2, webpack=4, typescript=4)
-        return Matrix(RANGE_FIXTURES, widths, counts, range_cases)
+        return Matrix(RANGE_FIXTURES, RANGE_SPECS, widths, counts, range_cases)
     if scoped:
-        return Matrix(SCOPED_FIXTURES, (1, 1, 3, 2, 3, 1, 1),
+        return Matrix(SCOPED_FIXTURES, SCOPED_SPECS, (1, 1, 3, 2, 3, 1, 1),
                       Counter({SCOPED: 7, "q": 3, "coffeelint": 2}), scoped_cases)
     if owners:
-        return Matrix(OWNER_FIXTURES, (3, 4, 5, 6, 6), OWNER_COUNTS, owner_cases)
-    return Matrix(FIXTURES, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
+        return Matrix(OWNER_FIXTURES, SPECS, (3, 4, 5, 6, 6), OWNER_COUNTS, owner_cases)
+    return Matrix(FIXTURES, SPECS, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
 
 
-def bodies(root, *, owners=False, scoped=False, ranges=False):
+def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False):
     result = {}
-    fixtures = matrix(owners, scoped, ranges).fixtures
+    fixtures = matrix(owners, scoped, ranges, optional).fixtures
     for name, digest in fixtures.items():
         file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
@@ -292,7 +347,9 @@ import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
 import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/range-strategy.ts';
 import {api as npmVersioning} from './lib/modules/versioning/npm/index.ts';
 
-const {registry,header,packageFile,originals,compact,cases,ranges}=await json(process.stdin);
+const {registry,header,packageFile,originals,compact,cases,ranges,optional}=await json(process.stdin);
+const sections=['dependencies','devDependencies'];
+if(optional) sections.push('optionalDependencies');
 Settings.defaultZone='utc';
 mock.timers.enable({apis:['Date'],now:cases[0].now*1000});
 Settings.now=()=>Date.now();
@@ -306,7 +363,7 @@ async function queryDeclaration(c,dep,bodies){
   reset();
   normalizeDepNames(dep);
   const {depName,packageName,depType,datasource,currentValue}=dep;
-  if(!['dependencies','devDependencies'].includes(depType)||depName!==packageName||
+  if(!sections.includes(depType)||depName!==packageName||
      datasource!==manager||!bodies[packageName]||dep.skipReason||dep.lockedVersion)
     throw Error('unsupported declaration '+c.label);
   let query,raw;
@@ -466,23 +523,26 @@ def owner_projection(data):
     return result
 
 
-def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False):
-    expected = matrix(owners, scoped, ranges)
+def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False):
+    expected = matrix(owners, scoped, ranges, optional)
     require(len(inputs) == len(report["rows"]) == len(expected.widths))
     require(tuple(len(row["first"]) for row in report["rows"]) == expected.widths)
     require(report["requests"] == 4 * sum(expected.widths))
     require(set(report["catalogs"]) == set(compact))
     for name, body in compact.items():
         check_catalog(name, body, report["catalogs"][name])
+    sections = ["dependencies", "devDependencies"]
+    if optional:
+        require(inputs == list(optional_cases()))
+        sections.append("optionalDependencies")
     counts = Counter()
     for case, row in zip(inputs, report["rows"], strict=True):
         require(case["label"] == row["label"])
-        strategy = case["config"].get("rangeStrategy", "auto") if ranges else None
+        strategy = case["config"].get("rangeStrategy", "auto") if ranges or optional else None
         text = case["manifest"]
         suffix = "\n" if text.endswith("\n") else ""
         doc = load(text)
-        pins = [(dep_type, name) for dep_type in ("dependencies", "devDependencies")
-                for name in doc.get(dep_type, {})]
+        pins = [(dep_type, name) for dep_type in sections for name in doc.get(dep_type, {})]
         edits = []
         phases = zip(pins, row["first"], row["replan"], strict=True)
         for index, ((dep_type, name), first, fresh) in enumerate(phases):
@@ -492,7 +552,8 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False):
                                       strategy=strategy)
             if ready:
                 target[name] = ready[0]
-                text = json.dumps(doc, indent=2) + suffix
+                text = (optional_text(doc, case["label"]) if optional
+                        else json.dumps(doc, indent=2) + suffix)
                 edits.append(dict(depIndex=index, after=text))
             check_observation(fresh, name, dep_type, target[name], compact[name], True,
                               strategy=strategy)
@@ -500,18 +561,19 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False):
     require(counts == expected.counts)
 
 
-def capture(root, node, *, owners=False, scoped=False, ranges=False):
+def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
-    specs = RANGE_SPECS if ranges else (SCOPED_SPECS if scoped else SPECS)
-    for path, digest in specs.items():
+    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional)
+    profile = matrix(**flags)
+    for path, digest in profile.specs.items():
         require(sha((root / path).read_bytes()) == digest)
-    profile = matrix(owners, scoped, ranges)
-    originals = bodies(root, owners=owners, scoped=scoped, ranges=ranges)
+    originals = bodies(root, **flags)
     compact = {key: projection(body) for key, body in originals.items()}
     inputs = list(profile.manifests())
     payload = dict(registry=REGISTRY, header=HEADER, packageFile=PACKAGE_FILE,
-                   originals=originals, compact=compact, cases=inputs, ranges=ranges)
+                   originals=originals, compact=compact, cases=inputs,
+                   ranges=ranges or optional, optional=optional)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
         run = subprocess.run(
             [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
@@ -523,33 +585,35 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False):
         raise ValueError(run.stderr.decode(errors="replace")[-1800:])
     report = load(run.stdout)
     try:
-        check(inputs, compact, report, owners=owners, scoped=scoped, ranges=ranges)
+        check(inputs, compact, report, **flags)
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(report)) from exc
     result = dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
-                  upstream_specs_sha256=specs, upstream_packuments_sha256=profile.fixtures,
+                  upstream_specs_sha256=profile.specs, upstream_packuments_sha256=profile.fixtures,
                   synthetic_cache_control=HEADER, package_file=PACKAGE_FILE,
                   cases=inputs, observed=report,
                   live_registry=False, project_code=False, tool_execution=False, stage=False)
-    if not (owners or scoped or ranges):
+    if not (owners or scoped or ranges or optional):
         return {**result, "packuments": compact}
     prior = PREVIOUS.read_bytes()
     require(sha(prior) == PREVIOUS_SHA)
     original = load(prior)["observed"]["catalogs"]
     require({k: report["catalogs"][k] for k in FIXTURES} == original)
-    result.update(schema=3 if ranges else 2, previous_sha256=PREVIOUS_SHA, deprecation_notices={
+    result.update(schema=3 if ranges or optional else 2, previous_sha256=PREVIOUS_SHA)
+    result["deprecation_notices"] = {
         name: {v: item["deprecated"] for v, item in body["versions"].items()
                if "deprecated" in item}
         for name, body in compact.items()
-    })
+    }
     require(owner_projection(result) == compact)
-    if ranges:
+    if ranges or optional:
         result["prior_catalogs"] = {
-            "npm-packument-owners.reference.json":
-                "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96",
             "npm-packument-scoped.reference.json":
                 "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3",
         }
+        if ranges:
+            result["prior_catalogs"]["npm-packument-owners.reference.json"] = (
+                "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96")
         earlier = {}
         for filename, digest in result["prior_catalogs"].items():
             raw = PREVIOUS.with_name(filename).read_bytes()
@@ -567,12 +631,14 @@ def main():
     profile.add_argument("--owners", action="store_true", help="observe three to six direct pins")
     profile.add_argument("--scoped", action="store_true", help="observe the scoped archive")
     profile.add_argument("--ranges", action="store_true", help="observe unlocked caret and tilde")
+    profile.add_argument("--optional", action="store_true", help="observe optional declarations")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
     result = capture(args.reference_root.resolve(), args.node.resolve(),
-                     owners=args.owners, scoped=args.scoped, ranges=args.ranges)
+                     owners=args.owners, scoped=args.scoped, ranges=args.ranges,
+                     optional=args.optional)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)

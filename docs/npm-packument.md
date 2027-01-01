@@ -559,3 +559,22 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Optional declarations and ordinary package fields
+
+The separate `--optional` source comparison exercises optional, direct
+and development dependencies in the same unlocked `package.json`.
+Each of the eight controlled layouts has a string description, license,
+module type and scripts map. Script values are inert strings. The cases
+include the same literal version in unrelated fields, a script name
+matching a dependency, a Unicode description, reversed physical section
+order with tabs and CRLF, and a buffer without a final newline.
+
+Compare the manager's dependency sections, names, versions and dates
+before and after applying its ready edits. Check each intermediate
+file against independently edited JSON, including field order and
+whitespace. Use the three archived catalogs from the scoped capture
+rather than a new release sample. The clock pair uses the same
+30-minute buffer as the earlier observations.
+
+Optional source verification is pending.
