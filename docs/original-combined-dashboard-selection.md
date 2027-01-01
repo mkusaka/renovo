@@ -32,7 +32,21 @@ Direct ordinary regression fixture hashes:
 6566e3339b195f522430b902737e195f16d5c110844f093e8efe5fb509cdb973
 (combined selection) and
 132a3fc18bef5bd6c2e783a688b36460e8033da389d7e1f3512c5c63f9b5c54c
-(legacy categories). Native verification pending.
+(legacy categories). Native complete-tree ordinary
+suite passed 53/53 (19 slow, zero skipped, stable 1.101.0 jobs1, run
+e1378d28-ac4f-4dab-b23e-f6ac9c2fb996), strict Clippy (lib/bin/test)
+and debug build passed. Independent combined 10/10 native snapshots
+(138 known, 17 synthetic unknown result rows, 27 carried display-only
+markers, 28 branch-limit records) and legacy 8/8 category native cases
+passed, with ordinary non-dashboard legacy output unchanged. No actual
+operations or production behavior changes.
+
+Verified debug binary SHA256
+048a1899e07e85f584160d604ad30ceb32c32276d3a67082b77d7cab3fb46dc7
+and reversible gzip SHA256
+218ceb1b464176d093ae4dad3ffd7f64c0b56787d5c9319a18cdf2130319247d
+(14,714,944 bytes). Decompressed hash and byte-for-byte cmp matched,
+only own stopped regenerable compiler target cleaned (655.3 MiB).
 
 Independent legacy ordinary display fixture: eight additional source body
 category combinations based only on previous common-current exact
