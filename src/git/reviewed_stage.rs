@@ -45,6 +45,7 @@ pub(super) enum Pair<'a> {
     CargoTransitive(&'a crate::lockfile::cargo::graph::transitive_pair::Proposal),
     CargoTopology(&'a crate::lockfile::cargo::graph::transitive_pair::TopologyProposal),
     CargoGrouped(&'a crate::lockfile::cargo::graph::transitive_pair::grouped::Proposal),
+    CargoOverlap(&'a crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal),
     BunMirror(&'a BunMirrorProposal),
     OriginalPins(&'a ReviewedOriginalPins),
     UvHttps(&'a UvHttpsProposal),
@@ -120,6 +121,10 @@ impl Pair<'_> {
             }
             Pair::CargoGrouped(proposal) => {
                 super::check_cargo_grouped(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::CargoOverlap(proposal) => {
+                super::check_cargo_overlap(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::CargoLockOnly(proposal) => {
@@ -1351,6 +1356,22 @@ pub(super) fn check_cargo_grouped_candidate(
     base: &str,
     commit: &str,
     proposal: &crate::lockfile::cargo::graph::transitive_pair::grouped::Proposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_cargo_overlap_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,

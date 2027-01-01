@@ -894,10 +894,12 @@ fn run() -> Result<(), String> {
                     | "verify-cargo-transitive-pair"
                     | "verify-cargo-topology-pair"
                     | "verify-cargo-grouped-pair"
+                    | "verify-cargo-overlap-pair"
                     | "branch-cargo-lock-only"
                     | "branch-cargo-transitive-pair"
                     | "branch-cargo-topology-pair"
                     | "branch-cargo-grouped-pair"
+                    | "branch-cargo-overlap-pair"
                     | "verify-cargo-update"
                     | "verify-bun"
                     | "branch-bun"
@@ -1031,6 +1033,16 @@ fn run() -> Result<(), String> {
             ),
             Some("branch-cargo-grouped-pair") => output(
                 &renovo::lockfile::cargo::graph::transitive_pair::grouped::branch(
+                    &bytes, name, base,
+                )?,
+            ),
+            Some("verify-cargo-overlap-pair") => output(
+                &renovo::lockfile::cargo::graph::transitive_pair::grouped::review_overlap(
+                    &bytes, name, base,
+                )?,
+            ),
+            Some("branch-cargo-overlap-pair") => output(
+                &renovo::lockfile::cargo::graph::transitive_pair::grouped::branch_overlap(
                     &bytes, name, base,
                 )?,
             ),
@@ -1329,10 +1341,12 @@ fn run() -> Result<(), String> {
                 | "stage-check-cargo-transitive-pair"
                 | "stage-check-cargo-topology-pair"
                 | "stage-check-cargo-grouped-pair"
+                | "stage-check-cargo-overlap-pair"
                 | "restore-cargo-lock-only"
                 | "restore-cargo-transitive-pair"
                 | "restore-cargo-topology-pair"
                 | "restore-cargo-grouped-pair"
+                | "restore-cargo-overlap-pair"
                 | "stage-check-bun-mirror"
                 | "restore-bun-mirror"
                 | "restore-npm-lock-only"
@@ -1564,6 +1578,16 @@ fn run() -> Result<(), String> {
             }
             Some("restore-cargo-grouped-pair") => {
                 renovo::lockfile::cargo::graph::transitive_pair::grouped::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-cargo-overlap-pair") => {
+                renovo::lockfile::cargo::graph::transitive_pair::grouped::stage_check_overlap(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("restore-cargo-overlap-pair") => {
+                renovo::lockfile::cargo::graph::transitive_pair::grouped::restore_overlap(
                     &bytes, name, base, tree, commit,
                 )
             }

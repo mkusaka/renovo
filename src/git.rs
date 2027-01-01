@@ -1235,6 +1235,46 @@ pub(crate) fn check_cargo_grouped_stage(
     )
 }
 
+fn check_cargo_overlap(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal,
+) -> Result<(), String> {
+    yarn_dedupe::check_changed_pair_for(
+        base,
+        proposal.originals(),
+        proposal.changes(),
+        "Cargo.toml",
+        "Cargo.lock",
+        cargo_pair_reserved,
+        "unsupported reviewed Cargo overlap branch layout",
+    )
+}
+pub(crate) fn create_cargo_overlap_branch(
+    base: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal,
+) -> Result<Published, String> {
+    check_cargo_overlap(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update independently reviewed Cargo overlap pair\n",
+    )
+}
+pub(crate) fn check_cargo_overlap_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::CargoOverlap(proposal),
+    )
+}
+
 pub(crate) fn create_cargo_lock_only_branch(
     base: &str,
     proposal: &crate::lockfile::cargo::graph::lock_only::Proposal,
@@ -2234,6 +2274,9 @@ enum CandidateMove<'a> {
     ReviewedCargoGroupedRestore(
         &'a crate::lockfile::cargo::graph::transitive_pair::grouped::Proposal,
     ),
+    ReviewedCargoOverlapRestore(
+        &'a crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal,
+    ),
     ReviewedBunMirrorRestore(&'a crate::lockfile::bun::mirror::Proposal),
     ReviewedUvHttpsRestore(&'a crate::lockfile::uv::https_pair::Proposal),
     ReviewedHelmHttpsRestore(&'a crate::lockfile::helm::pair::LocalProposal),
@@ -2693,6 +2736,20 @@ pub(crate) fn restore_cargo_grouped(
     )
 }
 
+pub(crate) fn restore_cargo_overlap(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::cargo::graph::transitive_pair::grouped::OverlapProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedCargoOverlapRestore(proposal),
+    )
+}
+
 pub(crate) fn restore_cargo_lock_only(
     base: &str,
     tree: &str,
@@ -2952,6 +3009,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedCargoGroupedRestore(proposal) => {
             check_cargo_grouped(base, proposal)?;
             reviewed_stage::check_cargo_grouped_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedCargoOverlapRestore(proposal) => {
+            check_cargo_overlap(base, proposal)?;
+            reviewed_stage::check_cargo_overlap_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedCargoLockOnlyRestore(proposal) => {
             check_cargo_lock_only(base, proposal)?;

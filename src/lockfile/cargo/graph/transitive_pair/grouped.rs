@@ -8,6 +8,20 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 const BAD: &str = "invalid or unsupported Cargo grouped pair";
+const BAD_OVERLAP: &str = "invalid or unsupported Cargo overlap pair";
+#[derive(Clone, Copy)]
+enum Scope {
+    Exact,
+    Overlap,
+}
+impl Scope {
+    fn error(self) -> &'static str {
+        match self {
+            Self::Exact => BAD,
+            Self::Overlap => BAD_OVERLAP,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +47,68 @@ impl Proposal {
     }
 }
 
+/// Distinct sealed typed route for the observed caret-overlap graph.
+pub(crate) struct OverlapProposal(Proposal);
+impl OverlapProposal {
+    pub(crate) fn originals(&self) -> &Files {
+        self.0.originals()
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        self.0.changes()
+    }
+}
+
+struct Overlap<'a> {
+    child: &'a str,
+    selected: &'a str,
+    caret_owner: &'a str,
+    bare: &'a str,
+}
+fn caret_overlap<'a>(parents: &[&'a Receipt]) -> Option<Overlap<'a>> {
+    let mut explicit = None;
+    let mut bare = None;
+    for parent in parents {
+        let (name, raw) = parent.deps.first_key_value()?;
+        if parent.deps.len() != 1 {
+            return None;
+        }
+        if let Some(lower) = raw.strip_prefix('^') {
+            if stable(lower).is_none()
+                || explicit
+                    .replace((parent.name.as_str(), name.as_str(), lower, raw.as_str()))
+                    .is_some()
+            {
+                return None;
+            }
+        } else {
+            if stable(raw).is_none() || bare.replace((name.as_str(), raw.as_str())).is_some() {
+                return None;
+            }
+        }
+    }
+    let (caret_owner, child, selected, explicit_req) = explicit?;
+    let (bare_child, bare) = bare?;
+    let version = stable(selected)?;
+    // Exactly the observed finite range intersection: the explicit
+    // owner supplies the selected lower bound, the retained bare
+    // requirement admits it. No alternative catalog choices inferred.
+    if child != bare_child
+        || version < stable(bare)?
+        || !semver::VersionReq::parse(explicit_req)
+            .ok()?
+            .matches(&version)
+        || !semver::VersionReq::parse(bare).ok()?.matches(&version)
+    {
+        return None;
+    }
+    Some(Overlap {
+        child,
+        selected,
+        caret_owner,
+        bare,
+    })
+}
+
 fn common_child<'a>(parents: &[&'a Receipt]) -> Option<(&'a str, &'a str)> {
     let first = parents.first()?;
     let (name, requirement) = first.deps.first_key_value()?;
@@ -46,7 +122,7 @@ fn common_child<'a>(parents: &[&'a Receipt]) -> Option<(&'a str, &'a str)> {
     Some((name, version))
 }
 
-fn check(req: Request) -> Option<Proposal> {
+fn check(req: Request, scope: Scope) -> Option<Proposal> {
     if req.files.len() != 2 || req.group.updates.len() != 2 || req.trusted.len() != 7 {
         return None;
     }
@@ -114,8 +190,20 @@ fn check(req: Request) -> Option<Proposal> {
         return None;
     }
     let keep = catalog.remove(&(keep_name, keep_version))?;
-    let (old_child_name, old_version) = common_child(&old_parents)?;
-    let (new_child_name, new_version) = common_child(&new_parents)?;
+    let ((old_child_name, old_version), (new_child_name, new_version)) = match scope {
+        Scope::Exact => (common_child(&old_parents)?, common_child(&new_parents)?),
+        Scope::Overlap => {
+            let old = caret_overlap(&old_parents)?;
+            let new = caret_overlap(&new_parents)?;
+            if old.caret_owner != new.caret_owner
+                || old.bare != new.bare
+                || old.selected != old.bare
+            {
+                return None;
+            }
+            ((old.child, old.selected), (new.child, new.selected))
+        }
+    };
     if old_child_name != new_child_name
         || !valid_name(old_child_name)
         || old_child_name == root
@@ -147,20 +235,32 @@ fn check(req: Request) -> Option<Proposal> {
     })
 }
 
-fn proposal(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+fn scoped_proposal(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    scope: Scope,
+) -> Result<Proposal, &'static str> {
+    let bad = scope.error();
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
         || !checksum_like(base)
         || base.bytes().all(|b| b == b'0')
     {
-        return Err(BAD);
+        return Err(bad);
     }
-    let req: Request = crate::unique_json::from_object(input).map_err(|_| BAD)?;
+    let req: Request = crate::unique_json::from_object(input).map_err(|_| bad)?;
     if req.revision != base || req.group.name != name {
-        return Err(BAD);
+        return Err(bad);
     }
-    check(req).ok_or(BAD)
+    check(req, scope).ok_or(bad)
+}
+fn proposal(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    scoped_proposal(input, name, base, Scope::Exact)
+}
+fn overlap_proposal(input: &[u8], name: &str, base: &str) -> Result<OverlapProposal, &'static str> {
+    scoped_proposal(input, name, base, Scope::Overlap).map(OverlapProposal)
 }
 pub fn review(input: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
     Ok(proposal(input, name, base)?.changes)
@@ -193,6 +293,45 @@ pub fn restore(
 ) -> Result<Value, &'static str> {
     let proposal = proposal(input, name, base)?;
     crate::git::restore_cargo_grouped(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(json!({"restored":true,"commit":commit}))
+}
+
+pub fn review_overlap(input: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+    Ok(overlap_proposal(input, name, base)?.0.changes)
+}
+pub fn branch_overlap(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<crate::git::Published, &'static str> {
+    let proposal = overlap_proposal(input, name, base)?;
+    crate::git::create_cargo_overlap_branch(base, &proposal)
+        .map_err(|_| "Cargo overlap publication failed")
+}
+pub fn stage_check_overlap(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = overlap_proposal(input, name, base)?;
+    let files = crate::git::check_cargo_overlap_stage(base, tree, commit, &proposal)
+        .map_err(|_| "reviewed local candidate mismatch")?;
+    Ok(
+        json!({"files":files,"revision":base,"tree":tree,"commit":commit,"publication_authorized":false}),
+    )
+}
+pub fn restore_overlap(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = overlap_proposal(input, name, base)?;
+    crate::git::restore_cargo_overlap(base, tree, commit, &proposal)
         .map_err(|_| "reviewed local candidate mismatch")?;
     Ok(json!({"restored":true,"commit":commit}))
 }
