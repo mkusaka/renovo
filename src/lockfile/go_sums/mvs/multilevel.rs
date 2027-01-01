@@ -299,3 +299,100 @@ pub fn restore(
     crate::git::restore_go_mvs_multilevel(base, tree, commit, &proposal).map_err(|_| ERROR)?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::Receipt;
+    use super::*;
+    const FIXTURE: &str =
+        include_str!("../../../../fixtures/go-mvs-multilevel-sdk-1.27.5.reference.json");
+    fn fixture() -> serde_json::Value {
+        serde_json::from_str(FIXTURE).unwrap()
+    }
+    fn catalog_fixture(maximum: &Version) -> Catalog {
+        let data = fixture();
+        let entries = data["receipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                let mut row = row.clone();
+                let map = row.as_object_mut().unwrap();
+                map.remove("archive_sha256");
+                map.remove("archive_size");
+                map.insert("source_complete".into(), serde_json::Value::Bool(true));
+                serde_json::from_value::<Receipt>(row).unwrap()
+            })
+            .collect();
+        catalog(entries, maximum).unwrap()
+    }
+    #[test]
+    fn actual_multilevel_old_new_versions_and_history_exact() {
+        let fixture = fixture();
+        let old = Root::parse(fixture["old"]["mod"].as_str().unwrap()).unwrap();
+        let new = Root::parse(fixture["new"]["mod"].as_str().unwrap()).unwrap();
+        let catalogue = catalog_fixture(&old.direct.language);
+        let past = selection(&old, &catalogue).unwrap();
+        let target = selection(&new, &catalogue).unwrap();
+        assert_eq!(past.versions, old.indirect);
+        assert_eq!(target.versions, new.indirect);
+        let all: BTreeSet<_> = past.selected.union(&target.selected).cloned().collect();
+        assert_eq!(all.len(), catalogue.len());
+        assert!(past.minima.is_subset(&all) && target.minima.is_subset(&all));
+        let mut sums = Sums::parse(
+            fixture["old"]["mod"].as_str().unwrap(),
+            fixture["old"]["sums"].as_str().unwrap(),
+        )
+        .unwrap();
+        for key in &target.selected {
+            let r = &catalogue[key];
+            sums.insert(&key.0, &key.1, false, &r.zip_sum).unwrap();
+            sums.insert(&key.0, &key.1, true, &r.mod_sum).unwrap();
+        }
+        assert_eq!(
+            sums.render().unwrap(),
+            fixture["new"]["sums"].as_str().unwrap()
+        );
+    }
+    #[test]
+    fn actual_multilevel_root_role_and_order_hold() {
+        let data = fixture();
+        let raw = data["old"]["mod"].as_str().unwrap();
+        assert!(Root::parse(&raw.replace(" // indirect", "")).is_err());
+        let reordered=raw.replace("\texample.invalid/deep v1.0.0 // indirect\n\texample.invalid/middle v1.0.0 // indirect",
+                                  "\texample.invalid/middle v1.0.0 // indirect\n\texample.invalid/deep v1.0.0 // indirect");
+        assert!(Root::parse(&reordered).is_err());
+    }
+    #[test]
+    fn actual_multilevel_competing_lower_first_graph_holds() {
+        let data = fixture();
+        let root = Root::parse(data["new"]["mod"].as_str().unwrap()).unwrap();
+        let mut catalogue = catalog_fixture(&root.direct.language);
+        catalogue
+            .get_mut(&("example.invalid/middle".into(), "v1.0.0".into()))
+            .unwrap()
+            .dependencies
+            .insert("example.invalid/deep".into(), "v1.2.0".into());
+        assert!(selection(&root, &catalogue).is_err());
+    }
+    #[test]
+    fn actual_multilevel_unknown_or_missing_lower_leaf_holds() {
+        let data = fixture();
+        let root = Root::parse(data["new"]["mod"].as_str().unwrap()).unwrap();
+        let mut catalogue = catalog_fixture(&root.direct.language);
+        catalogue.remove(&("example.invalid/deep".into(), "v1.0.0".into()));
+        assert!(selection(&root, &catalogue).is_err());
+    }
+    #[test]
+    fn actual_multilevel_cycle_or_extra_chain_holds() {
+        let data = fixture();
+        let root = Root::parse(data["new"]["mod"].as_str().unwrap()).unwrap();
+        let mut catalogue = catalog_fixture(&root.direct.language);
+        catalogue
+            .get_mut(&("example.invalid/deep".into(), "v1.1.0".into()))
+            .unwrap()
+            .dependencies
+            .insert("example.invalid/middle".into(), "v1.1.0".into());
+        assert!(selection(&root, &catalogue).is_err());
+    }
+}
