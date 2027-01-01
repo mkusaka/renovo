@@ -35,3 +35,25 @@ fixtures/cargo-grouped-sdk-1.101.0.reference.json SHA256
 fc3571271125ff2cdd514fee9e9a67a6f93f1028a11a47303c2c6358bbcff4f9.
 No general resolver, package runtime or new environment. Native typed local
 lifecycle not yet implemented.
+
+## Native source-only finite grouped scope
+
+Separate sealed ordinary verify/branch/stage-check/restore-cargo-grouped-pair.
+Exactly two distinct selected direct parents with bare stable increasing
+same-major declarations, a third retained exact-pinned direct leaf, one
+deduplicated shared child. Both old parent receipts must have the same one
+exact child identity/version; both new receipts same identity/new increasing
+same-major version. All seven exact attested source-complete archive SHA
+tuples consumed; canonical old/new complete five-row Cargo.lock and root
+manifest rendered independently, exact unchanged Keep row. Existing
+single/transitive/topology canonical renderer/archive validation common,
+old admitted shape unchanged. This is a fully bounded attested graph,
+not general Cargo resolver or arbitrary archives/registries. Closed reviewed
+local pair changes exactly two committed files, old generic modes unchanged,
+no external publication.
+
+Source-only Rust fixture and independent native comparison --grouped
+prepared; group/receipt order independence, old single/topology hold,
+missing/duplicate selected owners and inconsistent child requirement hold.
+Both Git formats actual/fixed replays and previous single/topology/lock-only
+gate planned. No native compile/actual claim yet.
