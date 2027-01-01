@@ -1,0 +1,992 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "568705952d864b80a3f257827e17d9b344d1665c1337660cf102d7700ce8c143",
+  "binary_sha256": "f9ea13130965a5785260e1c245addaa511973caa47d82a052adf7be89ba085da",
+  "legacy_binary_sha256": "476b2907042c318a7022d9a3c6b95b52cf6c860ff7a41e4cb53727007337d0f0",
+  "new_page_commands": 12,
+  "legacy_wire_commands": 20,
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "label": "stable",
+      "result": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.4",
+          "hashicorp/terraform": "1.3.5",
+          "node": "14.17.6"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "5880f489e2fbcc4928b14a5de830c7644fc6004492b2c306ff781c7919b29b2e",
+          "b702c81ff637d1f925e962c43fac476c7b2da66e19524be188576c0404eb5fb7",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "8aea0ce37f92c887daa610c07a2f7ac8663a6056e129e7cc88d728bfe3125516",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      },
+      "pending_source_versions": [],
+      "legacy_unchanged": true,
+      "legacy": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.4",
+          "hashicorp/terraform": "1.3.5",
+          "node": "16.9.0"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "29f635a5032d830c6859b7fec0e0365508f696dd51901200755b79b7bbafc35b",
+          "876841cd71afc826811354857e81eb4926823ec80eb8363cb9c106a98057d479",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "7f9ebbceae21e6f122b8b1b6722e8205a4d57ba91062eadff6e8dc8e758d4f15",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      }
+    },
+    {
+      "label": "mixed",
+      "result": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.4",
+          "hashicorp/terraform": "1.3.4",
+          "node": "16.9.0"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "98c7414de96af2bba6a186cc60bb845728f535e0c29cb387c0ba2e2db6954cc7",
+          "8716f8af78b41c4142c8fa201edd6ba6cf5680e7e9987a7487e9009f8a524db4",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "68895d287683a21090385e6d456e1d36514ca48481a75184de5e6625b76efae2",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      },
+      "pending_source_versions": [],
+      "legacy_unchanged": true,
+      "legacy": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.4",
+          "hashicorp/terraform": "1.3.5",
+          "node": "16.9.0"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "463330acaab933d15b46c66521dce427b1824256c2a3883a27d4a064646b9c85",
+          "4e6897696f27e95d383a0edf6ac75f73c459ab0edfd4ca2023ebe274446bc516",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "41861bde6875f524ea0f73c919150ecc22f397235fdd2944c7e63a4d6d7b2022",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      }
+    },
+    {
+      "label": "allow",
+      "result": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.4",
+          "hashicorp/terraform": "1.3.5",
+          "node": "16.9.0"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "29f635a5032d830c6859b7fec0e0365508f696dd51901200755b79b7bbafc35b",
+          "827dd68b5886f55bc95f114c4e6b98e93142bcc8466512e541825a63b3785bf6",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "841cb16dfdeb3dbef6af48e9b3668b0dc6a6bf6f7f9c8258c53cfbf4203d467f",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      },
+      "pending_source_versions": [],
+      "legacy_unchanged": true,
+      "legacy": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.4",
+          "hashicorp/terraform": "1.3.5",
+          "node": "16.9.0"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "29f635a5032d830c6859b7fec0e0365508f696dd51901200755b79b7bbafc35b",
+          "827dd68b5886f55bc95f114c4e6b98e93142bcc8466512e541825a63b3785bf6",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "841cb16dfdeb3dbef6af48e9b3668b0dc6a6bf6f7f9c8258c53cfbf4203d467f",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      }
+    },
+    {
+      "label": "age",
+      "result": {
+        "selected": {
+          "gruntwork-io/terragrunt": "0.43.3",
+          "hashicorp/terraform": "1.3.4",
+          "node": "14.17.6"
+        },
+        "warnings": [],
+        "stdout_sha256": [
+          "8e8fac47619e0805581dbb6970c5cd7e6a0919273b8b4d146bd6b827046753e4",
+          "4a64401b8dd9f9a7239c3b8150e9d1db4e40306ef762ba357c104fad2e1006b0",
+          "9e6ff24120ee34dc3853cf438d9254d2607f0d5c38d3b37ecb379315956e44ed"
+        ],
+        "literal_sha256": "98cd89dc9af3349a5dd88d57e57eb0b8a4da2d9807b239d9682e68f5d2aa8c81",
+        "replan_warnings": [],
+        "remaining_ready": 0
+      },
+      "pending_source_versions": [
+        {
+          "repo": "gruntwork-io/terragrunt",
+          "value": "0.43.4"
+        }
+      ],
+      "legacy_unchanged": true,
+      "legacy": {
+        "selected": {},
+        "warnings": [
+          "node-version:node: missing release timestamp"
+        ],
+        "stdout_sha256": [
+          "f1da32109340c421c84522439d01f9d94e3dacdee31f13bfffd6ae7d86eca9b8"
+        ]
+      }
+    }
+  ],
+  "pending_reporting_checked": false,
+  "live_registry": false,
+  "tool_execution": false,
+  "stage": false,
+  "subsets": {
+    "schema": 1,
+    "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+    "source_sha256": "83ed4b07e8e55a144ee42317a9cb475ee4551e4e9969a2e92d0e379809026605",
+    "binary_sha256": "f9ea13130965a5785260e1c245addaa511973caa47d82a052adf7be89ba085da",
+    "legacy_binary_sha256": "476b2907042c318a7022d9a3c6b95b52cf6c860ff7a41e4cb53727007337d0f0",
+    "new_page_commands": 72,
+    "legacy_wire_commands": 132,
+    "source_ready_update_differences": 0,
+    "rows": [
+      {
+        "label": "stable:nodejs",
+        "result": {
+          "selected": {
+            "node": "14.17.6"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "09ac412ec1b22d4bddd87d4c126256b5e703d83d93c672e3f7d53dcd0b1bd2c7",
+            "b19d3ffe58fc574559d38d43846f0cc0cb855d93b4b57d696fb1462e1b0ec737",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "511bea3f72c3404f98e6709ce0f47709480f61c40b0ace07cb6295d684e64102",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "3aafef61b445dd3075a6a329857678f0e8d138d584c2c4f38d371edbdcd0d0c9",
+            "0a7c48743aa6b8a061aec4626925a86b44282980401825b189746f8144f8a24d",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "64217623ff0caaff8a0b39a5314454520d8d2383c58012d36fc55776f12d518b",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "stable:terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "c1e717e065be2e40cacddfc7fa22644be1f4eb12c7afa192dcebab9fee094d38",
+            "a750e8a81bc2a8c1426ce201322865eceafd2848267617851c33e205d96a22fe",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "72968624b65fff169df00dea0017044a404e8415975fc5200b5ad5ace8de663c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "c1e717e065be2e40cacddfc7fa22644be1f4eb12c7afa192dcebab9fee094d38",
+            "a750e8a81bc2a8c1426ce201322865eceafd2848267617851c33e205d96a22fe",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "72968624b65fff169df00dea0017044a404e8415975fc5200b5ad5ace8de663c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "stable:terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ba2e9fe359bcaf854e21d8af174757f6d97d218880026765cb331f0c3070f33d",
+            "718c859fe0e4026c9990c134e41423bec42600432d8bd951b6c180b2a819ae4f",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "9ce14f8d42d439f5e5cb0386b5c2cd90c5ffcd62e2955e0a96207a67d391df09",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ba2e9fe359bcaf854e21d8af174757f6d97d218880026765cb331f0c3070f33d",
+            "718c859fe0e4026c9990c134e41423bec42600432d8bd951b6c180b2a819ae4f",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "9ce14f8d42d439f5e5cb0386b5c2cd90c5ffcd62e2955e0a96207a67d391df09",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "stable:nodejs+terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5",
+            "node": "14.17.6"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "4d171ebeb1431cab305599dcc4075e38e9e61920d214962623ffb72659553d28",
+            "69a0f6a539646c16daba25fac5754cf81a4df22a3589faebb497fce810fccb8b",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "3c74c0019db0692b9da24b42d585c56bf8ca5d6c914375f908c66076703edd92",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "dad652130c32b982f4af8d793fc8079ac9e9b8fbaefe0315772418034f2d24c7",
+            "c2c2ee76c6d83d2a992cfafc6e7740721ed4a31bcc3079b8796370a5fc00f558",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "b73ffd2b44e280decc41d8011627c8155e6a2211870333a08a6f253836308dc9",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "stable:nodejs+terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "node": "14.17.6"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "66eb59c695e6a3d2d43e9d1fef7c6494d5f37ca9f756fbcd2376ab35a8133daa",
+            "60f33a57fe02594da2438bbf1f881a84bd29fc711a0428c39833369ba18e2a93",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "671b3494f8efc3a147366d2b6d07b0110b9b416f35411cd9863c5eb5d6a98db4",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "366dd35cae3cb7e429125bd2d8009e04b9238589090fac03f79cc5d2e06c9335",
+            "6161a980f11e64f830b2f1570987a1f846ec368d8331c5f91bafdab9cefbbf0f",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "28d63877a293b2b0bf30c24ae5035600956f2657d5834510e8c2743fd99bc141",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "stable:terraform+terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "0292b18f3afde61b6a1f396f7152c0b4d46b29c8ed4159bfd42e95db4b7828ae",
+            "a9fd7b604115bc0cc242e63ee1d43dbbf884421348c6e08dec98d717b7d1533b",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "b5395c93c6caff6bb633d3f1f94f4117ea1148317feb52375f7200bcdb1b97cc",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "0292b18f3afde61b6a1f396f7152c0b4d46b29c8ed4159bfd42e95db4b7828ae",
+            "a9fd7b604115bc0cc242e63ee1d43dbbf884421348c6e08dec98d717b7d1533b",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "b5395c93c6caff6bb633d3f1f94f4117ea1148317feb52375f7200bcdb1b97cc",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "mixed:terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "69d9a987fa37e96e033a8c980c6378dd36af0a0dc4887390e4caf97a8b6785ca",
+            "066d006c18c65f21a426f31c3eafdcc758927f724bc05b0d412ecc8a6bec088e",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "326e59eee3232d77697c179ae3b112596c4c3953467e433d89a5aadbfe6ffd21",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "c1e717e065be2e40cacddfc7fa22644be1f4eb12c7afa192dcebab9fee094d38",
+            "dd4339bb909c9ba07d8237bd09185bdb925756bb56559cdb76c34af0fd053d6e",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "2ada80c86fe07db73da3beef5013550d89b5b7b7650f6d1b1b0caf7c61b768c7",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "mixed:terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ba2e9fe359bcaf854e21d8af174757f6d97d218880026765cb331f0c3070f33d",
+            "ce8585102cfe918fbc8f98bba41d81e013ab1743691aea82f515345d2ef5bf9e",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "db13ddbeab9fd8744fb682857175e9f1f486d3b25b010f3c52e12c1d8cb9ffdb",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ba2e9fe359bcaf854e21d8af174757f6d97d218880026765cb331f0c3070f33d",
+            "ce8585102cfe918fbc8f98bba41d81e013ab1743691aea82f515345d2ef5bf9e",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "db13ddbeab9fd8744fb682857175e9f1f486d3b25b010f3c52e12c1d8cb9ffdb",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "mixed:nodejs",
+        "result": {
+          "selected": {
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "5bfdb27fe99afcee2b689475f4437f6820a80703377d86d7eb57506c966560c4",
+            "40f47c008f864af94ef8ef729c1e96b713ba73b2d3f4652271082d815c2b1868",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "faae9e5d64493fd371780d2c9ae77c3ca44f86b9dd3bc5b2d9ea9be49e38923c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "5bfdb27fe99afcee2b689475f4437f6820a80703377d86d7eb57506c966560c4",
+            "40f47c008f864af94ef8ef729c1e96b713ba73b2d3f4652271082d815c2b1868",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "faae9e5d64493fd371780d2c9ae77c3ca44f86b9dd3bc5b2d9ea9be49e38923c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "mixed:terraform+terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "hashicorp/terraform": "1.3.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "033b4e79bd2d0c3c61ec5bb613a24039198e02915f981c1a0c6eef8a5bc77df5",
+            "1f214dcf708d6d1e59884353057befecb07592493fc6c245aa031e6a368b0207",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "403e433d21a4dd037d1ba5eda9b2650896e4bb46441d481910f3d6c308cbf2ba",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "0292b18f3afde61b6a1f396f7152c0b4d46b29c8ed4159bfd42e95db4b7828ae",
+            "93540ee7aa9ed9ab32721a2f95a35c698f47279357dcfbad0147ebc0a7bba9ea",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "4003a34e7efa0e4d97bd3eed1fe0d159ba9a4b566d2f9e1bdbc3abb03631bb74",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "mixed:terraform+nodejs",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.4",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ffab32539c57a0c317cbc3ca07700568b55b38d5b53b46ddd1e4cdfe2ff8ef7f",
+            "620b4eb8da2b3317aeab7e6256269b02ef8c7aa8ac48c9146659d7f810971cfa",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "5dc8b906c24df3e9d463cdd0e940089a2aa3e715ed6cfdf5975e98c6cc7075ab",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "16175c44d290458a545362e2554a741a3bda56c5d1597f814869805e64929cd2",
+            "08c682161fcaf85584d3552005a192986c619b003298cccb1c4eea413d2d5847",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "d8250f2fa6d7bc2bb483d24b7be187493e82d02eae80fafea5942ca83abd6943",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "mixed:terragrunt+nodejs",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "cb318096527049bacaf86fac8fdb55afb654ebe34ac930730ca1a25f667b6169",
+            "b8ddd8cd3a7b439a22a482425dcee2e195d07a14056dda862fc712ab2d7b7607",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "5da37e25f3bcab1c3e7f4670ae3008cb37e0b8c85d7ab14907783142114dbae2",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "cb318096527049bacaf86fac8fdb55afb654ebe34ac930730ca1a25f667b6169",
+            "b8ddd8cd3a7b439a22a482425dcee2e195d07a14056dda862fc712ab2d7b7607",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "5da37e25f3bcab1c3e7f4670ae3008cb37e0b8c85d7ab14907783142114dbae2",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "allow:terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ba2e9fe359bcaf854e21d8af174757f6d97d218880026765cb331f0c3070f33d",
+            "718c859fe0e4026c9990c134e41423bec42600432d8bd951b6c180b2a819ae4f",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "9ce14f8d42d439f5e5cb0386b5c2cd90c5ffcd62e2955e0a96207a67d391df09",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "ba2e9fe359bcaf854e21d8af174757f6d97d218880026765cb331f0c3070f33d",
+            "718c859fe0e4026c9990c134e41423bec42600432d8bd951b6c180b2a819ae4f",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "9ce14f8d42d439f5e5cb0386b5c2cd90c5ffcd62e2955e0a96207a67d391df09",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "allow:nodejs",
+        "result": {
+          "selected": {
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "3aafef61b445dd3075a6a329857678f0e8d138d584c2c4f38d371edbdcd0d0c9",
+            "0a7c48743aa6b8a061aec4626925a86b44282980401825b189746f8144f8a24d",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "64217623ff0caaff8a0b39a5314454520d8d2383c58012d36fc55776f12d518b",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "3aafef61b445dd3075a6a329857678f0e8d138d584c2c4f38d371edbdcd0d0c9",
+            "0a7c48743aa6b8a061aec4626925a86b44282980401825b189746f8144f8a24d",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "64217623ff0caaff8a0b39a5314454520d8d2383c58012d36fc55776f12d518b",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "allow:terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "c1e717e065be2e40cacddfc7fa22644be1f4eb12c7afa192dcebab9fee094d38",
+            "a750e8a81bc2a8c1426ce201322865eceafd2848267617851c33e205d96a22fe",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "72968624b65fff169df00dea0017044a404e8415975fc5200b5ad5ace8de663c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "c1e717e065be2e40cacddfc7fa22644be1f4eb12c7afa192dcebab9fee094d38",
+            "a750e8a81bc2a8c1426ce201322865eceafd2848267617851c33e205d96a22fe",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "72968624b65fff169df00dea0017044a404e8415975fc5200b5ad5ace8de663c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "allow:terragrunt+nodejs",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "366dd35cae3cb7e429125bd2d8009e04b9238589090fac03f79cc5d2e06c9335",
+            "213f5b723a03a798270325ab92596adc7226b2eecf2ed643e0aacf023bb70f77",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "151848d9a85d5df684e82293b50620d07330642c9910f91eace971de8892cf72",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "366dd35cae3cb7e429125bd2d8009e04b9238589090fac03f79cc5d2e06c9335",
+            "213f5b723a03a798270325ab92596adc7226b2eecf2ed643e0aacf023bb70f77",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "151848d9a85d5df684e82293b50620d07330642c9910f91eace971de8892cf72",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "allow:terragrunt+terraform",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "0292b18f3afde61b6a1f396f7152c0b4d46b29c8ed4159bfd42e95db4b7828ae",
+            "68c9fb44a21b1c63a6330738217279abe3dba075d2fb1ce71d2b5838ed4efdeb",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "c1e8697f8b6a2da1413c738273fb7e5de16b78b842679f825980bd479ab68936",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.4",
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "0292b18f3afde61b6a1f396f7152c0b4d46b29c8ed4159bfd42e95db4b7828ae",
+            "68c9fb44a21b1c63a6330738217279abe3dba075d2fb1ce71d2b5838ed4efdeb",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "c1e8697f8b6a2da1413c738273fb7e5de16b78b842679f825980bd479ab68936",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "allow:nodejs+terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "dad652130c32b982f4af8d793fc8079ac9e9b8fbaefe0315772418034f2d24c7",
+            "c2c2ee76c6d83d2a992cfafc6e7740721ed4a31bcc3079b8796370a5fc00f558",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "b73ffd2b44e280decc41d8011627c8155e6a2211870333a08a6f253836308dc9",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5",
+            "node": "16.9.0"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "dad652130c32b982f4af8d793fc8079ac9e9b8fbaefe0315772418034f2d24c7",
+            "c2c2ee76c6d83d2a992cfafc6e7740721ed4a31bcc3079b8796370a5fc00f558",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "b73ffd2b44e280decc41d8011627c8155e6a2211870333a08a6f253836308dc9",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "age:nodejs",
+        "result": {
+          "selected": {
+            "node": "14.17.6"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "09ac412ec1b22d4bddd87d4c126256b5e703d83d93c672e3f7d53dcd0b1bd2c7",
+            "b19d3ffe58fc574559d38d43846f0cc0cb855d93b4b57d696fb1462e1b0ec737",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "511bea3f72c3404f98e6709ce0f47709480f61c40b0ace07cb6295d684e64102",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {},
+          "warnings": [
+            "node-version:node: missing release timestamp"
+          ],
+          "stdout_sha256": [
+            "e16d6d93f9aa28735f8781a065938c74709b64700b2e1b8521fa682b83e9e3f6"
+          ]
+        }
+      },
+      {
+        "label": "age:terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.3"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "53fc8a44b5cbec2dfcf8b199816450d3e71716040b251642039a37c495e05be6",
+            "a7816a24cc943cc4f75b8083c8ab5a0b792187df3e469d12bfb8c88b546bfe44",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "fd3fd14947d1111e83d4d741a25e0041885ced2b12e50ec80972a2a8c63a766e",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [
+          {
+            "repo": "gruntwork-io/terragrunt",
+            "value": "0.43.4"
+          }
+        ],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.3"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "53fc8a44b5cbec2dfcf8b199816450d3e71716040b251642039a37c495e05be6",
+            "a7816a24cc943cc4f75b8083c8ab5a0b792187df3e469d12bfb8c88b546bfe44",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "fd3fd14947d1111e83d4d741a25e0041885ced2b12e50ec80972a2a8c63a766e",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "age:terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "69d9a987fa37e96e033a8c980c6378dd36af0a0dc4887390e4caf97a8b6785ca",
+            "02a57b33b37003e20e78e6d9463282f8a9e4be64e10b819c84173a46c08bb78b",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "ffc2337ce0b246107267a2ff7512a997c3160c86ac606f8c25bff944a184f68b",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "c1e717e065be2e40cacddfc7fa22644be1f4eb12c7afa192dcebab9fee094d38",
+            "a750e8a81bc2a8c1426ce201322865eceafd2848267617851c33e205d96a22fe",
+            "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+          ],
+          "literal_sha256": "72968624b65fff169df00dea0017044a404e8415975fc5200b5ad5ace8de663c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      },
+      {
+        "label": "age:nodejs+terragrunt",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.3",
+            "node": "14.17.6"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "454700048213d53e643f1ce0265a135820f027fe018f2c4ef7faa3300c91e538",
+            "56e77fc4bcd33f1cc96a0275addfd7d412653431a2ad8ce0ce0c260220654d83",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "57267c1c24e595c938627d90a5b58185b7979937ab18c711fbd900e0b238dc42",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [
+          {
+            "repo": "gruntwork-io/terragrunt",
+            "value": "0.43.4"
+          }
+        ],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {},
+          "warnings": [
+            "node-version:node: missing release timestamp"
+          ],
+          "stdout_sha256": [
+            "0a3e5d2583518702c17545766e627af4dae3ee12bfcd84bc38ae1b918e411cc3"
+          ]
+        }
+      },
+      {
+        "label": "age:nodejs+terraform",
+        "result": {
+          "selected": {
+            "hashicorp/terraform": "1.3.4",
+            "node": "14.17.6"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "fcbdb4c71d0e98366a36ba99e2077999070b5b52e52cda595898b7150c3778cb",
+            "d572de089130629fafa8a57011862599d1f2a54585d3465845d7d391e14db88c",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "1044a2228918770d6bdc1042fc9069dc6c98677aea4a2863bb44816b54a422d3",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {},
+          "warnings": [
+            "node-version:node: missing release timestamp"
+          ],
+          "stdout_sha256": [
+            "0a3e5d2583518702c17545766e627af4dae3ee12bfcd84bc38ae1b918e411cc3"
+          ]
+        }
+      },
+      {
+        "label": "age:terragrunt+terraform",
+        "result": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.3",
+            "hashicorp/terraform": "1.3.4"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "7d7970e86d0f333e320bc6f1bfece554c1716d90f7778f4de2c5f48a529fe336",
+            "10a22a8a6cdb2445a5045caa6a836aad216b453b32a5957f01c3e5fa70b2aee7",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "e949db12f8d5f8dfec71ca9c871655fb71609fd14e1309e8e4393db1b97deccf",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        },
+        "pending_source_versions": [
+          {
+            "repo": "gruntwork-io/terragrunt",
+            "value": "0.43.4"
+          }
+        ],
+        "legacy_unchanged": true,
+        "legacy": {
+          "selected": {
+            "gruntwork-io/terragrunt": "0.43.3",
+            "hashicorp/terraform": "1.3.5"
+          },
+          "warnings": [],
+          "stdout_sha256": [
+            "76c11fc4b6be15c629fb500f959928a50eae7a77a90f837ee454152977f96edf",
+            "f34be87e335f5c07d57aee09a5b9ceaa6f44a72c6509921ee3fc3eab5a9551d9",
+            "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+          ],
+          "literal_sha256": "f1d44c43f6f52ccd30d4b99f40c3af9c5132730148f5988a1e80e9120147df3c",
+          "replan_warnings": [],
+          "remaining_ready": 0
+        }
+      }
+    ],
+    "pending_reporting_checked": false,
+    "live_registry": false,
+    "tool_execution": false,
+    "stage": false
+  }
+}

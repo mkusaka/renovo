@@ -1,0 +1,11 @@
+{
+  "native": {
+    "snapshots": 18,
+    "ready": 93,
+    "pending": 21,
+    "quota_held": 22,
+    "created": 71,
+    "source_order_changed": 2
+  },
+  "external_operations": 0
+}
