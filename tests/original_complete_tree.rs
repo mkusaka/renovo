@@ -3715,3 +3715,90 @@ fn frozen_original_extension_ordinary_closed_history() {
     }
     assert_eq!(totals, (31, 7));
 }
+
+#[test]
+fn frozen_original_combined_dashboard_refresh_for_all_ordinary_groups() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let dashboard: Value = serde_json::from_str(include_str!(
+        "support/original_combined_dashboard_cases.json"
+    ))
+    .unwrap();
+    let heads: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let mut total = 0;
+    for row in array(&dashboard) {
+        let project = text(&row["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == row["scenario"])
+            .unwrap();
+        let c = array(&cases)
+            .iter()
+            .find(|c| c["project"] == project && c["scenario"] == row["scenario"])
+            .unwrap();
+        let desired: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let ledger = &row["ledger"];
+        let open: Vec<_> = ledger["open_numbers"].as_object().unwrap().iter().map(|(name, number)| {
+            let group = desired.iter().find(|g| g["name"] == *name).unwrap();
+            json!({"number":number,"group":group,"head":heads["heads"][project],"bot_owned":true,"manually_edited":false})
+        }).collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!(open));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        req["created_last_hour"] = ledger["created_last_hour"].clone();
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        req["source_closed_history"] = json!({"base":scope["local_base"],"target_branch":"main",
+            "source_observation_sha256":row["source_observation_sha256"],"source_presentation_sha256":row["source_presentation_sha256"],
+            "complete":true,"closed":ledger["closed"]});
+        req["source_dashboard"] = json!({"project":project,"scenario":row["scenario"],"base":scope["local_base"],
+            "source_observation_sha256":row["source_observation_sha256"],"complete":true,"ordinary_repo_problems_absent":true,
+            "ordinary_config_migration_absent":true,"include_original_extensions":true,"branches":ledger["branches"],
+            "refresh":{"previous_branches":row["previous_branches"],"readback":row["readback"]}});
+        let got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let d = &got["source_dashboard"];
+        assert_eq!(
+            d["status"], "ready_finite_ordinary",
+            "{project}:{}",
+            row["scenario"]
+        );
+        assert_eq!(
+            sha(text(&d["ordinary_body"]).as_bytes()),
+            text(&row["body_sha256"])
+        );
+        assert_eq!(d["refresh"]["status"], "would_update");
+        assert_eq!(
+            sha(text(&d["refresh"]["proposed_ordinary_body"]).as_bytes()),
+            text(&row["proposed_sha256"])
+        );
+        assert_eq!(d["refresh"]["checked_branches"], row["checked_branches"]);
+        assert_eq!(d["full_live_dashboard_complete"], false);
+        assert_eq!(d["actual_issue_operation"], false);
+        assert_eq!(d["refresh"]["operation_authorized"], false);
+        assert_eq!(got["dashboard_update"], Value::Null);
+        assert_eq!(array(&got["decisions"]).len(), desired.len());
+        total += desired.len();
+    }
+    assert_eq!(total, 69);
+}
