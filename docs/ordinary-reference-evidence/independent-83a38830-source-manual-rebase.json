@@ -1,0 +1,10 @@
+{
+  "expected_cases": 12,
+  "source_reference_cases": 12,
+  "native_cases": 12,
+  "expected_native_ordinary_holds": 8,
+  "native_ordinary_holds": 8,
+  "source_only": false,
+  "actual_remote_operations": 0,
+  "label_operations": 0
+}
