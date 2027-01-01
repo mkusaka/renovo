@@ -79,7 +79,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | hermit | [Link inventory and proposed marker transition](../tests/hermit.rs) | None recorded | None recorded | Unclassified |
 | homeassistant-manifest | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | homebrew | [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs) | None recorded | None recorded | Unclassified |
-| html | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
+| html | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied ordinary single script or preload, exact asset key and stable label edit](html-cdnjs.md); SRI, asset existence and live transport held | npm | None recorded | Unclassified |
 | jenkins | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | jenkins-plugins | None recorded | Unclassified |
 | jsonnet-bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | julia | [verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity | julia, julia-general-metadata | None recorded | [reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver](julia-identity-reference.md) |
@@ -157,7 +157,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | bitbucket-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | bitrise | [single-page fixture](../tests/registry_matrix.rs) | bitrise | None recorded |
 | buildpacks-registry | [single-page fixture](../tests/registry_matrix.rs) | buildpacks | None recorded |
-| cdnjs | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
+| cdnjs | [single-page fixture](../tests/registry_matrix.rs); [supplied ordinary HTML script/preload asset key and exact stable edit](html-cdnjs.md); SRI, asset existence and live transport held | None recorded | None recorded |
 | clojure | [single-page fixture](../tests/registry_matrix.rs) | deps-edn, leiningen | None recorded |
 | conan | [reviewed single default YAML/private channel response](conan-identity-reference.md); legacy names-only inventory separate | conan | None recorded |
 | conda | [single-page fixture](../tests/registry_matrix.rs) | pixi | None recorded |
