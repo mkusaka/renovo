@@ -1,6 +1,6 @@
 # Ordinary advanced dashboard checked state refresh
 
-Status: all twelve fixed source refresh comparisons and four changed source bodies passed first run. Native verification is prepared and pending.
+Status: all twelve fixed source/native ordinary refresh comparisons, four changed source bodies, normal regressions and strict lint passed first run.
 
 The previous advanced dashboard change intentionally renders only the
 current ordinary source body, and holds cached/fresh refresh. The earlier
@@ -57,5 +57,32 @@ ordinary case uses source previous body SHA `76ae4a39...` and changed
 current body SHA-256
 `dc59c77b5177aea797ca1724f79ba553cdcd2e5b4abef78c98b9ab739898443f`,
 with the source-observed unlimit marker not carried when the ordinary
-current synthetic ledger contains the known existing PR. No native actual
-is claimed at this checkpoint.
+current synthetic ledger contains the known existing PR. No real issue operation is claimed.
+
+## Actual ordinary native verification
+
+Verified exact production commit
+`f81465cc28e4aaa480ac441a4307de7837fc5a4447dce0bcb0653f73a05f6346`:
+
+- Original ordinary Nextest 39/39 passed (ten slow, no skip), strict
+  Clippy and debug build passed. All old three body/refresh scopes remain.
+- Independent CLI comparison on each of the twelve exact measured advanced
+  source refresh rows passed: four unchanged, eight would-update, six new
+  marker carries, two old quota markers not carried. Exact current ordinary
+  body and previous output without refresh are byte/field identical.
+- The advanced Pi current-known-existing-PR case drops the old quota
+  marker exactly as fixed source, with no branch/issue/PR operation and
+  actual operation authorization=false.
+- New immutable gzip-only archive 13,979,956 bytes SHA-256
+  `ce6f9a65ec460317c01a7323dcb888ac97f86de03cd568c1720abb38904bc291`;
+  decompressed binary SHA-256
+  `07ce2929c694497b4cda5accdacb7399e1d7c90c8255285880630a57c92a60ec`
+  matched the tested binary by `gzip -dc | cmp`. The same archive and
+  decompressed digest were rechecked from a separate ordinary session.
+  The newly preserved archive is separate from the dedicated compiler
+  target; only stopped compiler outputs were cleaned (611.9 MiB).
+
+The source observation remains finite and synthetic for the previous
+advanced result roster. All 36 advanced unrepresented source branches,
+full live dashboard state and real issue/provider/worker actions remain
+unverified.
