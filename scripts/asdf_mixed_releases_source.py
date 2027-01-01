@@ -4,6 +4,7 @@ Only the fixed Node distribution fixture and synthetic GitHub adapter pages
 supply releases. No registry, Git write, runtime installation or asdf process.
 """
 import argparse
+from itertools import combinations
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,8 @@ SPECS = {
     INDEX: INDEX_SHA,
 }
 FILE = ".tool-versions"
+BASE = Path(__file__).resolve().parents[1] / "fixtures/asdf-mixed-releases.reference.json"
+BASE_SHA = "568705952d864b80a3f257827e17d9b344d1665c1337660cf102d7700ce8c143"
 TOOLS = {
     "terraform": ("hashicorp/terraform", "1.3.3"),
     "terragrunt": ("gruntwork-io/terragrunt", "0.43.2"),
@@ -68,7 +71,7 @@ const rows=[];
 let pages=0;
 async function cycle(c,text) {
   const extracted=await extractPackageFile(text);
-  if(extracted?.deps?.length!==3) throw Error('expected exactly three asdf declarations');
+  if(extracted?.deps?.length!==(c.tools?.length??3)) throw Error('unexpected asdf declaration count');
   const receipts={},lookups=[];
   for(const [depIndex,dep] of extracted.deps.entries()) {
     reset();
@@ -221,7 +224,39 @@ def check(inputs, report, node_catalog):
         require(pending == (["0.43.4"] if label == "age" else []))
 
 
-def capture(root, node):
+def project_text(text, positions):
+    """Keep exact selected rows, preserving the source's final-newline convention."""
+    header, *rows = text.splitlines()
+    require(header == "# Tools" and len(rows) == 3)
+    return "\n".join([header, *(rows[i] for i in positions)]) + ("\n" if text.endswith("\n") else "")
+
+
+def subsets_from(record):
+    """Each subset gets only its own pages and its own original order.
+
+    The projected observations are independent expectations. The source
+    worker must still extract, look up, edit and re-read each subset.
+    """
+    for case, row, profile in zip(record["cases"], record["observed"]["rows"], PROFILES, strict=True):
+        label, order, *_ = profile
+        for count in (1, 2):
+            for positions in combinations(range(3), count):
+                tools = [order[i] for i in positions]
+                key = label + ":" + "+".join(tools)
+                packages = [row["first"][i]["packageName"] for i in positions]
+                pages = {pkg: case["pages"][pkg] for pkg in packages if pkg != "node"}
+                manifest = project_text(case["manifest"], positions)
+                request = dict(label=key, profile=label, tools=tools, manifest=manifest,
+                               config=case["config"], pages=pages)
+                expected = dict(label=key, source={pkg: row["source"][pkg] for pkg in packages},
+                                edits=[project_text(row["edits"][i], positions) for i in positions])
+                for phase in ("first", "replan"):
+                    expected[phase] = [dict(row[phase][i], depIndex=j)
+                                       for j, i in enumerate(positions)]
+                yield request, expected
+
+
+def capture(root, node, *, subsets=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
     for path, digest in SPECS.items():
@@ -233,6 +268,18 @@ def capture(root, node):
     node_catalog = load(previous)["observed"]["source"][FIXTURE]
     index = (root / INDEX).read_text()
     inputs = list(cases())
+    if subsets:
+        frozen = BASE.read_bytes()
+        require(sha(frozen) == BASE_SHA)
+        base = load(frozen)
+        require(base["cases"] == inputs and base["revision"] == REVISION and base["now"] == NOW)
+        require(base["node_index"] == dict(registry_url=REGISTRY, body=index))
+        check(inputs, base["observed"], node_catalog)
+        pairs = list(subsets_from(base))
+        inputs = [request for request, _ in pairs]
+        expected = [wanted for _, wanted in pairs]
+        require(len(inputs) == len({c["label"] for c in inputs}) == 24)
+        require(sum(len(c["tools"]) for c in inputs) == 36)
     payload = dict(now=NOW, registry=REGISTRY, index=index, packageFile=FILE, cases=inputs)
     with TemporaryDirectory(prefix="renovo-asdf-mixed-source-") as home:
         run = subprocess.run(
@@ -245,10 +292,16 @@ def capture(root, node):
         raise ValueError(run.stderr.decode(errors="replace")[-1800:])
     report = load(run.stdout)
     try:
-        check(inputs, report, node_catalog)
+        if subsets:
+            require(report["pages"] == 72 and len(report["rows"]) == len(expected))
+            for actual, wanted in zip(report["rows"], expected, strict=True):
+                require(actual == wanted)
+        else:
+            check(inputs, report, node_catalog)
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(report)) from exc
-    return dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, now=NOW,
+    extra = dict(full_manifest_sha256=BASE_SHA) if subsets else {}
+    return dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, now=NOW, **extra,
                 upstream_specs_sha256=SPECS, node_reference_sha256=NODE_REFERENCE_SHA,
                 package_file=FILE, node_index=dict(registry_url=REGISTRY, body=index),
                 synthetic_github_pages=True, cases=inputs, observed=report,
@@ -259,11 +312,12 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reference-root", required=True, type=Path)
     cli.add_argument("--node", required=True, type=Path)
+    cli.add_argument("--subsets", action="store_true", help="Check the six one- and two-tool selections")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
-    result = capture(args.reference_root.resolve(), args.node.resolve())
+    result = capture(args.reference_root.resolve(), args.node.resolve(), subsets=args.subsets)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)
