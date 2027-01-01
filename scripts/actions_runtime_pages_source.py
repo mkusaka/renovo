@@ -20,6 +20,10 @@ from groups_oracle import verify
 
 SOURCES = {
     SEED_SPEC: SPECS[SEED_SPEC],
+    "lib/modules/datasource/common.ts":
+        "2e6a3ca9fcf13001eeb1be92b8b75eb6da190d5cd9d3d444714ddc669d318c72",
+    "lib/modules/datasource/index.ts":
+        "46d3257001a6197b097832ac08e94b9583991301cfbff4c643fad9000f909ed8",
     "lib/util/github/graphql/index.spec.ts": SPECS["lib/util/github/graphql/index.spec.ts"],
     "lib/modules/manager/github-actions/extract.spec.ts":
         "b513562dfbe9eeb8597e34dce338a2b51e6d0111f16d3817c5124c68cccf8ca1",
@@ -138,7 +142,7 @@ def cases():
                 cfg["ignoreUnstable"] = False
             if profile == "young":
                 cfg.update(minimumReleaseAge="3 days", minimumReleaseAgeBuffer="30 minutes")
-            # Includes the current, one plain fallback, a decimal build, one
+            # Includes the current, one plain fallback, two decimal builds, a
             # draft and two spellings rejected by the setup action's regex.
             nodes = []
             for n in (5, 4, 3, 2, 1, 0):
@@ -149,6 +153,13 @@ def cases():
                                   releaseTimestamp=f"2024-09-{day}T00:00:00Z",
                                   isDraft=n == 3, isPrerelease=n == 2 and
                                   profile in ("source_prerelease", "allow_prerelease")))
+                if n == 2:
+                    # A different build of the same numeric version. It has
+                    # an older date and no prerelease flag. Its suffix sorts
+                    # above the first for Node, below it for Go and Python.
+                    other = 2 if build == 1 else build - 1
+                    nodes.append(dict(SEED, id=120, version=f"{bump(pin, n)}-{other}",
+                                      releaseTimestamp="2024-09-25T00:00:00Z"))
             yield dict(label=runtime + "/" + profile, packageName=f"actions/{runtime}-versions",
                        manifest=workflow(runtime, pin), config=cfg, nodes=nodes)
 
@@ -161,6 +172,11 @@ def check(inputs, report):
         require(row["label"] == case["label"])
         require(row["source"] == expected_raw(case["packageName"], case["nodes"]))
         latest = bump(current, 2)
+        aliases = [r for r in row["source"]["raw"]["releases"]
+                   if r["version"].startswith(latest + "-")]
+        require(len(aliases) == 2 and aliases[0]["version"] == f"{latest}-{build}")
+        require(aliases[0]["releaseTimestamp"] > aliases[1]["releaseTimestamp"])
+        require("isStable" not in aliases[1])
         target = bump(current, 1) if profile in ("source_prerelease", "young") else latest
         require(row["edited"] == workflow(runtime, target))
         tag = "actions/setup-" + runtime

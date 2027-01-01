@@ -22,8 +22,14 @@ Renovate source. **All release trains and their dates are synthetic**,
 not a catalog of published versions. The clock is 2024-10-01 00:00 UTC.
 
 Each train contains a current pin, a plain next patch, a newer release
-with a decimal build suffix, a draft and two labels outside the source
-extractor grammar. Four cases per input exercise stable selection, a
+with **two decimal builds**, a draft and two labels outside the source
+extractor grammar. The builds normalize to the same numeric triple. The
+first one has a later date. Its build number is lower for Node and higher
+for Go and Python. The second one is unflagged and old enough to pass the
+age rule. Selecting by suffix or applying age and stability filters before
+the source's duplicate removal could therefore choose a different update.
+
+Four cases per input exercise stable selection, a
 source prerelease flag on the newer build, explicit acceptance of that
 flag, and the same build still within a three-day age plus a thirty-minute
 buffer. The transport supplies an in-memory first and final page. The
