@@ -3,7 +3,7 @@
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
 
-use cli::{single, success};
+use cli::{invoke, single, success};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -110,5 +110,64 @@ fn archive_precision_keeps_the_buffered_second_boundary() {
         } else {
             no_ready(&q);
         }
+    }
+}
+
+#[test]
+fn a_disabled_chart_keeps_its_manifest_and_reenabling_uses_the_observed_edit() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let case = &data["cases"][1];
+    let recorded = &data["observed"]["rows"][1];
+    let mut q = request(&data, case);
+    q["config"] = json!({"separateMajorMinor":false,"packageRules":[
+        {"matchManagers":["helmv3"],"enabled":false}
+    ]})
+    .to_string()
+    .into();
+    no_ready(&q);
+    q["config"] = case["config"].to_string().into();
+    let group = single(&q);
+    let edited = success(&["patch", group["name"].as_str().unwrap()], &q);
+    assert_eq!(edited, json!({(FILE):recorded["after"]}));
+    q["files"][FILE] = edited[FILE].clone();
+    no_ready(&q);
+}
+
+#[test]
+fn ordinary_chart_layouts_without_a_complete_single_observation_are_held() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let q = request(&data, &data["cases"][1]);
+    let chart = q["files"][FILE].as_str().unwrap();
+    // These are ordinary chart layouts, not an alternate input format.
+    // The one-file version edit cannot substitute for a lock-aware or
+    // multi-chart plan, nor for a release with missing date metadata.
+    let mut locked = q.clone();
+    locked["files"]["Chart.lock"] = json!("dependencies: []\ndigest: sha256:abc\n");
+    let mut nested = q.clone();
+    nested["files"]["charts/helper/Chart.yaml"] =
+        json!("apiVersion: v2\nname: helper\nversion: 1.0.0\n");
+    let mut described = q.clone();
+    described["files"][FILE] = json!(format!("{chart}description: A regular chart\n"));
+    let mut legacy = q.clone();
+    legacy["files"][FILE] = json!(chart.replace("apiVersion: v2", "apiVersion: v1"));
+    let mut undated = q.clone();
+    let body = q["helm_index"]["body"].as_str().unwrap();
+    let date_line = body
+        .lines()
+        .find(|line| line.starts_with("    created: "))
+        .unwrap();
+    undated["helm_index"]["body"] = json!(body.replacen(&format!("{date_line}\n"), "", 1));
+    for (description, input) in [
+        ("locked", locked),
+        ("nested", nested),
+        ("description", described),
+        ("legacy", legacy),
+        ("undated", undated),
+    ] {
+        let out = invoke(&["plan"], &input);
+        assert!(
+            !out.status.success() && out.stdout.is_empty(),
+            "{description}"
+        );
     }
 }

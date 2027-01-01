@@ -2,7 +2,7 @@
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
 
-use cli::{single, success};
+use cli::{invoke, single, success};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -87,4 +87,52 @@ fn explicit_zero_buffer_keeps_the_ordinary_caller_override() {
     .to_string()
     .into();
     assert_eq!(single(&q)["jobs"][0]["updates"][0]["next"], "=0.1.2");
+}
+
+#[test]
+fn an_undated_index_can_select_a_version_but_not_claim_an_age() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let case = &data["cases"][0];
+    let q = request(&data, case);
+    assert_eq!(single(&q)["jobs"][0]["updates"][0]["next"], "=0.10.0");
+    for config in [
+        json!({"versioning":"cargo","minimumReleaseAge":"1 day"}),
+        json!({"versioning":"cargo","cargo":{"minimumReleaseAge":"1 day"}}),
+        json!({"versioning":"cargo","minor":{"minimumReleaseAge":"1 day"}}),
+    ] {
+        let mut aged = q.clone();
+        aged["config"] = config.to_string().into();
+        let out = invoke(&["plan"], &aged);
+        assert!(!out.status.success() && out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn ordinary_cargo_project_layouts_are_not_a_single_unlocked_owner() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let q = request(&data, &data["cases"][0]);
+    let source = q["files"][FILE].as_str().unwrap();
+    let mut locked = q.clone();
+    locked["files"]["Cargo.lock"] = json!("version = 4\n");
+    let mut workspace = q.clone();
+    workspace["files"][FILE] = json!(format!("{source}\n[workspace]\nmembers = []\n"));
+    let mut described = q.clone();
+    described["files"][FILE] = json!(source.replace(
+        "version = \"1.0.0\"",
+        "version = \"1.0.0\"\nedition = \"2024\""
+    ));
+    let mut sibling = q.clone();
+    sibling["files"][FILE] = json!(format!("{source}serde = \"1.0.0\"\n"));
+    for (description, input) in [
+        ("lock", locked),
+        ("workspace", workspace),
+        ("edition", described),
+        ("second dependency", sibling),
+    ] {
+        let out = invoke(&["plan"], &input);
+        assert!(
+            !out.status.success() && out.stdout.is_empty(),
+            "{description}"
+        );
+    }
 }

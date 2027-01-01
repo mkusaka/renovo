@@ -3,7 +3,7 @@
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
 
-use cli::{single, success};
+use cli::{invoke, single, success};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -241,4 +241,65 @@ fn a_normal_package_rule_can_keep_one_pin_without_losing_its_sibling() {
         count += 1;
     }
     assert_eq!(count, 3);
+}
+
+#[test]
+fn ordinary_python_lock_and_manifest_layouts_do_not_infer_missing_owners() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let q = scenario(&data, "ordinary:pip_requirements");
+    let manifest = q["files"]["requirements.txt"].as_str().unwrap();
+    let mut locked = q.clone();
+    locked["files"]["uv.lock"] = json!("version = 1\n");
+    let mut comment = q.clone();
+    comment["files"]["requirements.txt"] = json!(format!("# pinned dependencies\n{manifest}"));
+    let mut mixed = q.clone();
+    mixed["files"]["requirements.txt"] = json!(format!("{manifest}numpy>=1.5.0\n"));
+    let mut pep = scenario(&data, "ordinary:pep621");
+    pep["files"]["pyproject.toml"] = json!(
+        pep["files"]["pyproject.toml"]
+            .as_str()
+            .unwrap()
+            .replace("[project]\n", "[project]\nversion = '0.1.0'\n")
+    );
+    let mut pipenv = scenario(&data, "ordinary:pipenv");
+    pipenv["files"]["Pipfile"] = json!(format!(
+        "{}\n[dev-packages]\npytest = \"==8.0.0\"\n",
+        pipenv["files"]["Pipfile"].as_str().unwrap()
+    ));
+    // For each valid ordinary layout, the archived one-owner lookup is
+    // insufficient for the stricter supplied-project route.
+    for (description, input) in [
+        ("lock", locked),
+        ("comment", comment),
+        ("mixed range", mixed),
+        ("project metadata", pep),
+        ("dev packages", pipenv),
+    ] {
+        let out = invoke(&["plan"], &input);
+        assert!(
+            !out.status.success() && out.stdout.is_empty(),
+            "{description}"
+        );
+    }
+}
+
+#[test]
+fn an_independent_npm_label_does_not_change_a_supplied_python_selection() {
+    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let mut q = scenario(&data, "ordinary:pip_requirements");
+    let expected = single(&q)["jobs"][0]["updates"][0].clone();
+    q["files"]["package.json"] = json!("{\"dependencies\":{\"q\":\"1.4.0\"}}\n");
+    q["releases"]["npm:q"] = json!(["1.4.0", "1.4.1"]);
+    let report = success(&["plan"], &q);
+    assert_eq!(report["dependencies"], 2);
+    assert_eq!(report["warnings"], json!([]));
+    let mut updates = report["groups"].as_array().unwrap().iter().flat_map(|g| {
+        g["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|j| j["updates"].as_array().unwrap().iter())
+    });
+    assert!(updates.clone().any(|u| u == &expected));
+    assert!(updates.any(|u| u["dep"]["name"] == "q" && u["next"] == "1.4.1"));
 }
