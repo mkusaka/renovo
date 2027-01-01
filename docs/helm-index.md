@@ -83,4 +83,38 @@ python3 -B scripts/helm_index_source.py --reference-root "$REF" \
   --node "$NODE" --verify fixtures/helm-index.reference.json
 ```
 
+## Offline snapshot input
+
+For the ordinary `plan` and `patch` commands, supply a single
+`helm_index` object alongside `files`, `config`, empty `releases`
+and `time.now` (UTC seconds). The object contains:
+
+- `observed_at`: the snapshot observation second, no later than the clock.
+- `query`: the exact `packageName`, `registryUrl` from the declaration and
+  `url` of that registry's `index.yaml`.
+- `body`: the full v1 repository index as a string. The parser retains
+  the existing inventory limits and selects dates only for this chart.
+
+Use the simple single-owner root layout from the source fixture: an
+unlocked v2 `Chart.yaml`, stable root version, and a double-quoted
+dependency version with explicit `https://charts.helm.sh/stable` repository.
+No competing release catalogs or supplied publication times. All selected
+versions must be canonical stable triplets with complete fractional UTC
+creation times. Use the ordinary implicit selector as in the supplied
+configurations, not the separate explicit literal mode or a range strategy.
+An omitted age buffer uses 30 minutes; explicit zero stays zero. Only the
+dependency version is edited. No extra lookup, manifest digest or chart
+archive is produced. Ready updates and exact edits are the comparison
+surface, not source pending or digest metadata reporting.
+
+The [full-page comparison](../scripts/helm_index_native.py) reads the
+pinned index from the reference checkout, not from a network endpoint.
+The [Rust tests](../tests/helm_observed.rs) separately construct small in-memory
+catalogs from the observed version/date rows. These are not full-page runs.
+
+```sh
+python3 -B scripts/helm_index_native.py --reference-root "$REF" \
+  --binary "$BINARY" --legacy-binary "$PREVIOUS"
+```
+
 Native verification is pending.

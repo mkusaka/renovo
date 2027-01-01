@@ -54,6 +54,8 @@ pub struct Input {
     #[serde(default, deserialize_with = "optional_map")]
     pub crate_sparse: Option<BTreeMap<String, crate::registry::CrateSparse>>,
     #[serde(default)]
+    pub helm_index: Option<crate::registry::HelmIndex>,
+    #[serde(default)]
     pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,

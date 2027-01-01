@@ -13,6 +13,8 @@ pub mod go_directive_review;
 mod gradle;
 pub use gradle::review as gradle_review;
 mod helm;
+mod helm_observation;
+pub use helm_observation::HelmIndex;
 mod html_cdnjs;
 pub use html_cdnjs::HtmlCdnjs;
 mod identity;

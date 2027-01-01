@@ -109,6 +109,7 @@ impl ObservedHtml {
             || input.npm_packuments.is_some()
             || input.pypi_projects.is_some()
             || input.crate_sparse.is_some()
+            || input.helm_index.is_some()
         {
             return None;
         }

@@ -103,14 +103,20 @@ fn metadata<'a>(
     Ok(())
 }
 
+struct Release<'a> {
+    label: &'a str,
+    created: Option<&'a str>,
+}
+
 fn release<'a>(
     lines: &mut Peekable<impl Iterator<Item = (usize, &'a str)>>,
     depth: usize,
     first: &'a str,
     chart: &str,
-) -> Result<&'a str, String> {
+) -> Result<Release<'a>, String> {
     let mut fields = BTreeSet::new();
     let mut version = None;
+    let mut created = None;
     let mut current = Some(first);
     while let Some(line) = current {
         let (k, raw) = field(line)?;
@@ -120,6 +126,7 @@ fn release<'a>(
         match k {
             "apiVersion" if !matches!(scalar(raw)?, "v1" | "v2") => return Err(INVALID.into()),
             "name" if scalar(raw)? != chart => return Err(INVALID.into()),
+            "created" => created = Some(scalar(raw)?),
             "version" => {
                 let v = scalar(raw)?;
                 if v.len() > 512 {
@@ -151,10 +158,23 @@ fn release<'a>(
     if !fields.contains("name") || !fields.contains("urls") {
         return Err(INVALID.into());
     }
-    version.ok_or_else(|| INVALID.into())
+    Ok(Release {
+        label: version.ok_or(INVALID)?,
+        created,
+    })
 }
 
 pub(crate) fn index(body: &[u8], expected: &str) -> Result<Vec<String>, String> {
+    scan(body, expected, |_, _| Ok(()))
+}
+
+// The inventory requires only labels. Interpret publication dates only when
+// requested by a caller, and only for its selected chart.
+pub(super) fn scan(
+    body: &[u8],
+    expected: &str,
+    mut observe: impl FnMut(&str, Option<&str>) -> Result<(), &'static str>,
+) -> Result<Vec<String>, String> {
     let text = std::str::from_utf8(body).map_err(|_| INVALID)?;
     // Preflight before exposing the iterator. No tree or line table is needed.
     if text
@@ -192,9 +212,12 @@ pub(crate) fn index(body: &[u8], expected: &str) -> Result<Vec<String>, String> 
             while let Some((_, item)) =
                 lines.next_if(|(indent, item)| *indent == depth && item.starts_with("- "))
             {
-                let v = release(&mut lines, depth + 2, &item[2..], chart)?;
-                if !versions.insert(v) {
+                let row = release(&mut lines, depth + 2, &item[2..], chart)?;
+                if !versions.insert(row.label) {
                     return Err(INVALID.into());
+                }
+                if chart == expected {
+                    observe(row.label, row.created)?;
                 }
             }
             if versions.is_empty() {

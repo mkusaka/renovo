@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.helm_index.take() {
+            self.bind_helm_index(page, input, deps)?;
+        }
         if let Some(pages) = input.crate_sparse.take() {
             self.bind_crate_sparse(pages, input, deps)?;
         }
