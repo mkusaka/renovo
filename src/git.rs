@@ -438,6 +438,28 @@ pub(crate) fn check_nuget_cpm_roster_stage(
     reviewed_stage::check_cpm_roster_stage(base, tree, commit, proposal)
 }
 
+pub(crate) fn create_nuget_cpm_package_graph_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::package_graph::Proposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_cpm_package_graph(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified NuGet central package graph dependencies\n",
+    )
+}
+
+pub(crate) fn check_nuget_cpm_package_graph_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::package_graph::Proposal,
+) -> Result<(), String> {
+    reviewed_stage::check_cpm_package_graph_stage(base, tree, commit, proposal)
+}
+
 pub(crate) fn create_nuget_cpm_project_graph_branch(
     base: &str,
     proposal: &crate::lockfile::nuget::cpm::project_graph::Proposal,
@@ -1858,6 +1880,7 @@ enum CandidateMove<'a> {
     ReviewedNugetCpmRestore(&'a crate::lockfile::nuget::cpm::Proposal),
     ReviewedNugetCpmSharedRestore(&'a crate::lockfile::nuget::cpm::shared::Proposal),
     ReviewedNugetCpmRosterRestore(&'a crate::lockfile::nuget::cpm::roster::Proposal),
+    ReviewedNugetCpmPackageGraphRestore(&'a crate::lockfile::nuget::cpm::package_graph::Proposal),
     ReviewedNugetCpmProjectGraphRestore(&'a crate::lockfile::nuget::cpm::project_graph::Proposal),
     ReviewedNugetCpmProjectChainRestore(&'a crate::lockfile::nuget::cpm::project_chain::Proposal),
     ReviewedNugetCpmProjectFanoutRestore(&'a crate::lockfile::nuget::cpm::project_fanout::Proposal),
@@ -1933,6 +1956,20 @@ pub(crate) fn restore_nuget_cpm_roster(
         tree,
         commit,
         CandidateMove::ReviewedNugetCpmRosterRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_cpm_package_graph(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::package_graph::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetCpmPackageGraphRestore(proposal),
     )
 }
 
@@ -2291,6 +2328,10 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNugetCpmRosterRestore(proposal) => {
             nuget_leaf::check_cpm_roster(base, proposal)?;
             reviewed_stage::check_cpm_roster_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetCpmPackageGraphRestore(proposal) => {
+            nuget_leaf::check_cpm_package_graph(base, proposal)?;
+            reviewed_stage::check_cpm_package_graph_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedNugetCpmProjectGraphRestore(proposal) => {
             nuget_leaf::check_cpm_project_graph(base, proposal)?;

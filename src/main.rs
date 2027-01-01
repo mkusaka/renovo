@@ -911,7 +911,9 @@ fn run() -> Result<(), String> {
                     | "verify-nuget-cpm-project-graph"
                     | "branch-nuget-cpm-project-graph"
                     | "verify-nuget-cpm-roster"
+                    | "verify-nuget-cpm-package-graph"
                     | "branch-nuget-cpm-roster"
+                    | "branch-nuget-cpm-package-graph"
                     | "verify-nuget-cpm-shared"
                     | "branch-nuget-cpm-shared"
                     | "verify-nuget-cpm"
@@ -1065,6 +1067,12 @@ fn run() -> Result<(), String> {
             Some("branch-nuget-cpm-roster") => output(
                 &renovo::lockfile::nuget::cpm::roster::branch(&bytes, name, base)?,
             ),
+            Some("verify-nuget-cpm-package-graph") => output(
+                &renovo::lockfile::nuget::cpm::package_graph::verify(&bytes, name, base)?,
+            ),
+            Some("branch-nuget-cpm-package-graph") => output(
+                &renovo::lockfile::nuget::cpm::package_graph::branch(&bytes, name, base)?,
+            ),
             Some("verify-nuget-cpm-shared") => output(
                 &renovo::lockfile::nuget::cpm::shared::verify(&bytes, name, base)?,
             ),
@@ -1176,7 +1184,9 @@ fn run() -> Result<(), String> {
                 | "restore-nuget-cpm-project-graph"
                 | "stage-check-nuget-cpm-project-graph"
                 | "restore-nuget-cpm-roster"
+                | "restore-nuget-cpm-package-graph"
                 | "stage-check-nuget-cpm-roster"
+                | "stage-check-nuget-cpm-package-graph"
                 | "restore-nuget-cpm-shared"
                 | "stage-check-nuget-cpm-shared"
                 | "restore-nuget-cpm"
@@ -1262,6 +1272,16 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-nuget-cpm-roster") => {
                 renovo::lockfile::nuget::cpm::roster::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("restore-nuget-cpm-package-graph") => {
+                renovo::lockfile::nuget::cpm::package_graph::restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-nuget-cpm-package-graph") => {
+                renovo::lockfile::nuget::cpm::package_graph::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
             }
             Some("restore-nuget-cpm-shared") => {
                 renovo::lockfile::nuget::cpm::shared::restore(&bytes, name, base, tree, commit)

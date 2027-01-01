@@ -127,25 +127,25 @@ impl Constraint {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-enum Kind {
+pub(super) enum Kind {
     Direct,
     Transitive,
 }
 
 #[derive(Serialize)]
-struct Row {
+pub(super) struct Row {
     #[serde(rename = "type")]
-    kind: Kind,
+    pub(super) kind: Kind,
     #[serde(skip_serializing_if = "Option::is_none")]
-    requested: Option<String>,
-    resolved: String,
+    pub(super) requested: Option<String>,
+    pub(super) resolved: String,
     #[serde(rename = "contentHash")]
-    content_hash: String,
+    pub(super) content_hash: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    dependencies: BTreeMap<String, String>,
+    pub(super) dependencies: BTreeMap<String, String>,
 }
 
-type Records = BTreeMap<String, (String, Row)>;
+pub(super) type Records = BTreeMap<String, (String, Row)>;
 
 struct Ordered<'a>(&'a Records);
 
@@ -162,13 +162,20 @@ impl Serialize for Ordered<'_> {
 }
 
 fn render(framework: &str, records: &Records) -> Result<String, &'static str> {
+    render_version(framework, records, 1)
+}
+pub(super) fn render_version(
+    framework: &str,
+    records: &Records,
+    version: u8,
+) -> Result<String, &'static str> {
     #[derive(Serialize)]
     struct Lock<'a> {
         version: u8,
         dependencies: BTreeMap<&'a str, Ordered<'a>>,
     }
     let lock = serde_json::to_string_pretty(&Lock {
-        version: 1,
+        version,
         dependencies: BTreeMap::from([(framework, Ordered(records))]),
     })
     .map_err(|_| BAD)?;
@@ -179,13 +186,23 @@ fn render(framework: &str, records: &Records) -> Result<String, &'static str> {
 }
 
 fn original(project: &Project, source: &str) -> Result<Records, &'static str> {
+    original_version(project, source, 1)
+}
+pub(super) fn original_version(
+    project: &Project,
+    source: &str,
+    version: u8,
+) -> Result<Records, &'static str> {
     if source.len() > LOCK_LIMIT {
         return Err(BAD);
     }
     let doc = crate::lockfile::parse(source).map_err(|_| BAD)?;
     let fields = doc.as_object().ok_or(BAD)?;
     let frameworks = doc["dependencies"].as_object().ok_or(BAD)?;
-    if fields.len() != 2 || doc["version"].as_u64() != Some(1) || frameworks.len() != 1 {
+    if fields.len() != 2
+        || doc["version"].as_u64() != Some(u64::from(version))
+        || frameworks.len() != 1
+    {
         return Err(BAD);
     }
     let entries = frameworks
@@ -258,14 +275,14 @@ fn original(project: &Project, source: &str) -> Result<Records, &'static str> {
             return Err(BAD);
         }
     }
-    if render(&project.framework, &records)? != source {
+    if render_version(&project.framework, &records, version)? != source {
         return Err(BAD);
     }
     validate(project, &records)?;
     Ok(records)
 }
 
-fn validate(project: &Project, records: &Records) -> Result<(), &'static str> {
+pub(super) fn validate(project: &Project, records: &Records) -> Result<(), &'static str> {
     if !(1..=MAX_NODES).contains(&records.len()) {
         return Err(BAD);
     }
