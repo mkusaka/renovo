@@ -225,7 +225,7 @@ def render(root=ROOT):
         if manager in ("pip_requirements", "pep621", "pipenv"):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
         if manager == "npm":
-            manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges](npm-packument.md)"
+            manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock](npm-packument.md)"
         if manager == "asdf":
             manifest += "; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md)"
         if manager == "github-actions":
