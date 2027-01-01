@@ -503,4 +503,59 @@ python3 -B scripts/npm_packument_native.py --ranges \
   --reference-root "$REFERENCE" --binary "$RENOVO"
 ```
 
-Range native verification is pending.
+### Unlocked range native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-dd84f238-npm-ranges.json)
+SHA-256 `2e368d0d6fa76c56d0504c4df616335973a2b0af66310bf622ac2fc9c93d3e4e`.
+
+The ordinary CLI matched the ready decisions, literal requirements and
+final file bytes on 11 manifests (23 declarations, 18 edits). For each
+of the complete and projected bodies it ran 51 commands: 11 initial
+plans, seven patches, 11 fresh plans and 11 intermediate plan/patch
+pairs. Each proper edit prefix converged to the same final bytes.
+Two source candidates were age-held on a fresh scan. Neither side had
+another ready change. The largest initial archive input used
+6,640,798 bytes.
+
+The Rust tests also checked the actual lower end of the filtered
+release set against the resolved current in both passes (46 checks).
+They verified TypeScript 3.0.1 was bound without a fictitious 3.0.0.
+For webpack, a separate native `>=3.8.1` constraint isolated the
+one-second age boundary that was invisible in the original file diff.
+The CLI does not report the winning raw version or pending reason.
+This is not a claim of equivalent UI or locked-version behavior.
+
+The supplied observations and flat labels selected different edits in
+9 of 11 cases. This compares input semantics, not two binaries.
+On identical legacy inputs both binaries agreed on 33 label-only pairs
+and seven inventory pairs. The earlier npm profiles contributed 82
+narrow, 93 wider and 66 scoped matching pairs. The GitHub release,
+Node, setup-action, asdf and PyPI controls matched in 396 more, for
+677 matching pairs in total. Including the worked example, these
+checks used 1,459 CLI invocations. They do not measure speed.
+
+* Candidate `dd84f238592974fd882005cfe7451db8c4ec54d84b667c36c96335ddb6375294`
+  (source tree `6c651f70f6ba456c051dd45c03545cbbd14373b52926d55962126709a766e420`),
+  debug CLI SHA-256 `c6955840ff43660872cc36fc49fc9557dfcbc0f0e88e4bb014a71a9493f6c772`,
+  gzip archive `324454945e9f995528c4f0ec03ca445b7bbc9a3922c1cb7334eaf32313810cc4`.
+* Baseline `16c2f0e32020ebec44da3778bc4387e9e70cf60ec2518c03f36575b1e76fea30`
+  (source tree `3e607e9b45729ff0b75ee009f0a9514ad82c5e71a07755ec2276ff143fb8f96b`),
+  optimized CLI SHA-256 `3c193c0ae7e66e72133778beb6c21cc224723032aa05d4dffbbab75a491f0568`,
+  gzip archive `f14a9d8696a40bfa9ddf5dee429497d4fd88e69363cd6a287de7dcb3158b0433`.
+* The candidate was restored byte for byte and rechecked after
+  compiler cleanup. The baseline matched its recorded build digest.
+  Native gate 2027-01-01T11:19:13Z to 2027-01-01T11:26:29Z.
+
+Stable Rust 1.101.0, mold, one build job, debug symbols and incremental
+compilation disabled. Formatting, 63 tests in ten selected suites (none
+skipped), and strict all-target Clippy passed.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test npm_packument --test pypi_project --test planner_current_age \
+  --test planner_python_types --test planner_manager_age --test provider_matrix \
+  --test asdf_mixed_releases --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
