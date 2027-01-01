@@ -101,12 +101,12 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | paket | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
-| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [read-only relative-mirror pair and actual fixed private HTTPS synthetic solver plus typed local pair lifecycle; hosted namespace preflight remains failed; public registry/remote held](uv-leaf-lock-reference.md) |
+| pep621 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md) | pypi | None recorded | [read-only relative-mirror pair and actual fixed private HTTPS synthetic solver plus typed local pair lifecycle; hosted namespace preflight remains failed; public registry/remote held](uv-leaf-lock-reference.md) |
 | pep723 | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pip-compile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
-| pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | [reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held](lockfile.md) |
+| pip_requirements | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md) | pypi | None recorded | [reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held](lockfile.md) |
 | pip_setup | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
-| pipenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
+| pipenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md) | pypi | None recorded | Unclassified |
 | pixi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | conda | None recorded | Unclassified |
 | poetry | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pre-commit | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
@@ -214,7 +214,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | packagist | [single-page fixture](../tests/registry_matrix.rs) | composer | None recorded |
 | pod | [single-page fixture](../tests/registry_matrix.rs) | cocoapods | None recorded |
 | puppet-forge | [single-page fixture](../tests/registry_matrix.rs) | puppet | None recorded |
-| pypi | [single-page fixture](../tests/registry_matrix.rs) | homeassistant-manifest, pep621, pep723, pip-compile, pip_requirements, pip_setup, pipenv, poetry, setup-cfg | None recorded |
+| pypi | [single-page fixture](../tests/registry_matrix.rs); [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); transport and general versions held | homeassistant-manifest, pep621, pep723, pip-compile, pip_requirements, pip_setup, pipenv, poetry, setup-cfg | None recorded |
 | python-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, pyenv, runtime-version | None recorded |
 | repology | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | rpm | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
