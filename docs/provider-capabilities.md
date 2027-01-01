@@ -49,7 +49,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | crow | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | custom.jsonata | [Static JSON projection subset](../tests/custom_json.rs) | None recorded | None recorded | Unclassified |
 | custom.regex | [Configured literal captures](../tests/custom_manager.rs) | None recorded | None recorded | Unclassified |
-| deno | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | jsr, npm | None recorded | Unclassified |
+| deno | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied exact Deno npm imports, archived metadata and ordinary patch/replan](npm-packument.md); runtime/lock held | jsr, npm | None recorded | Unclassified |
 | deps-edn | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | clojure | None recorded | Unclassified |
 | devbox | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | devbox | None recorded | Unclassified |
 | devcontainer | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |

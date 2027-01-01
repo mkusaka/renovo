@@ -224,6 +224,8 @@ def render(root=ROOT):
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager in ("pip_requirements", "pep621", "pipenv"):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
+        if manager == "deno":
+            manifest += "; [supplied exact Deno npm imports, archived metadata and ordinary patch/replan](npm-packument.md); runtime/lock held"
         if manager == "npm":
             manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock](npm-packument.md)"
         if manager == "asdf":
