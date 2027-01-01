@@ -81,3 +81,34 @@ python3 -B scripts/original_pi_node24_source.py \
 
 The source observation alone does not verify Renovo behavior or grant
 branch, recovery, merge or publication authority.
+
+## Existing native candidate and literal comparison
+
+[The offline native comparison](../scripts/original_pi_node24_native.py)
+binds all four request bases to the actual Pi source commit and updates
+only the shared Node entry in the existing ordinary request. It checks all
+30 occurrence results, every flattened proposal and ordered branch member,
+all response keys and all literal steps and changed file bytes against the
+independent source reference above.
+
+- Binary build commit `71ab36faf4bbb350b39886e98e91f4d11cf1eccb29163aeeee22e0da97f6d5f4`, Rust source tree `ba1d056b49a9ec27e2472de59be58ffdb41204e3dc90793e0f18283d4ee49437`,
+  CLI SHA-256 `33c2b45bbe63fc7c623538440d3b83d44c52bc407fa38d9fdfc8a01b8a7db86f`.
+- Comparison script commit `b5cd65f30980dc28d93168ba1b2ee78c85dbf763ea0d76fc3ccc1797d47bd1f5`. The complete-tree candidate and
+  literal modules and dependency manifests were unchanged between that
+  script checkout and the binary source.
+- [Recorded output](ordinary-reference-evidence/independent-b5cd65f3-pi-node24-literals.json)
+  (SHA-256 `f04c4bd7c6d3cec6d4671a7a14a2e4fa5475f92160eedda72e910e1a4757a0fc`), 2027-01-01T00:45:31Z to 2027-01-01T00:45:32Z.
+- 5 branches, 8 members and 8 literal steps matched. Five steps changed
+  source text across three files in separate branches. Two steps still
+  held for the lock worker and one for the Docker literal. Only the Node
+  branch uses `.node-version`; the npm engine had no manifest proposal.
+
+```sh
+python3 -B scripts/original_pi_node24_native.py \
+  --reference-root "$REFERENCE" --tree-json fixtures/original-complete-tree.reference.json \
+  --public-root "$PUBLIC" --supplied-source-json "$SUPPLIED" --binary "$BINARY"
+```
+
+Use the [same supplied source fixture](original-branch-presentation.md).
+This comparison used the pre-existing read-only command and did not create
+a Git branch, run repository code or establish local lifecycle support.
