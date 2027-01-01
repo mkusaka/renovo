@@ -2419,3 +2419,67 @@ fn frozen_original_eslint_all_app_source_internal_checks_intent() {
 fn frozen_original_pi_all_app_source_internal_checks_intent() {
     check_all_original_app_internal_checks(PI);
 }
+
+#[test]
+fn frozen_original_pi_source_priority_admits_first_ready_groups_with_hourly_limit() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    for point in array(&scope["scenarios"]) {
+        let scenario = text(&point["scenario"]);
+        let groups = array(&point["groups"]);
+        let desired: Vec<_> = groups.iter().map(|g| g["group"].clone()).collect();
+        let expected_order: Vec<&str> = if scenario == "common_currents" {
+            vec!["renovate/pin-dependencies"]
+        } else {
+            vec![
+                "renovate/pin-dependencies",
+                "renovate/npm-non-major-development-dependencies",
+                "renovate/earendil-works-pi-coding-agent-2.x",
+                "renovate/oxfmt-1.x",
+                "renovate/major-oxlint-monorepo",
+                "renovate/typescript-8.x",
+            ]
+        };
+        for usage in 0..=2 {
+            let mut request = app_internal_snapshot(PI, scope, point, &desired, json!([]));
+            request["pr_creation_order"] = json!(expected_order);
+            request["created_last_hour"] = json!(usage);
+            let explicit = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+            )
+            .unwrap();
+            request.as_object_mut().unwrap().remove("pr_creation_order");
+            let mut automatic = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                automatic.as_object_mut().unwrap().remove("source_priority"),
+                Some(json!({
+                    "source_observation_sha256":point["observation_sha256"],
+                    "source_branch_count":point["source_branch_count"],
+                    "ordered_desired_groups":expected_order,
+                    "whole_repository_quota_verified":false
+                }))
+            );
+            assert_eq!(automatic, explicit);
+            let mut creates: Vec<_> = array(&automatic["decisions"])
+                .iter()
+                .filter(|row| row["action"] == "create")
+                .map(|row| text(&row["group"]))
+                .collect();
+            let mut expected = expected_order
+                .iter()
+                .copied()
+                .take(2 - usage)
+                .collect::<Vec<_>>();
+            creates.sort_unstable();
+            expected.sort_unstable();
+            assert_eq!(creates, expected);
+        }
+    }
+}

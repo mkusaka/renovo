@@ -9,6 +9,7 @@ mod repository_policy;
 mod source_closed_history;
 mod source_internal_checks;
 mod source_manual_rebase;
+mod source_priority;
 mod source_rebase;
 mod source_stop_updating;
 use super::{Action, PullRequest, reconcile, same_updates};
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
 pub use source_internal_checks::Review as SourceInternalChecksReview;
 pub use source_manual_rebase::Review as SourceManualRebaseReview;
+pub use source_priority::Review as SourcePriorityReview;
 pub use source_rebase::Review as SourceAutoRebaseReview;
 pub use source_stop_updating::Review as SourceStopUpdatingReview;
 use std::collections::{BTreeMap, BTreeSet};
@@ -197,6 +199,8 @@ pub struct Report {
     pub source_dashboard: Option<original_source_dashboard::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_internal_checks_summary: Option<SourceInternalChecksSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_priority: Option<SourcePriorityReview>,
 }
 
 pub(super) fn revision(value: &str) -> bool {
@@ -467,7 +471,20 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         (None, None) => None,
         (Some(_), Some(_)) => return Err("ambiguous repository merge scope".into()),
     };
-    if let Some(order) = &input.pr_creation_order {
+    let source_priority = if input.pr_creation_order.is_none() {
+        source_internal_checks
+            .as_ref()
+            .map(|checked| source_priority::review(checked, &desired))
+            .transpose()?
+            .flatten()
+    } else {
+        None
+    };
+    let priority_order = input
+        .pr_creation_order
+        .as_deref()
+        .or_else(|| source_priority.as_ref().map(SourcePriorityReview::order));
+    if let Some(order) = priority_order {
         let ranks: BTreeMap<_, _> = order
             .iter()
             .enumerate()
@@ -737,7 +754,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             source_internal_checks: internal_checks,
         });
     }
-    if input.pr_creation_order.is_some() {
+    if priority_order.is_some() {
         // Quota uses the supplied order. Reports retain their canonical group order.
         items.sort_unstable_by(|a, b| a.group.cmp(&b.group));
         dashboard.sort_unstable_by(|a, b| a.name.cmp(&b.name));
@@ -765,6 +782,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         source_utc_hour_usage,
         source_dashboard,
         source_internal_checks_summary: source_internal_checks.map(|checked| checked.summary),
+        source_priority,
     })
 }
 

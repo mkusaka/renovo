@@ -1,0 +1,771 @@
+{
+  "branch_witness_sha256": "271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859",
+  "projects": {
+    "eslint-plugin-with-tsc-error": {
+      "cases": [
+        {
+          "observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+          "order": [
+            "renovate/pin-dependencies",
+            "renovate/definitelytyped",
+            "renovate/lock-file-maintenance"
+          ],
+          "represented_order": [
+            "renovate/definitelytyped"
+          ],
+          "represented_ready_order": [
+            "renovate/definitelytyped"
+          ],
+          "rows": [
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/pin-dependencies",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/definitelytyped",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Lock file maintenance",
+              "source_branch": "renovate/lock-file-maintenance",
+              "update_type": "lockFileMaintenance"
+            }
+          ],
+          "scenario": "common_currents",
+          "unrepresented_order": [
+            "renovate/pin-dependencies",
+            "renovate/lock-file-maintenance"
+          ]
+        },
+        {
+          "observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+          "order": [
+            "renovate/pin-dependencies",
+            "renovate/definitelytyped",
+            "renovate/all-minor-patch",
+            "renovate/actions-checkout-2.x",
+            "renovate/major-definitelytyped",
+            "renovate/compare-versions-4.x",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/tslib-3.x",
+            "renovate/typescript-5.x",
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/lock-file-maintenance"
+          ],
+          "represented_order": [
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/compare-versions-4.x",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/tslib-3.x",
+            "renovate/typescript-5.x",
+            "renovate/major-typescript-eslint-monorepo"
+          ],
+          "represented_ready_order": [
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/compare-versions-4.x",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/tslib-3.x",
+            "renovate/typescript-5.x",
+            "renovate/major-typescript-eslint-monorepo"
+          ],
+          "rows": [
+            {
+              "pr_priority": 0,
+              "pr_title": "Update actions/checkout action to v2",
+              "source_branch": "renovate/actions-checkout-2.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/pin-dependencies",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update all non-major dependencies",
+              "source_branch": "renovate/all-minor-patch",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update typescript-eslint monorepo to v5",
+              "source_branch": "renovate/major-typescript-eslint-monorepo",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency compare-versions to v4",
+              "source_branch": "renovate/compare-versions-4.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency tslib to v3",
+              "source_branch": "renovate/tslib-3.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/definitelytyped",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update definitelyTyped (major)",
+              "source_branch": "renovate/major-definitelytyped",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency eslint to v8",
+              "source_branch": "renovate/major-eslint-monorepo",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency eslint-config-prettier to v9",
+              "source_branch": "renovate/eslint-config-prettier-9.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency eslint-plugin-prettier to v4",
+              "source_branch": "renovate/eslint-plugin-prettier-4.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency husky to v7",
+              "source_branch": "renovate/husky-7.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency lint-staged to v12",
+              "source_branch": "renovate/lint-staged-12.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency prettier to v3",
+              "source_branch": "renovate/prettier-3.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency typescript to v5",
+              "source_branch": "renovate/typescript-5.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Lock file maintenance",
+              "source_branch": "renovate/lock-file-maintenance",
+              "update_type": "lockFileMaintenance"
+            }
+          ],
+          "scenario": "all_ready",
+          "unrepresented_order": [
+            "renovate/pin-dependencies",
+            "renovate/all-minor-patch",
+            "renovate/actions-checkout-2.x",
+            "renovate/lock-file-maintenance"
+          ]
+        },
+        {
+          "observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+          "order": [
+            "renovate/pin-dependencies",
+            "renovate/definitelytyped",
+            "renovate/all-minor-patch",
+            "renovate/actions-checkout-2.x",
+            "renovate/major-definitelytyped",
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/tslib-3.x",
+            "renovate/typescript-5.x",
+            "renovate/lock-file-maintenance"
+          ],
+          "represented_order": [
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-config-prettier-9.x",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/husky-7.x",
+            "renovate/lint-staged-12.x",
+            "renovate/prettier-3.x",
+            "renovate/tslib-3.x",
+            "renovate/typescript-5.x"
+          ],
+          "represented_ready_order": [
+            "renovate/definitelytyped",
+            "renovate/major-definitelytyped",
+            "renovate/major-typescript-eslint-monorepo",
+            "renovate/compare-versions-4.x",
+            "renovate/major-eslint-monorepo",
+            "renovate/eslint-plugin-prettier-4.x",
+            "renovate/lint-staged-12.x",
+            "renovate/typescript-5.x"
+          ],
+          "rows": [
+            {
+              "pr_priority": 0,
+              "pr_title": "Update actions/checkout action to v2",
+              "source_branch": "renovate/actions-checkout-2.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/pin-dependencies",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update all non-major dependencies",
+              "source_branch": "renovate/all-minor-patch",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency @typescript-eslint/eslint-plugin to v5",
+              "source_branch": "renovate/major-typescript-eslint-monorepo",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency compare-versions to v4",
+              "source_branch": "renovate/compare-versions-4.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency tslib to v3",
+              "source_branch": "renovate/tslib-3.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/definitelytyped",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency @types/eslint to v8",
+              "source_branch": "renovate/major-definitelytyped",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency eslint to v8",
+              "source_branch": "renovate/major-eslint-monorepo",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency eslint-config-prettier to v9",
+              "source_branch": "renovate/eslint-config-prettier-9.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency eslint-plugin-prettier to v4",
+              "source_branch": "renovate/eslint-plugin-prettier-4.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency husky to v7",
+              "source_branch": "renovate/husky-7.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency lint-staged to v12",
+              "source_branch": "renovate/lint-staged-12.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency prettier to v3",
+              "source_branch": "renovate/prettier-3.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency typescript to v5",
+              "source_branch": "renovate/typescript-5.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Lock file maintenance",
+              "source_branch": "renovate/lock-file-maintenance",
+              "update_type": "lockFileMaintenance"
+            }
+          ],
+          "scenario": "mixed_age",
+          "unrepresented_order": [
+            "renovate/pin-dependencies",
+            "renovate/all-minor-patch",
+            "renovate/actions-checkout-2.x",
+            "renovate/lock-file-maintenance"
+          ]
+        }
+      ],
+      "commit": "8b38fd0dee9bfccf23cf63b02d4911f1bf218955",
+      "tree": "b471052086b802c7adeaeaf07ca51b741f07427f"
+    },
+    "pi-speed-mode": {
+      "cases": [
+        {
+          "observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+          "order": [
+            "renovate/github-actions-non-major-updates",
+            "renovate/jdx-jactionlint-replacement",
+            "renovate/pin-dependencies",
+            "renovate/lock-file-maintenance"
+          ],
+          "represented_order": [
+            "renovate/pin-dependencies"
+          ],
+          "represented_ready_order": [
+            "renovate/pin-dependencies"
+          ],
+          "rows": [
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin ghcr.io/zizmorcore/zizmor Docker tag to 2bc4ec8",
+              "source_branch": "renovate/github-actions-non-major-updates",
+              "update_type": "pinDigest"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/pin-dependencies",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Lock file maintenance",
+              "source_branch": "renovate/lock-file-maintenance",
+              "update_type": "lockFileMaintenance"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre v3.0.0",
+              "source_branch": "renovate/jdx-jactionlint-replacement",
+              "update_type": "replacement"
+            }
+          ],
+          "scenario": "common_currents",
+          "unrepresented_order": [
+            "renovate/github-actions-non-major-updates",
+            "renovate/jdx-jactionlint-replacement",
+            "renovate/lock-file-maintenance"
+          ]
+        },
+        {
+          "observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+          "order": [
+            "renovate/jdx-jactionlint-replacement",
+            "renovate/pin-dependencies",
+            "renovate/workflow-tool-versions",
+            "renovate/github-actions-non-major-updates",
+            "renovate/node-24.x",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/pnpm-12.x",
+            "renovate/actions-checkout-8.x",
+            "renovate/actions-setup-node-8.x",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/jdx-jactionlint-3.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x",
+            "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "renovate/node-26.x",
+            "renovate/pnpm-13.x",
+            "renovate/pnpm-action-setup-7.x",
+            "renovate/zizmorcore-zizmor-action-1.x",
+            "renovate/lock-file-maintenance"
+          ],
+          "represented_order": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "represented_ready_order": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "rows": [
+            {
+              "pr_priority": 0,
+              "pr_title": "Update github-actions non-major updates",
+              "source_branch": "renovate/github-actions-non-major-updates",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update actions/checkout action to v8",
+              "source_branch": "renovate/actions-checkout-8.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update pnpm/action-setup action to v7",
+              "source_branch": "renovate/pnpm-action-setup-7.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update actions/setup-node action to v8",
+              "source_branch": "renovate/actions-setup-node-8.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update zizmorcore/zizmor-action action to v1",
+              "source_branch": "renovate/zizmorcore-zizmor-action-1.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update ghcr.io/zizmorcore/zizmor Docker tag to v2",
+              "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update Node.js to v24.20.0",
+              "source_branch": "renovate/node-24.x",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update Node.js to v26",
+              "source_branch": "renovate/node-26.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/pin-dependencies",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update npm non-major development dependencies",
+              "source_branch": "renovate/npm-non-major-development-dependencies",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency @earendil-works/pi-coding-agent to v2",
+              "source_branch": "renovate/earendil-works-pi-coding-agent-2.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency oxfmt to v1",
+              "source_branch": "renovate/oxfmt-1.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency oxlint to v2",
+              "source_branch": "renovate/major-oxlint-monorepo",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency typescript to v8",
+              "source_branch": "renovate/typescript-8.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update pnpm to v12.27.0",
+              "source_branch": "renovate/pnpm-12.x",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update pnpm to v13",
+              "source_branch": "renovate/pnpm-13.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Lock file maintenance",
+              "source_branch": "renovate/lock-file-maintenance",
+              "update_type": "lockFileMaintenance"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency jdx/jactionlint to v2.4.0",
+              "source_branch": "renovate/workflow-tool-versions",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency jdx/jactionlint to v3",
+              "source_branch": "renovate/jdx-jactionlint-3.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre",
+              "source_branch": "renovate/jdx-jactionlint-replacement",
+              "update_type": "replacement"
+            }
+          ],
+          "scenario": "all_ready",
+          "unrepresented_order": [
+            "renovate/jdx-jactionlint-replacement",
+            "renovate/workflow-tool-versions",
+            "renovate/github-actions-non-major-updates",
+            "renovate/node-24.x",
+            "renovate/pnpm-12.x",
+            "renovate/actions-checkout-8.x",
+            "renovate/actions-setup-node-8.x",
+            "renovate/jdx-jactionlint-3.x",
+            "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "renovate/node-26.x",
+            "renovate/pnpm-13.x",
+            "renovate/pnpm-action-setup-7.x",
+            "renovate/zizmorcore-zizmor-action-1.x",
+            "renovate/lock-file-maintenance"
+          ]
+        },
+        {
+          "observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+          "order": [
+            "renovate/jdx-jactionlint-replacement",
+            "renovate/pin-dependencies",
+            "renovate/workflow-tool-versions",
+            "renovate/github-actions-non-major-updates",
+            "renovate/node-24.x",
+            "renovate/node-26.x",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/pnpm-12.x",
+            "renovate/actions-checkout-8.x",
+            "renovate/actions-setup-node-8.x",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/jdx-jactionlint-3.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x",
+            "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "renovate/pnpm-13.x",
+            "renovate/pnpm-action-setup-7.x",
+            "renovate/zizmorcore-zizmor-action-1.x",
+            "renovate/lock-file-maintenance"
+          ],
+          "represented_order": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/earendil-works-pi-coding-agent-2.x",
+            "renovate/oxfmt-1.x",
+            "renovate/major-oxlint-monorepo",
+            "renovate/typescript-8.x"
+          ],
+          "represented_ready_order": [
+            "renovate/pin-dependencies",
+            "renovate/npm-non-major-development-dependencies",
+            "renovate/major-oxlint-monorepo"
+          ],
+          "rows": [
+            {
+              "pr_priority": 0,
+              "pr_title": "Update github-actions non-major updates",
+              "source_branch": "renovate/github-actions-non-major-updates",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update actions/checkout action to v8",
+              "source_branch": "renovate/actions-checkout-8.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update pnpm/action-setup action to v7",
+              "source_branch": "renovate/pnpm-action-setup-7.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update actions/setup-node action to v8",
+              "source_branch": "renovate/actions-setup-node-8.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update zizmorcore/zizmor-action action to v1",
+              "source_branch": "renovate/zizmorcore-zizmor-action-1.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update ghcr.io/zizmorcore/zizmor Docker tag to v2",
+              "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update Node.js to v24.20.0",
+              "source_branch": "renovate/node-24.x",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Pin dependencies",
+              "source_branch": "renovate/pin-dependencies",
+              "update_type": "pin"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update npm non-major development dependencies",
+              "source_branch": "renovate/npm-non-major-development-dependencies",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency @earendil-works/pi-coding-agent to v2",
+              "source_branch": "renovate/earendil-works-pi-coding-agent-2.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency oxfmt to v1",
+              "source_branch": "renovate/oxfmt-1.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency oxlint to v2",
+              "source_branch": "renovate/major-oxlint-monorepo",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency typescript to v8",
+              "source_branch": "renovate/typescript-8.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update Node.js to v26.1.0-alpha.1",
+              "source_branch": "renovate/node-26.x",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update pnpm to v12.27.0",
+              "source_branch": "renovate/pnpm-12.x",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update pnpm to v13",
+              "source_branch": "renovate/pnpm-13.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Lock file maintenance",
+              "source_branch": "renovate/lock-file-maintenance",
+              "update_type": "lockFileMaintenance"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency jdx/jactionlint to v2.4.0",
+              "source_branch": "renovate/workflow-tool-versions",
+              "update_type": "minor"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Update dependency jdx/jactionlint to v3",
+              "source_branch": "renovate/jdx-jactionlint-3.x",
+              "update_type": "major"
+            },
+            {
+              "pr_priority": 0,
+              "pr_title": "Replace dependency jdx/jactionlint with jdx/arbitre",
+              "source_branch": "renovate/jdx-jactionlint-replacement",
+              "update_type": "replacement"
+            }
+          ],
+          "scenario": "mixed_age",
+          "unrepresented_order": [
+            "renovate/jdx-jactionlint-replacement",
+            "renovate/workflow-tool-versions",
+            "renovate/github-actions-non-major-updates",
+            "renovate/node-24.x",
+            "renovate/node-26.x",
+            "renovate/pnpm-12.x",
+            "renovate/actions-checkout-8.x",
+            "renovate/actions-setup-node-8.x",
+            "renovate/jdx-jactionlint-3.x",
+            "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "renovate/pnpm-13.x",
+            "renovate/pnpm-action-setup-7.x",
+            "renovate/zizmorcore-zizmor-action-1.x",
+            "renovate/lock-file-maintenance"
+          ]
+        }
+      ],
+      "commit": "c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879",
+      "tree": "3cd5ddbb4e79c2ad4f532a863da689af32ea04db3fe5b331b48ce05953b365f4"
+    }
+  },
+  "remote_stage": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "sort_source_sha256": "979cfd86c9ef1811418eef3632ab71a412a82dc41cd2b8297de1c518284ad733",
+  "supplied_source_fixture_sha256": "3e3533e1b1914a6da70b269bd16c41a05f0607f1b8c338d38f16b9ddcfe869da",
+  "tree_fixture_sha256": "5717500517c612f300260b13f0786b73fec233633e99f9facb718c84a3b3a989",
+  "whole_repository_quota_verified": false
+}

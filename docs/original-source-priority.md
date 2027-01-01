@@ -1,6 +1,6 @@
 # Original ordinary branch processing priority — implementation checkpoint
 
-Status: source-only comparison prepared; no runtime parity or native result has been established for this addition.
+Status: fixed upstream ordinary source comparison passed on all six scenarios. Native production connection and independent comparison are prepared but are **not yet compiled or measured**.
 
 The pinned source `lib/workers/repository/process/extract-update.ts` sorts the
 result of `branchifyUpgrades` through `sortBranches` before processing branches.
@@ -40,3 +40,32 @@ Proposed implementation after actual measurement:
   summary; only the 38 represented ordinary Groups can participate in this
   scoped intent. This cannot establish whole-repository quota or live SCM
   parity. No worker/runtime/registry/artifact or remote operation is implied.
+
+## Fixed upstream evidence
+
+The actual fixed source replay passed all 79 branch records with the entire
+previous source witness unchanged, with 38 ordinary app Groups and 41 held
+unrepresented branches. The source reference bytes SHA-256 is
+`63448f75c7b5b2dbbd6a7fe6f4d573fd024c570682addd1a44c62355cafea8fd`
+(`fixtures/original-complete-tree-source/branch-priority.reference.json`).
+The first attempt reached both Node source results, but the wrapper tried
+to serialize Python sets when comparing branch membership and exited 1.
+After comparing sorted JSON sequences instead, the same scope and unchanged
+expectations passed. No hosted or platform operation was performed.
+
+The measured Pi all-ready and mixed-age first two **represented ready**
+Groups are `renovate/pin-dependencies` then
+`renovate/npm-non-major-development-dependencies`. These differ from default
+lexical admission. The complete source order also places an unrepresented
+replacement ahead of them in both cases, so scoped adoption is not a claim
+of complete repository admission parity. ESLint has no hourly quota; its
+actual priority starts `renovate/definitelytyped`,
+`renovate/major-definitelytyped` in both advanced scenarios.
+
+Native fixed data is adjacent to source (`source_priority_data.json`), SHA-256
+`cce63dccf850f85d355fbab6770fd34220d7b8e0042a3df47f18c799f09898b0`.
+The independent comparison reads the measured source reference and checks
+all six scenarios and hourly usage 0/1/2, comparing automatic intent to the
+source explicit order plus independent expected ready/pending/quota classes.
+The added frozen Rust ordinary positive test fixes Pi's exact order and
+quota choices; previous explicit and legacy tests are unchanged.

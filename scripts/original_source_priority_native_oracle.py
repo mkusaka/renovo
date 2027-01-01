@@ -1,6 +1,7 @@
 """Compare automatic ordinary typed priority against fixed source processing order."""
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -8,6 +9,8 @@ from best_practices_oracle import equal, PI
 from original_app_internal_checks_oracle import snapshot
 from original_source_auto_rebase_oracle import evaluate
 from original_source_internal_checks_oracle import app_table, fixtures
+
+SOURCE_PRIORITY_SHA = "63448f75c7b5b2dbbd6a7fe6f4d573fd024c570682addd1a44c62355cafea8fd"
 
 
 def native(binary, original, source):
@@ -58,7 +61,9 @@ def main():
         p.add_argument('--' + option, type=Path, required=True)
     a = p.parse_args()
     original, _, _ = fixtures(a.reference_root)
-    source = json.loads(a.priority_reference.read_text())
+    raw = a.priority_reference.read_bytes()
+    equal(hashlib.sha256(raw).hexdigest(), SOURCE_PRIORITY_SHA)
+    source = json.loads(raw)
     print(json.dumps(dict(native=native(a.binary.resolve(), original, source), external_operations=0), indent=2))
 
 

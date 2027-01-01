@@ -1,0 +1,202 @@
+[
+  {
+    "order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+    "source_roster_order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/lock-file-maintenance"
+    ]
+  },
+  {
+    "order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/all-minor-patch",
+      "renovate/actions-checkout-2.x",
+      "renovate/major-definitelytyped",
+      "renovate/compare-versions-4.x",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/tslib-3.x",
+      "renovate/typescript-5.x",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+    "source_roster_order": [
+      "renovate/actions-checkout-2.x",
+      "renovate/pin-dependencies",
+      "renovate/all-minor-patch",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/compare-versions-4.x",
+      "renovate/tslib-3.x",
+      "renovate/definitelytyped",
+      "renovate/major-definitelytyped",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/typescript-5.x",
+      "renovate/lock-file-maintenance"
+    ]
+  },
+  {
+    "order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/all-minor-patch",
+      "renovate/actions-checkout-2.x",
+      "renovate/major-definitelytyped",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/compare-versions-4.x",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/tslib-3.x",
+      "renovate/typescript-5.x",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+    "source_roster_order": [
+      "renovate/actions-checkout-2.x",
+      "renovate/pin-dependencies",
+      "renovate/all-minor-patch",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/compare-versions-4.x",
+      "renovate/tslib-3.x",
+      "renovate/definitelytyped",
+      "renovate/major-definitelytyped",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/typescript-5.x",
+      "renovate/lock-file-maintenance"
+    ]
+  },
+  {
+    "order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/jdx-jactionlint-replacement",
+      "renovate/pin-dependencies",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+    "source_roster_order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/pin-dependencies",
+      "renovate/lock-file-maintenance",
+      "renovate/jdx-jactionlint-replacement"
+    ]
+  },
+  {
+    "order": [
+      "renovate/jdx-jactionlint-replacement",
+      "renovate/pin-dependencies",
+      "renovate/workflow-tool-versions",
+      "renovate/github-actions-non-major-updates",
+      "renovate/node-24.x",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/pnpm-12.x",
+      "renovate/actions-checkout-8.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/node-26.x",
+      "renovate/pnpm-13.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/zizmorcore-zizmor-action-1.x",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_roster_order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/actions-checkout-8.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/zizmorcore-zizmor-action-1.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/node-24.x",
+      "renovate/node-26.x",
+      "renovate/pin-dependencies",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/pnpm-12.x",
+      "renovate/pnpm-13.x",
+      "renovate/lock-file-maintenance",
+      "renovate/workflow-tool-versions",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/jdx-jactionlint-replacement"
+    ]
+  },
+  {
+    "order": [
+      "renovate/jdx-jactionlint-replacement",
+      "renovate/pin-dependencies",
+      "renovate/workflow-tool-versions",
+      "renovate/github-actions-non-major-updates",
+      "renovate/node-24.x",
+      "renovate/node-26.x",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/pnpm-12.x",
+      "renovate/actions-checkout-8.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/pnpm-13.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/zizmorcore-zizmor-action-1.x",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_roster_order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/actions-checkout-8.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/zizmorcore-zizmor-action-1.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/node-24.x",
+      "renovate/pin-dependencies",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/node-26.x",
+      "renovate/pnpm-12.x",
+      "renovate/pnpm-13.x",
+      "renovate/lock-file-maintenance",
+      "renovate/workflow-tool-versions",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/jdx-jactionlint-replacement"
+    ]
+  }
+]
