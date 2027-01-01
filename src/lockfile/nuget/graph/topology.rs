@@ -1,6 +1,6 @@
 //! Separate ordinary non-central finite graph topology transaction.
 use super::{
-    Input, Reviewed, Value, archive_matches, constraint_matches,
+    Input, MAX_PROPS, Reviewed, Value, archive_matches, constraint_matches,
     finite::{Catalog, PackageKey, target_rows},
     id, original, project, providers, render, reviewed, stable, unique_json, valid_hash,
 };
@@ -28,14 +28,20 @@ impl Proposal {
         &self.changes
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScopeMode {
+    SingleDefault,
+    GroupedDefault,
+    SingleStatic,
+}
 fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
-    checked_inner(input, name, base, false).map_err(|_| BAD)
+    checked_inner(input, name, base, ScopeMode::SingleDefault).map_err(|_| BAD)
 }
 fn checked_inner(
     input: &[u8],
     name: &str,
     base: &str,
-    grouped: bool,
+    mode: ScopeMode,
 ) -> Result<Proposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
@@ -50,8 +56,12 @@ fn checked_inner(
     let req: Input = unique_json::from_object(input).map_err(|_| BAD)?;
     if req.revision != base
         || req.group.name != name
-        || req.files.len() != 2
-        || if grouped {
+        || if mode == ScopeMode::SingleStatic {
+            !(2..=MAX_PROPS + 2).contains(&req.files.len())
+        } else {
+            req.files.len() != 2
+        }
+        || if mode == ScopeMode::GroupedDefault {
             !(2..=8).contains(&req.group.updates.len())
         } else {
             req.group.updates.len() != 1
@@ -72,9 +82,16 @@ fn checked_inner(
         .map_or("packages.lock.json".to_owned(), |(dir, _)| {
             format!("{dir}/packages.lock.json")
         });
-    if nearest.is_some() || model.framework != "net10.0" || model.lock != default_lock {
+    if model.framework != "net10.0"
+        || if mode == ScopeMode::SingleStatic {
+            model.lock == default_lock
+        } else {
+            nearest.is_some() || model.lock != default_lock
+        }
+    {
         return Err(BAD);
     }
+    let inherited = nearest.as_ref().map(|(path, settings)| (*path, settings));
     let old = original(&model, lock)?;
     let expected: Catalog = old
         .values()
@@ -181,7 +198,7 @@ fn checked_inner(
     if !changed_graph {
         return Err(BAD);
     }
-    if project(&edited, file, None)? != model {
+    if project(&edited, file, inherited)? != model {
         return Err(BAD);
     }
     let mut used: BTreeSet<PackageKey> = expected.keys().cloned().collect();
@@ -264,7 +281,7 @@ impl GroupedProposal {
     }
 }
 fn checked_group(input: &[u8], name: &str, base: &str) -> Result<GroupedProposal, &'static str> {
-    checked_inner(input, name, base, true)
+    checked_inner(input, name, base, ScopeMode::GroupedDefault)
         .map(GroupedProposal)
         .map_err(|_| GROUP_BAD)
 }
@@ -305,6 +322,67 @@ pub fn group_restore(
     let proposal = checked_group(input, name, base)?;
     crate::git::restore_nuget_grouped_package_topology(base, tree, commit, &proposal)
         .map_err(|_| "NuGet grouped package topology restoration failed")?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
+}
+
+const STATIC_BAD: &str = "invalid NuGet static lock package topology transaction";
+pub(crate) struct StaticProposal(Proposal);
+impl StaticProposal {
+    pub(crate) fn project(&self) -> &str {
+        self.0.project()
+    }
+    pub(crate) fn lock(&self) -> &str {
+        self.0.lock()
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        self.0.originals()
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        self.0.changes()
+    }
+}
+fn checked_static(input: &[u8], name: &str, base: &str) -> Result<StaticProposal, &'static str> {
+    checked_inner(input, name, base, ScopeMode::SingleStatic)
+        .map(StaticProposal)
+        .map_err(|_| STATIC_BAD)
+}
+pub fn static_verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    serde_json::to_value(checked_static(input, name, base)?.0.changes).map_err(|_| STATIC_BAD)
+}
+pub fn static_branch(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    let proposal = checked_static(input, name, base)?;
+    let result = crate::git::create_nuget_static_package_topology_branch(base, &proposal)
+        .map_err(|_| "NuGet static lock package topology branch publication failed")?;
+    serde_json::to_value(result).map_err(|_| STATIC_BAD)
+}
+pub fn static_stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = checked_static(input, name, base)?;
+    let files =
+        crate::git::check_nuget_static_package_topology_stage(base, tree, commit, &proposal)
+            .map_err(|_| "NuGet static lock package topology reviewed local stage check failed")?;
+    if files != 2 {
+        return Err(STATIC_BAD);
+    }
+    Ok(
+        serde_json::json!({"files":2,"tree":tree,"commit":commit,"revision":base,"reviewed_only":true,"remote_stage":false}),
+    )
+}
+pub fn static_restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = checked_static(input, name, base)?;
+    crate::git::restore_nuget_static_package_topology(base, tree, commit, &proposal)
+        .map_err(|_| "NuGet static lock package topology restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
 

@@ -124,6 +124,7 @@ Preview and verification
   stage-check-nuget-graph GROUP BASE TREE COMMIT
   stage-check-nuget-package-topology GROUP BASE TREE COMMIT
   stage-check-nuget-grouped-package-topology GROUP BASE TREE COMMIT
+  stage-check-nuget-static-package-topology GROUP BASE TREE COMMIT
   stage-check-pip-hashes GROUP BASE TREE COMMIT
   stage-check-terraform-provider-lock GROUP BASE TREE COMMIT
   verify-bun GROUP BASE_SHA
@@ -150,6 +151,7 @@ Preview and verification
   verify-nuget-graph GROUP BASE_SHA
   verify-nuget-package-topology GROUP BASE_SHA
   verify-nuget-grouped-package-topology GROUP BASE_SHA
+  verify-nuget-static-package-topology GROUP BASE_SHA
   verify-nuget-cpm GROUP BASE_SHA
   verify-nuget-cpm-shared GROUP BASE_SHA
   verify-nuget-cpm-roster GROUP BASE_SHA
@@ -226,6 +228,7 @@ Local Git writes
   branch-nuget-graph GROUP BASE_SHA
   branch-nuget-package-topology GROUP BASE_SHA
   branch-nuget-grouped-package-topology GROUP BASE_SHA
+  branch-nuget-static-package-topology GROUP BASE_SHA
   branch-nuget-cpm GROUP BASE_SHA
   branch-nuget-cpm-shared GROUP BASE_SHA
   branch-nuget-cpm-roster GROUP BASE_SHA
@@ -270,6 +273,7 @@ Local Git writes
   restore-nuget-graph GROUP BASE_SHA TREE COMMIT
   restore-nuget-package-topology GROUP BASE_SHA TREE COMMIT
   restore-nuget-grouped-package-topology GROUP BASE_SHA TREE COMMIT
+  restore-nuget-static-package-topology GROUP BASE_SHA TREE COMMIT
   restore-pip-hashes GROUP BASE_SHA TREE COMMIT
   restore-terraform-provider-lock GROUP BASE_SHA TREE COMMIT
   withdraw-local BASE TREE COMMIT

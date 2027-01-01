@@ -155,6 +155,19 @@ pub(super) fn check_grouped_package_topology(
     )
 }
 
+pub(super) fn check_static_package_topology(
+    base: &str,
+    proposal: &crate::lockfile::nuget::graph::topology::StaticProposal,
+) -> Result<(), String> {
+    check_layout(
+        base,
+        proposal.project(),
+        proposal.lock(),
+        proposal.originals(),
+        proposal.changes(),
+    )
+}
+
 /// Separate closed CPM root: the unchanged versionless project is included
 /// in its sealed input, while only central props and its lock can change.
 pub(super) fn check_cpm(
