@@ -772,4 +772,62 @@ python3 -B scripts/npm_packument_native.py --deno \
   --reference-root "$REFERENCE" --binary "$RENOVO" --legacy-binary "$PREVIOUS"
 ```
 
-Deno native verification is pending.
+### Deno native verification
+
+[Independent ordinary CLI results](ordinary-reference-evidence/independent-c45454a6-npm-deno.json)
+SHA-256 `4f287fc974c9da3a3f68c447fe4c77ba60747f98c6ce83d13f021e71f363aeca`.
+
+The ordinary CLI matched the ready selections and final buffers
+for all eight manifests (12 imports, nine edits). For each of the
+projected and full bodies, 28 commands covered eight initial plans,
+six patches, eight fresh plans and three intermediate plan/patch pairs.
+Every proper edit prefix reached the original final file. The largest
+initial input with all archived fields used 308,308 bytes.
+
+The worked example retained all three aliases, npm prefixes, the scoped
+name and the absence of a trailing newline. The Rust tests also checked
+the resolved lower end of the filtered release set on both passes
+(24 checks). Separate native-only checks exercised a zero age buffer
+and a package rule disabling the imports declaration type.
+
+Three source updates were still pending on fresh scans. None of those
+requested a ready change in the ordinary CLI. The CLI does not explain
+the pending reasons or expose a distinct selected raw version. This
+does not cover Deno runtime, artifacts, lockfiles or general versioning.
+
+The two input modes selected different edits in 4 of 8 cases.
+For the 442-day case, the bare list selected coffeelint 1.15.1 and q
+2.0.3; the source metadata selected 1.15.0 and 1.4.1 instead.
+That compares input semantics, not binaries. On identical old inputs
+both binaries agreed on 23 label-only pairs and three inventory pairs.
+The previous npm profiles added 82 narrow, 93 wider, 66 scoped, 142
+unlocked range and 100 optional pairs. GitHub releases, Node, setup
+actions, asdf and PyPI accounted for 396 more, for a total of
+905 matching pairs. Including the worked example, these checks used
+1,869 CLI invocations. They do not measure speed.
+
+* Candidate `c45454a6e544d06e3dea72c79358c8e496bde479e667d3513b6b1f4cbf3179e6`
+  (source tree `428f35fa9631a068009d9ec4d3f2b9524191c454c8b4e74af976801f58920c35`),
+  debug CLI SHA-256 `d3ec952773413108d8defb97331815df5d662afe995a6371d7afdfff2974f20c`,
+  gzip archive `007120938e9aea9e9480a83e8bb513ce1abe6d0047b4ac7fa69464e7f3704ded`.
+* Baseline `83a3883091926313238c7b7e8f4baea80c7497f246bd55814a28d14c5e229b98`
+  (source tree `d13493714bea1f39a299eb96e43554fee37cac9a5af3e2de96db465136aec161`),
+  optimized CLI SHA-256 `d3104270a387f30d68e98ab0f4a31653b6cce072d615c9c0f878bbfcfedec2cc`,
+  gzip archive `2e12db93e0ffdd0e11dfc174504059108c212d8965f035bc8579028b34a4327b`.
+* The candidate was restored byte for byte and rechecked after
+  compiler cleanup. The baseline matched its recorded build digest.
+  Native gate 2027-01-01T13:32:40Z to 2027-01-01T13:41:11Z.
+
+Stable Rust 1.101.0, mold, one build job, debug symbols and incremental
+compilation disabled. Formatting, 67 tests in ten selected suites (none
+skipped), and strict all-target Clippy passed.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test npm_packument --test pypi_project --test planner_current_age \
+  --test planner_python_types --test planner_manager_age --test provider_matrix \
+  --test asdf_mixed_releases --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
