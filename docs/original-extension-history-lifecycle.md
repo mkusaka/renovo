@@ -1,6 +1,6 @@
 # Fixed original ordinary extension closed/manual/stop lifecycle
 
-Fixed source helper comparison passed; native verification pending. Previously
+Fixed source helper and native comparisons passed. Previously
 verified fixed aggregate 69 ordinary Groups/155 retained occurrences. Existing
 ordinary app38 and legacy4 closed / legacy2 manual scopes are unchanged.
 This adds exact presentation and label scope for the 31 already-reviewed
@@ -30,6 +30,18 @@ worker execution. No live approval or new runtime/artifact proof.
 The actual fixed source helper comparison passed all 62/62 fixed
 closed/no-closed cases and 186/186 ordinary manual/title/label/checkbox/
 no-request/stop combinations (exit 0, about 17 seconds, external_operations=0).
-Native verification remains pending. Native independent
-closed/history and manual/stop snapshots+actual stale previous Groups
-prepared, and ordinary Rust direct 31 matched closed-history cases.
+Native independent comparison passed 30 fixed snapshots: closed-history
+10 (17 create, 24 closed hold, 5 checks hold, 10 stale hold, 16 quota hold)
+and manual/stop 20 (26 ready, 15 pending hold, 26 no-request,
+31 stop held, 31 stop absent, 10 stale held). External operations=0.
+The existing complete-tree ordinary suite passed all 49/49 (19 slow,
+0 skipped), including the new direct 31 matched closed-history cases;
+strict Clippy for lib, bin, and this test, and debug build all passed.
+
+Verified immutable debug binary SHA256
+41856c8e5e645c790b9c1682811c299c6c1298d55cac468cd130b39d66201d72;
+reversible gzip SHA256
+b7b1dec5fce13b3381514ff54f550fee7e1bac5f45690c3a233b5f8c63390521
+(14,574,036 bytes). Decompressed SHA256 and byte-for-byte cmp matched the
+actual binary. Only the stopped private regenerable compiler target was
+cleaned (635.8 MiB); existing immutable artifacts and source untouched.
