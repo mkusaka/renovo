@@ -56,3 +56,29 @@ after run, including old route rejects topology and vice versa, explicit
 separate source/native comparison --topology in both Git formats with actual
 candidate frozen and SDK-free replay, predecessor default replay unchanged.
 Source-only at this point; no compiled or actual native claim pending slot.
+
+## Actual native ordinary gate PASS
+
+Official stable exact production5a6d3ba0, tests5c353252, source-only final
+1e956806: Cargo graph/transitive/topology/lock-only Nextest45/45, strict
+Clippy and debug PASS, prior lockfile/requirements/planner types12/12.
+Independent actual fixed Cargo SHA1+SHA256 disposable Git topology
+candidate frozen twice total (one each), exact native manifest/lock bytes,
+12 input holds each including opposite mode, two changed paths, local create/
+retry/stage twice/withdrawal/restore, hidden config hold, unrelated committed
+and dirty index bytes exact. SDK-free fixed capture passes both independently.
+Previous same-child transitive actual/fixed both formats remain exact,
+previous lock-only actual old/new locked2/repeat/stale hold/exact pin no-op
+and both local reviewed lifecycle2 each pass. No general resolver, package
+runtime/build/install, registry/network or new remote authority.
+Raw actual SHA256 fixtures/cargo-topology-native-sha1.reference.json
+dfd4d78e24fb45698a47bbafb3540330f2c68538cd9dab64a2fb9fa4c1798047;
+fixtures/cargo-topology-native-sha256.reference.json
+f92e8ba7cb0f0f1164492879a35fb865b4d3eb22fb907b913e1b453f7d80b2ce.
+Immutable executable SHA256
+8610ab5e6d365e7aecabf731258bb7ad466f381072f6dc84c37f07e0398a264d;
+separate gzip /dev/shm/renovo-e-cargo-topology-immutable.0Ncuzy/renovo.gz
+size14616778 SHA256
+997571780ebdb377bde58d9837fd103c565dbafd83ee6b584129d6eef4e8d458;
+independent restoration cmp and SHA match, archive rehash unchanged after
+exclusive compiler-generated output698.2MiB reclaimed.
