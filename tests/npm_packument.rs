@@ -39,7 +39,12 @@ fn request(data: &Value, case: &Value) -> Value {
         assert_eq!(path.rsplit('/').next(), Some(PATH));
         for section in ["dependencies", "devDependencies", "optionalDependencies"] {
             if let Some(dependencies) = manifest[section].as_object() {
-                for name in dependencies.keys() {
+                for (local, spec) in dependencies {
+                    let spec = spec.as_str().unwrap();
+                    let name = match spec.strip_prefix("npm:") {
+                        Some(target) => target.rsplit_once('@').unwrap().0,
+                        None => local.as_str(),
+                    };
                     add(name);
                 }
             }
@@ -487,6 +492,77 @@ fn optional_dep_type_rule_preserves_only_the_disabled_dependency() {
         panic!("expected one group with both non-optional owners: {plan}");
     };
     assert_eq!(group["jobs"].as_array().unwrap().len(), 1);
+    assert_eq!(group["jobs"][0]["updates"].as_array().unwrap().len(), 2);
+    let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+    assert_eq!(patch, json!({(PATH):row["edits"][1]["after"]}));
+    q["files"][PATH] = patch[PATH].clone();
+    check(&q, row, &[]);
+}
+
+fn alias_data() -> Value {
+    projected_data(
+        include_bytes!("../fixtures/npm-packument-aliases.reference.json"),
+        "b5428e261fcba7ef0b1a5cda6f324e8e63d7e5d98e9b164e0b4d6c1b8960c36e",
+        3,
+        64,
+        3,
+        163,
+    )
+}
+
+#[test]
+fn exact_aliases_match_both_source_identities_at_every_edit() {
+    let data = alias_data();
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (12, 12));
+    let mut edits = Vec::new();
+    for (case, row) in cases.iter().zip(rows) {
+        let body: Value = serde_json::from_str(case["manifest"].as_str().unwrap()).unwrap();
+        for owner in row["first"].as_array().unwrap() {
+            let section = owner["depType"].as_str().unwrap();
+            let local = owner["depName"].as_str().unwrap();
+            let package = owner["packageName"].as_str().unwrap();
+            let pin = owner["currentValue"].as_str().unwrap();
+            assert_eq!(owner["npmPackageAlias"], local != package);
+            if local == package {
+                assert_eq!(body[section][local], pin);
+            } else {
+                assert_eq!(body[section][local], format!("npm:{package}@{pin}"));
+            }
+        }
+        edits.push(check_cycle(&data, case, row));
+    }
+    assert_eq!(edits, [1, 0, 1, 1, 1, 2, 3, 0, 0, 1, 0, 1]);
+    assert_eq!(check_resolved_versions(&data), 32);
+}
+
+#[test]
+fn a_local_rule_can_hold_only_the_scoped_optional_alias() {
+    // Native composition: retaining the optional alias should yield the
+    // second reference buffer, not the three-owner final buffer.
+    let data = alias_data();
+    let label = "alias-all-sections";
+    let mut q = scenario(&data, label);
+    let row = data["observed"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["label"] == label)
+        .unwrap();
+    let mut config: Value = serde_json::from_str(q["config"].as_str().unwrap()).unwrap();
+    config["packageRules"] = json!([{
+        "matchDepNames":["@demo/types"],
+        "matchPackageNames":["@types/helmet"],
+        "matchDepTypes":["optionalDependencies"],
+        "enabled":false
+    }]);
+    q["config"] = config.to_string().into();
+    let plan = success(&["plan"], &q);
+    let [group] = plan["groups"].as_array().unwrap().as_slice() else {
+        panic!("expected one group with the other aliases: {plan}");
+    };
+    assert_eq!(plan["warnings"], json!([]));
     assert_eq!(group["jobs"][0]["updates"].as_array().unwrap().len(), 2);
     let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
     assert_eq!(patch, json!({(PATH):row["edits"][1]["after"]}));

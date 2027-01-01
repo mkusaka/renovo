@@ -19,7 +19,11 @@ const INVALID: &str = "unsupported npm packument snapshot";
 const MANIFEST: &str = "package.json";
 const DENO: &str = "deno.json";
 
-fn npm_declarations(doc: &serde_json::Value) -> Option<BTreeMap<&str, &str>> {
+fn npm_declarations<'a>(
+    doc: &'a serde_json::Value,
+    manifest: &str,
+    independent: bool,
+) -> Option<BTreeMap<&'a str, &'a str>> {
     let mut declared = BTreeMap::new();
     for (field, value) in doc.as_object()? {
         match field.as_str() {
@@ -43,7 +47,37 @@ fn npm_declarations(doc: &serde_json::Value) -> Option<BTreeMap<&str, &str>> {
             _ => return None,
         }
     }
-    Some(declared)
+    if !declared.values().any(|spec| spec.starts_with("npm:")) {
+        return Some(declared);
+    }
+    // A root alias has two identities. Verify its physical key and
+    // section against extraction before indexing its registry name.
+    // All siblings must be exact and each packument has one owner.
+    if independent {
+        return None;
+    }
+    let extracted = crate::providers::npm_dep_types(MANIFEST, manifest).ok()?;
+    let mut packages = BTreeMap::new();
+    for (local, spec) in declared {
+        let (name, current, alias) = if let Some(target) = spec.strip_prefix("npm:") {
+            let (name, current) = target.rsplit_once('@')?;
+            if name == local || !crate::lockfile::package_name(local) {
+                return None;
+            }
+            (name, current, Some(local))
+        } else {
+            (local, spec, None)
+        };
+        let owner = extracted.get(name, current)?;
+        if owner.alias.as_deref() != alias
+            || doc.get(owner.section)?.get(local)?.as_str()? != spec
+            || !npm_rank(current)?.pre.is_empty()
+            || packages.insert(name, current).is_some()
+        {
+            return None;
+        }
+    }
+    Some(packages)
 }
 
 // Deno import keys are aliases. Only a complete npm:NAME@VERSION
@@ -128,11 +162,12 @@ fn plain_declarations<'a>(
     let independent = !deno && (manifests.len() > 1 || !manifests.contains_key(MANIFEST));
     let mut owners = Owners::new();
     for (path, members) in manifests {
-        let Unique(doc) = from_object::<Unique<true>>(files.get(path)?.as_bytes()).ok()?;
+        let manifest = files.get(path)?;
+        let Unique(doc) = from_object::<Unique<true>>(manifest.as_bytes()).ok()?;
         let mut declared = if deno {
             deno_declarations(&doc)?
         } else {
-            npm_declarations(&doc)?
+            npm_declarations(&doc, manifest, independent)?
         };
         if declared.is_empty() {
             return None;

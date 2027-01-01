@@ -1031,4 +1031,19 @@ case advanced all three sections, including the deprecated current
 `npm:coffeelint@1.15.1`. The seven prior source profiles regenerated
 byte-for-byte (69 manifests, 88 edits and 488 in-memory lookups).
 
+For `plan` and `patch` with supplied packuments, use the registry name
+for the lookup key (`npm:q`, not `npm:promise`). The snapshot must account
+for every direct dependency in the root `package.json`. If the file
+contains an alias, all pins including ordinary siblings must be exact,
+with one local key and one owner per registry package. The planner checks
+each literal against the extractor's section and local name before
+binding its version to the supplied response. The original local key,
+`npm:` prefix and scope stay in the file. This profile does not extend to
+independent paths, shorthand aliases, ranges or dependency artifacts.
+
+```sh
+python3 -B scripts/npm_packument_native.py --aliases \
+  --reference-root "$REFERENCE" --binary "$BINARY"
+```
+
 Local npm alias native verification is pending.

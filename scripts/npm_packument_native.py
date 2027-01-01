@@ -7,6 +7,7 @@ Use --owners for wider inputs, --scoped for scoped pins, --ranges for
 simple unlocked requirements or --optional for optional declarations
 alongside ordinary package metadata. Use --deno for npm imports in Deno.
 Use --multi to compare independent paths both together and separately.
+Use --aliases for exact npm: pins with distinct local and registry names.
 """
 import argparse
 from datetime import datetime
@@ -33,12 +34,16 @@ OPTIONAL_REFERENCE = REFERENCE.with_name("npm-packument-optional.reference.json"
 OPTIONAL_SHA = "f8dc40666e0d2d5bfbfa8eac21d1297a813334aacac28efa42c61851cc037813"
 DENO_REFERENCE = REFERENCE.with_name("npm-packument-deno.reference.json")
 DENO_SHA = "ed8026f77d0e37b3084df1eb15c591ef614655125f5b097df95fdcabac9bb5fd"
+ALIAS_REFERENCE = REFERENCE.with_name("npm-packument-aliases.reference.json")
+ALIAS_SHA = "b5428e261fcba7ef0b1a5cda6f324e8e63d7e5d98e9b164e0b4d6c1b8960c36e"
 MULTI_REFERENCE = REFERENCE.with_name("npm-packument-multi.reference.json")
 MULTI_SHA = "089eaaf7586881a3d0757d12f9c30bc05a7efe28aedc79eb6b077ad1218a07cb"
 
 
-def selected_reference(owners, scoped, ranges=False, optional=False, deno=False, multi=False):
-    require(sum((owners, scoped, ranges, optional, deno, multi)) <= 1)
+def selected_reference(owners, scoped, ranges=False, optional=False, deno=False, multi=False, aliases=False):
+    require(sum((owners, scoped, ranges, optional, deno, multi, aliases)) <= 1)
+    if aliases:
+        return ALIAS_REFERENCE, ALIAS_SHA
     if multi:
         return MULTI_REFERENCE, MULTI_SHA
     if deno:
@@ -54,12 +59,13 @@ def selected_reference(owners, scoped, ranges=False, optional=False, deno=False,
     return REFERENCE, SOURCE_SHA
 
 
-def reference(*, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
-    path, digest = selected_reference(owners, scoped, ranges, optional, deno, multi)
+def reference(*, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False, aliases=False):
+    path, digest = selected_reference(owners, scoped, ranges, optional, deno, multi, aliases)
     raw = path.read_bytes()
     require(sha(raw) == digest)
     data = load(raw)
-    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno, multi=multi)
+    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional,
+                 deno=deno, multi=multi, aliases=aliases)
     profile = matrix(**flags)
     require(data["revision"] == REVISION and data["upstream_packuments_sha256"] == profile.fixtures)
     require(not any(data[k] for k in ("live_registry", "project_code", "tool_execution", "stage")))
@@ -68,10 +74,10 @@ def reference(*, owners=False, scoped=False, ranges=False, optional=False, deno=
     else:
         require(data["package_file"] == (DENO_FILE if deno else PACKAGE_FILE))
     require(data["observed"]["requests"] == 4 * sum(profile.widths))
-    if owners or scoped or ranges or optional or deno or multi:
-        schema = 4 if multi else 3 if ranges or optional or deno else 2
+    if owners or scoped or ranges or optional or deno or multi or aliases:
+        schema = 4 if multi else 3 if ranges or optional or deno or aliases else 2
         require(data["schema"] == schema and data["previous_sha256"] == SOURCE_SHA)
-        if ranges or optional or deno or multi:
+        if ranges or optional or deno or multi or aliases:
             previous = {SCOPED_REFERENCE: SCOPED_SHA}
             if ranges:
                 previous[OWNER_REFERENCE] = OWNER_SHA
@@ -87,7 +93,7 @@ def reference(*, owners=False, scoped=False, ranges=False, optional=False, deno=
     return data
 
 
-def declarations(text, path=PACKAGE_FILE):
+def declarations(text, path=PACKAGE_FILE, *, aliases=False):
     doc = load(text)
     if path == DENO_FILE:
         items = []
@@ -100,16 +106,28 @@ def declarations(text, path=PACKAGE_FILE):
         items = [(k, v) for section in ("dependencies", "devDependencies", "optionalDependencies")
                  for k, v in doc.get(section, {}).items()]
     require(items and len(items) == len(dict(items)))
+    if aliases:
+        require(path == PACKAGE_FILE)
+        packages = {}
+        for local, spec in items:
+            if spec.startswith("npm:"):
+                package, current = spec[4:].rsplit("@", 1)
+                require(package != local)
+            else:
+                package, current = local, spec
+            require(package not in packages)
+            packages[package] = current
+        return packages
     return dict(items)
 
 
-def request(data, case, *, packages=None, inventory=None):
+def request(data, case, *, packages=None, inventory=None, aliases=False):
     require((packages is None) != (inventory is None))
     config = dict(case["config"])
     path = case["packageFile"] if "packageFile" in case else data["package_file"]
     q = dict(files={path: case["manifest"], "README.md": "untouched\n"},
              releases={}, time=dict(now=case["now"]))
-    for name in declarations(case["manifest"], path):
+    for name in declarations(case["manifest"], path, aliases=aliases):
         key = "npm:" + name
         record = data["observed"]["catalogs"][name]
         if packages is not None:
@@ -129,13 +147,13 @@ def request(data, case, *, packages=None, inventory=None):
     return q
 
 
-def cycle(binary, q, source=None):
+def cycle(binary, q, source=None, *, aliases=False):
     path, manager = ((DENO_FILE, "deno") if DENO_FILE in q["files"] else (PACKAGE_FILE, "npm"))
     hashes = []
 
     def plan_and_patch():
         before = q["files"][path]
-        pins = declarations(before, path)
+        pins = declarations(before, path, aliases=aliases)
         report, plan = command(binary, ["plan"], q)
         hashes.append(plan)
         require(report["schema"] == 1 and not report["warnings"])
@@ -154,7 +172,7 @@ def cycle(binary, q, source=None):
         edit, patch = command(binary, ["patch", group["name"]], q)
         hashes.append(patch)
         require(selected and list(edit) == [path] and edit[path] != before)
-        require(declarations(edit[path], path) == {**pins, **selected})
+        require(declarations(edit[path], path, aliases=aliases) == {**pins, **selected})
         return selected, edit[path]
 
     selected, after = plan_and_patch()
@@ -165,7 +183,8 @@ def cycle(binary, q, source=None):
         ready = {d["packageName"]: u["value"] for d in source["first"]
                  for u in d["updates"] if not u["pending"]}
         require(len(ready) == len(source["edits"]) and ready == selected and after == source["after"])
-        require(declarations(after, path) == {d["packageName"]: d["currentValue"] for d in source["replan"]})
+        expected = {d["packageName"]: d["currentValue"] for d in source["replan"]}
+        require(declarations(after, path, aliases=aliases) == expected)
         require(all(u["pending"] for d in source["replan"] for u in d["updates"]))
         for initial in source["edits"][:-1]:
             q["files"][path] = initial["after"]
@@ -343,8 +362,10 @@ def independent_compare(binary, previous, data, compact, full, inventories):
                 pending_reporting_checked=False, live_registry=False, tool_execution=False, stage=False)
 
 
-def compare(binary, previous, root, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
-    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno, multi=multi)
+def compare(binary, previous, root, *, owners=False, scoped=False, ranges=False,
+            optional=False, deno=False, multi=False, aliases=False):
+    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional,
+                 deno=deno, multi=multi, aliases=aliases)
     data = reference(**flags)
     compact = data["packuments"]
     if root:
@@ -367,22 +388,31 @@ def compare(binary, previous, root, *, owners=False, scoped=False, ranges=False,
     rows = []
     for case, source in zip(data["cases"], data["observed"]["rows"], strict=True):
         require(case["label"] == source["label"])
-        actual = cycle(binary, request(data, case, packages=compact), source)
+
+        def run(tool, *, packages=None, inventory=None):
+            q = request(data, case, packages=packages, inventory=inventory, aliases=aliases)
+            return cycle(tool, q, source if packages is not None else None, aliases=aliases)
+
+        actual = run(binary, packages=compact)
         commands += len(actual["stdout_sha256"])
         pending = {d["packageName"]: u["version"] for d in source["replan"] for u in d["updates"]}
         row = dict(label=case["label"], result=actual, pending_source_versions=pending)
         if full:
-            require(cycle(binary, request(data, case, packages=full), source) == actual)
+            require(run(binary, packages=full) == actual)
             row["original_body_unchanged"] = True
         if previous:
-            old = cycle(previous, request(data, case, inventory=inventories))
-            require(cycle(binary, request(data, case, inventory=inventories)) == old)
+            old = run(previous, inventory=inventories)
+            require(run(binary, inventory=inventories) == old)
             legacy_commands += 2 * len(old["stdout_sha256"])
             row.update(legacy_unchanged=True, legacy=old)
         rows.append(row)
     sizes = [len(r["result"]["selected"]) for r in rows]
     pending = [r["pending_source_versions"] for r in rows if r["pending_source_versions"]]
-    if deno:
+    if aliases:
+        require(len(rows) == 12 and commands == 38 and sizes == [1, 0, 1, 1, 1, 2, 3, 0, 0, 1, 0, 1])
+        require(pending == [{SCOPED: "0.0.35"}] * 2)
+        require([len(row["result"]["remaining_after_prefixes"]) for row in rows[5:7]] == [1, 2])
+    elif deno:
         require(len(rows) == 8 and commands == 28 and sizes == [1, 0, 1, 2, 3, 1, 0, 1])
         require(pending == [{"coffeelint": "1.16.0"}, {SCOPED: "0.0.35"}, {SCOPED: "0.0.35"}])
     elif optional:
@@ -402,7 +432,7 @@ def compare(binary, previous, root, *, owners=False, scoped=False, ranges=False,
         require(len(rows) == 9 and commands == 27)
         require(sorted(sizes) == [0, 0] + [1] * 6 + [2])
         require(pending == [{"coffeelint": "1.16.0"}] * 3)
-    _, digest = selected_reference(owners, scoped, ranges, optional, deno, multi)
+    _, digest = selected_reference(owners, scoped, ranges, optional, deno, multi, aliases)
     return dict(revision=REVISION, source_sha256=digest, rows=rows,
                 binary_sha256=sha(binary.read_bytes()),
                 legacy_binary_sha256=sha(previous.read_bytes()) if previous else None,
@@ -423,13 +453,14 @@ def main():
     profile.add_argument("--ranges", action="store_true", help="compare unlocked ^ and ~")
     profile.add_argument("--optional", action="store_true", help="compare optional declarations")
     profile.add_argument("--deno", action="store_true", help="compare exact Deno npm imports")
+    profile.add_argument("--aliases", action="store_true", help="compare local and registry alias identities")
     profile.add_argument("--multi", action="store_true", help="compare independent npm manifests")
     args = cli.parse_args()
     previous = args.legacy_binary.resolve(strict=True) if args.legacy_binary else None
     root = args.reference_root.resolve(strict=True) if args.reference_root else None
     result = compare(args.binary.resolve(strict=True), previous, root,
                      owners=args.owners, scoped=args.scoped, ranges=args.ranges,
-                     optional=args.optional, deno=args.deno, multi=args.multi)
+                     optional=args.optional, deno=args.deno, multi=args.multi, aliases=args.aliases)
     print(json.dumps(result, indent=2))
 
 
