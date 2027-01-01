@@ -332,10 +332,10 @@ def check(inputs, compact, report, *, owners=False):
         text = case["manifest"]
         suffix = "\n" if text.endswith("\n") else ""
         doc = load(text)
-        owners = [(dep_type, name) for dep_type in ("dependencies", "devDependencies")
-                  for name in doc.get(dep_type, {})]
+        pins = [(dep_type, name) for dep_type in ("dependencies", "devDependencies")
+                for name in doc.get(dep_type, {})]
         edits = []
-        phases = zip(owners, row["first"], row["replan"], strict=True)
+        phases = zip(pins, row["first"], row["replan"], strict=True)
         for index, ((dep_type, name), first, fresh) in enumerate(phases):
             counts[name] += 1
             target = doc[dep_type]
