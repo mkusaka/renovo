@@ -230,7 +230,7 @@ def check_observation(case, row, current, releases):
     require(row["currentSatisfies"] and row["currentValue"] == row["current"] == current)
     require(row["currentTimestamp"] == releases[current]["releaseTimestamp"])
     for change in row["updates"]:
-        require(not change["lockOnly"] and change["digest"] is None)
+        require(not change["lockOnly"] and change["digest"] == releases[change["version"]]["newDigest"])
         require(change["value"] == change["version"])
         require(change["published"] == releases[change["version"]]["releaseTimestamp"])
         require(all(version in releases for version in change["waiting"]))
