@@ -60,7 +60,7 @@ pub struct Review {
 }
 
 impl Review {
-    pub(super) fn review(checked: &original_internal_checks::Reviewed, group: &Group) -> Self {
+    pub(super) fn for_group(checked: &original_internal_checks::Reviewed, group: &Group) -> Self {
         let pending = checked.pending_for(group);
         let status = match pending {
             Some(true) => Status::Pending,

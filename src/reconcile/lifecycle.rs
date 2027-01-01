@@ -609,7 +609,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             source_internal_checks
                 .as_ref()
                 .zip(desired.get(decision.group.as_str()))
-                .map(|(checked, group)| source_internal_checks::Review::review(checked, group))
+                .map(|(checked, group)| source_internal_checks::Review::for_group(checked, group))
         } else {
             None
         };
