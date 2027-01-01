@@ -1573,3 +1573,77 @@ fn frozen_original_eslint_source_manual_rebase_intent() {
 fn frozen_original_pi_source_manual_rebase_intent() {
     check_original_source_manual_rebase(PI);
 }
+
+// The independent actual ordinary source helper output is held separately
+// from runtime input-only metadata. Complete source branch rosters and
+// detected dependencies are rendered as a read-only ordinary body, while
+// existing dashboard publication/hold/empty behavior remains unchanged.
+const DASHBOARD_BODY_RAW: &str = include_str!("support/original_source_dashboard_bodies.json");
+const DASHBOARD_BODY_SHA: &str = "6c7ca0dc214a643e2fa5764a3568bafed29709e462c91eeb524ed010f5d0490d";
+
+fn check_original_ordinary_dashboard(name: &str) {
+    use renovo::reconcile::lifecycle;
+    assert_eq!(sha(DASHBOARD_BODY_RAW.as_bytes()), DASHBOARD_BODY_SHA);
+    let fixture: Value = serde_json::from_str(DASHBOARD_BODY_RAW).unwrap();
+    assert_eq!(
+        fixture["metadata_sha256"],
+        "14749012d409b75ac580a1428b2600a7fdd5a38998bbd7980a1fc583093a35fb"
+    );
+    assert_eq!(
+        fixture["input_sha256"],
+        "a55088e462cf9743344ac4406781d2704ba3a826ec8bc67ecb896825cf220847"
+    );
+    let row = array(&fixture["rows"])
+        .iter()
+        .find(|r| r["name"] == name)
+        .unwrap();
+    let mut request = row["request"].clone();
+    let mut report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap())
+            .unwrap();
+    let dashboard = report
+        .as_object_mut()
+        .unwrap()
+        .remove("source_dashboard")
+        .unwrap();
+    assert_eq!(
+        sha(text(&row["ordinary_body"]).as_bytes()),
+        text(&row["ordinary_body_sha256"])
+    );
+    assert_eq!(
+        dashboard,
+        json!({
+            "status":"ready_finite_ordinary",
+            "source_observation_sha256":request["source_dashboard"]["source_observation_sha256"],
+            "source_branch_count":row["source_branch_count"],
+            "source_occurrence_count":row["source_occurrence_count"],
+            "title":row["title"],"ordinary_body":row["ordinary_body"],
+            "ordinary_body_complete":true,"full_live_dashboard_complete":false,
+            "actual_issue_operation":false
+        })
+    );
+    request.as_object_mut().unwrap().remove("source_dashboard");
+    let prior =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap())
+            .unwrap();
+    assert_eq!(report, prior);
+    if name == "eslint_historical_closed" {
+        assert_eq!(report["decisions"][0]["action"], "hold_closed");
+        assert_eq!(report["dashboard_update"], Value::Null);
+    }
+}
+
+#[test]
+fn frozen_original_eslint_ordinary_dashboard_body() {
+    check_original_ordinary_dashboard("eslint_common");
+}
+
+#[test]
+fn frozen_original_pi_ordinary_dashboard_body() {
+    check_original_ordinary_dashboard("pi_common");
+}
+
+#[test]
+fn frozen_original_eslint_historical_closed_dashboard_body() {
+    check_original_ordinary_dashboard("eslint_historical_closed");
+}
