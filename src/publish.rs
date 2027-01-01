@@ -1,7 +1,9 @@
 //! Pure validation of replacement contents for existing regular manifests.
 //! Trusted callers must supply an immutable snapshot and a plan for its revision.
 //! Filesystem metadata and SCM compare-and-swap belong to the eventual publisher.
+mod html_cdnjs;
 use crate::{Group, providers};
+pub use html_cdnjs::ObservedHtml;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Files = BTreeMap<String, String>;
@@ -103,6 +105,7 @@ fn transform(
     custom: &crate::custom::CustomManagers,
     current: &str,
     update: &crate::Update,
+    html: Option<&ObservedHtml>,
     mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
 ) -> Result<String, String> {
     if update.dep.file == crate::lockfile::gradle::XML {
@@ -123,12 +126,16 @@ fn transform(
         }
         custom.edit(current, update)?
     } else {
-        let native = providers::edit_scoped(
-            current,
-            update,
-            providers::bun_scope(&dep.file, files),
-            true,
-        )?;
+        let native = if let Some(editor) = html {
+            editor.edit(current, update)?
+        } else {
+            providers::edit_scoped(
+                current,
+                update,
+                providers::bun_scope(&dep.file, files),
+                true,
+            )?
+        };
         observe(current, update, &native)?;
         native
     };
@@ -182,7 +189,14 @@ pub fn check_plan<'a>(
                 return Err("duplicate planned dependency".into());
             }
             let current = replacement.as_deref().unwrap_or(original);
-            replacement = Some(transform(files, custom, current, update, |_, _, _| Ok(()))?);
+            replacement = Some(transform(
+                files,
+                custom,
+                current,
+                update,
+                None,
+                |_, _, _| Ok(()),
+            )?);
         }
         paths.push(path);
     }
@@ -195,6 +209,16 @@ pub(crate) fn reconstruct_observed(
     group: &Group,
     files: &Files,
     custom: &crate::custom::CustomManagers,
+    observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
+) -> Result<Files, String> {
+    reconstruct_scoped(group, files, custom, None, observe)
+}
+
+fn reconstruct_scoped(
+    group: &Group,
+    files: &Files,
+    custom: &crate::custom::CustomManagers,
+    html: Option<&ObservedHtml>,
     mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
 ) -> Result<Files, String> {
     if group.updates.is_empty() {
@@ -219,7 +243,7 @@ pub(crate) fn reconstruct_observed(
         }
         let original = files.get(file).ok_or("missing manifest")?;
         let current = staged.get(file).unwrap_or(original);
-        let changed = transform(files, custom, current, update, &mut observe)?;
+        let changed = transform(files, custom, current, update, html, &mut observe)?;
         staged.insert(file.clone(), changed);
     }
     providers::elm::check_candidate(&staged)?;

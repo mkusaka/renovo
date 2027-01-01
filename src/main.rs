@@ -1823,6 +1823,9 @@ fn run() -> Result<(), String> {
         if input.pypi_projects.is_some() {
             return Err("PyPI projects require offline plan or patch".into());
         }
+        if input.html_cdnjs.is_some() {
+            return Err("HTML cdnjs requires offline plan or patch".into());
+        }
         if input.crate_sparse.is_some() {
             return Err("crate sparse index requires offline plan or patch".into());
         }
@@ -2005,6 +2008,9 @@ fn run() -> Result<(), String> {
     if input.pypi_projects.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("PyPI projects require offline plan or patch".into());
     }
+    if input.html_cdnjs.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("HTML cdnjs requires offline plan or patch".into());
+    }
     if input.crate_sparse.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("crate sparse index requires offline plan or patch".into());
     }
@@ -2016,6 +2022,7 @@ fn run() -> Result<(), String> {
         planner::prepare(&[&input.config], &input.presets)
     };
     let (mut policy, custom) = prepared.map_err(|_| "invalid or unsupported config")?;
+    let html = renovo::publish::ObservedHtml::bind(&mut input)?;
     drop(std::mem::take(&mut input.config));
     drop(std::mem::take(&mut input.presets));
     let mut deps = Vec::new();
@@ -2035,6 +2042,9 @@ fn run() -> Result<(), String> {
     }
     if command == Some("extract") {
         return output(&deps);
+    }
+    if let Some(editor) = &html {
+        editor.attach(&mut deps)?;
     }
     let mut node_edits = None;
     if input.github_release_pages.is_some()
@@ -2087,7 +2097,10 @@ fn run() -> Result<(), String> {
         if artifacts.is_none() {
             renovo::publish::check_unpaired_solver_companions(group, &input.files)?;
         }
-        let mut staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
+        let mut staged = match &html {
+            Some(editor) => editor.patch(group, &input.files, &custom)?,
+            None => renovo::publish::reconstruct_with(group, &input.files, &custom)?,
+        };
         if command == Some("patch") {
             if let Some(edits) = &node_edits {
                 edits.normalize(group, &input.files, &mut staged)?;
@@ -2151,7 +2164,10 @@ fn run() -> Result<(), String> {
     let mut plans = Vec::with_capacity(groups.len());
     for group in &groups {
         let jobs = isolation::job_views(group)?;
-        let checked_files = renovo::publish::check_plan(group, &input.files, &custom)?;
+        let checked_files = match &html {
+            Some(editor) => editor.check(group, &input.files, &custom)?,
+            None => renovo::publish::check_plan(group, &input.files, &custom)?,
+        };
         if let Some(edits) = &node_edits {
             edits.check(group, &input.files, &custom)?;
         }

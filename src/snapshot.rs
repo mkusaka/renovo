@@ -53,6 +53,8 @@ pub struct Input {
     pub pypi_projects: Option<BTreeMap<String, crate::registry::PypiProject>>,
     #[serde(default, deserialize_with = "optional_map")]
     pub crate_sparse: Option<BTreeMap<String, crate::registry::CrateSparse>>,
+    #[serde(default)]
+    pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,
 }
