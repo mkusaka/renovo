@@ -61,8 +61,9 @@ def receipt(vendor, name, version, deps):
                 crate_base64=base64.b64encode(blob).decode("ascii"))
 
 
-def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False):
-    require(not (topology and grouped))
+def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False, overlap=False):
+    require(sum((topology, grouped, overlap)) <= 1)
+    multiple_parents = grouped or overlap
     child_after = "fixture-replacement" if topology else LEAF
     packages_spec = {
         (TOP, OLD): {LEAF: "=" + OLD},
@@ -71,12 +72,20 @@ def replay(cargo, rustc, candidate=None, *, topology=False, grouped=False):
         (child_after, NEW): {},
         (KEEP, OLD): {},
     } if topology else PACKAGES
-    if grouped:
+    if multiple_parents:
         packages_spec = dict(packages_spec)
         packages_spec[(TOP2, OLD)] = {LEAF: "=" + OLD}
         packages_spec[(TOP2, NEW)] = {LEAF: "=" + NEW}
-    parents = (TOP, TOP2) if grouped else (TOP,)
-    update_args = ("update", "--offline", "-p", TOP, "-p", TOP2) if grouped else ("update", "--offline", "-p", TOP, "--precise", NEW)
+    if overlap:
+        # Both old caret requirements admit 1.0, while the new selected
+        # first parent's raised lower bound requires 1.1. The second
+        # parent's retained lower bound admits both, not an exact pin.
+        packages_spec[(TOP, OLD)] = {LEAF: "^" + OLD}
+        packages_spec[(TOP2, OLD)] = {LEAF: OLD}
+        packages_spec[(TOP, NEW)] = {LEAF: "^" + NEW}
+        packages_spec[(TOP2, NEW)] = {LEAF: OLD}
+    parents = (TOP, TOP2) if multiple_parents else (TOP,)
+    update_args = ("update", "--offline", "-p", TOP, "-p", TOP2) if multiple_parents else ("update", "--offline", "-p", TOP, "--precise", NEW)
     require(sha(cargo.read_bytes()) == CARGO_SHA and sha(rustc.read_bytes()) == RUSTC_SHA)
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-") as temp:
         root = Path(temp)
@@ -184,8 +193,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--topology", action="store_true", help="separate replacement-child source scope")
     mode.add_argument("--grouped", action="store_true", help="separate two-parent shared child source scope")
+    mode.add_argument("--overlap", action="store_true", help="separate two-parent shared child caret-overlap source scope")
     args = parser.parse_args()
-    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology, grouped=args.grouped)
+    result = replay(args.cargo.resolve(strict=True), args.rustc.resolve(strict=True), topology=args.topology, grouped=args.grouped, overlap=args.overlap)
     with args.capture.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, sort_keys=True, indent=2)
         handle.write("\n")
