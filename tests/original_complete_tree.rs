@@ -3307,3 +3307,90 @@ fn frozen_original_pi_regex_ordinary_receipt() {
     }
     assert_eq!(count, 4);
 }
+
+#[test]
+fn frozen_original_eslint_mixed_app_node_ordinary_transition() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == ESLINT)
+        .unwrap();
+    let points: Value = serde_json::from_str(include_str!(
+        "../src/planner/operations/composite/original_mixed_app_node_data.json"
+    ))
+    .unwrap();
+    let group = |row: &Value| {
+        let updates:Vec<_>=array(&row["members"]).iter().map(|m|json!({"dep":{"current":m["current"],
+            "datasource":m["datasource"],"file":m["file"],"manager":m["manager"],"name":m["name"]},"next":m["target"]})).collect();
+        json!({"name":row["name"],"updates":updates})
+    };
+    let previous = group(&array(&points)[0]);
+    let mut count = 0;
+    for point in array(&scope["scenarios"]) {
+        let Some(row) = array(&points)
+            .iter()
+            .find(|r| r["source_observation_sha256"] == point["observation_sha256"])
+        else {
+            continue;
+        };
+        let desired = group(row);
+        let mut req = app_internal_snapshot(ESLINT, scope, point, &[desired], json!([]));
+        let run = |req: &Value| {
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(req).unwrap()).unwrap())
+                .unwrap()
+        };
+        let old = run(&req);
+        assert_eq!(old["decisions"][0]["action"], "hold_checks");
+        assert!(
+            old["source_internal_checks_summary"]
+                .get("source_mixed_app_node")
+                .is_none()
+        );
+        req["source_internal_checks"]["include_original_mixed_app_node"] = json!(true);
+        req["source_group_merge_intents"] = json!(true);
+        let report = run(&req);
+        let s = &report["source_internal_checks_summary"];
+        assert_eq!(
+            s["represented_app_groups"],
+            old["source_internal_checks_summary"]["represented_app_groups"]
+        );
+        assert_eq!(
+            s["source_mixed_app_node"]["represented_members"],
+            array(&row["members"]).len()
+        );
+        assert_eq!(
+            s["source_mixed_app_node"]["local_artifact_equivalent"],
+            false
+        );
+        assert_eq!(report["decisions"][0]["action"], "create");
+        assert_eq!(
+            report["decisions"][0]["source_internal_checks"]["status"],
+            "ready"
+        );
+        assert_eq!(
+            report["decisions"][0]["merge_intent"]["status"],
+            "member_opt_out"
+        );
+        assert_eq!(report["dashboard_update"], Value::Null);
+        count += 1;
+        if point["scenario"] == "mixed_age" {
+            req["open"] = json!([{"number":7,"group":previous,"head":"b5a7c6a5342dc4a79023f94fe421c262b8825a10","bot_owned":true,"manually_edited":false}]);
+            let got = run(&req);
+            assert_eq!(got["decisions"][0]["action"], "update");
+            assert_eq!(
+                got["decisions"][0]["source_internal_checks"]["status"],
+                "ready"
+            );
+            req["desired"] = json!([previous]);
+            let got = run(&req);
+            assert_eq!(got["decisions"][0]["action"], "hold_checks");
+            assert_eq!(
+                got["decisions"][0]["source_internal_checks"]["status"],
+                "unrepresented"
+            );
+            count += 2;
+        }
+    }
+    assert_eq!(count, 4);
+}

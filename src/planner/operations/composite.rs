@@ -19,6 +19,7 @@ pub mod ordinary_source_branch;
 mod original_branch_presentation;
 pub mod original_historical_range;
 pub(crate) mod original_internal_checks;
+mod original_mixed_app_node;
 mod original_mixed_pin_lifecycle;
 mod original_package_manager_lifecycle;
 pub mod original_pi_node24;
