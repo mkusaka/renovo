@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
 pub use source_internal_checks::Review as SourceInternalChecksReview;
 pub use source_manual_rebase::Review as SourceManualRebaseReview;
-pub use source_priority::Review as SourcePriorityReview;
 pub use source_rebase::Review as SourceAutoRebaseReview;
 pub use source_stop_updating::Review as SourceStopUpdatingReview;
 use std::collections::{BTreeMap, BTreeSet};
@@ -199,8 +198,6 @@ pub struct Report {
     pub source_dashboard: Option<original_source_dashboard::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_internal_checks_summary: Option<SourceInternalChecksSummary>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source_priority: Option<SourcePriorityReview>,
 }
 
 pub(super) fn revision(value: &str) -> bool {
@@ -474,7 +471,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let source_priority = if input.pr_creation_order.is_none() {
         source_internal_checks
             .as_ref()
-            .map(|checked| source_priority::review(checked, &desired))
+            .map(|checked| source_priority::order(checked, &desired))
             .transpose()?
             .flatten()
     } else {
@@ -483,7 +480,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let priority_order = input
         .pr_creation_order
         .as_deref()
-        .or_else(|| source_priority.as_ref().map(SourcePriorityReview::order));
+        .or(source_priority.as_deref());
     if let Some(order) = priority_order {
         let ranks: BTreeMap<_, _> = order
             .iter()
@@ -782,7 +779,6 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         source_utc_hour_usage,
         source_dashboard,
         source_internal_checks_summary: source_internal_checks.map(|checked| checked.summary),
-        source_priority,
     })
 }
 

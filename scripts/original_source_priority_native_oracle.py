@@ -33,9 +33,6 @@ def native(binary, original, source):
                 automatic = copy.deepcopy(base)
                 automatic.pop('pr_creation_order')
                 got = evaluate(binary, automatic)
-                equal(got.pop('source_priority'), dict(source_observation_sha256=point['observation_sha256'],
-                    source_branch_count=point['source_branch_count'], ordered_desired_groups=order,
-                    whole_repository_quota_verified=False))
                 equal(got, explicit)
                 expected_created = set(ready[:max(0, 2-usage)] if project == PI else ready)
                 expected_pending = set(order) - set(ready)

@@ -69,3 +69,9 @@ all six scenarios and hourly usage 0/1/2, comparing automatic intent to the
 source explicit order plus independent expected ready/pending/quota classes.
 The added frozen Rust ordinary positive test fixes Pi's exact order and
 quota choices; previous explicit and legacy tests are unchanged.
+
+The first native compile succeeded, and the initial ordinary regression found
+an unnecessary new `source_priority` response field. It was removed from the
+public report; the priority remains an internal ranking of the existing typed
+response. Previous wire shape, actual ordinary decisions, and fixed tests
+are not modified. Native re-test remains pending.

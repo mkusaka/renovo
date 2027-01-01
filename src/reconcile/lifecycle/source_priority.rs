@@ -1,7 +1,7 @@
 //! Measured ordinary source processing order for the existing sealed source
 //! candidate review. A priority is never an approval or execution permission.
 use crate::planner::operations::composite::original_internal_checks::Reviewed;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::OnceLock,
@@ -45,27 +45,13 @@ fn points() -> Result<&'static [Point], &'static str> {
         .map_err(|error| *error)
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct Review {
-    source_observation_sha256: String,
-    source_branch_count: usize,
-    ordered_desired_groups: Vec<String>,
-    whole_repository_quota_verified: bool,
-}
-
-impl Review {
-    pub(super) fn order(&self) -> &[String] {
-        &self.ordered_desired_groups
-    }
-}
-
 /// The typed candidate review already validates the fixed raw input, complete
 /// roster and exact member identities. Missing/unrepresented members keep
 /// their existing lifecycle holds. Never replace caller supplied priority.
-pub(super) fn review(
+pub(super) fn order(
     checked: &Reviewed,
     desired_names: &BTreeMap<&str, &crate::Group>,
-) -> Result<Option<Review>, &'static str> {
+) -> Result<Option<Vec<String>>, &'static str> {
     let summary = &checked.summary;
     if summary.status != "reviewed_finite_ordinary" {
         return Ok(None);
@@ -98,10 +84,5 @@ pub(super) fn review(
             .filter(|name| !roster.contains(**name))
             .map(|name| (*name).to_string()),
     );
-    Ok(Some(Review {
-        source_observation_sha256: seal.clone(),
-        source_branch_count: point.order.len(),
-        ordered_desired_groups,
-        whole_repository_quota_verified: false,
-    }))
+    Ok(Some(ordered_desired_groups))
 }

@@ -2453,19 +2453,10 @@ fn frozen_original_pi_source_priority_admits_first_ready_groups_with_hourly_limi
             )
             .unwrap();
             request.as_object_mut().unwrap().remove("pr_creation_order");
-            let mut automatic = serde_json::to_value(
+            let automatic = serde_json::to_value(
                 lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
             )
             .unwrap();
-            assert_eq!(
-                automatic.as_object_mut().unwrap().remove("source_priority"),
-                Some(json!({
-                    "source_observation_sha256":point["observation_sha256"],
-                    "source_branch_count":point["source_branch_count"],
-                    "ordered_desired_groups":expected_order,
-                    "whole_repository_quota_verified":false
-                }))
-            );
             assert_eq!(automatic, explicit);
             let mut creates: Vec<_> = array(&automatic["decisions"])
                 .iter()
