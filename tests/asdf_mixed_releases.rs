@@ -230,3 +230,25 @@ fn fallback_versions_aliases_and_ignored_or_ambiguous_rows_are_held() {
     names["config"] = json!("{packageRules:[{matchDepNames:['terraform'],enabled:false}]}");
     held(&names);
 }
+
+#[test]
+fn only_the_pending_terragrunt_pin_becomes_ready_when_its_buffer_expires() {
+    let mut q = scenario("age");
+    let initial = group(&q, 3);
+    let edits = success(&["patch", initial["name"].as_str().unwrap()], &q);
+    q["files"][FILE] = edits[FILE].clone();
+    // The first lookup already included one day of the three-day age.
+    q["time"]["now"] = json!(NOW + 2 * 86_400 + 1_799);
+    assert_eq!(success(&["plan"], &q)["groups"], json!([]));
+    q["time"]["now"] = json!(NOW + 2 * 86_400 + 1_800);
+    let last = cli::single(&q);
+    let update = &last["jobs"][0]["updates"][0];
+    assert_eq!(update["dep"]["name"], "gruntwork-io/terragrunt");
+    assert_eq!(update["dep"]["current"], "0.43.3");
+    assert_eq!(update["next"], "0.43.4");
+    let final_edit = success(&["patch", last["name"].as_str().unwrap()], &q);
+    let expected = edits[FILE].as_str().unwrap().replace("0.43.3", "0.43.4");
+    assert_eq!(final_edit, json!({(FILE):expected}));
+    q["files"][FILE] = final_edit[FILE].clone();
+    assert_eq!(success(&["plan"], &q)["groups"], json!([]));
+}
