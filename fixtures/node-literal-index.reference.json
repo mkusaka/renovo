@@ -1,0 +1,802 @@
+{
+  "cases": [
+    {
+      "config": {},
+      "current": "14.15.0",
+      "index": "upstream_six",
+      "label": "nvm/stable",
+      "manager": "nvm",
+      "manifest": "14.15.0\n",
+      "packageFile": ".nvmrc"
+    },
+    {
+      "config": {},
+      "current": "16.0.0",
+      "index": "upstream_six",
+      "label": "nvm/unstable_current",
+      "manager": "nvm",
+      "manifest": "16.0.0\n",
+      "packageFile": ".nvmrc"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false,
+        "separateMajorMinor": false
+      },
+      "current": "14.15.0",
+      "index": "upstream_six",
+      "label": "nvm/allow_unstable",
+      "manager": "nvm",
+      "manifest": "14.15.0\n",
+      "packageFile": ".nvmrc"
+    },
+    {
+      "config": {},
+      "current": "v24.19.0",
+      "index": "pi_index_with_archived_lts",
+      "label": "nvm/v_pin",
+      "manager": "nvm",
+      "manifest": "# This is a comment\nv24.19.0 # This is an inline comment\n# This is another comment",
+      "packageFile": ".nvmrc"
+    },
+    {
+      "config": {},
+      "current": "24.19.0",
+      "index": "synthetic_latest_non_lts",
+      "label": "nvm/latest_not_lts",
+      "manager": "nvm",
+      "manifest": "24.19.0\n",
+      "packageFile": ".nvmrc"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "current": "24.19.0",
+      "index": "synthetic_latest_recent",
+      "label": "nvm/latest_recent",
+      "manager": "nvm",
+      "manifest": "24.19.0\n",
+      "packageFile": ".nvmrc"
+    },
+    {
+      "config": {},
+      "current": "14.15.0",
+      "index": "upstream_six",
+      "label": "nodenv/stable",
+      "manager": "nodenv",
+      "manifest": "14.15.0\n",
+      "packageFile": ".node-version"
+    },
+    {
+      "config": {},
+      "current": "16.0.0",
+      "index": "upstream_six",
+      "label": "nodenv/unstable_current",
+      "manager": "nodenv",
+      "manifest": "16.0.0\n",
+      "packageFile": ".node-version"
+    },
+    {
+      "config": {
+        "ignoreUnstable": false,
+        "separateMajorMinor": false
+      },
+      "current": "14.15.0",
+      "index": "upstream_six",
+      "label": "nodenv/allow_unstable",
+      "manager": "nodenv",
+      "manifest": "14.15.0\n",
+      "packageFile": ".node-version"
+    },
+    {
+      "config": {},
+      "current": "v24.19.0",
+      "index": "pi_index_with_archived_lts",
+      "label": "nodenv/v_pin",
+      "manager": "nodenv",
+      "manifest": "v24.19.0\n",
+      "packageFile": ".node-version"
+    },
+    {
+      "config": {},
+      "current": "24.19.0",
+      "index": "synthetic_latest_non_lts",
+      "label": "nodenv/latest_not_lts",
+      "manager": "nodenv",
+      "manifest": "24.19.0\n",
+      "packageFile": ".node-version"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "3 days",
+        "minimumReleaseAgeBuffer": "30 minutes"
+      },
+      "current": "24.19.0",
+      "index": "synthetic_latest_recent",
+      "label": "nodenv/latest_recent",
+      "manager": "nodenv",
+      "manifest": "24.19.0\n",
+      "packageFile": ".node-version"
+    }
+  ],
+  "index_sha256": {
+    "pi_index_with_archived_lts": "879fde5e0d1c80e7bed93b24580322482685559bf6bafccd2afabb90ca1a944b",
+    "synthetic_latest_non_lts": "5f7ecd1497354d3045159ace7c85e42d2c287d251a2af1a29f5d4434f94afb51",
+    "synthetic_latest_recent": "cea6ee19c7b8b5013b19240c5929a524358df87825a0299426e46bdabd1f1edf",
+    "upstream_six": "43eb79526e33d0ccd4ea9cea04a2d6436278d50c13e69a95289dc96b3631489f"
+  },
+  "live_registry": false,
+  "node_index_witness_sha256": "65f88623892d3d0663f032ed76c99f8639a67fab4a4bf3accef7f0010cb65caf",
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "now": 1798761600,
+  "observed": {
+    "pages": 24,
+    "rows": [
+      {
+        "edited": "14.17.6\n",
+        "first": {
+          "currentValue": "14.15.0",
+          "currentVersion": "v14.15.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2021-08-30T00:00:00.000Z",
+              "value": "14.17.6",
+              "version": "v14.17.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nvm/stable",
+        "replan": {
+          "currentValue": "14.17.6",
+          "currentVersion": "v14.17.6",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "16.9.0\n",
+        "first": {
+          "currentValue": "16.0.0",
+          "currentVersion": "v16.0.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2021-09-07T00:00:00.000Z",
+              "value": "16.9.0",
+              "version": "v16.9.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nvm/unstable_current",
+        "replan": {
+          "currentValue": "16.9.0",
+          "currentVersion": "v16.9.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "16.9.0\n",
+        "first": {
+          "currentValue": "14.15.0",
+          "currentVersion": "v14.15.0",
+          "depName": "node",
+          "ignoreUnstable": false,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "major",
+              "pending": false,
+              "published": "2021-09-07T00:00:00.000Z",
+              "value": "16.9.0",
+              "version": "v16.9.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nvm/allow_unstable",
+        "replan": {
+          "currentValue": "16.9.0",
+          "currentVersion": "v16.9.0",
+          "depName": "node",
+          "ignoreUnstable": false,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "# This is a comment\n24.22.3 # This is an inline comment\n# This is another comment",
+        "first": {
+          "currentValue": "v24.19.0",
+          "currentVersion": "v24.19.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2026-11-11T00:00:00.000Z",
+              "value": "24.22.3",
+              "version": "v24.22.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nvm/v_pin",
+        "replan": {
+          "currentValue": "24.22.3",
+          "currentVersion": "v24.22.3",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "24.22.2\n",
+        "first": {
+          "currentValue": "24.19.0",
+          "currentVersion": "v24.19.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2026-10-28T00:00:00.000Z",
+              "value": "24.22.2",
+              "version": "v24.22.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nvm/latest_not_lts",
+        "replan": {
+          "currentValue": "24.22.2",
+          "currentVersion": "v24.22.2",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "24.22.2\n",
+        "first": {
+          "currentValue": "24.19.0",
+          "currentVersion": "v24.19.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2026-10-28T00:00:00.000Z",
+              "value": "24.22.2",
+              "version": "v24.22.2",
+              "waiting": [
+                "v24.22.3"
+              ]
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nvm/latest_recent",
+        "replan": {
+          "currentValue": "24.22.2",
+          "currentVersion": "v24.22.2",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2026-12-30T00:00:00.000Z",
+              "value": "24.22.3",
+              "version": "v24.22.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "14.17.6\n",
+        "first": {
+          "currentValue": "14.15.0",
+          "currentVersion": "v14.15.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2021-08-30T00:00:00.000Z",
+              "value": "14.17.6",
+              "version": "v14.17.6",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nodenv/stable",
+        "replan": {
+          "currentValue": "14.17.6",
+          "currentVersion": "v14.17.6",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "16.9.0\n",
+        "first": {
+          "currentValue": "16.0.0",
+          "currentVersion": "v16.0.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2021-09-07T00:00:00.000Z",
+              "value": "16.9.0",
+              "version": "v16.9.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nodenv/unstable_current",
+        "replan": {
+          "currentValue": "16.9.0",
+          "currentVersion": "v16.9.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "16.9.0\n",
+        "first": {
+          "currentValue": "14.15.0",
+          "currentVersion": "v14.15.0",
+          "depName": "node",
+          "ignoreUnstable": false,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "major",
+              "pending": false,
+              "published": "2021-09-07T00:00:00.000Z",
+              "value": "16.9.0",
+              "version": "v16.9.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nodenv/allow_unstable",
+        "replan": {
+          "currentValue": "16.9.0",
+          "currentVersion": "v16.9.0",
+          "depName": "node",
+          "ignoreUnstable": false,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "24.22.3\n",
+        "first": {
+          "currentValue": "v24.19.0",
+          "currentVersion": "v24.19.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2026-11-11T00:00:00.000Z",
+              "value": "24.22.3",
+              "version": "v24.22.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nodenv/v_pin",
+        "replan": {
+          "currentValue": "24.22.3",
+          "currentVersion": "v24.22.3",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "24.22.2\n",
+        "first": {
+          "currentValue": "24.19.0",
+          "currentVersion": "v24.19.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2026-10-28T00:00:00.000Z",
+              "value": "24.22.2",
+              "version": "v24.22.2",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nodenv/latest_not_lts",
+        "replan": {
+          "currentValue": "24.22.2",
+          "currentVersion": "v24.22.2",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [],
+          "versioning": "node"
+        }
+      },
+      {
+        "edited": "24.22.2\n",
+        "first": {
+          "currentValue": "24.19.0",
+          "currentVersion": "v24.19.0",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "minor",
+              "pending": false,
+              "published": "2026-10-28T00:00:00.000Z",
+              "value": "24.22.2",
+              "version": "v24.22.2",
+              "waiting": [
+                "v24.22.3"
+              ]
+            }
+          ],
+          "versioning": "node"
+        },
+        "label": "nodenv/latest_recent",
+        "replan": {
+          "currentValue": "24.22.2",
+          "currentVersion": "v24.22.2",
+          "depName": "node",
+          "ignoreUnstable": true,
+          "packageName": "node",
+          "updates": [
+            {
+              "kind": "patch",
+              "pending": true,
+              "published": "2026-12-30T00:00:00.000Z",
+              "value": "24.22.3",
+              "version": "v24.22.3",
+              "waiting": []
+            }
+          ],
+          "versioning": "node"
+        }
+      }
+    ],
+    "source": {
+      "pi_index_with_archived_lts": {
+        "homepage": "https://nodejs.org",
+        "registryUrl": "https://nodejs.org/dist",
+        "releases": [
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-11-11T00:00:00.000Z",
+            "version": "v24.22.3"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-28T00:00:00.000Z",
+            "version": "v24.22.2"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-21T00:00:00.000Z",
+            "version": "v24.22.1"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-14T00:00:00.000Z",
+            "version": "v24.22.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-09-08T00:00:00.000Z",
+            "version": "v24.21.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-08-26T00:00:00.000Z",
+            "version": "v24.20.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-08-03T00:00:00.000Z",
+            "version": "v24.19.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+            "version": "v16.9.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": null,
+            "version": "v16.0.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+            "version": "v14.17.6"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+            "version": "v14.15.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+            "version": "v14.14.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+            "version": "v14.0.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/nodejs/node"
+      },
+      "synthetic_latest_non_lts": {
+        "homepage": "https://nodejs.org",
+        "registryUrl": "https://nodejs.org/dist",
+        "releases": [
+          {
+            "isStable": false,
+            "releaseTimestamp": "2026-11-11T00:00:00.000Z",
+            "version": "v24.22.3"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-28T00:00:00.000Z",
+            "version": "v24.22.2"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-21T00:00:00.000Z",
+            "version": "v24.22.1"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-14T00:00:00.000Z",
+            "version": "v24.22.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-09-08T00:00:00.000Z",
+            "version": "v24.21.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-08-26T00:00:00.000Z",
+            "version": "v24.20.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-08-03T00:00:00.000Z",
+            "version": "v24.19.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+            "version": "v16.9.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": null,
+            "version": "v16.0.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+            "version": "v14.17.6"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+            "version": "v14.15.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+            "version": "v14.14.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+            "version": "v14.0.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/nodejs/node"
+      },
+      "synthetic_latest_recent": {
+        "homepage": "https://nodejs.org",
+        "registryUrl": "https://nodejs.org/dist",
+        "releases": [
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-12-30T00:00:00.000Z",
+            "version": "v24.22.3"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-28T00:00:00.000Z",
+            "version": "v24.22.2"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-21T00:00:00.000Z",
+            "version": "v24.22.1"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-10-14T00:00:00.000Z",
+            "version": "v24.22.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-09-08T00:00:00.000Z",
+            "version": "v24.21.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-08-26T00:00:00.000Z",
+            "version": "v24.20.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2026-08-03T00:00:00.000Z",
+            "version": "v24.19.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+            "version": "v16.9.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": null,
+            "version": "v16.0.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+            "version": "v14.17.6"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+            "version": "v14.15.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+            "version": "v14.14.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+            "version": "v14.0.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/nodejs/node"
+      },
+      "upstream_six": {
+        "homepage": "https://nodejs.org",
+        "registryUrl": "https://nodejs.org/dist",
+        "releases": [
+          {
+            "isStable": false,
+            "releaseTimestamp": "2021-09-07T00:00:00.000Z",
+            "version": "v16.9.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": null,
+            "version": "v16.0.0"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2021-08-30T00:00:00.000Z",
+            "version": "v14.17.6"
+          },
+          {
+            "isStable": true,
+            "releaseTimestamp": "2020-10-27T00:00:00.000Z",
+            "version": "v14.15.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-10-15T00:00:00.000Z",
+            "version": "v14.14.0"
+          },
+          {
+            "isStable": false,
+            "releaseTimestamp": "2020-04-21T00:00:00.000Z",
+            "version": "v14.0.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/nodejs/node"
+      }
+    }
+  },
+  "project_code": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "synthetic_catalogs": [
+    "pi_index_with_archived_lts",
+    "synthetic_latest_non_lts",
+    "synthetic_latest_recent"
+  ],
+  "upstream_index_sha256": "43eb79526e33d0ccd4ea9cea04a2d6436278d50c13e69a95289dc96b3631489f",
+  "upstream_specs_sha256": {
+    "lib/modules/manager/nodenv/extract.spec.ts": "df0ba919734338730d74f91dc7b209737df7e19c5d9978ffd46d3b823588eab7",
+    "lib/modules/manager/nvm/extract.spec.ts": "77b8f0d01efc6e5e92a46bde3e36fb0c62df5fdf65955e89bbe2657c26a891a1"
+  }
+}
