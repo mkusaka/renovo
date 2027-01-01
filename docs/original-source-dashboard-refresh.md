@@ -1,8 +1,8 @@
 # Original ordinary dashboard refresh
 
-Status: fixed source-only ordinary refresh implementation and seven
-comparison cases prepared; actual source parser, native comparison, 23
-ordinary frozen regressions and strict Clippy are pending.
+Status: ordinary refresh implementation verified against seven actual fixed
+source parser/carry cases and independent native CLI cases, with 23 frozen
+ordinary regressions and strict Clippy passed.
 
 The fixed source revision is
 `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. The existing independently
@@ -39,3 +39,17 @@ The independent source comparison will evaluate only exact SHA-bound
 source parser and ordinary checkbox carry loop text, not a provider or
 the whole issue worker. Source-only existing fixture and source hashes
 checked; actual comparison is pending assigned runtime.
+
+## Actual verification
+
+Exact production source
+`f839f2b9dc04aa628721b335d04363d4f5d2fa45ef417ae4a8c26511845ed68a`.
+The independently executed fixed ordinary pure source parser/carry fragment
+matched all 7/7 normal cases on first run; independent native CLI comparison
+also 7/7, including unchanged old ordinary body and dashboard output. Exact
+targeted ordinary integration run: 23/23 passed, zero skipped, one existing
+slow whole-roster test. Strict Clippy lib/bin/ordinary integration test and
+same source CLI build passed. Saved verified native CLI SHA-256
+`1f20bd7ca11e765ee234c5051b2ad56a3e69ae754c990b7c29ca372d2ad58bda`.
+The only source operation was the fixed pure ordinary function text;
+zero actual issue reads/writes, external operations or authorization.
