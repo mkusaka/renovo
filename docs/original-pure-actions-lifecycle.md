@@ -1,7 +1,7 @@
 # Original pure Actions ordinary lifecycle receipt
 
-Source-only implementation; actual fixed ordinary source helper 10/10
-passed (create/existing pending conditions, 8 ready/2 pending), native gate pending. Fixed
+Implemented fixed ordinary source/native route; actual fixed ordinary source helper 10/10
+passed (create/existing pending conditions, 8 ready/2 pending); independent native10/10 passed. Fixed
 source branches 10/24 occurrences (two pending branches). Source branch
 witness SHA256 271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859,
 literal source witness SHA256 2c10e4b2cf0664efda6cc8df2f050e9b8e26544441a7f6ccc84cd0e5e1fdd85f,
@@ -32,3 +32,20 @@ closed/manual/stop and live worker operation scope not extended.
 No actual workflow, registry, source project, artifact, provider or remote SCM
 execution. No equivalence to an actual committed artifact or runtime.
 Fixed table SHA256 0768ea12f62e6c2971470884d8e2349be69a39c1c447cbe359083f2805f55e55.
+
+## Native verification
+
+Production commit 7b95b316a18e52fe655612e436150283c6d7b340e2451340afce2379eb9d792b.
+Initial full ordinary original_complete_tree run: 41/42 passed (6 slow,
+zero skips), only new test failed because expected source priority sequence
+was zipped with the canonically group-name sorted output. No production
+change; report rows matched by group while quota expectation continued in
+the original source order (harness commit
+c2befe03e831f71f9d11e8047e15e485a3833ce78f9bcb9844960d5f1ca1ec3f).
+Targeted new retest 1/1 pass; strict all-features Clippy lib/bin/test -D warnings
+and debug build passed, independent native comparison 10/10 pass. The other 41
+ordinary tests were unchanged and all passed in the initial full run.
+Immutable new archive /dev/shm/renovo-c-pure-actions-verified.rHxzLxMx/renovo.gz
+(14,223,498 bytes), SHA256 ae173b289c62322bf855f1a9bcb6480fc8e11876232e2907be64dd1513af1c28;
+restored SHA256 e812976af9269171b26b7188444914062679bf03f6e772e8b488f878fae8b80b
+and byte cmp pass. Dedicated stopped compiler outputs 620.8 MiB reclaimed.
