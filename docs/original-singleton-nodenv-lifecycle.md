@@ -1,6 +1,6 @@
 # Original singleton nodenv ordinary lifecycle
 
-Source-only draft (native/source helper execution pending). The fixed ordinary
+Source-only implementation (native execution pending; source helper checked). The fixed ordinary
 source witness 271abdbe713514ed28d4726c70045dc576fae1d39f29c0aeacb4596439db7859
 and branch capacity observation 6dff134c1c46ffc6b9a40ee4445ca4aee5b66a122aee1e090d3fec2fbfb01cca
 independently identify three Pi singleton source groups:
@@ -32,5 +32,6 @@ local artifact equivalence, external issue/PR/SCM writes or worker execution.
 Static source fixture comparison succeeded (3 rows); initial generic JSON
 loader expected an object rather than an array, corrected to the explicit
 hash check and JSON list comparison without modifying expected rows.
-Planned ordinary independent helper 3 cases and native comparator (default hold,
+Ordinary independent fixed helper 3/3 actual rc0 (create/existing pending false,
+0.67s; no branch/remote operations). Planned native comparator (default hold,
 opt-in create, branch capacity hold and stale all-ready/mixed identity).
