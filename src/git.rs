@@ -482,6 +482,28 @@ pub(crate) fn check_nuget_cpm_package_topology_stage(
     reviewed_stage::check_cpm_package_topology_stage(base, tree, commit, proposal)
 }
 
+pub(crate) fn create_nuget_cpm_grouped_package_topology_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::cpm::grouped_package_topology::Proposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_cpm_grouped_package_topology(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified NuGet central grouped package topology dependencies\n",
+    )
+}
+
+pub(crate) fn check_nuget_cpm_grouped_package_topology_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::grouped_package_topology::Proposal,
+) -> Result<(), String> {
+    reviewed_stage::check_cpm_grouped_package_topology_stage(base, tree, commit, proposal)
+}
+
 pub(crate) fn create_nuget_cpm_project_package_topology_branch(
     base: &str,
     proposal: &crate::lockfile::nuget::cpm::project_package_topology::Proposal,
@@ -1956,6 +1978,9 @@ enum CandidateMove<'a> {
     ReviewedNugetCpmPackageTopologyRestore(
         &'a crate::lockfile::nuget::cpm::package_topology::Proposal,
     ),
+    ReviewedNugetCpmGroupedPackageTopologyRestore(
+        &'a crate::lockfile::nuget::cpm::grouped_package_topology::Proposal,
+    ),
     ReviewedNugetCpmProjectPackageTopologyRestore(
         &'a crate::lockfile::nuget::cpm::project_package_topology::Proposal,
     ),
@@ -2062,6 +2087,20 @@ pub(crate) fn restore_nuget_cpm_package_topology(
         tree,
         commit,
         CandidateMove::ReviewedNugetCpmPackageTopologyRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_cpm_grouped_package_topology(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::cpm::grouped_package_topology::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetCpmGroupedPackageTopologyRestore(proposal),
     )
 }
 
@@ -2456,6 +2495,12 @@ fn move_candidate_checked(
         CandidateMove::ReviewedNugetCpmPackageTopologyRestore(proposal) => {
             nuget_leaf::check_cpm_package_topology(base, proposal)?;
             reviewed_stage::check_cpm_package_topology_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetCpmGroupedPackageTopologyRestore(proposal) => {
+            nuget_leaf::check_cpm_grouped_package_topology(base, proposal)?;
+            reviewed_stage::check_cpm_grouped_package_topology_candidate(
+                &index, base, commit, proposal,
+            )?;
         }
         CandidateMove::ReviewedNugetCpmProjectPackageTopologyRestore(proposal) => {
             nuget_leaf::check_cpm_project_package_topology(base, proposal)?;
