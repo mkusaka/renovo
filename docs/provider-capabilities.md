@@ -62,7 +62,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | fvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | flutter-version | None recorded | Unclassified |
 | gemspec | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | None recorded | Unclassified |
 | git-submodules | [One approved existing Gitlink](../tests/git.rs) | None recorded | None recorded | Unclassified |
-| github-actions | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate | docker, github-runners, github-tags | None recorded | Unclassified |
+| github-actions | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate; [ten exact ordinary pure Action group intents](original-pure-actions-lifecycle.md), separate tag/digest occurrence identity, no execution | docker, github-runners, github-tags | None recorded | Unclassified |
 | gitlabci | [reviewed literal GitLab component partial-version preview](gitlab-component-source.md); execution, aliases and general CI shape held | docker | None recorded | Unclassified |
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
