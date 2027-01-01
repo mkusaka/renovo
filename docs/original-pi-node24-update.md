@@ -112,3 +112,70 @@ python3 -B scripts/original_pi_node24_native.py \
 Use the [same supplied source fixture](original-branch-presentation.md).
 This comparison used the pre-existing read-only command and did not create
 a Git branch, run repository code or establish local lifecycle support.
+
+## One reviewed Node file on the original inert tree
+
+This is a **separate local file operation**, not a promotion of the full
+source artifact. Each invocation re-runs the native candidate and literal
+review, including the unchanged engine range, the complete ordered roster
+and the holds on every branch. It checks the exact synthetic parent and
+its source tree. The request has no replacement file map. The reviewed
+proposal is constructed from the one observed `.node-version` edit and
+is independent of all package-lock and workflow operations.
+
+The [local comparison](../scripts/original_pi_node24_local.py) requires
+the same prepared inputs as the read-only comparison. It independently
+derives the expected file, tree and receipt from the source observation,
+materializes the original 20 blobs in a temporary SHA-256 Git repository
+without checking out or running project code, and calls the CLI there.
+
+```sh
+python3 -B scripts/original_pi_node24_local.py \
+  --reference-root "$REFERENCE" --tree-json fixtures/original-complete-tree.reference.json \
+  --public-root "$PUBLIC" --supplied-source-json "$SUPPLIED" --binary "$BINARY"
+```
+
+The following commands each take the same JSON request on stdin. The
+driver constructs this request from the fixed tree, local base and
+candidate inputs. `<review>` is the returned review SHA-256, `<tree>` the
+reviewed target tree and `<commit>` the local commit returned on creation.
+
+```text
+renovo verify-original-pi-node24
+renovo branch-original-pi-node24 <review>
+renovo stage-check-original-pi-node24 <review> <tree> <commit>
+renovo withdraw-original-pi-node24 <review> <tree> <commit>
+renovo restore-original-pi-node24 <review> <tree> <commit>
+```
+
+The review covers only `24.19.0\n` → `24.22.3\n` in `.node-version`.
+The `v24.22.3` range resolution, finite synthetic release response and
+day-level archive dates do **not** prove registry freshness or runtime
+support. The remaining four branches stay separate, including the
+failed Docker literal, the lock worker not run and the old workflow
+command. No dependency or lock worker, remote stage, PR, merge or live
+registry observation is included.
+
+### Independent local result
+
+- Implementation `e365c1fd9ffbcbdd6b4d7b41ce8e2b5e25d58e45bf796c31ae5ea573ee763b92`, Rust source tree
+  `aa9076c8ff0768f52045b64d64b0d6709a9208e2eb32e905d2d70f53bcfedbed`.
+- Official Rust 1.101.0 on x86_64 Linux with mold 3.1.0, Git 2.56.1
+  and cargo-nextest 0.9.155. Gate 2027-01-01T00:50:10Z to 2027-01-01T00:56:20Z.
+  `cargo fmt --all -- --check`, `cargo nextest run --locked --offline --all-features --test original_complete_tree --no-fail-fast --test-threads 4`
+  (19 passed, one slow, zero skipped), and
+  `cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings` passed.
+  This was targeted testing, not a full workspace test run.
+- The same unoptimized CLI (SHA-256
+  `e5627846b3b9c1658014628ba12fc2f4de00a1b5d2ee25e0280097ffd910103e`) reproduced all five source branches and eight literal
+  steps in the previous comparison. Only one source branch entered a
+  local lifecycle. The review SHA-256 is
+  `61dde834fb89f41b241525ebca0e930c2c24053e50d1f15fb54917b02d8f8c17` and its target tree is
+  `3db13f5d58c6a0636af62aa7394b3334e4155dab0e73309c355140c3a2161c15`.
+- The selected file changed, the other 19 blob IDs and modes did not.
+  The retry reused the same commit; stage readback passed both before
+  withdrawal and after restoration. Live and recovery refs matched each
+  transition. The original HEAD, index and empty working tree were unchanged.
+- [Recorded CLI comparison](ordinary-reference-evidence/independent-e365c1fd-pi-node24-local.json)
+  (2027-01-01T00:54:08Z to 2027-01-01T00:55:06Z, SHA-256
+  `f04dc8bdd777b29dfc79a49e667617a66f4dc52fc7a56d57f881f7ff7922ba76`).
