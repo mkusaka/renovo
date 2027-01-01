@@ -2825,3 +2825,87 @@ fn frozen_original_pi_advanced_dashboard_refresh_drops_old_quota_marker_when_pr_
     assert_eq!(dashboard["full_live_dashboard_complete"], false);
     assert_eq!(report["dashboard_update"], Value::Null);
 }
+
+#[test]
+fn frozen_original_pi_source_branch_limit_distinguishes_existing_branch_without_pr() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let point = array(&scope["scenarios"])
+        .iter()
+        .find(|p| p["scenario"] == "all_ready")
+        .unwrap();
+    let desired: Vec<_> = array(&point["groups"])
+        .iter()
+        .map(|g| g["group"].clone())
+        .collect();
+    let names: Vec<_> = array(&point["source_roster_order"])
+        .iter()
+        .map(text)
+        .collect();
+    let pin = "renovate/pin-dependencies";
+    let dev = "renovate/npm-non-major-development-dependencies";
+    let later = "renovate/earendil-works-pi-coding-agent-2.x";
+    for (count, omit_pin) in [(9, false), (10, true)] {
+        let existing: Vec<_> = names
+            .iter()
+            .copied()
+            .filter(|n| !omit_pin || *n != pin)
+            .take(count)
+            .collect();
+        let branches: Vec<_> = names
+            .iter()
+            .map(|name| json!({"source_branch":name,"exists":existing.contains(name)}))
+            .collect();
+        let mut req = app_internal_snapshot(PI, scope, point, &desired, json!([]));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        req["source_branch_capacity"] = json!({"base":scope["local_base"],"source_observation_sha256":point["observation_sha256"],"complete":true,
+            "ordinary_dashboard_request_absent":true,"branches":branches});
+        let report =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let items = array(&report["decisions"]);
+        let item = |name: &str| items.iter().find(|r| r["group"] == name).unwrap();
+        assert_eq!(
+            report["source_branch_capacity_summary"]["observed_existing_branches"],
+            count
+        );
+        assert_eq!(
+            report["source_branch_capacity_summary"]["reserved_new_branch_intents"],
+            if omit_pin { 0 } else { 1 }
+        );
+        assert_eq!(
+            item(pin)["action"],
+            if omit_pin { "hold_quota" } else { "create" }
+        );
+        assert_eq!(
+            item(pin)["source_branch_capacity"]["status"],
+            if omit_pin {
+                "branch_limit_reached"
+            } else {
+                "existing_branch"
+            }
+        );
+        assert_eq!(item(dev)["action"], "create");
+        assert_eq!(
+            item(dev)["source_branch_capacity"]["new_branch_reserved"],
+            !omit_pin
+        );
+        assert_eq!(
+            item(later)["action"],
+            if omit_pin { "create" } else { "hold_quota" }
+        );
+        assert_eq!(
+            item(later)["source_branch_capacity"]["status"],
+            if omit_pin {
+                "existing_branch"
+            } else {
+                "branch_limit_reached"
+            }
+        );
+        assert_eq!(report["dashboard_update"], Value::Null);
+    }
+}

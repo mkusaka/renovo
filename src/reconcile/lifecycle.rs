@@ -6,6 +6,7 @@ mod original_dashboard_refresh;
 mod original_source_dashboard;
 mod presets;
 mod repository_policy;
+mod source_branch_capacity;
 mod source_closed_history;
 mod source_internal_checks;
 mod source_manual_rebase;
@@ -21,6 +22,9 @@ pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
 pub use original_source_dashboard::Review as SourceDashboardReview;
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
+pub use source_branch_capacity::{
+    Review as SourceBranchCapacityReview, Summary as SourceBranchCapacitySummary,
+};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
 pub use source_internal_checks::Review as SourceInternalChecksReview;
 pub use source_manual_rebase::Review as SourceManualRebaseReview;
@@ -72,6 +76,8 @@ struct Snapshot {
     source_closed_history: Option<source_closed_history::Observation>,
     #[serde(default)]
     source_internal_checks: Option<source_internal_checks::Observation>,
+    #[serde(default)]
+    source_branch_capacity: Option<source_branch_capacity::Observation>,
     #[serde(default)]
     source_dashboard: Option<original_source_dashboard::Observation>,
     #[serde(default)]
@@ -166,6 +172,8 @@ pub struct Item {
     pub source_closed_history: Option<source_closed_history::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_internal_checks: Option<source_internal_checks::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_branch_capacity: Option<SourceBranchCapacityReview>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -201,6 +209,8 @@ pub struct Report {
     pub source_dashboard: Option<original_source_dashboard::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_internal_checks_summary: Option<SourceInternalChecksSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_branch_capacity_summary: Option<SourceBranchCapacitySummary>,
 }
 
 pub(super) fn revision(value: &str) -> bool {
@@ -454,6 +464,9 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             input.complete,
         )
     });
+    let mut branch_capacity = input.source_branch_capacity.take().map(|observation| {
+        observation.resolve(&input.base, input.complete, source_internal_checks.as_ref())
+    });
     let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
     if input.source_group_merge_intents
@@ -569,7 +582,8 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let mut source_history_dashboard_held = false;
     // This finite source intent admits only seven app Groups, not a
     // complete source dashboard roster, even when all selected rows are ready.
-    let source_internal_dashboard_held = source_internal_checks.is_some();
+    let source_internal_dashboard_held =
+        source_internal_checks.is_some() || branch_capacity.is_some();
     let mut dashboard = Vec::new();
     let mut items = Vec::new();
     for decision in decisions {
@@ -655,6 +669,17 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             .as_ref()
             .map(source_internal_checks::Review::status);
 
+        let mut branch_review = if decision.action == Action::Create {
+            branch_capacity
+                .as_ref()
+                .zip(desired.get(decision.group.as_str()))
+                .map(|(scope, target)| scope.review(target, source_internal_checks.as_ref()))
+        } else {
+            None
+        };
+        let branch_status = branch_review
+            .as_ref()
+            .map(source_branch_capacity::Review::status);
         let mut source_auto_rebase = None;
         let mut source_manual_rebase = None;
         let source_history = if input.complete && decision.action == Action::Create {
@@ -717,6 +742,22 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 Intent::HoldChecks
             }
             Action::Create | Action::Update if needs_approval => Intent::RequestApproval,
+            Action::Create
+                if branch_status.is_some_and(|status| {
+                    matches!(
+                        status,
+                        source_branch_capacity::Status::Incomplete
+                            | source_branch_capacity::Status::Unrepresented
+                    )
+                }) =>
+            {
+                Intent::HoldChecks
+            }
+            Action::Create
+                if branch_status == Some(source_branch_capacity::Status::BranchLimitReached) =>
+            {
+                Intent::HoldQuota
+            }
             Action::Create if available == 0 => Intent::HoldQuota,
             Action::Create => {
                 available -= 1;
@@ -745,6 +786,11 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 automerge,
             ),
         };
+        if action == Intent::Create
+            && let Some((scope, review)) = branch_capacity.as_mut().zip(branch_review.as_mut())
+        {
+            scope.reserve(review);
+        }
         if input.complete
             && settings.dashboard
             && let Some(target) = desired.get(decision.group.as_str())
@@ -779,6 +825,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             source_stop_updating,
             source_closed_history: source_history.map(|(_, review)| review),
             source_internal_checks: internal_checks,
+            source_branch_capacity: branch_review,
         });
     }
     if priority_order.is_some() {
@@ -810,6 +857,9 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         source_utc_hour_usage,
         source_dashboard,
         source_internal_checks_summary: source_internal_checks.map(|checked| checked.summary),
+        source_branch_capacity_summary: branch_capacity
+            .as_ref()
+            .map(source_branch_capacity::Scope::summary),
     })
 }
 

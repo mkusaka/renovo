@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, sync::OnceLock};
 
-// Registered only after the fixed independent source observation is measured.
+// Fixed independent ordinary source source-limit observation.
 const DATA: &str = include_str!("source_branch_capacity_data.json");
-const DATA_SHA: &str = "SOURCE_MEASUREMENT_PENDING";
+const DATA_SHA: &str = "4b3986bda5aea0148420fcaeaaad16b92a0c7fd0f93da5274ca8068eef087841";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,17 +26,27 @@ struct GroupLimit {
 
 fn points() -> Result<&'static [Point], &'static str> {
     static TABLE: OnceLock<Result<Vec<Point>, &'static str>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        if format!("{:x}", Sha256::digest(DATA.as_bytes())) != DATA_SHA {
-            return Err("fixed branch capacity data unavailable");
-        }
-        let points: Vec<Point> = serde_json::from_str(DATA).map_err(|_| "invalid fixed branch capacity data")?;
-        if points.len() != 6 || points.iter().map(|p| p.source_roster_order.len()).sum::<usize>() != 79
-            || points.iter().map(|p| p.groups.len()).sum::<usize>() != 38 {
-            return Err("invalid fixed branch capacity scope");
-        }
-        Ok(points)
-    }).as_deref().map_err(|e| *e)
+    TABLE
+        .get_or_init(|| {
+            if format!("{:x}", Sha256::digest(DATA.as_bytes())) != DATA_SHA {
+                return Err("fixed branch capacity data unavailable");
+            }
+            let points: Vec<Point> =
+                serde_json::from_str(DATA).map_err(|_| "invalid fixed branch capacity data")?;
+            if points.len() != 6
+                || points
+                    .iter()
+                    .map(|p| p.source_roster_order.len())
+                    .sum::<usize>()
+                    != 79
+                || points.iter().map(|p| p.groups.len()).sum::<usize>() != 38
+            {
+                return Err("invalid fixed branch capacity scope");
+            }
+            Ok(points)
+        })
+        .as_deref()
+        .map_err(|e| *e)
 }
 
 #[derive(Deserialize)]
@@ -79,7 +89,9 @@ pub struct Review {
 }
 
 impl Review {
-    pub(super) fn status(&self) -> Status { self.status }
+    pub(super) fn status(&self) -> Status {
+        self.status
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -100,52 +112,118 @@ pub(super) struct Scope {
 }
 
 impl Observation {
-    pub(super) fn resolve(self, base: &str, snapshot_complete: bool, checked: Option<&Reviewed>) -> Scope {
-        let unavailable=|| Scope { point:None,existing:BTreeSet::new(),reserved:0 };
-        let Some(checked)=checked else { return unavailable(); };
-        let summary=&checked.summary;
-        if !snapshot_complete || !self.complete || !self.ordinary_dashboard_request_absent || self.base!=base
-            || summary.status!="reviewed_finite_ordinary" || summary.source_observation_sha256.as_deref()!=Some(self.source_observation_sha256.as_str()) {
+    pub(super) fn resolve(
+        self,
+        base: &str,
+        snapshot_complete: bool,
+        checked: Option<&Reviewed>,
+    ) -> Scope {
+        let unavailable = || Scope {
+            point: None,
+            existing: BTreeSet::new(),
+            reserved: 0,
+        };
+        let Some(checked) = checked else {
+            return unavailable();
+        };
+        let summary = &checked.summary;
+        if !snapshot_complete
+            || !self.complete
+            || !self.ordinary_dashboard_request_absent
+            || self.base != base
+            || summary.status != "reviewed_finite_ordinary"
+            || summary.source_observation_sha256.as_deref()
+                != Some(self.source_observation_sha256.as_str())
+        {
             return unavailable();
         }
-        let Ok(points)=points() else { return unavailable(); };
-        let Some(point)=points.iter().find(|p| p.source_observation_sha256==self.source_observation_sha256) else { return unavailable(); };
-        if point.source_roster_order!=summary.source_roster_order || self.branches.len()!=summary.source_branch_count
-            || self.branches.iter().map(|row|row.source_branch.as_str()).ne(point.source_roster_order.iter().map(String::as_str)) {
+        let Ok(points) = points() else {
+            return unavailable();
+        };
+        let Some(point) = points
+            .iter()
+            .find(|p| p.source_observation_sha256 == self.source_observation_sha256)
+        else {
+            return unavailable();
+        };
+        if point.source_roster_order != summary.source_roster_order
+            || self.branches.len() != summary.source_branch_count
+            || self
+                .branches
+                .iter()
+                .map(|row| row.source_branch.as_str())
+                .ne(point.source_roster_order.iter().map(String::as_str))
+        {
             return unavailable();
         }
-        let existing=self.branches.into_iter().filter(|row|row.exists).map(|row|row.source_branch).collect();
-        Scope { point:Some(point),existing,reserved:0 }
+        let existing = self
+            .branches
+            .into_iter()
+            .filter(|row| row.exists)
+            .map(|row| row.source_branch)
+            .collect();
+        Scope {
+            point: Some(point),
+            existing,
+            reserved: 0,
+        }
     }
 }
 
 impl Scope {
     pub(super) fn review(&self, group: &Group, checked: Option<&Reviewed>) -> Review {
-        let point=self.point;
-        let limit=point.filter(|_| checked.is_some_and(|reviewed| reviewed.pending_for(group).is_some()))
-            .and_then(|p|p.groups.iter().find(|g|g.name==group.name).map(|g|g.branch_limit));
-        let exists=limit.map(|_|self.existing.contains(&group.name));
-        let count=point.map(|_|self.existing.len());
-        let status=match (point,limit,exists) {
-            (None,_,_)=>Status::Incomplete,
-            (_,Some(_),Some(true))=>Status::ExistingBranch,
-            (_,Some(limit),Some(false)) if limit>0 && self.existing.len().saturating_add(self.reserved)>=limit=>Status::BranchLimitReached,
-            (_,Some(_),Some(false))=>Status::OpeningFits,
-            _=>Status::Unrepresented,
+        let point = self.point;
+        let limit = point
+            .filter(|_| checked.is_some_and(|reviewed| reviewed.pending_for(group).is_some()))
+            .and_then(|p| {
+                p.groups
+                    .iter()
+                    .find(|g| g.name == group.name)
+                    .map(|g| g.branch_limit)
+            });
+        let exists = limit.map(|_| self.existing.contains(&group.name));
+        let count = point.map(|_| self.existing.len());
+        let status = match (point, limit, exists) {
+            (None, _, _) => Status::Incomplete,
+            (_, Some(_), Some(true)) => Status::ExistingBranch,
+            (_, Some(limit), Some(false))
+                if limit > 0 && self.existing.len().saturating_add(self.reserved) >= limit =>
+            {
+                Status::BranchLimitReached
+            }
+            (_, Some(_), Some(false)) => Status::OpeningFits,
+            _ => Status::Unrepresented,
         };
-        Review{status,source_observation_sha256:point.map(|p|p.source_observation_sha256.clone()),source_branch_exists:exists,
-            source_branch_limit:limit,observed_existing_branches:count,reserved_before:self.reserved,new_branch_reserved:false,executable:false}
+        Review {
+            status,
+            source_observation_sha256: point.map(|p| p.source_observation_sha256.clone()),
+            source_branch_exists: exists,
+            source_branch_limit: limit,
+            observed_existing_branches: count,
+            reserved_before: self.reserved,
+            new_branch_reserved: false,
+            executable: false,
+        }
     }
     pub(super) fn reserve(&mut self, review: &mut Review) {
-        if review.status==Status::OpeningFits {
-            self.reserved+=1;
-            review.new_branch_reserved=true;
+        if review.status == Status::OpeningFits {
+            self.reserved += 1;
+            review.new_branch_reserved = true;
         }
     }
     pub(super) fn summary(&self) -> Summary {
-        Summary{status:if self.point.is_some(){"reviewed_finite_ordinary"}else{"source_branch_scope_unavailable"},
-            source_observation_sha256:self.point.map(|p|p.source_observation_sha256.clone()),source_branch_count:self.point.map_or(0,|p|p.source_roster_order.len()),
-            observed_existing_branches:self.point.map(|_|self.existing.len()),reserved_new_branch_intents:self.reserved,
-            whole_repository_capacity_verified:false,executable:false}
+        Summary {
+            status: if self.point.is_some() {
+                "reviewed_finite_ordinary"
+            } else {
+                "source_branch_scope_unavailable"
+            },
+            source_observation_sha256: self.point.map(|p| p.source_observation_sha256.clone()),
+            source_branch_count: self.point.map_or(0, |p| p.source_roster_order.len()),
+            observed_existing_branches: self.point.map(|_| self.existing.len()),
+            reserved_new_branch_intents: self.reserved,
+            whole_repository_capacity_verified: false,
+            executable: false,
+        }
     }
 }

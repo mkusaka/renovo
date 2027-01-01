@@ -1,9 +1,11 @@
 """Ordinary source branch capacity intent and independent planned roster comparison."""
 import argparse
+import copy
 import json
 from collections import Counter
 from pathlib import Path
 from best_practices_oracle import equal, PI
+from freeze_original_source_branch_capacity import freeze
 from original_app_internal_checks_oracle import snapshot
 from original_complete_tree_candidates_native_oracle import fixture
 from original_source_auto_rebase_oracle import evaluate
@@ -54,6 +56,11 @@ def native(binary,original,source):
                     source_branch_count=point['source_branch_count'],observed_existing_branches=count,reserved_new_branch_intents=reserved,
                     whole_repository_capacity_verified=False,executable=False))
                 equal(got['dashboard_update'],None);counts['snapshots']+=1
+                if count==0:
+                    legacy=copy.deepcopy(req);legacy.pop('source_branch_capacity');got.pop('source_branch_capacity_summary')
+                    for item in got['decisions']:item.pop('source_branch_capacity')
+                    equal(got,evaluate(binary,legacy));counts['legacy_unconstrained_equal']+=1
+    equal(counts['snapshots'],20);equal(counts['legacy_unconstrained_equal'],6)
     return dict(counts)
 
 
@@ -61,6 +68,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('reference-root','source-reference','binary'):p.add_argument('--'+name,type=Path,required=True)
     a=p.parse_args();original,_,_=fixtures(a.reference_root)
-    print(json.dumps(dict(native=native(a.binary.resolve(),original,json.loads(a.source_reference.read_bytes())),external_operations=0),indent=2))
+    raw=a.source_reference.read_bytes();freeze(raw)
+    print(json.dumps(dict(native=native(a.binary.resolve(),original,json.loads(raw)),external_operations=0),indent=2))
 
 if __name__=='__main__':main()

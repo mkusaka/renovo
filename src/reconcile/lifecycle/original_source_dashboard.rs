@@ -1,7 +1,9 @@
 //! Finite ordinary original dashboard body from exact source metadata and a
 //! complete separately observed branch-result roster. This is a read-only
 //! intent, not a live issue update or provider adapter.
-use super::{Intent, Item, original_dashboard_refresh, source_internal_checks};
+use super::{
+    Intent, Item, original_dashboard_refresh, source_branch_capacity, source_internal_checks,
+};
 use crate::planner::operations::composite::original_internal_checks::Reviewed;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -738,10 +740,18 @@ fn advanced_roster_matches(
                 pending && item.number == row.pr_number && row.result == ResultKind::Pending
             }
             Intent::HoldQuota => {
+                let branch_held = item.source_branch_capacity.as_ref().is_some_and(|review| {
+                    review.status() == source_branch_capacity::Status::BranchLimitReached
+                });
                 ready
                     && item.number.is_none()
                     && row.pr_number.is_none()
-                    && row.result == ResultKind::PrLimitReached
+                    && row.result
+                        == if branch_held {
+                            ResultKind::BranchLimitReached
+                        } else {
+                            ResultKind::PrLimitReached
+                        }
             }
             Intent::HoldClosed => {
                 (ready || pending)
