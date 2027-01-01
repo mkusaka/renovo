@@ -93,7 +93,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None):
         require(native(stage,req)==report)
         require(git("rev-parse","HEAD").decode().strip()==base and git("status","--porcelain")==status and git("write-tree")==index)
         if cargo is not None:
-            require(replay(cargo,rustc,candidate=actual)==source)
+            require(load(json.dumps(replay(cargo,rustc,candidate=actual)).encode())==source)
         # Additional committed source configuration is outside this finite
         # standalone mode, independent of the unchanged ordinary graph route.
         (project/".cargo").mkdir()
