@@ -2,7 +2,7 @@
 //! checked PR observations. No label deletion, SCM rebase, PR update or
 //! inferred permission. The fixed source request precedence is separate
 //! from the existing source-auto effective rebase calculation.
-use super::source_closed_history;
+use super::{source_closed_history, source_stop_updating};
 use crate::Group;
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +25,7 @@ pub(super) struct Observation {
     internal_checks_satisfied: Option<bool>,
     schedule_allows_update: Option<bool>,
     commit_quota_available: Option<bool>,
+    dashboard_request_absent: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -84,6 +85,21 @@ pub(super) struct CheckedPr<'a> {
 }
 
 impl Observation {
+    pub(super) fn has_stop_label(&self) -> bool {
+        self.labels.as_deref().unwrap_or_default().iter().any(|label|label=="stop-updating")
+    }
+
+    pub(super) fn stop_review(&self, checked: source_stop_updating::CheckedPr<'_>, group: &Group)
+        -> source_stop_updating::Review {
+        source_stop_updating::review(source_stop_updating::Facts {
+            number:self.number,head:&self.head,base:&self.base,
+            observation_sha:&self.source_observation_sha256,presentation_sha:&self.source_presentation_sha256,
+            target_branch:&self.target_branch,complete:self.complete,labels:self.labels.as_deref(),
+            branch_exists:self.branch_exists,checkbox:self.rebase_checkbox,
+            dashboard_request_absent:self.dashboard_request_absent,
+        },checked,group)
+    }
+
     pub(super) fn review(&self, checked: CheckedPr<'_>, group: &Group) -> Review {
         // Exact fixed original generated source Group/presentation; the
         // caller cannot supply a different label or invent a source branch.
