@@ -333,6 +333,77 @@ def deno_cases():
         yield dict(label=label, now=NOW + tick, config=config, manifest=manifest)
 
 
+def multi_cases():
+    # An observation belongs to a registry name. Eligibility also
+    # depends on the current version in each independent manifest.
+    root = PACKAGE_FILE
+    tools = "tools/package.json"
+    app = "apps/web/package.json"
+    low, high = "1.4.0", "2.0.0"
+    cutoff = "5985054 seconds"
+    timed = {
+        root: {"dependencies": {"q": low}, "devDependencies": {"coffeelint": "1.15.1"}},
+        tools: {"devDependencies": {"q": high}},
+        app: {"optionalDependencies": {SCOPED: "0.0.34"}},
+    }
+    for label, files, age, tick in (
+        ("two-lines", {
+            root: {"dependencies": {"q": low}},
+            tools: {"devDependencies": {"q": high}},
+        }, None, 0),
+        ("two-swapped", {
+            root: {"dependencies": {"q": high}},
+            tools: {"devDependencies": {"q": low}},
+        }, None, 0),
+        ("one-current", {
+            root: {"dependencies": {"q": "1.4.1"}},
+            tools: {"devDependencies": {"q": high}},
+        }, None, 0),
+        ("same-version", {
+            tools: {"devDependencies": {"q": low}},
+            app: {"optionalDependencies": {"q": low}},
+        }, None, 0),
+        ("disjoint", {
+            root: {"dependencies": {"q": low}},
+            tools: {"devDependencies": {"coffeelint": "1.15.1"}},
+        }, None, 0),
+        ("deprecated-current", {
+            root: {"devDependencies": {"coffeelint": "1.14.2"}},
+            tools: {"dependencies": {"q": low}, "optionalDependencies": {"coffeelint": "1.15.1"}},
+        }, "442 days", 0),
+        ("three-before", timed, cutoff, 0),
+        ("three-after", timed, cutoff, 1),
+        ("all-current", {
+            root: {"dependencies": {"q": "1.4.1"}},
+            tools: {"devDependencies": {"q": "2.0.3"}},
+            app: {"optionalDependencies": {SCOPED: "0.0.35"}},
+        }, None, 0),
+    ):
+        config = dict(groupName="independent npm manifests", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        for path, sections in files.items():
+            unit = {root: "root", tools: "tools", app: "web"}[path]
+            doc = dict(name=f"demo-{unit}", private=True, version="1.4.0", **sections)
+            manifest = json.dumps(doc, indent=2) + ("" if path == tools else "\n")
+            yield dict(label=f"{label}-{unit}", snapshot=label, packageFile=path,
+                       manifest=manifest, config=config, now=NOW + tick)
+
+
+def multi_snapshots(inputs):
+    """Keep path order and identify the source row for each file."""
+    groups = {}
+    for case in inputs:
+        members = groups.setdefault(case["snapshot"], [])
+        require(all(previous["packageFile"] != case["packageFile"] and
+                    previous["now"] == case["now"] and previous["config"] == case["config"]
+                    for previous in members))
+        members.append(case)
+    require(tuple(map(len, groups.values())) == (2, 2, 2, 2, 2, 2, 3, 3, 3))
+    return [dict(label=label, files=[case["label"] for case in members])
+            for label, members in groups.items()]
+
+
 class Matrix(NamedTuple):
     fixtures: dict[str, str]
     specs: dict[str, str]
@@ -341,8 +412,12 @@ class Matrix(NamedTuple):
     manifests: Callable
 
 
-def matrix(owners, scoped, ranges=False, optional=False, deno=False):
-    require(sum((owners, scoped, ranges, optional, deno)) <= 1)
+def matrix(owners, scoped, ranges=False, optional=False, deno=False, multi=False):
+    require(sum((owners, scoped, ranges, optional, deno, multi)) <= 1)
+    if multi:
+        widths = (1,) * 10 + (1, 2) + (2, 1, 1) * 2 + (1, 1, 1)
+        return Matrix(SCOPED_FIXTURES, OPTIONAL_SPECS, widths,
+                      Counter({SCOPED: 3, "q": 16, "coffeelint": 5}), multi_cases)
     if deno:
         return Matrix(SCOPED_FIXTURES, DENO_SPECS, (1, 1, 1, 2, 3, 2, 1, 1),
                       Counter({SCOPED: 4, "q": 6, "coffeelint": 2}), deno_cases)
@@ -361,9 +436,9 @@ def matrix(owners, scoped, ranges=False, optional=False, deno=False):
     return Matrix(FIXTURES, SPECS, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
 
 
-def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False, deno=False):
+def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
     result = {}
-    fixtures = matrix(owners, scoped, ranges, optional, deno).fixtures
+    fixtures = matrix(owners, scoped, ranges, optional, deno, multi).fixtures
     for name, digest in fixtures.items():
         file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
@@ -406,8 +481,8 @@ import {lookupUpdates} from './lib/workers/repository/process/lookup/index.ts';
 import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/range-strategy.ts';
 import {api as npmVersioning} from './lib/modules/versioning/npm/index.ts';
 
-const {registry,header,packageFile,originals,compact,cases,ranges,optional}=await json(process.stdin);
-const deno=packageFile==='deno.json';
+const {registry,header,packageFile:defaultFile,originals,compact,cases,ranges,optional}=await json(process.stdin);
+const deno=defaultFile==='deno.json';
 const sections=deno?['imports']:['dependencies','devDependencies'];
 if(optional) sections.push('optionalDependencies');
 Settings.defaultZone='utc';
@@ -424,6 +499,7 @@ const catalogs={},rows=[];
 let requests=0;
 
 async function queryDeclaration(c,dep,bodies){
+  const packageFile=c.packageFile??defaultFile;
   reset();
   normalizeDepNames(dep);
   const {depName,packageName,depType,datasource,currentValue}=dep;
@@ -471,6 +547,10 @@ async function queryDeclaration(c,dep,bodies){
     updates:val.updates.map(u=>({value:u.newValue,version:u.newVersion,kind:u.updateType,
       published:u.releaseTimestamp,pending:u.pendingChecks??false,waiting:u.pendingVersions??[],
       lockOnly:u.isLockfileUpdate??false}))};
+  if(c.packageFile){
+    if(policy.packageFile!==packageFile) throw Error('unexpected pre-lookup path '+c.label);
+    observed.packageFile=policy.packageFile;
+  }
   if(deno) observed.currentRawValue=dep.currentRawValue;
   if(ranges){
     Object.assign(observed,strategy);
@@ -481,6 +561,7 @@ async function queryDeclaration(c,dep,bodies){
 }
 
 async function scan(c,content,bodies){
+  const packageFile=c.packageFile??defaultFile;
   const items=[];
   if(deno){
     await write(process.env.HOME+'/deno.json',content);
@@ -500,13 +581,18 @@ async function scan(c,content,bodies){
       items.push(item);
     }
   }else{
-    const file=extractPackageJson(JSON.parse(content),packageFile);
+    const doc=JSON.parse(content);
+    const file=extractPackageJson(doc,packageFile);
+    if(c.packageFile&&(!file||file.managerData.packageJsonName!==doc.name||
+       file.packageFileVersion!==doc.version||file.managerData.hasPackageManager||file.managerData.workspaces))
+      throw Error('unexpected standalone npm file '+c.label);
     for(const dep of file.deps) items.push(await queryDeclaration(c,dep,bodies));
   }
   return items;
 }
 
 async function cycle(c,bodies) {
+  const packageFile=c.packageFile??defaultFile;
   const first=await scan(c,c.manifest,bodies);
   const edits=[];
   let after=c.manifest;
@@ -640,8 +726,8 @@ def check_deno(inputs, compact, report, expected):
     require(counts == expected.counts)
 
 
-def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False, deno=False):
-    expected = matrix(owners, scoped, ranges, optional, deno)
+def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
+    expected = matrix(owners, scoped, ranges, optional, deno, multi)
     require(len(inputs) == len(report["rows"]) == len(expected.widths))
     require(tuple(len(row["first"]) for row in report["rows"]) == expected.widths)
     require(report["requests"] == 4 * sum(expected.widths))
@@ -651,13 +737,13 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, 
     if deno:
         return check_deno(inputs, compact, report, expected)
     sections = ["dependencies", "devDependencies"]
-    if optional:
-        require(inputs == list(optional_cases()))
+    if optional or multi:
+        require(inputs == list(expected.manifests()))
         sections.append("optionalDependencies")
     counts = Counter()
     for case, row in zip(inputs, report["rows"], strict=True):
         require(case["label"] == row["label"])
-        strategy = case["config"].get("rangeStrategy", "auto") if ranges or optional else None
+        strategy = case["config"].get("rangeStrategy", "auto") if ranges or optional or multi else None
         text = case["manifest"]
         suffix = "\n" if text.endswith("\n") else ""
         doc = load(text)
@@ -667,6 +753,10 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, 
         for index, ((dep_type, name), first, fresh) in enumerate(phases):
             counts[name] += 1
             target = doc[dep_type]
+            if multi:
+                require(first["packageFile"] == fresh["packageFile"] == case["packageFile"])
+                require(STABLE.fullmatch(target[name]) and first["current"] == target[name])
+                require(fresh["current"] == fresh["currentValue"])
             ready = check_observation(first, name, dep_type, target[name], compact[name], False,
                                       strategy=strategy)
             if ready:
@@ -680,10 +770,10 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, 
     require(counts == expected.counts)
 
 
-def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False, deno=False):
+def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False, deno=False, multi=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
-    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno)
+    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno, multi=multi)
     profile = matrix(**flags)
     for path, digest in profile.specs.items():
         require(sha((root / path).read_bytes()) == digest)
@@ -693,7 +783,7 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
     package_file = DENO_FILE if deno else PACKAGE_FILE
     payload = dict(registry=REGISTRY, header=HEADER, packageFile=package_file,
                    originals=originals, compact=compact, cases=inputs,
-                   ranges=ranges or optional or deno, optional=optional)
+                   ranges=ranges or optional or deno or multi, optional=optional or multi)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
         # Only Deno needs a file: run its real multi-file extractor, but
         # permit writing just this single disposable generated manifest.
@@ -716,7 +806,7 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
                   synthetic_cache_control=HEADER, package_file=package_file,
                   cases=inputs, observed=report,
                   live_registry=False, project_code=False, tool_execution=False, stage=False)
-    if not (owners or scoped or ranges or optional or deno):
+    if not (owners or scoped or ranges or optional or deno or multi):
         return {**result, "packuments": compact}
     prior = PREVIOUS.read_bytes()
     require(sha(prior) == PREVIOUS_SHA)
@@ -729,7 +819,11 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
         for name, body in compact.items()
     }
     require(owner_projection(result) == compact)
-    if ranges or optional or deno:
+    if multi:
+        # No single package_file describes this set of independent files.
+        del result["package_file"]
+        result.update(schema=4, snapshots=multi_snapshots(inputs))
+    if ranges or optional or deno or multi:
         result["prior_catalogs"] = {
             "npm-packument-scoped.reference.json":
                 "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3",
@@ -756,13 +850,14 @@ def main():
     profile.add_argument("--ranges", action="store_true", help="observe unlocked caret and tilde")
     profile.add_argument("--optional", action="store_true", help="observe optional declarations")
     profile.add_argument("--deno", action="store_true", help="observe exact npm imports in Deno")
+    profile.add_argument("--multi", action="store_true", help="observe independent npm manifests")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
     result = capture(args.reference_root.resolve(), args.node.resolve(),
                      owners=args.owners, scoped=args.scoped, ranges=args.ranges,
-                     optional=args.optional, deno=args.deno)
+                     optional=args.optional, deno=args.deno, multi=args.multi)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)

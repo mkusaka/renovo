@@ -831,3 +831,36 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Independent npm manifests
+
+The registry observation for a name can be shared. Its eligibility
+cannot simply be shared: a declaration already above the latest tag
+and a declaration below it have different starting points. A union
+may admit an update on the wrong line. An intersection may drop one.
+
+The `--multi` source comparison uses nine fixed snapshots of two or
+three independent files. It checks both placements of q 1.4.0 and
+2.0.0, equal pins at different paths, current and disjoint owners,
+different starting points for deprecated releases, and a one-second
+clock difference for a scoped optional dependency. The 21 files
+contain 24 declarations. All `tools/package.json` files omit the
+trailing newline. One pair has no root package manifest.
+
+For each file separately the pinned npm extractor receives its actual
+relative path. The source probe checks the manager's package name and
+version, records the path at lookup, applies each ready literal edit
+to that file, and repeats the scan. The snapshots link those rows by
+label. No cross-file ownership is inferred from name alone. The paths,
+clocks and manifests are controlled; the package metadata comes from
+the same three archived responses as the scoped profile.
+
+This is not a workspace discovery, lockfile or branch grouping
+comparison. It does not run project scripts or contact a registry.
+
+```sh
+python3 scripts/npm_packument_source.py --reference-root "$REFERENCE" --node "$NODE" \
+  --multi --verify fixtures/npm-packument-multi.reference.json
+```
+
+Independent npm reference verification is pending.
