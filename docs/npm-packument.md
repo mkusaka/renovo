@@ -694,3 +694,30 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 4
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Exact npm imports in Deno
+
+The `--deno` comparison keeps the npm datasource and changes the manager.
+Use the same three archived package documents as the scoped npm cases.
+The input is a generated `deno.json` with one to three unique imports,
+each written as `npm:PACKAGE@VERSION` with a stable exact version. The
+local import alias is distinct from the package queried.
+
+Run the pinned Deno extractor on each initial and edited manifest in a
+new empty directory shared only within the capture. The worker may
+write only that directory's `deno.json`. There is no sibling lockfile,
+workspace, external import map, JSR package, task, or Deno installation
+step. The npm HTTP responses come from memory. No package is installed.
+
+Compare the source's current version, manager versioning, range strategy,
+release dates, pending status and ready values with complete and projected
+documents. Independently check the alias, complete import scalar and exact
+file after every ready edit. The clock cases differ by one second.
+
+```sh
+python3 -B scripts/npm_packument_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --deno --verify fixtures/npm-packument-deno.reference.json
+```
+
+Deno reference verification is pending.

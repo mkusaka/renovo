@@ -1,6 +1,6 @@
 """Pinned ordinary npm package metadata, selection, local edit and fresh scan.
 
-All packuments are historical archives. The package.json files, clock
+All packuments are historical archives. The npm or Deno manifests, clock
 and HTTP cache-control header are controlled.
 The worker executes only the pinned source modules, not a package manager,
 repository code, lock worker or network transport.
@@ -112,6 +112,38 @@ OPTIONAL_SPECS = {
     "lib/util/string.ts":
         "1ddec1aa925f3749025f660f62497e46f155138331d92b55641dd33c17be8334",
 }
+DENO_SPECS = {
+    **RANGE_SPECS,
+    "lib/modules/manager/deno/index.ts":
+        "9018889716e871b4509bf4ab2978f043bfb8e10759556ff50f2bca9923cfad5f",
+    "lib/modules/manager/deno/extract.ts":
+        "afe93c929403fd9750413c6cd9aa4510c053ffec8ae0b5104a62310b0828b5e2",
+    "lib/modules/manager/deno/schema.ts":
+        "3b9e9842c0cf9be6142a66491838e92524db1e51d5b6e7a8d09616c9a64c4eb6",
+    "lib/modules/manager/deno/utils.ts":
+        "9d7841bee20d7cb534f8c8ce13c837131d7996bfcddf1dae3da04cb65b031266",
+    "lib/modules/manager/deno/post.ts":
+        "3122e55cb437567960e82853abf371710281a0391e8524758f5fd2d414757be4",
+    "lib/modules/manager/deno/compat.ts":
+        "e11e1f8d8b7d0a97bdf165fe65d0ec352fca06ea7877c38a97238a03522e7367",
+    "lib/modules/manager/deno/update.ts":
+        "e838548faf916667802b7f0a3a81dabfb6c4880437e23a9afee7766f107cd2df",
+    "lib/modules/manager/deno/artifacts.ts":
+        "1746356b7cb30a1db2f90e86a6911b624025108cafd363df73e67e82ccf0bca6",
+    "lib/modules/versioning/deno/index.ts":
+        "d786a080d91bab02db6cda620e58368977195759be6926eace39ee41cb988ad0",
+    "lib/workers/repository/extract/manager-files.ts":
+        "264d5ac55cae371d4f11a4dd04b3d63b7e5a2cfddc3ccb2d30002e052ee84610",
+    "lib/util/fs/index.ts":
+        "6077acaa48857dabbedbd9576b9e9d2a46e2d93e48c33a7970566a41d558d9cf",
+    "lib/util/common.ts":
+        "ca807c7f511fe9c34d938010847a2e687e32a494a6a9e62781780c7dbaeac0a1",
+    "lib/util/string.ts":
+        "1ddec1aa925f3749025f660f62497e46f155138331d92b55641dd33c17be8334",
+    "lib/util/package-rules/index.ts":
+        "3c7208760c76d67632a7c4d3733d993afcae7090f36600250b3a55ffb5cdfbcd",
+}
+DENO_FILE = "deno.json"
 NOW = int(datetime.fromisoformat("2017-07-06T00:00:00+00:00").timestamp())
 # With the source's 30 minute buffer the threshold is 23846618s.
 # At NOW the 1.16.0 upload has aged 23846617.827s.
@@ -277,6 +309,30 @@ def optional_cases():
         yield dict(label=label, now=NOW + tick, config=config, manifest=optional_text(doc, label))
 
 
+def deno_cases():
+    # Keep the import alias, manager spelling and registry name separate.
+    cutoff = "5985054 seconds"
+    for label, pins, age, tick in (
+        ("deno-alias", {"q": "1.4.0"}, None, 0),
+        ("deno-current", {"q": "1.4.1"}, None, 0),
+        ("deno-above-latest", {"q": "2.0.0"}, None, 0),
+        ("deno-age", {"q": "1.4.0", "coffeelint": "1.14.2"}, "442 days", 0),
+        ("deno-three", {"q": "1.4.0", "coffeelint": "1.15.1", SCOPED: "0.0.33"}, None, 0),
+        ("deno-held", {SCOPED: "0.0.34", "q": "2.0.0"}, "90 days", 0),
+        ("deno-before", {SCOPED: "0.0.34"}, cutoff, 0),
+        ("deno-after", {SCOPED: "0.0.34"}, cutoff, 1),
+    ):
+        aliases = {"q": "promise", "coffeelint": "linter", SCOPED: "helmet-types"}
+        doc = {"imports": {aliases[name]: f"npm:{name}@{pin}" for name, pin in pins.items()}}
+        if label == "deno-current":
+            doc["lock"] = False
+        config = dict(groupName="Deno imports", separateMajorMinor=False)
+        if age:
+            config["minimumReleaseAge"] = age
+        manifest = json.dumps(doc, indent=2) + ("" if label == "deno-three" else "\n")
+        yield dict(label=label, now=NOW + tick, config=config, manifest=manifest)
+
+
 class Matrix(NamedTuple):
     fixtures: dict[str, str]
     specs: dict[str, str]
@@ -285,8 +341,11 @@ class Matrix(NamedTuple):
     manifests: Callable
 
 
-def matrix(owners, scoped, ranges=False, optional=False):
-    require(sum((owners, scoped, ranges, optional)) <= 1)
+def matrix(owners, scoped, ranges=False, optional=False, deno=False):
+    require(sum((owners, scoped, ranges, optional, deno)) <= 1)
+    if deno:
+        return Matrix(SCOPED_FIXTURES, DENO_SPECS, (1, 1, 1, 2, 3, 2, 1, 1),
+                      Counter({SCOPED: 4, "q": 6, "coffeelint": 2}), deno_cases)
     if optional:
         return Matrix(SCOPED_FIXTURES, OPTIONAL_SPECS, (1, 2, 3, 2, 1, 3, 3, 1),
                       Counter({SCOPED: 7, "q": 6, "coffeelint": 3}), optional_cases)
@@ -302,9 +361,9 @@ def matrix(owners, scoped, ranges=False, optional=False):
     return Matrix(FIXTURES, SPECS, (1, 1, 1, 1, 1, 2, 2, 1, 1), Counter(q=5, coffeelint=6), cases)
 
 
-def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False):
+def bodies(root, *, owners=False, scoped=False, ranges=False, optional=False, deno=False):
     result = {}
-    fixtures = matrix(owners, scoped, ranges, optional).fixtures
+    fixtures = matrix(owners, scoped, ranges, optional, deno).fixtures
     for name, digest in fixtures.items():
         file = FILES.get(name, name + ".json")
         raw = (root / LOOKUP / file).read_bytes()
@@ -348,14 +407,19 @@ import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/rang
 import {api as npmVersioning} from './lib/modules/versioning/npm/index.ts';
 
 const {registry,header,packageFile,originals,compact,cases,ranges,optional}=await json(process.stdin);
-const sections=['dependencies','devDependencies'];
+const deno=packageFile==='deno.json';
+const sections=deno?['imports']:['dependencies','devDependencies'];
 if(optional) sections.push('optionalDependencies');
 Settings.defaultZone='utc';
 mock.timers.enable({apis:['Date'],now:cases[0].now*1000});
 Settings.now=()=>Date.now();
 GlobalConfig.set({localDir:process.env.HOME});
 await init();
-const manager='npm', npm=getDatasourceFor('npm'), getReleases=npm.getReleases.bind(npm);
+const manager=deno?'deno':'npm', npm=getDatasourceFor('npm'), getReleases=npm.getReleases.bind(npm);
+const denoManager=deno?await import('./lib/modules/manager/deno/index.ts'):null;
+const versioning=deno?(await import('./lib/modules/versioning/deno/index.ts')).api:npmVersioning;
+const write=deno?(await import('node:fs/promises')).writeFile:null;
+const edit=deno?denoManager.updateDependency:updateDependency;
 const catalogs={},rows=[];
 let requests=0;
 
@@ -364,7 +428,7 @@ async function queryDeclaration(c,dep,bodies){
   normalizeDepNames(dep);
   const {depName,packageName,depType,datasource,currentValue}=dep;
   if(!sections.includes(depType)||depName!==packageName||
-     datasource!==manager||!bodies[packageName]||dep.skipReason||dep.lockedVersion)
+     datasource!=='npm'||!bodies[packageName]||dep.skipReason||dep.lockedVersion)
     throw Error('unsupported declaration '+c.label);
   let query,raw;
   npm.http.getJson=async(url,opts,schema)=>{
@@ -407,18 +471,38 @@ async function queryDeclaration(c,dep,bodies){
     updates:val.updates.map(u=>({value:u.newValue,version:u.newVersion,kind:u.updateType,
       published:u.releaseTimestamp,pending:u.pendingChecks??false,waiting:u.pendingVersions??[],
       lockOnly:u.isLockfileUpdate??false}))};
+  if(deno) observed.currentRawValue=dep.currentRawValue;
   if(ranges){
     Object.assign(observed,strategy);
-    observed.currentSatisfies=npmVersioning.matches(observed.current,currentValue);
-    for(const u of observed.updates) u.targetSatisfies=npmVersioning.matches(u.version,u.value);
+    observed.currentSatisfies=versioning.matches(observed.current,currentValue);
+    for(const u of observed.updates) u.targetSatisfies=versioning.matches(u.version,u.value);
   }
   return {dep,observed,ready:val.updates.filter(u=>!u.pendingChecks)};
 }
 
 async function scan(c,content,bodies){
   const items=[];
-  const file=extractPackageJson(JSON.parse(content),packageFile);
-  for(const dep of file.deps) items.push(await queryDeclaration(c,dep,bodies));
+  if(deno){
+    await write(process.env.HOME+'/deno.json',content);
+    const files=await denoManager.extractAllPackageFiles(getManagerConfig(getConfig(),manager),[packageFile]);
+    const [file]=files;
+    if(files.length!==1||file.packageFile!==packageFile||file.lockFiles?.length!==0||
+       file.managerData?.workspaces?.length||file.managerData?.importMapReferrer)
+      throw Error('unexpected Deno manifest shape '+c.label);
+    const imports=Object.entries(JSON.parse(content).imports);
+    if(imports.length!==file.deps.length) throw Error('incomplete Deno owner set '+c.label);
+    for(const [index,dep] of file.deps.entries()){
+      const [alias,value]=imports[index];
+      if(value!==dep.currentRawValue||dep.versioning!=='deno'||dep.depType!=='imports')
+        throw Error('unexpected Deno import '+c.label);
+      const item=await queryDeclaration(c,dep,bodies);
+      item.observed.importAlias=alias;
+      items.push(item);
+    }
+  }else{
+    const file=extractPackageJson(JSON.parse(content),packageFile);
+    for(const dep of file.deps) items.push(await queryDeclaration(c,dep,bodies));
+  }
   return items;
 }
 
@@ -433,7 +517,7 @@ async function cycle(c,bodies) {
     if(!newVersion||!newValue||(!ranges&&newValue!==newVersion)||isLockfileUpdate)
       throw Error('not a direct manifest edit '+c.label);
     const before=after;
-    after=updateDependency({fileContent:before,packageFile,upgrade:{...dep,newVersion,newValue}});
+    after=edit({fileContent:before,packageFile,upgrade:{...dep,newVersion,newValue}});
     if(typeof after!=='string'||after===before) throw Error('source update failed '+c.label);
     edits.push({depIndex,after});
   }
@@ -469,9 +553,15 @@ def check_catalog(name, body, receipt):
     require(raw["releases"] == expected)
 
 
-def check_observation(obs, name, dep_type, current, body, fresh, *, strategy=None):
+def check_observation(obs, name, dep_type, current, body, fresh, *, strategy=None, alias=None):
     require(obs["depName"] == obs["packageName"] == name and obs["depType"] == dep_type)
-    require(obs["datasource"] == obs["versioning"] == "npm")
+    require(obs["datasource"] == "npm")
+    if alias is None:
+        require(obs["versioning"] == "npm")
+    else:
+        require(obs["versioning"] == "deno" and obs["importAlias"] == alias)
+        require(obs["currentRawValue"] == f"npm:{name}@{current}")
+        require(STABLE.fullmatch(current) and obs["current"] == current)
     require(obs["currentValue"] == current)
     if strategy is not None:
         require(obs["configuredStrategy"] == strategy and obs["currentSatisfies"] is True)
@@ -523,14 +613,43 @@ def owner_projection(data):
     return result
 
 
-def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False):
-    expected = matrix(owners, scoped, ranges, optional)
+def check_deno(inputs, compact, report, expected):
+    require(inputs == list(deno_cases()))
+    counts = Counter()
+    for case, row in zip(inputs, report["rows"], strict=True):
+        require(case["label"] == row["label"])
+        text = case["manifest"]
+        suffix = "\n" if text.endswith("\n") else ""
+        doc = load(text)
+        edits = []
+        phases = zip(list(doc["imports"].items()), row["first"], row["replan"], strict=True)
+        for index, ((alias, value), first, fresh) in enumerate(phases):
+            name, current = value.removeprefix("npm:").rsplit("@", 1)
+            require(value == f"npm:{name}@{current}" and alias != name and name in compact)
+            counts[name] += 1
+            ready = check_observation(first, name, "imports", current, compact[name], False,
+                                      strategy="auto", alias=alias)
+            if ready:
+                current, = ready
+                doc["imports"][alias] = f"npm:{name}@{current}"
+                text = json.dumps(doc, indent=2) + suffix
+                edits.append(dict(depIndex=index, after=text))
+            check_observation(fresh, name, "imports", current, compact[name], True,
+                              strategy="auto", alias=alias)
+        require(row["edits"] == edits and row["after"] == text)
+    require(counts == expected.counts)
+
+
+def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, optional=False, deno=False):
+    expected = matrix(owners, scoped, ranges, optional, deno)
     require(len(inputs) == len(report["rows"]) == len(expected.widths))
     require(tuple(len(row["first"]) for row in report["rows"]) == expected.widths)
     require(report["requests"] == 4 * sum(expected.widths))
     require(set(report["catalogs"]) == set(compact))
     for name, body in compact.items():
         check_catalog(name, body, report["catalogs"][name])
+    if deno:
+        return check_deno(inputs, compact, report, expected)
     sections = ["dependencies", "devDependencies"]
     if optional:
         require(inputs == list(optional_cases()))
@@ -561,22 +680,26 @@ def check(inputs, compact, report, *, owners=False, scoped=False, ranges=False, 
     require(counts == expected.counts)
 
 
-def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False):
+def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=False, deno=False):
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
-    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional)
+    flags = dict(owners=owners, scoped=scoped, ranges=ranges, optional=optional, deno=deno)
     profile = matrix(**flags)
     for path, digest in profile.specs.items():
         require(sha((root / path).read_bytes()) == digest)
     originals = bodies(root, **flags)
     compact = {key: projection(body) for key, body in originals.items()}
     inputs = list(profile.manifests())
-    payload = dict(registry=REGISTRY, header=HEADER, packageFile=PACKAGE_FILE,
+    package_file = DENO_FILE if deno else PACKAGE_FILE
+    payload = dict(registry=REGISTRY, header=HEADER, packageFile=package_file,
                    originals=originals, compact=compact, cases=inputs,
-                   ranges=ranges or optional, optional=optional)
+                   ranges=ranges or optional or deno, optional=optional)
     with TemporaryDirectory(prefix="renovo-npm-packument-") as home:
+        # Only Deno needs a file: run its real multi-file extractor, but
+        # permit writing just this single disposable generated manifest.
+        access = [f"--allow-fs-write={Path(home) / DENO_FILE}"] if deno else []
         run = subprocess.run(
-            [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
+            [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}", *access,
              "--input-type=module", "-e", PROBE], cwd=root,
             env={"PATH": os.environ["PATH"], "TZ": "UTC", "HOME": home,
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
@@ -590,23 +713,23 @@ def capture(root, node, *, owners=False, scoped=False, ranges=False, optional=Fa
         raise ValueError(json.dumps(report)) from exc
     result = dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, registry=REGISTRY,
                   upstream_specs_sha256=profile.specs, upstream_packuments_sha256=profile.fixtures,
-                  synthetic_cache_control=HEADER, package_file=PACKAGE_FILE,
+                  synthetic_cache_control=HEADER, package_file=package_file,
                   cases=inputs, observed=report,
                   live_registry=False, project_code=False, tool_execution=False, stage=False)
-    if not (owners or scoped or ranges or optional):
+    if not (owners or scoped or ranges or optional or deno):
         return {**result, "packuments": compact}
     prior = PREVIOUS.read_bytes()
     require(sha(prior) == PREVIOUS_SHA)
     original = load(prior)["observed"]["catalogs"]
     require({k: report["catalogs"][k] for k in FIXTURES} == original)
-    result.update(schema=3 if ranges or optional else 2, previous_sha256=PREVIOUS_SHA)
+    result.update(schema=3 if ranges or optional or deno else 2, previous_sha256=PREVIOUS_SHA)
     result["deprecation_notices"] = {
         name: {v: item["deprecated"] for v, item in body["versions"].items()
                if "deprecated" in item}
         for name, body in compact.items()
     }
     require(owner_projection(result) == compact)
-    if ranges or optional:
+    if ranges or optional or deno:
         result["prior_catalogs"] = {
             "npm-packument-scoped.reference.json":
                 "4f0099c4475d5aa956ecc261d0f39dbe60add21acaa7325e23b823980a18cac3",
@@ -632,13 +755,14 @@ def main():
     profile.add_argument("--scoped", action="store_true", help="observe the scoped archive")
     profile.add_argument("--ranges", action="store_true", help="observe unlocked caret and tilde")
     profile.add_argument("--optional", action="store_true", help="observe optional declarations")
+    profile.add_argument("--deno", action="store_true", help="observe exact npm imports in Deno")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
     result = capture(args.reference_root.resolve(), args.node.resolve(),
                      owners=args.owners, scoped=args.scoped, ranges=args.ranges,
-                     optional=args.optional)
+                     optional=args.optional, deno=args.deno)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)
