@@ -9,20 +9,21 @@ import subprocess
 import tempfile
 
 from compare import load, require
-from cargo_transitive_source_candidate import TOP, OLD, NEW, replay
+from cargo_transitive_source_candidate import TOP, TOP2, OLD, NEW, replay
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/cargo-transitive-sdk-1.101.0.reference.json"
 
 
-def request(source, base):
+def request(source, base, *, grouped=False):
     return dict(revision=base, files={"Cargo.toml": source["before"]["manifest"], "Cargo.lock": source["before"]["lock"]},
                 group=dict(name="weekly", updates=[dict(dep=dict(file="Cargo.toml",manager="cargo",datasource="crate",
-                    name=TOP,current=OLD),next=NEW)]),
+                    name=parent,current=OLD),next=NEW) for parent in ((TOP, TOP2) if grouped else (TOP,))]),
                 trusted=[dict(row, source_complete=True, yanked=False) for row in source["recorded_receipts"]])
 
 
-def native_capture(binary, source, object_format, cargo=None, rustc=None, *, topology=False):
-    kind = "topology" if topology else "transitive"
+def native_capture(binary, source, object_format, cargo=None, rustc=None, *, topology=False, grouped=False):
+    require(not(topology and grouped))
+    kind = "grouped" if grouped else "topology" if topology else "transitive"
     other = "transitive" if topology else "topology"
     bad_message = f"renovo: invalid or unsupported Cargo {kind} pair\n".encode()
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-native-") as temp:
@@ -45,14 +46,14 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
             require(result.returncode==0 and not result.stderr)
             return load(result.stdout)
         git("init","-q","-b","main","--object-format="+object_format)
-        for path,body in request(source,"")["files"].items():
+        for path,body in request(source,"",grouped=grouped)["files"].items():
             (project/path).write_text(body)
         (project/"src").mkdir()
         (project/"src/lib.rs").write_bytes(b"")
         (project/"README.md").write_text("base\n")
         git("add",".");git("commit","-qm","base")
         base=git("rev-parse","HEAD").decode().strip()
-        req=request(source,base)
+        req=request(source,base,grouped=grouped)
         expected={"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]}
         verify=[f"verify-cargo-{kind}-pair","weekly",base]
         require(native(verify,req)==expected)
@@ -71,6 +72,19 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
             lambda x:x["files"].update({"Cargo.lock":req["files"]["Cargo.lock"].replace('version = 4','version = 3')}),
             lambda x:x["group"]["updates"][0]["dep"].update(current=NEW),
         )
+        if grouped:
+            for alternate in ("transitive", "topology"):
+                native([f"verify-cargo-{alternate}-pair","weekly",base],req,hold=f"renovo: invalid or unsupported Cargo {alternate} pair\n".encode())
+            reversed_req=copy.deepcopy(req)
+            reversed_req["group"]["updates"].reverse()
+            reversed_req["trusted"].reverse()
+            require(native(verify,reversed_req)==expected)
+            controls += (
+                lambda x:x["group"]["updates"].pop(),
+                lambda x:x["group"]["updates"].append(copy.deepcopy(x["group"]["updates"][0])),
+                lambda x:x["group"]["updates"][1]["dep"].update(name=TOP),
+                lambda x:next(row for row in x["trusted"] if row["name"]==TOP2 and row["version"]==NEW).update(deps={"fixture-child":"=1.0.0"}),
+            )
         for mutate in controls:
             bad=copy.deepcopy(req);mutate(bad);native(verify,bad,hold=bad_message)
         (project/"README.md").write_text("dirty\n")
@@ -97,7 +111,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
         require(native(stage,req)==report)
         require(git("rev-parse","HEAD").decode().strip()==base and git("status","--porcelain")==status and git("write-tree")==index)
         if cargo is not None:
-            require(load(json.dumps(replay(cargo,rustc,candidate=actual,topology=topology)).encode())==source)
+            require(load(json.dumps(replay(cargo,rustc,candidate=actual,topology=topology,grouped=grouped)).encode())==source)
         # Additional committed source configuration is outside this finite
         # standalone mode, independent of the unchanged ordinary graph route.
         (project/".cargo").mkdir()
@@ -110,7 +124,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
         return dict(object_format=object_format,actual_branch_frozen=cargo is not None, native_exact=True,
                     changed_paths=sorted(actual), unchanged_committed=True, dirty_index_preserved=True,
                     local_branch=True,retry=True,reviewed_stage_checks=2,withdrawn_hold=True,
-                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls)+int(topology),publication_authorized=False,
+                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls)+int(topology)+2*int(grouped),publication_authorized=False,
                     tree=tree,commit=commit)
 
 
@@ -122,15 +136,20 @@ def main():
     mode.add_argument("--fixed-capture-only",action="store_true")
     parser.add_argument("--rustc",type=Path)
     parser.add_argument("--object-format",choices=("sha1","sha256"),default="sha1")
-    parser.add_argument("--topology",action="store_true")
+    scope=parser.add_mutually_exclusive_group()
+    scope.add_argument("--topology",action="store_true")
+    scope.add_argument("--grouped",action="store_true")
     args=parser.parse_args()
     require(bool(args.cargo)==bool(args.rustc))
     fixture=FIXTURE.with_name("cargo-topology-sdk-1.101.0.reference.json") if args.topology else FIXTURE
     expected="d87cb543818ef2afbc351d2b80fda006590936c17dac2b9b30d8afe3d93fdd13" if args.topology else "46145a0e564022fb0a7ed4c35d8507097152fe3d02414613f9811244a0285356"
+    if args.grouped:
+        fixture=FIXTURE.with_name("cargo-grouped-sdk-1.101.0.reference.json")
+        expected="fc3571271125ff2cdd514fee9e9a67a6f93f1028a11a47303c2c6358bbcff4f9"
     raw=fixture.read_bytes()
     require(hashlib.sha256(raw).hexdigest()==expected)
     print(json.dumps(native_capture(args.binary.resolve(strict=True),load(raw),args.object_format,
-        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None,topology=args.topology),sort_keys=True))
+        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None,topology=args.topology,grouped=args.grouped),sort_keys=True))
 
 
 if __name__=="__main__":

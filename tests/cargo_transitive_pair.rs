@@ -102,3 +102,48 @@ fn ordinary_topology_replacement_actual_distinct_child_bytes() {
     wrong["files"]["Cargo.lock"] = source["after"]["lock"].clone();
     assert!(check(&wrong).is_err());
 }
+
+#[test]
+fn ordinary_grouped_parents_share_one_exact_child_and_keep() {
+    use renovo::lockfile::cargo::graph::transitive_pair::{grouped, review_topology};
+    let source: Value = serde_json::from_str(include_str!(
+        "../fixtures/cargo-grouped-sdk-1.101.0.reference.json"
+    ))
+    .unwrap();
+    let mut original = request(&source);
+    let mut second = original["group"]["updates"][0].clone();
+    second["dep"]["name"] = "fixture-second-parent".into();
+    original["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    let expected =
+        json!({"Cargo.toml":source["after"]["manifest"],"Cargo.lock":source["after"]["lock"]});
+    let check = |value: &Value| {
+        grouped::review(&serde_json::to_vec(value).unwrap(), "weekly", BASE)
+            .map(|files| serde_json::to_value(files).unwrap())
+    };
+    assert_eq!(check(&original).unwrap(), expected);
+    assert!(verify(&original).is_err());
+    assert!(review_topology(&serde_json::to_vec(&original).unwrap(), "weekly", BASE).is_err());
+    assert!(check(&request(&fixture())).is_err());
+    let mut reversed = original.clone();
+    reversed["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    reversed["trusted"].as_array_mut().unwrap().reverse();
+    assert_eq!(check(&reversed).unwrap(), expected);
+    let mut absent = original.clone();
+    absent["group"]["updates"].as_array_mut().unwrap().pop();
+    assert!(check(&absent).is_err());
+    let mut split = original;
+    let second_new = split["trusted"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["name"] == "fixture-second-parent" && row["version"] == "1.1.0")
+        .unwrap();
+    second_new["deps"] = json!({"fixture-child":"=1.0.0"});
+    assert!(check(&split).is_err());
+}
