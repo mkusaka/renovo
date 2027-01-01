@@ -53,3 +53,32 @@ receipt reorder, exact grouped/overlap cross holds, no retained old child or
 unsupported major, stale lock/partial group ordinary holds. Closed reviewed
 local exact two-file lifecycle. Source-only, formatter/diff pass, actual
 native and prior modes replay pending allocated gate.
+
+## Actual ordinary native gate PASS
+
+Official stable exact 6e130970 production, edbe7271 ordinary test/comparator
+and e0f7be37 head: Cargo Nextest48/48, strict Clippy and debug PASS;
+predecessor lockfile/requirements/planner types12/12. Independent exact
+fixed Cargo SHA1 and SHA256 candidate frozen2, old five/new six canonical
+rows with both qualified child identities, exact pair native output and
+22 ordinary input holds each (opposite modes, absent retained old child,
+same-major unsupported graph, old lock stale, partial group), group and
+receipt order exact, local create/retry, reviewed stage checks2, withdrawal/
+verified restore, hidden configuration hold and unchanged unrelated
+committed/dirty index state. Explicit SDK-free replay both pass. Previous
+overlap/whole grouped exact/topology/transitive actual/fixed both formats
+(eight earlier candidate frozen), prior lock-only actual and both local
+typed lifecycles pass. No general solver or arbitrary duplicate identity,
+package execution/build/install, network/remote publication.
+
+Raw SHA256 fixtures/cargo-split-native-sha1.reference.json
+806b69dcb9be8fb49218643226ea496d07d792efb513e402078b9d7b36616bb4;
+fixtures/cargo-split-native-sha256.reference.json
+c5516a452a3a522b3b9cf6038e78fa2324e4ca7edf86580ab5688618c9ca90e7.
+Immutable executable SHA256
+5fbe05ef47bb2d128105740b130ff3ee31afed486855c73e43d29601f7a32ce2;
+separate gzip /dev/shm/renovo-e-cargo-split-immutable.3y4vs3/renovo.gz
+size14739490 SHA256
+a9d1ea2580251bb65384d386b486a44bcaff7338eecc6eac5ec3dbca0fbeb0be;
+independent decompression cmp/SHA exact; rehash unchanged following
+only own generated compiler cleanup702.7MiB.
