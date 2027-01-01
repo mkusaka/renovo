@@ -2,6 +2,7 @@
 //! approvals. Serialized input itself never establishes authorization.
 pub mod github;
 mod merge_intent;
+mod original_source_dashboard;
 mod presets;
 mod repository_policy;
 mod source_closed_history;
@@ -11,6 +12,7 @@ use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
 pub(crate) use merge_intent::reviewed_flags;
 pub use merge_intent::{MergeIntent, MergeIntentStatus, MergeMode};
+pub use original_source_dashboard::Review as SourceDashboardReview;
 pub(crate) use repository_policy::remaining;
 use serde::{Deserialize, Serialize};
 pub use source_closed_history::Review as SourceClosedHistoryReview;
@@ -58,6 +60,8 @@ struct Snapshot {
     source_utc_hour_observation: Option<SourceUtcHourObservation>,
     #[serde(default)]
     source_closed_history: Option<source_closed_history::Observation>,
+    #[serde(default)]
+    source_dashboard: Option<original_source_dashboard::Observation>,
     #[serde(default)]
     approvals: Vec<Approval>,
     #[serde(default)]
@@ -175,6 +179,8 @@ pub struct Report {
     /// legacy precomputed usage keeps its exact previous response shape.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_utc_hour_usage: Option<SourceUtcHourUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_dashboard: Option<original_source_dashboard::Review>,
 }
 
 pub(super) fn revision(value: &str) -> bool {
@@ -630,11 +636,21 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         && input.dashboard.as_deref() != Some(dashboard.as_slice())
         && (input.dashboard.is_some() || !dashboard.is_empty()))
     .then_some(dashboard);
+    let source_dashboard = input.source_dashboard.as_ref().map(|observed| {
+        original_source_dashboard::review(
+            &input.base,
+            input.complete,
+            settings.dashboard,
+            &items,
+            observed,
+        )
+    });
     Ok(Report {
         expected_base: input.base,
         decisions: items,
         dashboard_update,
         source_utc_hour_usage,
+        source_dashboard,
     })
 }
 
