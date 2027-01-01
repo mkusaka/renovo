@@ -64,7 +64,8 @@ def main():
                                       read_prior(a.supplied_source_json), collect_priority=True))
     raw = (json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + '\n').encode()
     if a.verify:
-        equal(a.verify.read_bytes(), raw)
+        if a.verify.read_bytes() != raw:
+            raise ValueError("fixed source priority witness differs")
     else:
         with a.output.open('xb') as f:
             f.write(raw)
