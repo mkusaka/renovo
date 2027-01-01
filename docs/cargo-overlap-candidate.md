@@ -37,3 +37,23 @@ fixtures/cargo-overlap-sdk-1.101.0.reference.json SHA256
 7088d53c805f07dd31eb50c992232b07f5417c0ce2a004a950037459465465f1.
 No general resolution, package runtime or registry provenance. Native
 paired lifecycle remains unimplemented.
+
+## Native source-only bounded caret-overlap scope
+
+Separate sealed verify/branch/stage-check/restore-cargo-overlap-pair. Same
+two selected parent roster and independent retained leaf as grouped exact.
+The observed explicit caret owner and bare owner are distinct and stable
+across old/new. First group's child lower bound equals retained bare lower;
+new explicit lower bound rises and must satisfy both caret requirements as
+validated by semver. Exactly seven attested archive tuples; no alternate
+candidate, different child identity, unsupported range, changed retained
+bare lower or missing receipt. Old/new canonical exact lock and manifest,
+all prior modes unchanged. Shared grouped graph logic with distinct
+scope/sealed wrapper; no general resolver, remote or archive authenticity
+claim beyond hash/attested metadata.
+
+Independent actual/fixed native comparator --overlap and old grouped,
+topology, transitive/lock-only comparisons planned both Git formats.
+Ordinary controls for both modes, mismatching caret range or missing raise,
+group/receipt reorder. Source-only native and tests prepared; no compile
+or native actual claim until assigned slot.
