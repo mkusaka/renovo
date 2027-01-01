@@ -1,0 +1,13 @@
+{
+  "native": {
+    "create": 67,
+    "reserved_new": 27,
+    "snapshots": 20,
+    "legacy_unconstrained_equal": 6,
+    "existing_create": 40,
+    "pending": 26,
+    "pr_held": 12,
+    "branch_held": 19
+  },
+  "external_operations": 0
+}
