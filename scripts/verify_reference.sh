@@ -333,6 +333,7 @@ if [[ -n ${3:-} ]]; then
   compare_stage scripts/original_source_branch_capacity_native_oracle.py --reference-root "$work" --source-reference fixtures/original-complete-tree-source/branch-capacity.reference.json --binary "$binary"
   compare_stage scripts/original_singleton_nodenv_oracle.py --reference-root "$work" --source-reference --binary "$binary"
   compare_stage scripts/original_pure_actions_lifecycle_oracle.py --reference-root "$work" --source-reference --binary "$binary"
+  compare_stage scripts/original_mixed_pin_lifecycle_oracle.py --reference-root "$work" --source-reference --binary "$binary"
   compare_stage scripts/original_source_dashboard_body_oracle.py --reference-root "$work" --source-reference --expected tests/support/original_source_dashboard_bodies.json --expected-sha 6c7ca0dc214a643e2fa5764a3568bafed29709e462c91eeb524ed010f5d0490d --binary "$binary"
   compare_stage scripts/original_source_dashboard_refresh_oracle.py --reference-root "$work" --source-reference --binary "$binary"
   compare_stage scripts/original_source_closed_history_oracle.py --reference-root "$work" --table fixtures/original-complete-tree-source/closed-history-presentations.reference.json --table-sha 222080099b5c9f9f68808f6cceefe0eed5507a9ccfe6843c74846a8f2833a4c3 --source-reference --binary "$binary"

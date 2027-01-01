@@ -229,7 +229,7 @@ def render(root=ROOT):
         if manager == "asdf":
             manifest += "; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md)"
         if manager == "github-actions":
-            manifest += "; [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate; [ten exact ordinary pure Action group intents](original-pure-actions-lifecycle.md), separate tag/digest occurrence identity, no execution"
+            manifest += "; [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate; [ten exact ordinary pure Action group intents](original-pure-actions-lifecycle.md), separate tag/digest occurrence identity, no execution; [three exact original mixed npm/Action pin group intents](original-mixed-pin-lifecycle.md), synthetic observations separate from local artifact"
         if manager == "nodenv":
             manifest += "; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md); [three exact original singleton Node ordinary intent cases](original-singleton-nodenv-lifecycle.md), separate from actual artifact"
         if manager == "nvm":
