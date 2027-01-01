@@ -1,7 +1,7 @@
 # Original Pi packageManager singleton ordinary lifecycle
 
-Source-only implementation prepared; actual fixed source helper 4/4
-passed (3 ready/1 pending, create/existing, rc0, 0.91s); native execution pending. Four exact singleton original Pi packageManager groups:
+Implemented fixed source/native ordinary scope; actual fixed source helper 4/4
+passed (3 ready/1 pending, create/existing, rc0, 0.91s); actual native 4/4 passed. Four exact singleton original Pi packageManager groups:
 all_ready 12.26.0→12.27.0 minor and 12.26.0→13.0.0 major, mixed_age same
 minor pending and major ready. All source original pnpm packageManager fields,
 not an ordinary dependency on npm package pnpm. Source dep index 7,
@@ -28,3 +28,14 @@ No runtime selection/execution, tool installation, package archive, dependency
 graph or lockfile mutation or worker, external service/SCM writes, or claim of
 real artifact equivalence. Tool graph and actual runtime remain explicitly false,
 and other unknown scopes, dashboard/closed/manual/stop stay as before.
+
+## Native verification
+
+Production 49ae10cd9b67672f20dcac3f1335cbbe040a79e4b926c7eb49282451d4940b36.
+Full ordinary original_complete_tree suite 44/44 passed (8 slow, 0 skips),
+strict all-features Clippy lib/bin/test -D warnings, debug build and independent
+native 4/4 all passed. Immutable archive
+/dev/shm/renovo-c-package-manager-verified.3sKGc7OE/renovo.gz
+14,287,517 bytes, SHA256 fdcecc937f64813731453aed283970f168f6778ad52cafa7aa303b8772eb4ca4;
+restored SHA256 488ce6c65612e5da930065b9b9dc4782d0ec293ccb4e2e9ec1d6016f18292f18
+and exact byte cmp. Dedicated stopped compiler output 624.2 MiB reclaimed.
