@@ -1,6 +1,9 @@
 //! Explicit graph-preserving NuGet updates. Never resolve, install, or publish.
 //! The supervisor authenticates the complete old graph and independent
 //! target-framework dependency metadata for the approved package archives.
+pub(super) mod finite;
+pub mod topology;
+
 use super::{
     Archive, Files, Group, LOCK_LIMIT, MAX_PROPS, Project, Reviewed, approved_archives,
     archive_matches, files, group, id, objects, project, providers, reviewed, unique_json,

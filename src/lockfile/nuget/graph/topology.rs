@@ -1,0 +1,222 @@
+//! Separate ordinary non-central finite graph topology transaction.
+use super::{
+    Input, Reviewed, Value, archive_matches, constraint_matches,
+    finite::{Catalog, PackageKey, target_rows},
+    id, original, project, providers, render, reviewed, stable, unique_json, valid_hash,
+};
+use crate::lockfile::nuget::Files;
+use std::collections::{BTreeMap, BTreeSet};
+
+const BAD: &str = "invalid NuGet package topology transaction";
+pub(crate) struct Proposal {
+    project: String,
+    lock: String,
+    originals: Files,
+    changes: Files,
+}
+impl Proposal {
+    pub(crate) fn project(&self) -> &str {
+        &self.project
+    }
+    pub(crate) fn lock(&self) -> &str {
+        &self.lock
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        &self.originals
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        &self.changes
+    }
+}
+fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    checked_inner(input, name, base).map_err(|_| BAD)
+}
+fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+    if input.len() > 16 * 1024 * 1024
+        || name.trim().is_empty()
+        || !matches!(base.len(), 40 | 64)
+        || !base
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || base.bytes().all(|b| b == b'0')
+    {
+        return Err(BAD);
+    }
+    let req: Input = unique_json::from_object(input).map_err(|_| BAD)?;
+    if req.revision != base
+        || req.group.name != name
+        || req.files.len() != 2
+        || req.group.updates.len() != 1
+        || req.trusted.len() != req.archives.len()
+    {
+        return Err(BAD);
+    }
+    let Reviewed {
+        file,
+        manifest,
+        nearest,
+        project: mut model,
+        lock,
+    } = reviewed(&req.files)?;
+    let default_lock = file
+        .rsplit_once('/')
+        .map_or("packages.lock.json".to_owned(), |(dir, _)| {
+            format!("{dir}/packages.lock.json")
+        });
+    if nearest.is_some() || model.framework != "net10.0" || model.lock != default_lock {
+        return Err(BAD);
+    }
+    let old = original(&model, lock)?;
+    let update = &req.group.updates[0];
+    let dep = &update.dep;
+    if dep.file != *file
+        || dep.manager != "nuget"
+        || dep.datasource != "nuget"
+        || stable(&update.next)? <= stable(&dep.current)?
+    {
+        return Err(BAD);
+    }
+    let selected = model
+        .packages
+        .get_mut(&dep.name.to_ascii_lowercase())
+        .ok_or(BAD)?;
+    if selected.name != dep.name || selected.version != dep.current {
+        return Err(BAD);
+    }
+    let old_key = (dep.name.clone(), dep.current.clone());
+    let new_key = (dep.name.clone(), update.next.clone());
+    let expected: Catalog = old
+        .values()
+        .map(|(name, row)| {
+            (
+                (name.clone(), row.resolved.clone()),
+                (row.content_hash.clone(), row.dependencies.clone()),
+            )
+        })
+        .collect();
+    let selected_old = expected.get(&old_key).ok_or(BAD)?;
+    if expected.contains_key(&new_key) {
+        return Err(BAD);
+    }
+    let mut archives = BTreeMap::new();
+    for archive in &req.archives {
+        if archives
+            .insert((archive.package.clone(), archive.version.clone()), archive)
+            .is_some()
+        {
+            return Err(BAD);
+        }
+    }
+    let mut catalog = Catalog::new();
+    let mut names = BTreeMap::new();
+    let mut edges_left = 4096usize;
+    for receipt in req.trusted {
+        let key = (receipt.package, receipt.version);
+        let archive = archives.remove(&key).ok_or(BAD)?;
+        if receipt.file != *file
+            || !id(&key.0)
+            || stable(&key.1).is_err()
+            || names
+                .insert(key.0.to_ascii_lowercase(), key.0.clone())
+                .is_some_and(|v| v != key.0)
+            || receipt.framework != model.framework
+            || !valid_hash(&receipt.content_hash)
+            || !archive_matches(&archive.nupkg_base64, &receipt.content_hash)
+        {
+            return Err(BAD);
+        }
+        edges_left = edges_left
+            .checked_sub(receipt.dependencies.len())
+            .ok_or(BAD)?;
+        let mut seen = BTreeSet::new();
+        for (name, range) in &receipt.dependencies {
+            if !id(name) || !seen.insert(name.to_ascii_lowercase()) {
+                return Err(BAD);
+            }
+            constraint_matches(range, &key.1)?;
+        }
+        if catalog
+            .insert(key, (receipt.content_hash, receipt.dependencies))
+            .is_some()
+        {
+            return Err(BAD);
+        }
+    }
+    if !archives.is_empty()
+        || expected
+            .iter()
+            .any(|(key, value)| catalog.get(key) != Some(value))
+    {
+        return Err(BAD);
+    }
+    let selected_new = catalog.get(&new_key).ok_or(BAD)?;
+    if selected_new.0 == selected_old.0 || selected_new.1 == selected_old.1 {
+        return Err(BAD);
+    }
+    selected.version = update.next.clone();
+    let edited = providers::edit(manifest, update).map_err(|_| BAD)?;
+    if project(&edited, file, None)? != model {
+        return Err(BAD);
+    }
+    let mut used: BTreeSet<PackageKey> = expected.keys().cloned().collect();
+    let target = target_rows(&model, &catalog, &mut used)?;
+    if used.len() != catalog.len() {
+        return Err(BAD);
+    }
+    let project = file.clone();
+    let lock = model.lock.clone();
+    let changes = Files::from([
+        (project.clone(), edited),
+        (lock.clone(), render(&model.framework, &target)?),
+    ]);
+    if changes
+        .iter()
+        .any(|(path, new)| req.files.get(path) == Some(new))
+    {
+        return Err(BAD);
+    }
+    Ok(Proposal {
+        project,
+        lock,
+        originals: req.files,
+        changes,
+    })
+}
+pub fn verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    serde_json::to_value(checked(input, name, base)?.changes).map_err(|_| BAD)
+}
+pub fn branch(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    let proposal = checked(input, name, base)?;
+    let result = crate::git::create_nuget_package_topology_branch(base, &proposal)
+        .map_err(|_| "NuGet package topology branch publication failed")?;
+    serde_json::to_value(result).map_err(|_| BAD)
+}
+pub fn stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = checked(input, name, base)?;
+    let files = crate::git::check_nuget_package_topology_stage(base, tree, commit, &proposal)
+        .map_err(|_| "NuGet package topology reviewed local stage check failed")?;
+    if files != 2 {
+        return Err(BAD);
+    }
+    Ok(
+        serde_json::json!({"files":2,"tree":tree,"commit":commit,"revision":base,"reviewed_only":true,"remote_stage":false}),
+    )
+}
+pub fn restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = checked(input, name, base)?;
+    crate::git::restore_nuget_package_topology(base, tree, commit, &proposal)
+        .map_err(|_| "NuGet package topology restoration failed")?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
+}

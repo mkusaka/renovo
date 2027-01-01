@@ -1,15 +1,16 @@
 //! Exact finite attested package topology transition. No registry resolver.
-use super::super::{
-    Project,
-    graph::{Kind, Records, Row, constraint_matches, render_version, validate},
+use super::super::graph::finite::PackageKey;
+use super::super::graph::{
+    constraint_matches,
+    finite::{Catalog, target_rows},
+    render_version,
 };
-use super::package_graph::{Metadata, PackageKey, Reviewed, parse_request, review_original};
+use super::package_graph::{Reviewed, parse_request, review_original};
 use super::{Files, PROPS, archive_matches, central, id, stable, valid_hash};
 use crate::providers;
 use std::collections::{BTreeMap, BTreeSet};
 
 const BAD: &str = "invalid NuGet central package topology transaction";
-type Catalog = BTreeMap<PackageKey, Metadata>;
 pub(crate) struct Proposal {
     originals: Files,
     changes: Files,
@@ -23,67 +24,6 @@ impl Proposal {
     }
 }
 
-fn resolve_edge(
-    model: &Project,
-    catalog: &Catalog,
-    name: &str,
-    range: &str,
-) -> Result<PackageKey, &'static str> {
-    if let Some(direct) = model.packages.get(&name.to_ascii_lowercase()) {
-        if direct.name != name || !constraint_matches(range, &direct.version)? {
-            return Err(BAD);
-        }
-        return Ok((direct.name.clone(), direct.version.clone()));
-    }
-    let mut result = None;
-    for key in catalog.keys().filter(|key| key.0 == name) {
-        if constraint_matches(range, &key.1)? && result.replace(key.clone()).is_some() {
-            return Err(BAD);
-        }
-    }
-    result.ok_or(BAD)
-}
-fn target_rows(
-    model: &Project,
-    catalog: &Catalog,
-    used: &mut BTreeSet<PackageKey>,
-) -> Result<Records, &'static str> {
-    let mut rows = Records::new();
-    let mut pending: Vec<_> = model
-        .packages
-        .values()
-        .map(|p| (p.name.clone(), p.version.clone()))
-        .collect();
-    while let Some(key) = pending.pop() {
-        let folded = key.0.to_ascii_lowercase();
-        if let Some((name, row)) = rows.get(&folded) {
-            if name != &key.0 || row.resolved != key.1 {
-                return Err(BAD);
-            }
-            continue;
-        }
-        let (hash, edges) = catalog.get(&key).ok_or(BAD)?;
-        for (name, range) in edges {
-            pending.push(resolve_edge(model, catalog, name, range)?);
-        }
-        let direct = model.packages.contains_key(&folded);
-        let row = Row {
-            kind: if direct {
-                Kind::Direct
-            } else {
-                Kind::Transitive
-            },
-            requested: direct.then(|| format!("[{}, )", key.1)),
-            resolved: key.1.clone(),
-            content_hash: hash.clone(),
-            dependencies: edges.clone(),
-        };
-        rows.insert(folded, (key.0.clone(), row));
-        used.insert(key);
-    }
-    validate(model, &rows)?;
-    Ok(rows)
-}
 fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
     checked_inner(input, name, base).map_err(|_| BAD)
 }
@@ -243,7 +183,7 @@ pub fn restore(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lockfile::nuget::Package;
+    use crate::lockfile::nuget::{Package, Project};
     const FIXTURE: &str = include_str!(
         "../../../../fixtures/nuget-cpm-source/package-topology-sdk-10.0.405.reference.json"
     );

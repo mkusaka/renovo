@@ -30,6 +30,7 @@ const BAD: &str = "reviewed local candidate mismatch";
 pub(super) enum Pair<'a> {
     Nuget(&'a LeafProposal),
     NugetGraph(&'a GraphProposal),
+    NugetPackageTopology(&'a crate::lockfile::nuget::graph::topology::Proposal),
     NugetCpm(&'a NugetCpmProposal),
     Go(&'a GoLeafProposal),
     TerraformMirror(&'a MirrorProposal),
@@ -56,6 +57,10 @@ impl Pair<'_> {
             }
             Pair::NugetGraph(proposal) => {
                 super::nuget_leaf::check_graph(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::NugetPackageTopology(proposal) => {
+                super::nuget_leaf::check_package_topology(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::Go(proposal) => {
@@ -671,6 +676,22 @@ pub(super) fn check_graph_candidate(
     base: &str,
     commit: &str,
     proposal: &GraphProposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_package_topology_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::graph::topology::Proposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,
