@@ -930,8 +930,10 @@ fn run() -> Result<(), String> {
                     | "branch-terraform-provider-lock"
                     | "verify-nuget-graph"
                     | "verify-nuget-package-topology"
+                    | "verify-nuget-grouped-package-topology"
                     | "branch-nuget-graph"
                     | "branch-nuget-package-topology"
+                    | "branch-nuget-grouped-package-topology"
                     | "verify-go-leaf-sums"
                     | "branch-go-leaf-sums"
                     | "verify-swift-lock"
@@ -1131,11 +1133,17 @@ fn run() -> Result<(), String> {
             Some("verify-nuget-package-topology") => output(
                 &renovo::lockfile::nuget::graph::topology::verify(&bytes, name, base)?,
             ),
+            Some("verify-nuget-grouped-package-topology") => output(
+                &renovo::lockfile::nuget::graph::topology::group_verify(&bytes, name, base)?,
+            ),
             Some("branch-nuget-graph") => {
                 output(&renovo::lockfile::nuget::graph::branch(&bytes, name, base)?)
             }
             Some("branch-nuget-package-topology") => output(
                 &renovo::lockfile::nuget::graph::topology::branch(&bytes, name, base)?,
+            ),
+            Some("branch-nuget-grouped-package-topology") => output(
+                &renovo::lockfile::nuget::graph::topology::group_branch(&bytes, name, base)?,
             ),
             Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
                 &bytes,
@@ -1240,10 +1248,12 @@ fn run() -> Result<(), String> {
                 | "restore-nuget-lock"
                 | "restore-nuget-graph"
                 | "restore-nuget-package-topology"
+                | "restore-nuget-grouped-package-topology"
                 | "restore-go-leaf-sums"
                 | "stage-check-nuget-lock"
                 | "stage-check-nuget-graph"
                 | "stage-check-nuget-package-topology"
+                | "stage-check-nuget-grouped-package-topology"
                 | "stage-check-go-leaf-sums"
                 | "stage-check-pip-hashes"
                 | "restore-pip-hashes"
@@ -1382,6 +1392,11 @@ fn run() -> Result<(), String> {
             Some("restore-nuget-package-topology") => {
                 renovo::lockfile::nuget::graph::topology::restore(&bytes, name, base, tree, commit)
             }
+            Some("restore-nuget-grouped-package-topology") => {
+                renovo::lockfile::nuget::graph::topology::group_restore(
+                    &bytes, name, base, tree, commit,
+                )
+            }
             Some("restore-go-leaf-sums") => {
                 renovo::lockfile::go_sums::leaf::restore(&bytes, name, base, tree, commit)
             }
@@ -1393,6 +1408,11 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-nuget-package-topology") => {
                 renovo::lockfile::nuget::graph::topology::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-nuget-grouped-package-topology") => {
+                renovo::lockfile::nuget::graph::topology::group_stage_check(
                     &bytes, name, base, tree, commit,
                 )
             }

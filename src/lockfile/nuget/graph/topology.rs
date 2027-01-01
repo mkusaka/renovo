@@ -29,9 +29,14 @@ impl Proposal {
     }
 }
 fn checked(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
-    checked_inner(input, name, base).map_err(|_| BAD)
+    checked_inner(input, name, base, false).map_err(|_| BAD)
 }
-fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'static str> {
+fn checked_inner(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    grouped: bool,
+) -> Result<Proposal, &'static str> {
     if input.len() > 16 * 1024 * 1024
         || name.trim().is_empty()
         || !matches!(base.len(), 40 | 64)
@@ -46,7 +51,11 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if req.revision != base
         || req.group.name != name
         || req.files.len() != 2
-        || req.group.updates.len() != 1
+        || if grouped {
+            !(2..=8).contains(&req.group.updates.len())
+        } else {
+            req.group.updates.len() != 1
+        }
         || req.trusted.len() != req.archives.len()
     {
         return Err(BAD);
@@ -67,24 +76,6 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
         return Err(BAD);
     }
     let old = original(&model, lock)?;
-    let update = &req.group.updates[0];
-    let dep = &update.dep;
-    if dep.file != *file
-        || dep.manager != "nuget"
-        || dep.datasource != "nuget"
-        || stable(&update.next)? <= stable(&dep.current)?
-    {
-        return Err(BAD);
-    }
-    let selected = model
-        .packages
-        .get_mut(&dep.name.to_ascii_lowercase())
-        .ok_or(BAD)?;
-    if selected.name != dep.name || selected.version != dep.current {
-        return Err(BAD);
-    }
-    let old_key = (dep.name.clone(), dep.current.clone());
-    let new_key = (dep.name.clone(), update.next.clone());
     let expected: Catalog = old
         .values()
         .map(|(name, row)| {
@@ -94,9 +85,26 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
             )
         })
         .collect();
-    let selected_old = expected.get(&old_key).ok_or(BAD)?;
-    if expected.contains_key(&new_key) {
-        return Err(BAD);
+    let mut selected_names = BTreeSet::new();
+    for update in &req.group.updates {
+        let dep = &update.dep;
+        let key = dep.name.to_ascii_lowercase();
+        if dep.file != *file
+            || dep.manager != "nuget"
+            || dep.datasource != "nuget"
+            || stable(&update.next)? <= stable(&dep.current)?
+            || !selected_names.insert(key.clone())
+        {
+            return Err(BAD);
+        }
+        let selected = model.packages.get(&key).ok_or(BAD)?;
+        if selected.name != dep.name
+            || selected.version != dep.current
+            || !expected.contains_key(&(dep.name.clone(), dep.current.clone()))
+            || expected.contains_key(&(dep.name.clone(), update.next.clone()))
+        {
+            return Err(BAD);
+        }
     }
     let mut archives = BTreeMap::new();
     for archive in &req.archives {
@@ -149,12 +157,30 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     {
         return Err(BAD);
     }
-    let selected_new = catalog.get(&new_key).ok_or(BAD)?;
-    if selected_new.0 == selected_old.0 || selected_new.1 == selected_old.1 {
+    let mut changed_graph = false;
+    let mut edited = manifest.clone();
+    for update in &req.group.updates {
+        let dep = &update.dep;
+        let previous = expected
+            .get(&(dep.name.clone(), dep.current.clone()))
+            .ok_or(BAD)?;
+        let next = catalog
+            .get(&(dep.name.clone(), update.next.clone()))
+            .ok_or(BAD)?;
+        if previous.0 == next.0 {
+            return Err(BAD);
+        }
+        changed_graph |= previous.1 != next.1;
+        model
+            .packages
+            .get_mut(&dep.name.to_ascii_lowercase())
+            .ok_or(BAD)?
+            .version = update.next.clone();
+        edited = providers::edit(&edited, update).map_err(|_| BAD)?;
+    }
+    if !changed_graph {
         return Err(BAD);
     }
-    selected.version = update.next.clone();
-    let edited = providers::edit(manifest, update).map_err(|_| BAD)?;
     if project(&edited, file, None)? != model {
         return Err(BAD);
     }
@@ -218,6 +244,67 @@ pub fn restore(
     let proposal = checked(input, name, base)?;
     crate::git::restore_nuget_package_topology(base, tree, commit, &proposal)
         .map_err(|_| "NuGet package topology restoration failed")?;
+    Ok(serde_json::json!({"restored":true,"commit":commit}))
+}
+
+const GROUP_BAD: &str = "invalid NuGet grouped package topology transaction";
+pub(crate) struct GroupedProposal(Proposal);
+impl GroupedProposal {
+    pub(crate) fn project(&self) -> &str {
+        self.0.project()
+    }
+    pub(crate) fn lock(&self) -> &str {
+        self.0.lock()
+    }
+    pub(crate) fn originals(&self) -> &Files {
+        self.0.originals()
+    }
+    pub(crate) fn changes(&self) -> &Files {
+        self.0.changes()
+    }
+}
+fn checked_group(input: &[u8], name: &str, base: &str) -> Result<GroupedProposal, &'static str> {
+    checked_inner(input, name, base, true)
+        .map(GroupedProposal)
+        .map_err(|_| GROUP_BAD)
+}
+pub fn group_verify(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    serde_json::to_value(checked_group(input, name, base)?.0.changes).map_err(|_| GROUP_BAD)
+}
+pub fn group_branch(input: &[u8], name: &str, base: &str) -> Result<Value, &'static str> {
+    let proposal = checked_group(input, name, base)?;
+    let result = crate::git::create_nuget_grouped_package_topology_branch(base, &proposal)
+        .map_err(|_| "NuGet grouped package topology branch publication failed")?;
+    serde_json::to_value(result).map_err(|_| GROUP_BAD)
+}
+pub fn group_stage_check(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = checked_group(input, name, base)?;
+    let files =
+        crate::git::check_nuget_grouped_package_topology_stage(base, tree, commit, &proposal)
+            .map_err(|_| "NuGet grouped package topology reviewed local stage check failed")?;
+    if files != 2 {
+        return Err(GROUP_BAD);
+    }
+    Ok(
+        serde_json::json!({"files":2,"tree":tree,"commit":commit,"revision":base,"reviewed_only":true,"remote_stage":false}),
+    )
+}
+pub fn group_restore(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Value, &'static str> {
+    let proposal = checked_group(input, name, base)?;
+    crate::git::restore_nuget_grouped_package_topology(base, tree, commit, &proposal)
+        .map_err(|_| "NuGet grouped package topology restoration failed")?;
     Ok(serde_json::json!({"restored":true,"commit":commit}))
 }
 

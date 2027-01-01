@@ -643,6 +643,19 @@ pub(crate) fn create_nuget_package_topology_branch(
     )
 }
 
+pub(crate) fn create_nuget_grouped_package_topology_branch(
+    base: &str,
+    proposal: &crate::lockfile::nuget::graph::topology::GroupedProposal,
+) -> Result<Published, String> {
+    nuget_leaf::check_grouped_package_topology(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified NuGet grouped package topology dependencies\n",
+    )
+}
+
 /// Separate local-only branch for an independently reviewed standalone Go
 /// module. The generic artifact guards are not weakened or bypassable by
 /// a raw file map; the sealed checksum proposal and immutable roster agree.
@@ -695,6 +708,20 @@ pub(crate) fn check_nuget_package_topology_stage(
         tree,
         commit,
         reviewed_stage::Pair::NugetPackageTopology(proposal),
+    )
+}
+
+pub(crate) fn check_nuget_grouped_package_topology_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::graph::topology::GroupedProposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::NugetGroupedPackageTopology(proposal),
     )
 }
 
@@ -1971,6 +1998,9 @@ enum CandidateMove<'a> {
     ReviewedNugetRestore(&'a crate::lockfile::nuget::LeafProposal),
     ReviewedNugetGraphRestore(&'a crate::lockfile::nuget::graph::GraphProposal),
     ReviewedNugetPackageTopologyRestore(&'a crate::lockfile::nuget::graph::topology::Proposal),
+    ReviewedNugetGroupedPackageTopologyRestore(
+        &'a crate::lockfile::nuget::graph::topology::GroupedProposal,
+    ),
     ReviewedNugetCpmRestore(&'a crate::lockfile::nuget::cpm::Proposal),
     ReviewedNugetCpmSharedRestore(&'a crate::lockfile::nuget::cpm::shared::Proposal),
     ReviewedNugetCpmRosterRestore(&'a crate::lockfile::nuget::cpm::roster::Proposal),
@@ -2199,6 +2229,20 @@ pub(crate) fn restore_nuget_package_topology(
         tree,
         commit,
         CandidateMove::ReviewedNugetPackageTopologyRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_nuget_grouped_package_topology(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::nuget::graph::topology::GroupedProposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedNugetGroupedPackageTopologyRestore(proposal),
     )
 }
 
@@ -2535,6 +2579,14 @@ fn move_candidate_checked(
             // are rechecked separately from the legacy leaf authority.
             nuget_leaf::check_package_topology(base, proposal)?;
             reviewed_stage::check_package_topology_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedNugetGroupedPackageTopologyRestore(proposal) => {
+            // The topology receipt and closed original project
+            // are rechecked separately from the legacy leaf authority.
+            nuget_leaf::check_grouped_package_topology(base, proposal)?;
+            reviewed_stage::check_grouped_package_topology_candidate(
+                &index, base, commit, proposal,
+            )?;
         }
         CandidateMove::ReviewedGoRestore(proposal) => {
             // The exact selected pair and every original tracked boundary
