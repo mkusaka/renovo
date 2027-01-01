@@ -35,6 +35,7 @@ pub(super) enum Pair<'a> {
     NugetStaticPackageTopology(&'a crate::lockfile::nuget::graph::topology::StaticProposal),
     NugetCpm(&'a NugetCpmProposal),
     Go(&'a GoLeafProposal),
+    GoMvs(&'a crate::lockfile::go_sums::mvs::Proposal),
     TerraformMirror(&'a MirrorProposal),
     Gradle(&'a GradleProposal),
     YarnDedupe(&'a DedupeProposal),
@@ -75,6 +76,10 @@ impl Pair<'_> {
             }
             Pair::Go(proposal) => {
                 super::go_leaf::check(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::GoMvs(proposal) => {
+                super::go_leaf::check_mvs(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::TerraformMirror(proposal) => {
@@ -784,6 +789,22 @@ pub(super) fn check_go_candidate(
         proposal.changes(),
     )
     .map(|_| ())
+}
+
+pub(super) fn check_go_mvs_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::Proposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
 }
 
 /// Explicit graph-preserving recovery requires a separate sealed graph

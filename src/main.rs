@@ -937,7 +937,9 @@ fn run() -> Result<(), String> {
                     | "branch-nuget-grouped-package-topology"
                     | "branch-nuget-static-package-topology"
                     | "verify-go-leaf-sums"
+                    | "verify-go-mvs-sums"
                     | "branch-go-leaf-sums"
+                    | "branch-go-mvs-sums"
                     | "verify-swift-lock"
                     | "branch-pnpm"
                     | "verify-workspace"
@@ -1037,9 +1039,15 @@ fn run() -> Result<(), String> {
             Some("verify-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::verify(
                 &bytes, name, base,
             )?),
+            Some("verify-go-mvs-sums") => {
+                output(&renovo::lockfile::go_sums::mvs::verify(&bytes, name, base)?)
+            }
             Some("branch-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::branch(
                 &bytes, name, base,
             )?),
+            Some("branch-go-mvs-sums") => {
+                output(&renovo::lockfile::go_sums::mvs::branch(&bytes, name, base)?)
+            }
             Some("verify-swift-lock") => {
                 output(&renovo::lockfile::swift::verify(&bytes, name, base)?)
             }
@@ -1259,12 +1267,14 @@ fn run() -> Result<(), String> {
                 | "restore-nuget-grouped-package-topology"
                 | "restore-nuget-static-package-topology"
                 | "restore-go-leaf-sums"
+                | "restore-go-mvs-sums"
                 | "stage-check-nuget-lock"
                 | "stage-check-nuget-graph"
                 | "stage-check-nuget-package-topology"
                 | "stage-check-nuget-grouped-package-topology"
                 | "stage-check-nuget-static-package-topology"
                 | "stage-check-go-leaf-sums"
+                | "stage-check-go-mvs-sums"
                 | "stage-check-pip-hashes"
                 | "restore-pip-hashes"
                 | "stage-check-pip-hash-set"
@@ -1415,6 +1425,9 @@ fn run() -> Result<(), String> {
             Some("restore-go-leaf-sums") => {
                 renovo::lockfile::go_sums::leaf::restore(&bytes, name, base, tree, commit)
             }
+            Some("restore-go-mvs-sums") => {
+                renovo::lockfile::go_sums::mvs::restore(&bytes, name, base, tree, commit)
+            }
             Some("stage-check-nuget-lock") => {
                 renovo::lockfile::nuget::stage_check(&bytes, name, base, tree, commit)
             }
@@ -1438,6 +1451,9 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-go-leaf-sums") => {
                 renovo::lockfile::go_sums::leaf::stage_check(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-go-mvs-sums") => {
+                renovo::lockfile::go_sums::mvs::stage_check(&bytes, name, base, tree, commit)
             }
             Some("stage-check-pip-hashes") => {
                 renovo::lockfile::pip::stage_check(&bytes, name, base, tree, commit)

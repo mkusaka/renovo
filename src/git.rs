@@ -685,6 +685,19 @@ pub(crate) fn create_go_leaf_branch(
     )
 }
 
+pub(crate) fn create_go_mvs_branch(
+    base: &str,
+    proposal: &crate::lockfile::go_sums::mvs::Proposal,
+) -> Result<Published, String> {
+    go_leaf::check_mvs(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified Go MVS dependencies\n",
+    )
+}
+
 /// Read-only candidate inspection. Generic GitHub staging still uses the
 /// ordinary guarded approved_entries path, never these typed observations.
 pub(crate) fn check_nuget_leaf_stage(
@@ -759,6 +772,15 @@ pub(crate) fn check_go_leaf_stage(
     proposal: &crate::lockfile::go_sums::leaf::GoLeafProposal,
 ) -> Result<usize, String> {
     reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::Go(proposal))
+}
+
+pub(crate) fn check_go_mvs_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::Proposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(base, tree, commit, reviewed_stage::Pair::GoMvs(proposal))
 }
 
 /// Separate local-only checked provider mirror branch. Ordinary artifact
@@ -2049,6 +2071,7 @@ enum CandidateMove<'a> {
     ReviewedNugetCpmProjectFanoutRestore(&'a crate::lockfile::nuget::cpm::project_fanout::Proposal),
     ReviewedNugetCpmRepositoryRestore(&'a crate::lockfile::nuget::cpm::repository::Proposal),
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
+    ReviewedGoMvsRestore(&'a crate::lockfile::go_sums::mvs::Proposal),
     ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
     ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
@@ -2301,6 +2324,20 @@ pub(crate) fn restore_go_leaf(
         tree,
         commit,
         CandidateMove::ReviewedGoRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_go_mvs(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedGoMvsRestore(proposal),
     )
 }
 
@@ -2646,6 +2683,11 @@ fn move_candidate_checked(
             // have only one modified path if both target sums pre-existed.
             go_leaf::check(base, proposal)?;
             reviewed_stage::check_go_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedGoMvsRestore(proposal) => {
+            // Both exact MVS candidate blobs and the complete original roster are rechecked.
+            go_leaf::check_mvs(base, proposal)?;
+            reviewed_stage::check_go_mvs_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedPipLegacyRestore(proposal) => {
             pip_hashes::check_legacy(base, proposal)?;

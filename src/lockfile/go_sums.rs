@@ -1,5 +1,6 @@
 //! Read-only Go module checksum coverage. This never verifies archive contents.
 pub mod leaf;
+pub mod mvs;
 use crate::planner::numeric_pin;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use semver::Version;

@@ -49,14 +49,14 @@ struct Input {
 }
 
 #[derive(PartialEq, Eq)]
-struct Project {
-    module: String,
-    language: Version,
+pub(super) struct Project {
+    pub(super) module: String,
+    pub(super) language: Version,
     language_text: String,
-    pins: BTreeMap<String, String>,
+    pub(super) pins: BTreeMap<String, String>,
 }
 
-fn stable(path: &str, raw: &str) -> Result<Version, &'static str> {
+pub(super) fn stable(path: &str, raw: &str) -> Result<Version, &'static str> {
     pin(path, raw).ok_or(BAD)?;
     let version = Version::parse(raw.strip_prefix('v').ok_or(BAD)?).map_err(|_| BAD)?;
     if !version.pre.is_empty()
@@ -70,7 +70,7 @@ fn stable(path: &str, raw: &str) -> Result<Version, &'static str> {
     Ok(version)
 }
 
-fn language(raw: &str) -> Result<(Version, usize), &'static str> {
+pub(super) fn language(raw: &str) -> Result<(Version, usize), &'static str> {
     let (version, parts) = numeric_pin(raw).ok_or(BAD)?;
     if version.major != 1 || parts < 2 {
         return Err(BAD);
@@ -79,7 +79,7 @@ fn language(raw: &str) -> Result<(Version, usize), &'static str> {
 }
 
 impl Project {
-    fn parse(source: &str) -> Result<Self, &'static str> {
+    pub(super) fn parse(source: &str) -> Result<Self, &'static str> {
         if source.len() > MANIFEST_LIMIT {
             return Err(BAD);
         }
@@ -124,7 +124,7 @@ impl Project {
         Ok(project)
     }
 
-    fn render(&self) -> String {
+    pub(super) fn render(&self) -> String {
         let mut source = format!("module {}\n\ngo {}\n\n", self.module, self.language_text);
         if self.pins.len() == 1 {
             if let Some((name, version)) = self.pins.first_key_value() {
@@ -141,11 +141,11 @@ impl Project {
     }
 }
 
-fn project_file(path: &str) -> bool {
+pub(super) fn project_file(path: &str) -> bool {
     path.rsplit('/').next() == Some("go.mod") && path.len() <= 512 && crate::git::valid_path(path)
 }
 
-fn sum_file(path: &str) -> Result<String, &'static str> {
+pub(super) fn sum_file(path: &str) -> Result<String, &'static str> {
     Ok(format!("{}go.sum", path.strip_suffix("go.mod").ok_or(BAD)?))
 }
 
@@ -162,7 +162,7 @@ struct Row {
 }
 
 #[derive(Default)]
-struct Sums {
+pub(super) struct Sums {
     rows: BTreeMap<Key, Row>,
     // Go's semver comparison ignores build metadata. A canonical order
     // cannot be independently established for ambiguous raw versions at
@@ -192,7 +192,7 @@ fn valid_sum(digest: &str) -> bool {
 }
 
 impl Sums {
-    fn parse(project: &str, source: &str) -> Result<Self, &'static str> {
+    pub(super) fn parse(project: &str, source: &str) -> Result<Self, &'static str> {
         if source.len() > LOCK_LIMIT || !inspect(project, source).map_err(|_| BAD)?.complete {
             return Err(BAD);
         }
@@ -218,7 +218,12 @@ impl Sums {
         Ok(sums)
     }
 
-    fn get(&self, path: &str, version: &str, mod_file: bool) -> Result<Option<&str>, &'static str> {
+    pub(super) fn get(
+        &self,
+        path: &str,
+        version: &str,
+        mod_file: bool,
+    ) -> Result<Option<&str>, &'static str> {
         let row = self.rows.get(&sum_key(path, version, mod_file)?);
         match row {
             Some(row) if row.version != version => Err(BAD),
@@ -228,7 +233,7 @@ impl Sums {
     }
 
     // Existing exact checksum rows may be reused, but never replaced.
-    fn insert(
+    pub(super) fn insert(
         &mut self,
         path: &str,
         version: &str,
@@ -267,7 +272,7 @@ impl Sums {
         Ok(true)
     }
 
-    fn render(&self) -> Result<String, &'static str> {
+    pub(super) fn render(&self) -> Result<String, &'static str> {
         let mut result = String::new();
         for (key, row) in &self.rows {
             let kind = if key.mod_file { "/go.mod" } else { "" };
@@ -326,22 +331,28 @@ fn finish(hasher: Sha256) -> String {
 // Go x/mod/sumdb/dirhash.Hash1: sorted file names and SHA-256 content
 // digests. The module zip's canonical names include module@version/;
 // the standalone module-file hash uses just the literal go.mod name.
-fn review(receipt: &Receipt, maximum: &Version, remaining: &mut usize) -> Result<(), &'static str> {
-    stable(&receipt.module, &receipt.version)?;
-    if !receipt.leaf
-        || !(2..=MAX_FILES).contains(&receipt.files_base64.len())
-        || !receipt.files_base64.contains_key("go.mod")
-        || !receipt
-            .files_base64
-            .keys()
-            .any(|path| path.ends_with(".go"))
-        || !valid_sum(&receipt.zip_sum)
-        || !valid_sum(&receipt.mod_sum)
+pub(super) struct Inventory<'a> {
+    pub(super) module: &'a str,
+    pub(super) version: &'a str,
+    pub(super) zip_sum: &'a str,
+    pub(super) mod_sum: &'a str,
+    pub(super) files: &'a Files,
+}
+pub(super) fn review_inventory(
+    data: Inventory<'_>,
+    remaining: &mut usize,
+) -> Result<Vec<u8>, &'static str> {
+    stable(data.module, data.version)?;
+    if !(2..=MAX_FILES).contains(&data.files.len())
+        || !data.files.contains_key("go.mod")
+        || !data.files.keys().any(|path| path.ends_with(".go"))
+        || !valid_sum(data.zip_sum)
+        || !valid_sum(data.mod_sum)
     {
         return Err(BAD);
     }
     let mut normalized = BTreeSet::new();
-    for path in receipt.files_base64.keys() {
+    for path in data.files.keys() {
         if !archive_path(path) || !normalized.insert(path.to_ascii_lowercase()) {
             return Err(BAD);
         }
@@ -353,10 +364,11 @@ fn review(receipt: &Receipt, maximum: &Version, remaining: &mut usize) -> Result
     }) {
         return Err(BAD);
     }
-    let prefix = format!("{}@{}/", receipt.module, receipt.version);
+    let prefix = format!("{}@{}/", data.module, data.version);
     let mut zip = Sha256::new();
     let mut go_mod = Sha256::new();
-    for (path, encoded) in &receipt.files_base64 {
+    let mut module_source = None;
+    for (path, encoded) in data.files {
         *remaining = remaining.checked_sub(encoded.len()).ok_or(BAD)?;
         if encoded.len() > FILE_LIMIT.div_ceil(3) * 4 {
             return Err(BAD);
@@ -371,14 +383,30 @@ fn review(receipt: &Receipt, maximum: &Version, remaining: &mut usize) -> Result
             if body.len() > 64 * 1024 {
                 return Err(BAD);
             }
-            leaf_mod(&body, &receipt.module, maximum)?;
+            module_source = Some(body);
             hash_line(&mut go_mod, &digest, "go.mod");
         }
     }
-    if finish(zip) != receipt.zip_sum || finish(go_mod) != receipt.mod_sum {
+    if finish(zip) != data.zip_sum || finish(go_mod) != data.mod_sum {
         return Err(BAD);
     }
-    Ok(())
+    module_source.ok_or(BAD)
+}
+fn review(receipt: &Receipt, maximum: &Version, remaining: &mut usize) -> Result<(), &'static str> {
+    if !receipt.leaf {
+        return Err(BAD);
+    }
+    let module_source = review_inventory(
+        Inventory {
+            module: &receipt.module,
+            version: &receipt.version,
+            zip_sum: &receipt.zip_sum,
+            mod_sum: &receipt.mod_sum,
+            files: &receipt.files_base64,
+        },
+        remaining,
+    )?;
+    leaf_mod(&module_source, &receipt.module, maximum)
 }
 
 /// Only the independently checked original and replacement pair can
