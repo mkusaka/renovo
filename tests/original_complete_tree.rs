@@ -2021,6 +2021,57 @@ const INTERNAL_CHECKS_CONTROLS: &str =
 const INTERNAL_CHECKS_CONTROL_SHA: &str =
     "eff96344a7dd19ed92251b2010381d514890a6359bce55012dae23264320eb8b";
 
+const APP_INTERNAL_CHECKS_DATA: &str =
+    include_str!("../src/planner/operations/composite/original_app_internal_checks_data.json");
+const APP_INTERNAL_CHECKS_SHA: &str =
+    "9c7a7df5579170893edb0f3fec5550d4b221025284e8cdb6105e48c15a4745e2";
+
+fn app_internal_table() -> Value {
+    assert_eq!(
+        sha(APP_INTERNAL_CHECKS_DATA.as_bytes()),
+        APP_INTERNAL_CHECKS_SHA
+    );
+    let table: Value = serde_json::from_str(APP_INTERNAL_CHECKS_DATA).unwrap();
+    assert_eq!(table["raw_fixture_sha256"], RAW_SHA);
+    assert_eq!(table["prior_pairs_sha256"], INTERNAL_CHECKS_DATA_SHA);
+    table
+}
+
+fn app_internal_summary(point: &Value) -> Value {
+    json!({
+        "status":"reviewed_finite_ordinary","source_observation_sha256":point["observation_sha256"],
+        "source_scenario":point["scenario"],"source_branch_count":point["source_branch_count"],
+        "source_pending_count":point["source_pending_count"],"source_roster_order":point["source_roster_order"],
+        "represented_app_groups":array(&point["groups"]).len(),
+        "represented_app_members":array(&point["groups"]).iter().map(|g|array(&g["members"]).len()).sum::<usize>(),
+        "unrepresented_source_branches":point["unrepresented"],
+        "unrepresented_pending_branches":array(&point["unrepresented"]).iter()
+            .filter(|b|b["source_pending"]==true).map(|b|b["source_branch"].clone()).collect::<Vec<_>>(),
+        "actual_registry_verified":false,"executable":false,"complete_source_dashboard":false
+    })
+}
+
+fn app_internal_review(point: &Value, pending: Option<bool>) -> Value {
+    json!({"status":match pending{Some(true)=>"pending",Some(false)=>"ready",None=>"unrepresented"},
+        "source_observation_sha256":point["observation_sha256"],"source_pending":pending,"executable":false})
+}
+
+fn app_candidate_request(project_name: &str, scenario: &str, source_base: &Value) -> Value {
+    let original = &frozen()["projects"][project_name];
+    let case = array(&original["cases"])
+        .iter()
+        .find(|c| c["name"] == scenario)
+        .unwrap();
+    let mut candidate = candidate_request(project_name, case);
+    candidate["extraction"]["profile"]["basis"]["base"] = source_base.clone();
+    if !candidate["extraction"]["workflow"].is_null() {
+        candidate["extraction"]["workflow"]["basis"]["base"] = source_base.clone();
+    }
+    candidate["observed"]["basis"]["base"] = source_base.clone();
+    candidate["trusted"]["policy"]["basis"]["base"] = source_base.clone();
+    candidate
+}
+
 fn check_original_source_internal_checks(project_name: &str) {
     use renovo::reconcile::lifecycle;
     assert_eq!(
@@ -2044,6 +2095,11 @@ fn check_original_source_internal_checks(project_name: &str) {
         .iter()
         .find(|p| p["project"] == project_name)
         .unwrap();
+    let app = app_internal_table();
+    let app_scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == project_name)
+        .unwrap();
     let original = &frozen()["projects"][project_name];
     let receipt = &original["expected_pin_receipt"];
     let base = &scope["local_base"];
@@ -2052,18 +2108,13 @@ fn check_original_source_internal_checks(project_name: &str) {
     let pairs = array(&scope["pairs"]);
     assert_eq!(pairs.len(), if project_name == PI { 3 } else { 4 });
     for (scenario, mixed) in [("all_ready", false), ("mixed_age", true)] {
-        let case = array(&original["cases"])
+        let point = array(&app_scope["scenarios"])
             .iter()
-            .find(|c| c["name"] == scenario)
+            .find(|p| p["scenario"] == scenario)
             .unwrap();
-        let mut candidate = candidate_request(project_name, case);
-        candidate["extraction"]["profile"]["basis"]["base"] = source_base.clone();
-        if !candidate["extraction"]["workflow"].is_null() {
-            candidate["extraction"]["workflow"]["basis"]["base"] = source_base.clone();
-        }
-        candidate["observed"]["basis"]["base"] = source_base.clone();
-        candidate["trusted"]["policy"]["basis"]["base"] = source_base.clone();
+        let candidate = app_candidate_request(project_name, scenario, source_base);
         let observed = &scope[format!("{scenario}_observation_sha256")];
+        assert_eq!(observed, &point["observation_sha256"]);
         for existing in [false, true] {
             let mut desired: Vec<_> = pairs.iter().map(|p| p["group"].clone()).collect();
             let (open, checks) = if existing {
@@ -2101,14 +2152,7 @@ fn check_original_source_internal_checks(project_name: &str) {
                     .unwrap()
                     .remove("source_internal_checks_summary")
                     .unwrap(),
-                json!({
-                    "status":"reviewed_finite_ordinary","source_observation_sha256":observed,
-                    "source_branch_count":scope["source_branch_count"],
-                    "source_pending_count":if mixed{scope["mixed_source_pending_count"].clone()}else{json!(0)},
-                    "represented_app_groups":pairs.len(),
-                    "unrepresented_pending_branches":if mixed{scope["unrepresented_pending_branches"].clone()}else{json!([])},
-                    "actual_registry_verified":false,"executable":false,"complete_source_dashboard":false
-                })
+                app_internal_summary(point)
             );
             assert_eq!(report["dashboard_update"], Value::Null);
             request
@@ -2127,23 +2171,39 @@ fn check_original_source_internal_checks(project_name: &str) {
                 actions.sort_unstable();
                 assert_eq!(actions, ["rebase", "update"]);
             }
+            let mut ready_request = request.clone();
+            ready_request["desired"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|g| {
+                    array(&point["groups"])
+                        .iter()
+                        .any(|p| p["group"]["name"] == g["name"] && p["pending"] == false)
+                });
+            let ready_prior = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&ready_request).unwrap()).unwrap(),
+            )
+            .unwrap();
             for item in report["decisions"].as_array_mut().unwrap() {
                 let name = item["group"].clone();
-                let represented = pairs.iter().any(|p| p["group"]["name"] == name);
-                let expected = json!({
-                    "status":if !represented{"unrepresented"}else if mixed{"pending"}else{"ready"},
-                    "source_observation_sha256":observed,
-                    "source_pending":if represented{json!(mixed)}else{Value::Null},
-                    "executable":false
-                });
+                let represented = array(&point["groups"])
+                    .iter()
+                    .find(|p| p["group"]["name"] == name);
+                let pending = represented.map(|p| p["pending"].as_bool().unwrap());
                 assert_eq!(
                     item.as_object_mut()
                         .unwrap()
                         .remove("source_internal_checks")
                         .unwrap(),
-                    expected
+                    app_internal_review(point, pending)
                 );
-                if mixed {
+                if pending == Some(false) {
+                    let previous = array(&ready_prior["decisions"])
+                        .iter()
+                        .find(|d| d["group"] == name)
+                        .unwrap();
+                    assert_eq!(&*item, previous);
+                } else {
                     assert_eq!(item["action"], "hold_checks");
                 }
             }
@@ -2163,4 +2223,199 @@ fn frozen_original_eslint_source_internal_checks_intent() {
 #[test]
 fn frozen_original_pi_source_internal_checks_intent() {
     check_original_source_internal_checks(PI);
+}
+
+// Generalized exact ordinary app source roster: all measured pure app
+// Groups, no lock-only/runtime/cross-lane Group fabrication, and exact
+// changed membership/target identity from ready to mixed-age source.
+fn app_internal_snapshot(
+    project_name: &str,
+    scope: &Value,
+    point: &Value,
+    groups: &[Value],
+    open: Value,
+) -> Value {
+    let original = &frozen()["projects"][project_name];
+    let receipt = &original["expected_pin_receipt"];
+    let candidate = app_candidate_request(
+        project_name,
+        text(&point["scenario"]),
+        &scope["source_base"],
+    );
+    let order: Vec<_> = groups.iter().map(|g| g["name"].clone()).collect();
+    json!({"base":scope["local_base"],"complete":true,"desired":groups,"open":open,
+        "pr_creation_order":order,"policy":{"dependencyDashboard":true,"automerge":false,
+        "prConcurrentLimit":0,"prHourlyLimit":0},
+        "repository_lifecycle_policy":{"base":scope["local_base"],"config":original["profile"]["config"],
+            "config_sha256":receipt["config_sha256"]},"created_last_hour":0,
+        "source_internal_checks":{"candidate_request":candidate,
+            "expected_observation_sha256":point["observation_sha256"],"complete":true,"ordinary_unpend_request_absent":true}})
+}
+
+fn check_all_original_app_internal_checks(project_name: &str) {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == project_name)
+        .unwrap();
+    let mut counts = (0, 0, 0);
+    for point in array(&scope["scenarios"]) {
+        let groups = array(&point["groups"]);
+        let desired: Vec<_> = groups.iter().map(|g| g["group"].clone()).collect();
+        let mut request = app_internal_snapshot(project_name, scope, point, &desired, json!([]));
+        let mut report = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            report
+                .as_object_mut()
+                .unwrap()
+                .remove("source_internal_checks_summary")
+                .unwrap(),
+            app_internal_summary(point)
+        );
+        assert_eq!(report["dashboard_update"], Value::Null);
+        request
+            .as_object_mut()
+            .unwrap()
+            .remove("source_internal_checks");
+        request["desired"].as_array_mut().unwrap().retain(|d| {
+            groups
+                .iter()
+                .any(|g| g["group"] == *d && g["pending"] == false)
+        });
+        let ready_order: Vec<_> = array(&request["desired"])
+            .iter()
+            .map(|g| g["name"].clone())
+            .collect();
+        request["pr_creation_order"] = json!(ready_order);
+        let old = serde_json::to_value(
+            lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(array(&report["decisions"]).len(), groups.len());
+        for item in report["decisions"].as_array_mut().unwrap() {
+            let group = groups
+                .iter()
+                .find(|g| g["group"]["name"] == item["group"])
+                .unwrap();
+            let pending = group["pending"].as_bool().unwrap();
+            assert_eq!(
+                item.as_object_mut()
+                    .unwrap()
+                    .remove("source_internal_checks")
+                    .unwrap(),
+                app_internal_review(point, Some(pending))
+            );
+            if pending {
+                assert_eq!(item["action"], "hold_checks");
+                counts.1 += 1;
+            } else {
+                let previous = array(&old["decisions"])
+                    .iter()
+                    .find(|d| d["group"] == item["group"])
+                    .unwrap();
+                assert_eq!(&*item, previous);
+                counts.0 += 1;
+            }
+        }
+        counts.2 += groups
+            .iter()
+            .map(|g| array(&g["members"]).len())
+            .sum::<usize>();
+    }
+    assert_eq!(
+        counts,
+        if project_name == ESLINT {
+            (21, 4, 31)
+        } else {
+            (10, 3, 26)
+        }
+    );
+    let mixed = array(&scope["scenarios"])
+        .iter()
+        .find(|p| p["scenario"] == "mixed_age")
+        .unwrap();
+    let transitions: Vec<_> = array(&app["membership_transitions"])
+        .iter()
+        .filter(|t| t["project"] == project_name)
+        .collect();
+    assert_eq!(
+        transitions.len(),
+        if project_name == ESLINT { 2 } else { 1 }
+    );
+    let controls: Value = serde_json::from_str(INTERNAL_CHECKS_CONTROLS).unwrap();
+    let control = array(&controls["controls"])
+        .iter()
+        .find(|c| c["project"] == project_name)
+        .unwrap();
+    let desired: Vec<_> = transitions.iter().map(|t| t["current"].clone()).collect();
+    let previous: Vec<_> = transitions
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            json!({"number":20+i,"group":t["previous"],
+        "head":control["head"],"bot_owned":true,"manually_edited":false})
+        })
+        .collect();
+    let mut request = app_internal_snapshot(project_name, scope, mixed, &desired, json!(previous));
+    let mut report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap())
+            .unwrap();
+    assert_eq!(
+        report
+            .as_object_mut()
+            .unwrap()
+            .remove("source_internal_checks_summary")
+            .unwrap(),
+        app_internal_summary(mixed)
+    );
+    for item in report["decisions"].as_array_mut().unwrap() {
+        assert_eq!(
+            item.as_object_mut()
+                .unwrap()
+                .remove("source_internal_checks")
+                .unwrap(),
+            app_internal_review(mixed, Some(false))
+        );
+        assert_eq!(item["action"], "update");
+    }
+    request
+        .as_object_mut()
+        .unwrap()
+        .remove("source_internal_checks");
+    let mut old =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&request).unwrap()).unwrap())
+            .unwrap();
+    old["dashboard_update"] = Value::Null;
+    assert_eq!(report, old);
+    let previous_desired: Vec<_> = transitions.iter().map(|t| t["previous"].clone()).collect();
+    let req = app_internal_snapshot(project_name, scope, mixed, &previous_desired, json!([]));
+    let report =
+        serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+            .unwrap();
+    assert_eq!(
+        report["source_internal_checks_summary"],
+        app_internal_summary(mixed)
+    );
+    for item in array(&report["decisions"]) {
+        assert_eq!(item["action"], "hold_checks");
+        assert_eq!(
+            item["source_internal_checks"],
+            app_internal_review(mixed, None)
+        );
+    }
+    assert_eq!(report["dashboard_update"], Value::Null);
+}
+
+#[test]
+fn frozen_original_eslint_all_app_source_internal_checks_intent() {
+    check_all_original_app_internal_checks(ESLINT);
+}
+
+#[test]
+fn frozen_original_pi_all_app_source_internal_checks_intent() {
+    check_all_original_app_internal_checks(PI);
 }
