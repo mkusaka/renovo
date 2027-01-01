@@ -96,7 +96,7 @@ PY
 Use the same JSON with `patch <group-name>` to get the changed file.
 The produced file remains an offline proposal.
 
-This scope is one root `package.json`, one or two distinct plain,
+This scope is one root `package.json`, a nonempty set of distinct,
 unscoped exact stable pins in `dependencies` or `devDependencies`
 and optional name, private or version fields. Every pin must be present
 in the supplied bodies, including an unchanged sibling. No other npm
@@ -220,6 +220,17 @@ pending updates and no ready changes on the fresh scans.
 python3 -B scripts/npm_packument_source.py \
   --reference-root "$REFERENCE" --node "$NODE" \
   --owners --verify fixtures/npm-packument-owners.reference.json
+```
+
+The planner checks complete ownership instead of imposing a two-pin
+limit. The existing 16 MiB snapshot limit and other restrictions above
+remain in force. The fixed source comparison reaches six declarations;
+it is not performance evidence or a claim for arbitrary project layouts.
+
+```sh
+python3 -B scripts/npm_packument_native.py --owners \
+  --reference-root "$REFERENCE" --binary "$RENOVO" \
+  --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
 Wider native verification is pending.

@@ -3,6 +3,7 @@
 The reference-root option adds the complete archived bodies to the stored
 compact responses. A previous binary compares ordinary labels and raw
 inventory separately; neither encodes the observed latest-tag policy.
+Use --owners for three to six declarations and all intermediate edits.
 """
 import argparse
 from datetime import datetime
@@ -13,19 +14,29 @@ import subprocess
 
 from compare import REVISION, load, require
 from github_release_literal_native import command, sha
-from npm_packument_source import FIXTURES, PACKAGE_FILE, bodies, check, projection
+from npm_packument_source import (
+    FIXTURES, OWNER_FIXTURES, PACKAGE_FILE, bodies, check, owner_projection, projection,
+)
 
 REFERENCE = Path(__file__).resolve().parents[1] / "fixtures/npm-packument.reference.json"
 SOURCE_SHA = "3ad8895cf10b966b2979bcc30c0d5bc4266b99b5e6a0f83934d90fabe39b0df7"
+OWNER_REFERENCE = REFERENCE.with_name("npm-packument-owners.reference.json")
+OWNER_SHA = "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96"
 
 
-def reference():
-    raw = REFERENCE.read_bytes()
-    require(sha(raw) == SOURCE_SHA)
+def reference(*, owners=False):
+    raw = (OWNER_REFERENCE if owners else REFERENCE).read_bytes()
+    require(sha(raw) == (OWNER_SHA if owners else SOURCE_SHA))
     data = load(raw)
-    require(data["revision"] == REVISION and data["upstream_packuments_sha256"] == FIXTURES)
+    fixtures = OWNER_FIXTURES if owners else FIXTURES
+    require(data["revision"] == REVISION and data["upstream_packuments_sha256"] == fixtures)
     require(not any(data[k] for k in ("live_registry", "project_code", "tool_execution", "stage")))
-    require(data["package_file"] == PACKAGE_FILE and data["observed"]["requests"] == 44)
+    require(data["package_file"] == PACKAGE_FILE)
+    require(data["observed"]["requests"] == (96 if owners else 44))
+    if owners:
+        require(data["schema"] == 2 and data["previous_sha256"] == SOURCE_SHA)
+        data["packuments"] = owner_projection(data)
+        check(data["cases"], data["packuments"], data["observed"], owners=True)
     return data
 
 
@@ -33,7 +44,7 @@ def declarations(text):
     doc = load(text)
     items = [(k, v) for section in ("dependencies", "devDependencies")
              for k, v in doc.get(section, {}).items()]
-    require(len(items) == len(dict(items)) and len(items) in (1, 2))
+    require(items and len(items) == len(dict(items)))
     return dict(items)
 
 
@@ -90,23 +101,26 @@ def cycle(binary, q, source=None):
         return selected, edit[PACKAGE_FILE]
 
     selected, after = plan_and_patch()
-    partial = None
+    prefixes = []
     if source is not None:
         ready = {d["packageName"]: u["version"] for d in source["first"]
                  for u in d["updates"] if not u["pending"]}
         require(len(ready) == len(source["edits"]) and ready == selected and after == source["after"])
         require(declarations(after) == {d["packageName"]: d["current"] for d in source["replan"]})
         require(all(u["pending"] for d in source["replan"] for u in d["updates"]))
-        if len(source["edits"]) == 2:
-            initial = source["edits"][0]
+        for initial in source["edits"][:-1]:
             q["files"][PACKAGE_FILE] = initial["after"]
             del ready[source["first"][initial["depIndex"]]["packageName"]]
-            partial, finished = plan_and_patch()
-            require(partial == ready and finished == after)
+            remaining, finished = plan_and_patch()
+            require(remaining == ready and finished == after)
+            prefixes.append(remaining)
     q["files"][PACKAGE_FILE] = after
     require(plan_and_patch() == ({}, after))
-    return dict(selected=selected, remaining_after_first=partial,
-                after_sha256=sha(after.encode()), stdout_sha256=hashes)
+    result = dict(selected=selected, remaining_after_first=prefixes[0] if prefixes else None,
+                  after_sha256=sha(after.encode()), stdout_sha256=hashes)
+    if source is not None and len(source["first"]) > 2:
+        result["remaining_after_prefixes"] = prefixes
+    return result
 
 
 def inventory(binary, package):
@@ -117,15 +131,15 @@ def inventory(binary, package):
     return dict(labels=labels, stdout_sha256=sha(process.stdout))
 
 
-def compare(binary, previous, root):
-    data = reference()
+def compare(binary, previous, root, *, owners=False):
+    data = reference(owners=owners)
     compact = data["packuments"]
     if root:
-        full = bodies(root)
+        full = bodies(root, owners=owners)
         projected = {key: projection(body) for key, body in full.items()}
         require(projected == compact)
         # Use the original insertion order when checking raw release order.
-        check(data["cases"], projected, data["observed"])
+        check(data["cases"], projected, data["observed"], owners=owners)
     else:
         full = None
     inventories = {}
@@ -151,11 +165,17 @@ def compare(binary, previous, root):
             legacy_commands += 2 * len(old["stdout_sha256"])
             row.update(legacy_unchanged=True, legacy=old)
         rows.append(row)
-    require(len(rows) == 9 and commands == 27)
-    require(sorted(len(r["result"]["selected"]) for r in rows) == [0, 0] + [1] * 6 + [2])
-    require([r["pending_source_versions"] for r in rows if r["pending_source_versions"]]
-            == [{"coffeelint": "1.16.0"}] * 3)
-    return dict(revision=REVISION, source_sha256=SOURCE_SHA, rows=rows,
+    sizes = [len(r["result"]["selected"]) for r in rows]
+    pending = [r["pending_source_versions"] for r in rows if r["pending_source_versions"]]
+    if owners:
+        require(len(rows) == 5 and commands == 36 and sizes == [2, 4, 3, 6, 0])
+        require([len(r["result"]["remaining_after_prefixes"]) for r in rows] == [1, 3, 2, 5, 0])
+        require(pending == [{"next": "4.2.3", "coffeelint": "1.16.0"}, {"typescript": "3.0.1"}])
+    else:
+        require(len(rows) == 9 and commands == 27)
+        require(sorted(sizes) == [0, 0] + [1] * 6 + [2])
+        require(pending == [{"coffeelint": "1.16.0"}] * 3)
+    return dict(revision=REVISION, source_sha256=OWNER_SHA if owners else SOURCE_SHA, rows=rows,
                 binary_sha256=sha(binary.read_bytes()),
                 legacy_binary_sha256=sha(previous.read_bytes()) if previous else None,
                 compact_commands=commands, full_commands=commands if full else 0,
@@ -169,10 +189,12 @@ def main():
     cli.add_argument("--binary", type=Path, required=True)
     cli.add_argument("--legacy-binary", type=Path)
     cli.add_argument("--reference-root", type=Path)
+    cli.add_argument("--owners", action="store_true", help="compare three to six direct pins")
     args = cli.parse_args()
     previous = args.legacy_binary.resolve(strict=True) if args.legacy_binary else None
     root = args.reference_root.resolve(strict=True) if args.reference_root else None
-    print(json.dumps(compare(args.binary.resolve(strict=True), previous, root), indent=2))
+    result = compare(args.binary.resolve(strict=True), previous, root, owners=args.owners)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

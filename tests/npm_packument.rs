@@ -67,6 +67,22 @@ fn check(q: &Value, row: &Value, remaining: &[Value]) {
     assert_eq!(edit, json!({(PATH):row["after"]}));
 }
 
+fn check_cycle(data: &Value, case: &Value, row: &Value) -> usize {
+    assert_eq!(case["label"], row["label"]);
+    let mut q = request(data, case);
+    let edits = row["edits"].as_array().unwrap();
+    check(&q, row, edits);
+    // Every proper edit prefix should have precisely the unconsumed
+    // owners left and still converge to the original final bytes.
+    for (i, pair) in edits.windows(2).enumerate() {
+        q["files"][PATH] = pair[0]["after"].clone();
+        check(&q, row, &edits[i + 1..]);
+    }
+    q["files"][PATH] = row["after"].clone();
+    check(&q, row, &[]);
+    edits.len()
+}
+
 #[test]
 fn exact_packuments_match_pinned_latest_deprecation_and_millisecond_age() {
     assert_eq!(
@@ -80,17 +96,7 @@ fn exact_packuments_match_pinned_latest_deprecation_and_millisecond_age() {
     assert_eq!(data["observed"]["requests"], 44);
     let mut distribution = [0; 3];
     for (case, row) in cases.iter().zip(rows) {
-        assert_eq!(case["label"], row["label"]);
-        let mut q = request(&data, case);
-        let edits = row["edits"].as_array().unwrap();
-        distribution[edits.len()] += 1;
-        check(&q, row, edits);
-        if edits.len() == 2 {
-            q["files"][PATH] = edits[0]["after"].clone();
-            check(&q, row, &edits[1..]);
-        }
-        q["files"][PATH] = row["after"].clone();
-        check(&q, row, &[]);
+        distribution[check_cycle(&data, case, row)] += 1;
     }
     assert_eq!(distribution, [2, 6, 1]);
 }
@@ -137,4 +143,96 @@ fn a_normal_package_rule_can_keep_a_ready_sibling_unchanged() {
     let fresh = success(&["plan"], &q);
     assert_eq!(fresh["groups"], json!([]));
     assert_eq!(fresh["warnings"], json!([]));
+}
+
+fn wider_data() -> Value {
+    const WIDER: &[u8] = include_bytes!("../fixtures/npm-packument-owners.reference.json");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(WIDER)),
+        "e3e74c1426cf334f517db807e12244c41cef84093ec5fb9b12444b9c987c6f96"
+    );
+    let mut data: Value = serde_json::from_slice(WIDER).unwrap();
+    assert_eq!(data["schema"], 2);
+    assert_eq!(
+        data["previous_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    assert_eq!(data["observed"]["requests"], 96);
+    let catalogs = data["observed"]["catalogs"].as_object().unwrap();
+    assert_eq!(catalogs.len(), 6);
+    let mut packages = json!({});
+    let mut count = 0;
+    for (name, observation) in catalogs {
+        let raw = &observation["raw"];
+        let mut versions = json!({});
+        let mut times = json!({});
+        for release in raw["releases"].as_array().unwrap() {
+            let version = release["version"].as_str().unwrap();
+            let notice = &data["deprecation_notices"][name][version];
+            assert_eq!(
+                notice.is_string(),
+                release["deprecated"].as_bool().unwrap_or(false)
+            );
+            assert!(versions.get(version).is_none());
+            let mut item = json!({"name": name, "version": version});
+            if notice.is_string() {
+                item["deprecated"] = notice.clone();
+            }
+            versions[version] = item;
+            times[version] = release["published"].clone();
+            count += 1;
+        }
+        packages[name] = json!({
+            "name":name, "dist-tags":raw["tags"], "versions":versions, "time":times
+        });
+    }
+    assert_eq!(count, 2109);
+    data["packuments"] = packages;
+    data
+}
+
+#[test]
+fn wider_packuments_match_all_source_buffers_and_fresh_scans() {
+    let data = wider_data();
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (5, 5));
+    let mut widths = Vec::new();
+    let mut edits = Vec::new();
+    for (case, row) in cases.iter().zip(rows) {
+        widths.push(row["first"].as_array().unwrap().len());
+        edits.push(check_cycle(&data, case, row));
+    }
+    assert_eq!(widths, [3, 4, 5, 6, 6]);
+    assert_eq!(edits, [2, 4, 3, 6, 0]);
+}
+
+#[test]
+fn ordinary_rules_can_leave_all_three_dev_dependencies_untouched() {
+    // Native policy composition on the same six archives. These three
+    // disabled updates are the final three source edits, not a new oracle.
+    let data = wider_data();
+    let mut q = scenario(&data, "six-age");
+    let row = data["observed"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["label"] == "six-age")
+        .unwrap();
+    let mut config: Value = serde_json::from_str(q["config"].as_str().unwrap()).unwrap();
+    config["packageRules"] = json!([{
+        "matchPackageNames":["typescript", "webpack", "coffeelint"], "enabled":false
+    }]);
+    q["config"] = config.to_string().into();
+    let plan = success(&["plan"], &q);
+    assert_eq!(plan["warnings"], json!([]));
+    let [group] = plan["groups"].as_array().unwrap().as_slice() else {
+        panic!("expected one group with only production dependencies: {plan}");
+    };
+    assert_eq!(group["jobs"].as_array().unwrap().len(), 1);
+    assert_eq!(group["jobs"][0]["updates"].as_array().unwrap().len(), 3);
+    let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+    assert_eq!(patch, json!({(PATH):row["edits"][2]["after"]}));
+    q["files"][PATH] = patch[PATH].clone();
+    check(&q, row, &[]);
 }

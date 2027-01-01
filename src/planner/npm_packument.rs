@@ -53,7 +53,9 @@ fn plain_pins<'a>(
             _ => return None,
         }
     }
-    if !matches!(pins.len(), 1 | 2) {
+    // Admission depends on covering every physical pin exactly once,
+    // not on the number of distinct names in this manifest.
+    if pins.is_empty() {
         return None;
     }
     let mut owners = Vec::with_capacity(pins.len());
