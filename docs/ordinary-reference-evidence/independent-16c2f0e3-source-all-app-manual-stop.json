@@ -1,0 +1,12 @@
+{
+  "native": {
+    "snapshots": 24,
+    "manual_ready": 31,
+    "pending_hold": 21,
+    "manual_no_request": 31,
+    "stop_held": 38,
+    "stop_absent": 38,
+    "stale_held": 3
+  },
+  "external_operations": 0
+}
