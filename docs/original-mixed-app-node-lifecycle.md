@@ -1,6 +1,7 @@
 # Fixed original ESLint mixed application/Node ordinary lifecycle
 
-Source-only implementation prepared, actual source helper/native gate pending.
+Source-only implementation prepared; actual fixed ordinary source helper 2/2
+passed (both create/existing ready, rc0). Native gate pending.
 Two fixed original all-minor-patch groups: all_ready contains five ordered
 members (four npm, one nodenv); mixed_age contains three ordered members
 (two npm, one nodenv), with compare-versions and typescript absent after
