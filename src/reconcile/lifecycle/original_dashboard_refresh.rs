@@ -167,7 +167,13 @@ pub(super) fn review(current: &str, previous: &str, observed: &Observation) -> R
     };
     let mut proposed = current.to_owned();
     let mut checked_branches = Vec::new();
+    // The source refresh removes branches already selected in the cached
+    // ordinary body; only newly selected fresh branches are preserved.
+    let already_selected = selected(&cached.body);
     for (name, action) in selected(&fresh.body) {
+        if already_selected.contains_key(name) {
+            continue;
+        }
         let unchecked = format!("{UNCHECKED}{action}-branch={name} -->");
         let checked = format!("{CHECKED}{action}-branch={name} -->");
         let carried = proposed.contains(&unchecked);
