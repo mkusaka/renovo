@@ -122,4 +122,78 @@ python3 -B scripts/asdf_mixed_releases_native.py \
   --binary "$RENOVO" --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native verification is pending.
+## Native verification (2027-01-01 UTC)
+
+[Independent CLI evidence](ordinary-reference-evidence/independent-8409e0a3-asdf-mixed-releases.json)
+SHA-256 `88d2ecd249fb83f647f2a649c2f6b500a2ba67e6b2cab444ec1b3181b220dbe7`.
+
+Across all four manifest variants the ordinary planner selected the twelve ready pins
+observed in the original source. Each single grouped patch produced the
+exact final buffer from the three ordered source edits. Each replan
+retained three dependencies and had no ready group. The source's one
+pending Terragrunt update remains in the record. This checks the set of
+ready updates, not how pending updates are displayed.
+
+The age example above produced the same plan, patch and fresh stdout
+hashes as the corresponding fixed case. The candidate and previous
+release also ran the twelve earlier examples from each of the GitHub
+literal, Node literal and setup runtime suites. All 108 paired stdout
+hashes from those suites matched.
+
+Both CLIs produced identical label-only stdout in 10 pairs (20 commands).
+Stable, mixed and allow each had a plan, patch and replan. The age
+control had only a plan: the original index row for Node 16.0.0 lacks a
+date, and both label-only runs reported
+`node-version:node: missing release timestamp` with no ready group.
+No artificial release date was inserted. Label-only selection is not
+equivalent to supplied metadata: stable chose Node 16.9.0 instead of
+14.17.6, mixed chose Terraform 1.3.5 instead of 1.3.4, and allow agreed.
+
+Across the four supplied snapshots, the paired label controls, the
+previous three suites and the age example, the comparison ran **251
+CLI invocations**. These checks do not measure performance.
+
+* Candidate `8409e0a3df7017b85e44ffa54205baa65afc0632b4c668d191e0f5921f25cb78`
+  (`src` tree `3259de6b6101cb8c42b7745905be7a2bd9f7fece3de90fa93e9f570bf4d80e34`),
+  debug CLI SHA-256 `59ebbd05df3ec46d1c770c1129c56d48b3f4db8a6f2509733447eaed1d70c35d`.
+  Its local `gzip -n` archive SHA-256 was
+  `ba2c8b9b5244432bd344a538752cc0e611ac82c7c3ad5286fb35a22f937496e0`.
+  A separate restoration matched the original binary by direct byte
+  comparison and SHA-256. A second decompression after cleaning the
+  compiler output reproduced the same digest.
+* Previous release CLI SHA-256
+  `76097783e7ba9276b9558dec2c2d940bc79a2c39c34d48058961fa2102f8d0b5`,
+  built from `73a8fc6bfed4f1b7869f51b7038e55d50acd2267fb454fea4c37ca58560308fa`. Its
+  `src`, `Cargo.toml` and `Cargo.lock` matched the immediate parent of the
+  candidate production change.
+
+The first gate began at 2027-01-01T04:19:17Z on production commit
+`350a203f8de3f8b3a90eca022b6f873313b5f5fc97bee59ce9544cf9b0a7159d`.
+All 29 tests passed, but Nextest's build reported an unused shared
+`single` test helper and the subsequent two-job Clippy build received
+SIGKILL for both the library and its test target under memory pressure.
+That was not a Clippy pass. The next commit changed only the test:
+it uses the helper to verify the sole pending Terragrunt update
+immediately before and at the age-buffer boundary, then patches it
+and verifies that no group remains. Both 251-command runs produced
+byte-identical evidence; the count above is per run.
+
+The retry ran 2027-01-01T04:27:12Z–2027-01-01T04:29:36Z using stable Rust 1.101.0, mold 3.1.0,
+two build jobs for Nextest and one for Clippy, no incremental compilation
+and no debug symbols. Format and strict Clippy checks passed. Nextest 0.9.155 passed 30/30 checks
+in six binaries, none skipped. In particular, the mixed-file tests
+verified every intermediate source edit, per-package age boundaries,
+disablement of one package, and holds for ambiguous or incomplete inputs.
+
+```sh
+cargo fmt --all -- --check
+cargo nextest run --locked --offline --all-features \
+  --test asdf_mixed_releases --test actions_runtime_pages \
+  --test github_release_literals --test node_literal_index \
+  --test planner_manager_age --test provider_matrix \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+No live release catalog, tool installation, wider asdf syntax or branch
+lifecycle is inferred from this result.
