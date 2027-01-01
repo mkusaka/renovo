@@ -17,6 +17,9 @@ pub(super) enum Response {
     ActionTags {
         response: ActionResponse,
     },
+    NodeIndex {
+        response: NodeIndex,
+    },
     DockerTags {
         response: DockerResponse,
     },
@@ -147,6 +150,9 @@ impl ResponseRow {
             }
             | Response::DockerTags {
                 response: DockerResponse::Observed { observed_at, .. },
+            }
+            | Response::NodeIndex {
+                response: NodeIndex { observed_at, .. },
             } => Some(*observed_at),
             _ => None,
         }
@@ -177,5 +183,78 @@ impl ResponseRow {
             status,
             actual_registry_verified: false,
         })
+    }
+}
+
+/// Only the ordinary distribution endpoint is represented. The response
+/// is always supplied data; no registry identity is inferred from it.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NodeIndex {
+    observed_at: u64,
+    registry_url: String,
+    body: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct NodeProjection {
+    body_sha256: String,
+    normalized_response_sha256: String,
+    releases: usize,
+    dated_releases: usize,
+    stable_releases: usize,
+}
+
+impl ResponseRow {
+    /// Validation, freshness and the observation digest use the actual
+    /// input. The projected response is consumed by both npm engines and
+    /// nodenv; it is not a separately supplied or approved observation.
+    pub(super) fn project_node_index(
+        &self,
+        now: u64,
+    ) -> Result<Option<(Self, NodeProjection)>, String> {
+        let Response::NodeIndex { response } = &self.response else {
+            return Ok(None);
+        };
+        if self.key.datasource != "node-version"
+            || self.key.package_name != "node"
+            || self.source.url() != Some("https://github.com/nodejs/node")
+            || response.registry_url != "https://nodejs.org/dist"
+        {
+            return Err(INVALID.into());
+        }
+        let data = crate::registry::node_index::decode(&response.body, now, MAX_RELEASES)?;
+        let releases = data.len();
+        let dated_releases = data.iter().filter(|r| r.published.is_some()).count();
+        let stable_releases = data.iter().filter(|r| r.stable).count();
+        let mut raw_releases = Vec::with_capacity(releases);
+        for record in data {
+            release_metadata::node_rank(&record.version).ok_or(INVALID)?;
+            raw_releases.push(release_metadata::Release {
+                version: record.version,
+                published: record.published,
+                deprecated: None,
+                source_stable: Some(record.stable),
+            });
+        }
+        let projected = Self {
+            key: self.key.clone(),
+            source: self.source.clone(),
+            response: Response::Releases {
+                response: release_metadata::Response::Observed {
+                    observed_at: response.observed_at,
+                    latest: release_metadata::Latest::ObservedAbsent,
+                    raw_releases,
+                },
+            },
+        };
+        let report = NodeProjection {
+            body_sha256: super::super::digest(&response.body),
+            normalized_response_sha256: fingerprint(&projected)?,
+            releases,
+            dated_releases,
+            stable_releases,
+        };
+        Ok(Some((projected, report)))
     }
 }

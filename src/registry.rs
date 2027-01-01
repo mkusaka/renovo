@@ -13,6 +13,7 @@ mod identity;
 pub mod julia_review;
 pub mod maven_review;
 mod metadata;
+pub(crate) mod node_index;
 mod orb;
 mod packages;
 pub mod pvp_review;

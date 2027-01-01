@@ -215,6 +215,7 @@ struct Normalized {
     max_response_age_seconds: u64,
     responses: BTreeMap<ResponseKey, ResponseRow>,
     reviews: BTreeMap<ResponseKey, ResponseReview>,
+    node_index_projection: Option<response::NodeProjection>,
     observation_sha256: String,
     trusted_sha256: String,
     complete_responses: bool,
@@ -266,11 +267,20 @@ impl Request {
         self.observed.responses.sort_by(|a, b| a.key.cmp(&b.key));
         let mut seen = BTreeSet::new();
         let mut total = 0;
+        let mut projected_index = None;
         for row in &self.observed.responses {
             if !expected.contains(&row.key) || !seen.insert(row.key.clone()) {
                 return Err("invalid complete-tree candidate response identity".into());
             }
-            total += row
+            // One shared Node response can feed both npm and nodenv.
+            // Verify the same shape and aggregate limits as a supplied
+            // normalized response, while retaining the raw input below.
+            let checked = if let Some(pair) = row.project_node_index(self.observed.now)? {
+                &projected_index.insert(pair).0
+            } else {
+                row
+            };
+            total += checked
                 .check()
                 .map_err(|_| "invalid complete-tree candidate response shape")?;
             if total > MAX_RELEASES {
@@ -279,7 +289,7 @@ impl Request {
         }
         let observation_sha256 = fingerprint(&self.observed)?;
         let trusted_sha256 = fingerprint(&self.trusted)?;
-        let responses = self
+        let mut responses = self
             .observed
             .responses
             .into_iter()
@@ -306,6 +316,12 @@ impl Request {
             complete &= review.status == EvidenceStatus::ReviewedFinite;
             reviews.insert(key, review);
         }
+        // Only the candidate consumers see the derived releases. Both
+        // hashes above bind the original supplied index string.
+        let node_index_projection = projected_index.map(|(row, projection)| {
+            responses.insert(row.key.clone(), row);
+            projection
+        });
         Ok((
             Normalized {
                 extraction,
@@ -317,6 +333,7 @@ impl Request {
                 max_response_age_seconds: self.trusted.max_response_age_seconds,
                 responses,
                 reviews,
+                node_index_projection,
                 observation_sha256,
                 trusted_sha256,
                 complete_responses: complete,
@@ -338,6 +355,8 @@ pub struct Report {
     pub(super) trusted_sha256: String,
     pub(super) extraction: complete_tree_source::Report,
     responses: Vec<ResponseReview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    node_index_projection: Option<response::NodeProjection>,
     pub(super) occurrence_reviews: Vec<OccurrenceReview>,
     pub(super) flattened: Vec<Proposal>,
     pub(super) branches: Vec<membership::Branch>,
@@ -477,6 +496,7 @@ impl Normalized {
             trusted_sha256: self.trusted_sha256,
             extraction: self.extraction,
             responses: self.reviews.into_values().collect(),
+            node_index_projection: self.node_index_projection,
             occurrence_reviews: reviews,
             flattened,
             branches,

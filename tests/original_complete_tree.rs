@@ -622,6 +622,100 @@ fn frozen_original_pi_node24_one_file_local_lifecycle() {
     assert_eq!(root_state(repo), initial);
 }
 
+// Exact response mappings from the pinned datasource feed both consumers.
+// This cargo fixture keeps only input fields read by the source schema.
+// The independent comparator additionally exercises the unmodified index.
+fn check_node_index(historical: bool) {
+    const RAW: &str = include_str!("support/original_node_index_cases.json");
+    assert_eq!(
+        sha(RAW.as_bytes()),
+        "b22264ebf0c1525c1622547efedddccf5ccdbcd73f5d619941c0098807122948"
+    );
+    let fixture: Value = serde_json::from_str(RAW).unwrap();
+    let (request, verified) = pi_node24_request();
+    let mut checked = 0;
+    for case in array(&fixture["cases"]) {
+        if (case["name"] == "upstream_six") != historical {
+            continue;
+        }
+        let key = &verified["node"]["key"];
+        let mut q = request["candidate_request"].clone();
+        let responses = q["observed"]["responses"].as_array_mut().unwrap();
+        let node = responses.iter_mut().find(|r| r["key"] == *key).unwrap();
+        node["response"] = case["response"].clone();
+        let request = serde_json::from_value(q).unwrap();
+        let result =
+            serde_json::to_value(complete_tree_artifact::inspect(request).unwrap()).unwrap();
+        let actual = &result["candidates"];
+        check_extraction(
+            &actual["extraction"],
+            &frozen()["projects"][PI]["expected_extraction"],
+        );
+        assert_eq!(actual["node_index_projection"], case["projection"]);
+        let incoming = array(&actual["responses"])
+            .iter()
+            .find(|r| r["key"] == *key)
+            .unwrap();
+        assert_eq!(incoming["response_sha256"], case["input_row_sha256"]);
+        assert_eq!(incoming["actual_registry_verified"], false);
+        assert_ne!(
+            actual["observation_sha256"],
+            verified["receipt"]["source_observation_sha256"]
+        );
+        assert_eq!(
+            actual["trusted_sha256"],
+            verified["receipt"]["source_trusted_sha256"]
+        );
+        assert_eq!(result["artifact_complete"], false);
+        assert_eq!(result["executable"], false);
+        if historical {
+            // Only v14/16 in this real old fixture: no v24 current row.
+            let node = array(&actual["occurrence_reviews"])
+                .iter()
+                .find(|r| r["manager"] == "nodenv")
+                .unwrap();
+            assert_eq!(node["hold_reason"], "held_nodenv_current_not_observed");
+            assert_eq!(
+                actual["finite_complete_tree_source_candidate_complete"],
+                false
+            );
+            assert_eq!(
+                result["finite_complete_tree_literal_review_complete"],
+                false
+            );
+            assert!(array(&result["source_literal_artifact_witness"]).is_empty());
+        } else {
+            let expected = &case["expected"];
+            check_candidates(actual, expected);
+            assert_eq!(result["finite_complete_tree_literal_review_complete"], true);
+            assert_eq!(
+                result["all_source_literal_sequences_complete"],
+                expected["all_literal_sequences_complete"]
+            );
+            want_hash(
+                &rows(
+                    &result["source_literal_artifact_witness"],
+                    &expected["literal_keys"],
+                ),
+                &expected["literals_sha256"],
+                "complete source Node index literal sequences",
+            );
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, if historical { 1 } else { 3 });
+}
+
+#[test]
+fn frozen_original_pi_node_index_historical_mapping() {
+    check_node_index(true);
+}
+
+#[test]
+fn frozen_original_pi_node_index_lts_and_release_age() {
+    check_node_index(false);
+}
+
 fn check_typed_local(project_name: &str) {
     let source = &frozen()["projects"][project_name];
     let receipt = &source["expected_pin_receipt"];
