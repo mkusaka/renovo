@@ -264,7 +264,10 @@ mod tests {
         let files = source();
         let old = reviewed(&files).unwrap();
         let rows = original(&old.project, old.lock).unwrap();
-        assert_eq!(render(&old.project.framework, &rows).unwrap(), old.lock);
+        assert_eq!(
+            render(&old.project.framework, &rows).unwrap(),
+            old.lock.as_str()
+        );
         let model = model();
         let mut used = BTreeSet::new();
         let target = target_rows(&model, &catalog(), &mut used).unwrap();

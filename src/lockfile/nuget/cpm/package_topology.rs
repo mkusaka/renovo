@@ -1,5 +1,4 @@
 //! Exact finite attested package topology transition. No registry resolver.
-use super::super::graph::finite::PackageKey;
 use super::super::graph::{
     constraint_matches,
     finite::{Catalog, target_rows},
