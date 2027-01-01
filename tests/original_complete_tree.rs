@@ -3511,3 +3511,112 @@ fn frozen_original_pi_remaining_ordinary_receipts() {
     }
     assert_eq!(count, (5, 25));
 }
+
+#[test]
+fn frozen_original_combined_ordinary_lifecycle_rosters() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let mut totals = (0, 0, 0, 0);
+    for c in array(&cases) {
+        let project = text(&c["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == c["scenario"])
+            .unwrap();
+        let desired: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!([]));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        req["source_group_merge_intents"] = json!(true);
+        let ledger = array(&c["ledgers"])
+            .iter()
+            .find(|l| l["name"] == "none")
+            .unwrap();
+        let branches: Vec<_> = array(&c["source_roster_order"])
+            .iter()
+            .map(|n| json!({"source_branch":n,"exists":false}))
+            .collect();
+        req["source_branch_capacity"] = json!({"base":scope["local_base"],"source_observation_sha256":point["observation_sha256"],
+            "complete":true,"ordinary_dashboard_request_absent":true,"branches":branches});
+        let got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let s = &got["source_internal_checks_summary"];
+        assert_eq!(s["source_roster_order"], c["source_roster_order"]);
+        assert_eq!(s["source_pending_count"], c["source_pending_count"]);
+        assert_eq!(s["represented_app_groups"], c["app_groups"]);
+        assert_eq!(s["represented_app_members"], c["app_members"]);
+        assert_eq!(s["unrepresented_source_branches"], c["unsupported"]);
+        assert_eq!(
+            got["source_branch_capacity_summary"]["observed_existing_branches"],
+            0
+        );
+        assert_eq!(
+            got["source_branch_capacity_summary"]["reserved_new_branch_intents"],
+            ledger["reserved"]
+        );
+        assert_eq!(array(&got["decisions"]).len(), desired.len());
+        for e in array(&ledger["results"]) {
+            let r = array(&c["roster"])
+                .iter()
+                .find(|r| r["name"] == e["name"])
+                .unwrap();
+            let item = array(&got["decisions"])
+                .iter()
+                .find(|i| i["group"] == e["name"])
+                .unwrap();
+            assert_eq!(item["action"], e["action"]);
+            assert_eq!(
+                item["source_internal_checks"]["source_pending"],
+                r["pending"]
+            );
+            assert_eq!(
+                item["merge_intent"]["status"],
+                if r["automerge"] == true {
+                    "disabled_by_trusted_policy"
+                } else {
+                    "member_opt_out"
+                }
+            );
+            let b = &item["source_branch_capacity"];
+            assert_eq!(b["status"], e["status"]);
+            assert_eq!(b["source_branch_exists"], e["exists"]);
+            assert_eq!(b["source_branch_limit"], r["branch_limit"]);
+            assert_eq!(b["reserved_before"], e["reserved_before"]);
+            assert_eq!(b["new_branch_reserved"], e["new_branch_reserved"]);
+        }
+        assert_eq!(got["dashboard_update"], Value::Null);
+        totals.0 += desired.len();
+        totals.1 += desired
+            .iter()
+            .map(|g| array(&g["updates"]).len())
+            .sum::<usize>();
+        totals.2 += array(&c["unsupported"]).len();
+        totals.3 += array(&c["unsupported"])
+            .iter()
+            .map(|u| u["member_count"].as_u64().unwrap())
+            .sum::<u64>();
+    }
+    assert_eq!(totals, (69, 155, 10, 13));
+}

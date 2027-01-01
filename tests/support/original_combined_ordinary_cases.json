@@ -1,0 +1,4684 @@
+[
+  {
+    "project": "eslint-plugin-with-tsc-error",
+    "scenario": "common_currents",
+    "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+    "source_roster_order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_pending_count": 0,
+    "app_groups": 1,
+    "app_members": 2,
+    "known_order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped"
+    ],
+    "roster": [
+      {
+        "name": "renovate/pin-dependencies",
+        "lane": "mixed_pin",
+        "group": {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/eslint-plugin"
+              },
+              "next": "4.25.0"
+            },
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/parser"
+              },
+              "next": "4.25.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@v1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/build.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@4872ff9c7d0242e5bcaff23042860de7b90a9c5f # v1"
+            },
+            {
+              "dep": {
+                "current": "^7.27.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint"
+              },
+              "next": "7.27.0"
+            },
+            {
+              "dep": {
+                "current": "^8.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-config-prettier"
+              },
+              "next": "8.3.0"
+            },
+            {
+              "dep": {
+                "current": "^3.4.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-plugin-prettier"
+              },
+              "next": "3.4.0"
+            },
+            {
+              "dep": {
+                "current": "^6.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "husky"
+              },
+              "next": "6.0.0"
+            },
+            {
+              "dep": {
+                "current": "^11.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "lint-staged"
+              },
+              "next": "11.0.0"
+            },
+            {
+              "dep": {
+                "current": "^2.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "prettier"
+              },
+              "next": "2.3.0"
+            },
+            {
+              "dep": {
+                "current": "^4.2.4",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "4.2.4"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/definitelytyped",
+        "lane": "app",
+        "group": {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      }
+    ],
+    "unsupported": [
+      {
+        "member_count": 1,
+        "reason": "maintenance_worker",
+        "source_branch": "renovate/lock-file-maintenance",
+        "source_pending": false
+      }
+    ],
+    "ledgers": [
+      {
+        "name": "none",
+        "existing": [],
+        "reserved": 2,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/definitelytyped",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": true
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "existing": [
+          "renovate/pin-dependencies",
+          "renovate/definitelytyped",
+          "renovate/lock-file-maintenance"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/definitelytyped",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "eslint-plugin-with-tsc-error",
+    "scenario": "all_ready",
+    "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+    "source_roster_order": [
+      "renovate/actions-checkout-2.x",
+      "renovate/pin-dependencies",
+      "renovate/all-minor-patch",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/compare-versions-4.x",
+      "renovate/tslib-3.x",
+      "renovate/definitelytyped",
+      "renovate/major-definitelytyped",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/typescript-5.x",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_pending_count": 0,
+    "app_groups": 12,
+    "app_members": 16,
+    "known_order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/all-minor-patch",
+      "renovate/actions-checkout-2.x",
+      "renovate/major-definitelytyped",
+      "renovate/compare-versions-4.x",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/tslib-3.x",
+      "renovate/typescript-5.x",
+      "renovate/major-typescript-eslint-monorepo"
+    ],
+    "roster": [
+      {
+        "name": "renovate/actions-checkout-2.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/actions-checkout-2.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/checkout@v1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/build.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@96ce5e033f4b5a58b57060bb09cc92635d19676d # v2.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/pin-dependencies",
+        "lane": "mixed_pin",
+        "group": {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/eslint-plugin"
+              },
+              "next": "4.25.0"
+            },
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/parser"
+              },
+              "next": "4.25.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@v1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/build.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@a6bb0b241b3370a41ccf3af6b2c7234b147f7fa1 # v1"
+            },
+            {
+              "dep": {
+                "current": "^7.27.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint"
+              },
+              "next": "7.27.0"
+            },
+            {
+              "dep": {
+                "current": "^8.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-config-prettier"
+              },
+              "next": "8.3.0"
+            },
+            {
+              "dep": {
+                "current": "^3.4.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-plugin-prettier"
+              },
+              "next": "3.4.0"
+            },
+            {
+              "dep": {
+                "current": "^6.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "husky"
+              },
+              "next": "6.0.0"
+            },
+            {
+              "dep": {
+                "current": "^11.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "lint-staged"
+              },
+              "next": "11.0.0"
+            },
+            {
+              "dep": {
+                "current": "^2.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "prettier"
+              },
+              "next": "2.3.0"
+            },
+            {
+              "dep": {
+                "current": "^4.2.4",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "4.2.4"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/all-minor-patch",
+        "lane": "mixed_app_node",
+        "group": {
+          "name": "renovate/all-minor-patch",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/experimental-utils"
+              },
+              "next": "^4.26.0"
+            },
+            {
+              "dep": {
+                "current": "^3.6.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "compare-versions"
+              },
+              "next": "^3.7.0"
+            },
+            {
+              "dep": {
+                "current": "14.15.0",
+                "datasource": "node-version",
+                "file": ".node-version",
+                "manager": "nodenv",
+                "name": "node"
+              },
+              "next": "14.16.0"
+            },
+            {
+              "dep": {
+                "current": "^2.2.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "tslib"
+              },
+              "next": "^2.3.0"
+            },
+            {
+              "dep": {
+                "current": "^4.2.4",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^4.3.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/major-typescript-eslint-monorepo",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-typescript-eslint-monorepo",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/eslint-plugin"
+              },
+              "next": "^5.0.0"
+            },
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/experimental-utils"
+              },
+              "next": "^5.0.0"
+            },
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/parser"
+              },
+              "next": "^5.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/compare-versions-4.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/compare-versions-4.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^3.6.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "compare-versions"
+              },
+              "next": "^4.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/tslib-3.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/tslib-3.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^2.2.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "tslib"
+              },
+              "next": "^3.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/definitelytyped",
+        "lane": "app",
+        "group": {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/major-definitelytyped",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "^8.0.0"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "^1.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/major-eslint-monorepo",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-eslint-monorepo",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.27.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint"
+              },
+              "next": "^8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/eslint-config-prettier-9.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/eslint-config-prettier-9.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^8.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-config-prettier"
+              },
+              "next": "^9.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/eslint-plugin-prettier-4.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/eslint-plugin-prettier-4.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^3.4.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-plugin-prettier"
+              },
+              "next": "^4.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/husky-7.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/husky-7.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^6.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "husky"
+              },
+              "next": "^7.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/lint-staged-12.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/lint-staged-12.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^11.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "lint-staged"
+              },
+              "next": "^12.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/prettier-3.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/prettier-3.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^2.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "prettier"
+              },
+              "next": "^3.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/typescript-5.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/typescript-5.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.2.4",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^5.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      }
+    ],
+    "unsupported": [
+      {
+        "member_count": 1,
+        "reason": "maintenance_worker",
+        "source_branch": "renovate/lock-file-maintenance",
+        "source_pending": false
+      }
+    ],
+    "ledgers": [
+      {
+        "name": "none",
+        "existing": [],
+        "reserved": 15,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/definitelytyped",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/all-minor-patch",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/actions-checkout-2.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 3,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/major-definitelytyped",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 4,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/compare-versions-4.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 5,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/major-eslint-monorepo",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 6,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/eslint-config-prettier-9.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 7,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/eslint-plugin-prettier-4.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 8,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/husky-7.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 9,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/lint-staged-12.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 10,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/prettier-3.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 11,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/tslib-3.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 12,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/typescript-5.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 13,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/major-typescript-eslint-monorepo",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 14,
+            "new_branch_reserved": true
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "existing": [
+          "renovate/actions-checkout-2.x",
+          "renovate/pin-dependencies",
+          "renovate/all-minor-patch",
+          "renovate/major-typescript-eslint-monorepo",
+          "renovate/compare-versions-4.x",
+          "renovate/tslib-3.x",
+          "renovate/definitelytyped",
+          "renovate/major-definitelytyped",
+          "renovate/major-eslint-monorepo",
+          "renovate/eslint-config-prettier-9.x",
+          "renovate/eslint-plugin-prettier-4.x",
+          "renovate/husky-7.x",
+          "renovate/lint-staged-12.x",
+          "renovate/prettier-3.x",
+          "renovate/typescript-5.x",
+          "renovate/lock-file-maintenance"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/definitelytyped",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/all-minor-patch",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-2.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-definitelytyped",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/compare-versions-4.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-eslint-monorepo",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/eslint-config-prettier-9.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/eslint-plugin-prettier-4.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/husky-7.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/lint-staged-12.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/prettier-3.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/tslib-3.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-5.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-typescript-eslint-monorepo",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "eslint-plugin-with-tsc-error",
+    "scenario": "mixed_age",
+    "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+    "source_roster_order": [
+      "renovate/actions-checkout-2.x",
+      "renovate/pin-dependencies",
+      "renovate/all-minor-patch",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/compare-versions-4.x",
+      "renovate/tslib-3.x",
+      "renovate/definitelytyped",
+      "renovate/major-definitelytyped",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/typescript-5.x",
+      "renovate/lock-file-maintenance"
+    ],
+    "source_pending_count": 5,
+    "app_groups": 12,
+    "app_members": 13,
+    "known_order": [
+      "renovate/pin-dependencies",
+      "renovate/definitelytyped",
+      "renovate/all-minor-patch",
+      "renovate/actions-checkout-2.x",
+      "renovate/major-definitelytyped",
+      "renovate/major-typescript-eslint-monorepo",
+      "renovate/compare-versions-4.x",
+      "renovate/major-eslint-monorepo",
+      "renovate/eslint-config-prettier-9.x",
+      "renovate/eslint-plugin-prettier-4.x",
+      "renovate/husky-7.x",
+      "renovate/lint-staged-12.x",
+      "renovate/prettier-3.x",
+      "renovate/tslib-3.x",
+      "renovate/typescript-5.x"
+    ],
+    "roster": [
+      {
+        "name": "renovate/actions-checkout-2.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/actions-checkout-2.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/checkout@v1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/build.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@fb271550fada563918be44adb5d133559a98d31b # v2.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/pin-dependencies",
+        "lane": "mixed_pin",
+        "group": {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/eslint-plugin"
+              },
+              "next": "4.25.0"
+            },
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/parser"
+              },
+              "next": "4.25.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@v1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/build.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@e2171c08b1625dddcc23d4f9f240f79b6a263360 # v1"
+            },
+            {
+              "dep": {
+                "current": "^7.27.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint"
+              },
+              "next": "7.27.0"
+            },
+            {
+              "dep": {
+                "current": "^8.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-config-prettier"
+              },
+              "next": "8.3.0"
+            },
+            {
+              "dep": {
+                "current": "^3.4.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-plugin-prettier"
+              },
+              "next": "3.4.0"
+            },
+            {
+              "dep": {
+                "current": "^6.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "husky"
+              },
+              "next": "6.0.0"
+            },
+            {
+              "dep": {
+                "current": "^11.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "lint-staged"
+              },
+              "next": "11.0.0"
+            },
+            {
+              "dep": {
+                "current": "^2.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "prettier"
+              },
+              "next": "2.3.0"
+            },
+            {
+              "dep": {
+                "current": "^4.2.4",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "4.2.4"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/all-minor-patch",
+        "lane": "mixed_app_node",
+        "group": {
+          "name": "renovate/all-minor-patch",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/experimental-utils"
+              },
+              "next": "^4.26.0"
+            },
+            {
+              "dep": {
+                "current": "14.15.0",
+                "datasource": "node-version",
+                "file": ".node-version",
+                "manager": "nodenv",
+                "name": "node"
+              },
+              "next": "14.16.0"
+            },
+            {
+              "dep": {
+                "current": "^2.2.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "tslib"
+              },
+              "next": "^2.2.1"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/major-typescript-eslint-monorepo",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-typescript-eslint-monorepo",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.25.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@typescript-eslint/eslint-plugin"
+              },
+              "next": "^5.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/compare-versions-4.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/compare-versions-4.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^3.6.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "compare-versions"
+              },
+              "next": "^4.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/tslib-3.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/tslib-3.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^2.2.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "tslib"
+              },
+              "next": "^3.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/definitelytyped",
+        "lane": "app",
+        "group": {
+          "name": "renovate/definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "7.2.11"
+            },
+            {
+              "dep": {
+                "current": "^0.0.47",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/estree"
+              },
+              "next": "0.0.47"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/major-definitelytyped",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-definitelytyped",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.2.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/eslint"
+              },
+              "next": "^8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/major-eslint-monorepo",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-eslint-monorepo",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.27.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint"
+              },
+              "next": "^8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/eslint-config-prettier-9.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/eslint-config-prettier-9.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^8.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-config-prettier"
+              },
+              "next": "^9.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/eslint-plugin-prettier-4.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/eslint-plugin-prettier-4.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^3.4.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "eslint-plugin-prettier"
+              },
+              "next": "^4.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/husky-7.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/husky-7.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^6.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "husky"
+              },
+              "next": "^7.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/lint-staged-12.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/lint-staged-12.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^11.0.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "lint-staged"
+              },
+              "next": "^12.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/prettier-3.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/prettier-3.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^2.3.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "prettier"
+              },
+              "next": "^3.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      },
+      {
+        "name": "renovate/typescript-5.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/typescript-5.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^4.2.4",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^5.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": false,
+        "platform": true,
+        "branch_limit": 0
+      }
+    ],
+    "unsupported": [
+      {
+        "member_count": 1,
+        "reason": "maintenance_worker",
+        "source_branch": "renovate/lock-file-maintenance",
+        "source_pending": false
+      }
+    ],
+    "ledgers": [
+      {
+        "name": "none",
+        "existing": [],
+        "reserved": 10,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/definitelytyped",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/all-minor-patch",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/actions-checkout-2.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 3,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-definitelytyped",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 3,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/major-typescript-eslint-monorepo",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 4,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/compare-versions-4.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 5,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/major-eslint-monorepo",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 6,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/eslint-config-prettier-9.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 7,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/eslint-plugin-prettier-4.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 7,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/husky-7.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 8,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/lint-staged-12.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 8,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/prettier-3.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 9,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/tslib-3.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 9,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-5.x",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 9,
+            "new_branch_reserved": true
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "existing": [
+          "renovate/actions-checkout-2.x",
+          "renovate/pin-dependencies",
+          "renovate/all-minor-patch",
+          "renovate/major-typescript-eslint-monorepo",
+          "renovate/compare-versions-4.x",
+          "renovate/tslib-3.x",
+          "renovate/definitelytyped",
+          "renovate/major-definitelytyped",
+          "renovate/major-eslint-monorepo",
+          "renovate/eslint-config-prettier-9.x",
+          "renovate/eslint-plugin-prettier-4.x",
+          "renovate/husky-7.x",
+          "renovate/lint-staged-12.x",
+          "renovate/prettier-3.x",
+          "renovate/typescript-5.x",
+          "renovate/lock-file-maintenance"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/definitelytyped",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/all-minor-patch",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-2.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-definitelytyped",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-typescript-eslint-monorepo",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/compare-versions-4.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-eslint-monorepo",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/eslint-config-prettier-9.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/eslint-plugin-prettier-4.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/husky-7.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/lint-staged-12.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/prettier-3.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/tslib-3.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-5.x",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "pi-speed-mode",
+    "scenario": "common_currents",
+    "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+    "source_roster_order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/pin-dependencies",
+      "renovate/lock-file-maintenance",
+      "renovate/jdx-jactionlint-replacement"
+    ],
+    "source_pending_count": 0,
+    "app_groups": 1,
+    "app_members": 3,
+    "known_order": [
+      "renovate/pin-dependencies"
+    ],
+    "roster": [
+      {
+        "name": "renovate/pin-dependencies",
+        "lane": "app",
+        "group": {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      }
+    ],
+    "unsupported": [
+      {
+        "member_count": 1,
+        "reason": "non_npm_worker",
+        "source_branch": "renovate/github-actions-non-major-updates",
+        "source_pending": false
+      },
+      {
+        "member_count": 2,
+        "reason": "maintenance_worker",
+        "source_branch": "renovate/lock-file-maintenance",
+        "source_pending": false
+      },
+      {
+        "member_count": 1,
+        "reason": "replacement_worker",
+        "source_branch": "renovate/jdx-jactionlint-replacement",
+        "source_pending": false
+      }
+    ],
+    "ledgers": [
+      {
+        "name": "none",
+        "existing": [],
+        "reserved": 1,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/pin-dependencies",
+          "renovate/lock-file-maintenance",
+          "renovate/jdx-jactionlint-replacement"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "pi-speed-mode",
+    "scenario": "all_ready",
+    "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+    "source_roster_order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/actions-checkout-8.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/zizmorcore-zizmor-action-1.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/node-24.x",
+      "renovate/node-26.x",
+      "renovate/pin-dependencies",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/pnpm-12.x",
+      "renovate/pnpm-13.x",
+      "renovate/lock-file-maintenance",
+      "renovate/workflow-tool-versions",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/jdx-jactionlint-replacement"
+    ],
+    "source_pending_count": 0,
+    "app_groups": 6,
+    "app_members": 12,
+    "known_order": [
+      "renovate/pin-dependencies",
+      "renovate/workflow-tool-versions",
+      "renovate/github-actions-non-major-updates",
+      "renovate/node-24.x",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/pnpm-12.x",
+      "renovate/actions-checkout-8.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/node-26.x",
+      "renovate/pnpm-13.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/zizmorcore-zizmor-action-1.x"
+    ],
+    "roster": [
+      {
+        "name": "renovate/github-actions-non-major-updates",
+        "lane": "remaining_ordinary",
+        "group": {
+          "name": "renovate/github-actions-non-major-updates",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@53166c0aa505ea78a6357e2363baf97491c61ca4 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@53166c0aa505ea78a6357e2363baf97491c61ca4 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@53166c0aa505ea78a6357e2363baf97491c61ca4 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@53166c0aa505ea78a6357e2363baf97491c61ca4 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@53166c0aa505ea78a6357e2363baf97491c61ca4 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@53166c0aa505ea78a6357e2363baf97491c61ca4 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@7d8a020cb8fc67433cc275ece7dd0d83964b817c # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@7d8a020cb8fc67433cc275ece7dd0d83964b817c # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "v1.30.0",
+                "datasource": "docker",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "ghcr.io/zizmorcore/zizmor"
+              },
+              "next": "v1.31.0@sha256:0a521b6c727ad0dfebca136075e9591a0802380199fe0064a0b7750ecea88751"
+            },
+            {
+              "dep": {
+                "current": "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "pnpm/action-setup"
+              },
+              "next": "pnpm/action-setup@b384edc71fdfd084a8b5c65cadc79ee560417635 # v6.1.0"
+            },
+            {
+              "dep": {
+                "current": "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "pnpm/action-setup"
+              },
+              "next": "pnpm/action-setup@b384edc71fdfd084a8b5c65cadc79ee560417635 # v6.1.0"
+            },
+            {
+              "dep": {
+                "current": "zizmorcore/zizmor-action@70fb788f84895a7701f5643d103d587e460b5c99 # v0.6.3",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "zizmorcore/zizmor-action"
+              },
+              "next": "zizmorcore/zizmor-action@aaf5fd164ca76538cd995ef7c2669bdc80a26f8c # v0.7.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/actions-checkout-8.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/actions-checkout-8.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@cdcd9d181eb675a15f0579cd45cd4a62f53bb19c # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@cdcd9d181eb675a15f0579cd45cd4a62f53bb19c # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@cdcd9d181eb675a15f0579cd45cd4a62f53bb19c # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@cdcd9d181eb675a15f0579cd45cd4a62f53bb19c # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@cdcd9d181eb675a15f0579cd45cd4a62f53bb19c # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@cdcd9d181eb675a15f0579cd45cd4a62f53bb19c # v8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pnpm-action-setup-7.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/pnpm-action-setup-7.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "pnpm/action-setup"
+              },
+              "next": "pnpm/action-setup@b98e36e00b989833f024251766246e2a82f5dff5 # v7.0.0"
+            },
+            {
+              "dep": {
+                "current": "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "pnpm/action-setup"
+              },
+              "next": "pnpm/action-setup@b98e36e00b989833f024251766246e2a82f5dff5 # v7.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/actions-setup-node-8.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/actions-setup-node-8.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@e66ae52e0a48fdd55369387ecfb151d9974ae29f # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@e66ae52e0a48fdd55369387ecfb151d9974ae29f # v8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/zizmorcore-zizmor-action-1.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/zizmorcore-zizmor-action-1.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "zizmorcore/zizmor-action@70fb788f84895a7701f5643d103d587e460b5c99 # v0.6.3",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "zizmorcore/zizmor-action"
+              },
+              "next": "zizmorcore/zizmor-action@4e62af89e9135ad770ea8660c3c43c86ffb2a34a # v1.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+        "lane": "remaining_ordinary",
+        "group": {
+          "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "v1.30.0",
+                "datasource": "docker",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "ghcr.io/zizmorcore/zizmor"
+              },
+              "next": "v2.0.0@sha256:13f05b5ab614742eebe486ce32ddbf893f7da11344fa8d804fe8906d0228baef"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/node-24.x",
+        "lane": "singleton_nodenv",
+        "group": {
+          "name": "renovate/node-24.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "24.19.0",
+                "datasource": "node-version",
+                "file": ".node-version",
+                "manager": "nodenv",
+                "name": "node"
+              },
+              "next": "24.20.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/node-26.x",
+        "lane": "singleton_nodenv",
+        "group": {
+          "name": "renovate/node-26.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "24.19.0",
+                "datasource": "node-version",
+                "file": ".node-version",
+                "manager": "nodenv",
+                "name": "node"
+              },
+              "next": "26.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pin-dependencies",
+        "lane": "app",
+        "group": {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/npm-non-major-development-dependencies",
+        "lane": "app",
+        "group": {
+          "name": "renovate/npm-non-major-development-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "^1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "^26.7.0"
+            },
+            {
+              "dep": {
+                "current": "0.81.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxfmt"
+              },
+              "next": "0.82.0"
+            },
+            {
+              "dep": {
+                "current": "1.96.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxlint"
+              },
+              "next": "1.97.0"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^7.2.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/earendil-works-pi-coding-agent-2.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/earendil-works-pi-coding-agent-2.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "^2.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/oxfmt-1.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/oxfmt-1.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "0.81.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxfmt"
+              },
+              "next": "1.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/major-oxlint-monorepo",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-oxlint-monorepo",
+          "updates": [
+            {
+              "dep": {
+                "current": "1.96.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxlint"
+              },
+              "next": "2.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/typescript-8.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/typescript-8.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pnpm-12.x",
+        "lane": "package_manager",
+        "group": {
+          "name": "renovate/pnpm-12.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "pnpm@12.26.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "pnpm"
+              },
+              "next": "pnpm@12.27.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pnpm-13.x",
+        "lane": "package_manager",
+        "group": {
+          "name": "renovate/pnpm-13.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "pnpm@12.26.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "pnpm"
+              },
+              "next": "pnpm@13.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/workflow-tool-versions",
+        "lane": "regex_ordinary",
+        "group": {
+          "name": "renovate/workflow-tool-versions",
+          "updates": [
+            {
+              "dep": {
+                "current": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v2.3.0\n",
+                "datasource": "github-releases",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "regex",
+                "name": "jdx/jactionlint"
+              },
+              "next": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v2.4.0\n"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/jdx-jactionlint-3.x",
+        "lane": "regex_ordinary",
+        "group": {
+          "name": "renovate/jdx-jactionlint-3.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v2.3.0\n",
+                "datasource": "github-releases",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "regex",
+                "name": "jdx/jactionlint"
+              },
+              "next": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v3.0.0\n"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      }
+    ],
+    "unsupported": [
+      {
+        "member_count": 2,
+        "reason": "maintenance_worker",
+        "source_branch": "renovate/lock-file-maintenance",
+        "source_pending": false
+      },
+      {
+        "member_count": 1,
+        "reason": "replacement_worker",
+        "source_branch": "renovate/jdx-jactionlint-replacement",
+        "source_pending": false
+      }
+    ],
+    "ledgers": [
+      {
+        "name": "none",
+        "existing": [],
+        "reserved": 2,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/actions-checkout-8.x",
+          "renovate/pnpm-action-setup-7.x",
+          "renovate/actions-setup-node-8.x",
+          "renovate/zizmorcore-zizmor-action-1.x",
+          "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "renovate/node-24.x",
+          "renovate/node-26.x",
+          "renovate/pin-dependencies",
+          "renovate/npm-non-major-development-dependencies",
+          "renovate/earendil-works-pi-coding-agent-2.x",
+          "renovate/oxfmt-1.x",
+          "renovate/major-oxlint-monorepo",
+          "renovate/typescript-8.x",
+          "renovate/pnpm-12.x",
+          "renovate/pnpm-13.x",
+          "renovate/lock-file-maintenance",
+          "renovate/workflow-tool-versions",
+          "renovate/jdx-jactionlint-3.x",
+          "renovate/jdx-jactionlint-replacement"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      },
+      {
+        "name": "before_limit_10",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/actions-checkout-8.x",
+          "renovate/pnpm-action-setup-7.x",
+          "renovate/actions-setup-node-8.x",
+          "renovate/zizmorcore-zizmor-action-1.x",
+          "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "renovate/node-24.x",
+          "renovate/node-26.x",
+          "renovate/pin-dependencies"
+        ],
+        "reserved": 1,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          }
+        ]
+      },
+      {
+        "name": "at_limit_10",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/actions-checkout-8.x",
+          "renovate/pnpm-action-setup-7.x",
+          "renovate/actions-setup-node-8.x",
+          "renovate/zizmorcore-zizmor-action-1.x",
+          "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "renovate/node-24.x",
+          "renovate/node-26.x",
+          "renovate/pin-dependencies",
+          "renovate/npm-non-major-development-dependencies"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "pi-speed-mode",
+    "scenario": "mixed_age",
+    "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+    "source_roster_order": [
+      "renovate/github-actions-non-major-updates",
+      "renovate/actions-checkout-8.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/zizmorcore-zizmor-action-1.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/node-24.x",
+      "renovate/pin-dependencies",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/node-26.x",
+      "renovate/pnpm-12.x",
+      "renovate/pnpm-13.x",
+      "renovate/lock-file-maintenance",
+      "renovate/workflow-tool-versions",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/jdx-jactionlint-replacement"
+    ],
+    "source_pending_count": 7,
+    "app_groups": 6,
+    "app_members": 11,
+    "known_order": [
+      "renovate/pin-dependencies",
+      "renovate/workflow-tool-versions",
+      "renovate/github-actions-non-major-updates",
+      "renovate/node-24.x",
+      "renovate/node-26.x",
+      "renovate/npm-non-major-development-dependencies",
+      "renovate/pnpm-12.x",
+      "renovate/actions-checkout-8.x",
+      "renovate/actions-setup-node-8.x",
+      "renovate/earendil-works-pi-coding-agent-2.x",
+      "renovate/jdx-jactionlint-3.x",
+      "renovate/oxfmt-1.x",
+      "renovate/major-oxlint-monorepo",
+      "renovate/typescript-8.x",
+      "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+      "renovate/pnpm-13.x",
+      "renovate/pnpm-action-setup-7.x",
+      "renovate/zizmorcore-zizmor-action-1.x"
+    ],
+    "roster": [
+      {
+        "name": "renovate/github-actions-non-major-updates",
+        "lane": "remaining_ordinary",
+        "group": {
+          "name": "renovate/github-actions-non-major-updates",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@d233cb49ccd0ed8c74122a9ff588eec23a902842 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@d233cb49ccd0ed8c74122a9ff588eec23a902842 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@d233cb49ccd0ed8c74122a9ff588eec23a902842 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@d233cb49ccd0ed8c74122a9ff588eec23a902842 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@d233cb49ccd0ed8c74122a9ff588eec23a902842 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@d233cb49ccd0ed8c74122a9ff588eec23a902842 # v7.1.0"
+            },
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@dc367cbc1e1525e6417344ad1d001e5b497c5ad4 # v7.0.1"
+            },
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@dc367cbc1e1525e6417344ad1d001e5b497c5ad4 # v7.0.1"
+            },
+            {
+              "dep": {
+                "current": "v1.30.0",
+                "datasource": "docker",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "ghcr.io/zizmorcore/zizmor"
+              },
+              "next": "v1.31.0@sha256:441197421bc2c0a947a970e23d28683a00bd8f0162c615db41e8d23bf7d50f2e"
+            },
+            {
+              "dep": {
+                "current": "zizmorcore/zizmor-action@70fb788f84895a7701f5643d103d587e460b5c99 # v0.6.3",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "zizmorcore/zizmor-action"
+              },
+              "next": "zizmorcore/zizmor-action@e3c29ac1657443d49b60b9cdab99dbfc920acfa2 # v0.7.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/actions-checkout-8.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/actions-checkout-8.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@81a32fa585e1dcbe8c1bdc67f0695c0f4554d9af # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@81a32fa585e1dcbe8c1bdc67f0695c0f4554d9af # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@81a32fa585e1dcbe8c1bdc67f0695c0f4554d9af # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@81a32fa585e1dcbe8c1bdc67f0695c0f4554d9af # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@81a32fa585e1dcbe8c1bdc67f0695c0f4554d9af # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/checkout"
+              },
+              "next": "actions/checkout@81a32fa585e1dcbe8c1bdc67f0695c0f4554d9af # v8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pnpm-action-setup-7.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/pnpm-action-setup-7.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "pnpm/action-setup"
+              },
+              "next": "pnpm/action-setup@7fbc8f698a4777cf7fd72b46d77d423b94aba4a1 # v7.0.0"
+            },
+            {
+              "dep": {
+                "current": "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "pnpm/action-setup"
+              },
+              "next": "pnpm/action-setup@7fbc8f698a4777cf7fd72b46d77d423b94aba4a1 # v7.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/actions-setup-node-8.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/actions-setup-node-8.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/publish.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@0c04498726008c0a3ae0bf01993d983c2a364f9a # v8.0.0"
+            },
+            {
+              "dep": {
+                "current": "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0",
+                "datasource": "github-tags",
+                "file": ".github/workflows/ci.yml",
+                "manager": "github-actions",
+                "name": "actions/setup-node"
+              },
+              "next": "actions/setup-node@0c04498726008c0a3ae0bf01993d983c2a364f9a # v8.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/zizmorcore-zizmor-action-1.x",
+        "lane": "pure_actions",
+        "group": {
+          "name": "renovate/zizmorcore-zizmor-action-1.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "zizmorcore/zizmor-action@70fb788f84895a7701f5643d103d587e460b5c99 # v0.6.3",
+                "datasource": "github-tags",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "zizmorcore/zizmor-action"
+              },
+              "next": "zizmorcore/zizmor-action@c50e4ff2e3892b17e685b6afd9e40f0fe52bc805 # v1.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+        "lane": "remaining_ordinary",
+        "group": {
+          "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "v1.30.0",
+                "datasource": "docker",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "github-actions",
+                "name": "ghcr.io/zizmorcore/zizmor"
+              },
+              "next": "v2.0.0@sha256:1db418b709ebe06d7fc08f94e6f9c63aa4071b045b3126ddb9e18308c8845990"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/node-24.x",
+        "lane": "singleton_nodenv",
+        "group": {
+          "name": "renovate/node-24.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "24.19.0",
+                "datasource": "node-version",
+                "file": ".node-version",
+                "manager": "nodenv",
+                "name": "node"
+              },
+              "next": "24.20.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pin-dependencies",
+        "lane": "app",
+        "group": {
+          "name": "renovate/pin-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "1.11.0"
+            },
+            {
+              "dep": {
+                "current": "^26.6.11",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@types/node"
+              },
+              "next": "26.6.12"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "7.1.2"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/npm-non-major-development-dependencies",
+        "lane": "app",
+        "group": {
+          "name": "renovate/npm-non-major-development-dependencies",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "^1.11.0"
+            },
+            {
+              "dep": {
+                "current": "0.81.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxfmt"
+              },
+              "next": "0.81.1"
+            },
+            {
+              "dep": {
+                "current": "1.96.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxlint"
+              },
+              "next": "1.97.0"
+            },
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^7.1.2"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/earendil-works-pi-coding-agent-2.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/earendil-works-pi-coding-agent-2.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^1.8.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "@earendil-works/pi-coding-agent"
+              },
+              "next": "^2.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/oxfmt-1.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/oxfmt-1.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "0.81.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxfmt"
+              },
+              "next": "1.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/major-oxlint-monorepo",
+        "lane": "app",
+        "group": {
+          "name": "renovate/major-oxlint-monorepo",
+          "updates": [
+            {
+              "dep": {
+                "current": "1.96.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "oxlint"
+              },
+              "next": "2.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/typescript-8.x",
+        "lane": "app",
+        "group": {
+          "name": "renovate/typescript-8.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "^7.0.2",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "typescript"
+              },
+              "next": "^8.0.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/node-26.x",
+        "lane": "remaining_ordinary",
+        "group": {
+          "name": "renovate/node-26.x",
+          "updates": [
+            {
+              "dep": {
+                "current": ">=22.18.0",
+                "datasource": "node-version",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "node"
+              },
+              "next": "26.1.0-alpha.1"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pnpm-12.x",
+        "lane": "package_manager",
+        "group": {
+          "name": "renovate/pnpm-12.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "pnpm@12.26.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "pnpm"
+              },
+              "next": "pnpm@12.27.0"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/pnpm-13.x",
+        "lane": "package_manager",
+        "group": {
+          "name": "renovate/pnpm-13.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "pnpm@12.26.0",
+                "datasource": "npm",
+                "file": "package.json",
+                "manager": "npm",
+                "name": "pnpm"
+              },
+              "next": "pnpm@13.0.0"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/workflow-tool-versions",
+        "lane": "regex_ordinary",
+        "group": {
+          "name": "renovate/workflow-tool-versions",
+          "updates": [
+            {
+              "dep": {
+                "current": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v2.3.0\n",
+                "datasource": "github-releases",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "regex",
+                "name": "jdx/jactionlint"
+              },
+              "next": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v2.4.0\n"
+            }
+          ]
+        },
+        "pending": false,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      },
+      {
+        "name": "renovate/jdx-jactionlint-3.x",
+        "lane": "regex_ordinary",
+        "group": {
+          "name": "renovate/jdx-jactionlint-3.x",
+          "updates": [
+            {
+              "dep": {
+                "current": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v2.3.0\n",
+                "datasource": "github-releases",
+                "file": ".github/workflows/workflow-lint.yml",
+                "manager": "regex",
+                "name": "jdx/jactionlint"
+              },
+              "next": "# renovate: datasource=github-releases depName=jdx/jactionlint\n          JACTIONLINT_VERSION: v3.0.0\n"
+            }
+          ]
+        },
+        "pending": true,
+        "automerge": true,
+        "platform": false,
+        "branch_limit": 10
+      }
+    ],
+    "unsupported": [
+      {
+        "member_count": 2,
+        "reason": "maintenance_worker",
+        "source_branch": "renovate/lock-file-maintenance",
+        "source_pending": false
+      },
+      {
+        "member_count": 1,
+        "reason": "replacement_worker",
+        "source_branch": "renovate/jdx-jactionlint-replacement",
+        "source_pending": false
+      }
+    ],
+    "ledgers": [
+      {
+        "name": "none",
+        "existing": [],
+        "reserved": 2,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_checks",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 2,
+            "new_branch_reserved": false
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/actions-checkout-8.x",
+          "renovate/pnpm-action-setup-7.x",
+          "renovate/actions-setup-node-8.x",
+          "renovate/zizmorcore-zizmor-action-1.x",
+          "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "renovate/node-24.x",
+          "renovate/pin-dependencies",
+          "renovate/npm-non-major-development-dependencies",
+          "renovate/earendil-works-pi-coding-agent-2.x",
+          "renovate/oxfmt-1.x",
+          "renovate/major-oxlint-monorepo",
+          "renovate/typescript-8.x",
+          "renovate/node-26.x",
+          "renovate/pnpm-12.x",
+          "renovate/pnpm-13.x",
+          "renovate/lock-file-maintenance",
+          "renovate/workflow-tool-versions",
+          "renovate/jdx-jactionlint-3.x",
+          "renovate/jdx-jactionlint-replacement"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      },
+      {
+        "name": "before_limit_10",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/actions-checkout-8.x",
+          "renovate/pnpm-action-setup-7.x",
+          "renovate/actions-setup-node-8.x",
+          "renovate/zizmorcore-zizmor-action-1.x",
+          "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "renovate/node-24.x",
+          "renovate/pin-dependencies",
+          "renovate/npm-non-major-development-dependencies"
+        ],
+        "reserved": 1,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "create",
+            "status": "opening_fits",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": true
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 1,
+            "new_branch_reserved": false
+          }
+        ]
+      },
+      {
+        "name": "at_limit_10",
+        "existing": [
+          "renovate/github-actions-non-major-updates",
+          "renovate/actions-checkout-8.x",
+          "renovate/pnpm-action-setup-7.x",
+          "renovate/actions-setup-node-8.x",
+          "renovate/zizmorcore-zizmor-action-1.x",
+          "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+          "renovate/node-24.x",
+          "renovate/pin-dependencies",
+          "renovate/npm-non-major-development-dependencies",
+          "renovate/earendil-works-pi-coding-agent-2.x"
+        ],
+        "reserved": 0,
+        "results": [
+          {
+            "name": "renovate/pin-dependencies",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/workflow-tool-versions",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/github-actions-non-major-updates",
+            "action": "create",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-24.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/node-26.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/npm-non-major-development-dependencies",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-12.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-checkout-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/actions-setup-node-8.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/earendil-works-pi-coding-agent-2.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/jdx-jactionlint-3.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/oxfmt-1.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/major-oxlint-monorepo",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/typescript-8.x",
+            "action": "hold_checks",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/ghcr.io-zizmorcore-zizmor-2.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-13.x",
+            "action": "hold_quota",
+            "status": "branch_limit_reached",
+            "exists": false,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/pnpm-action-setup-7.x",
+            "action": "hold_quota",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          },
+          {
+            "name": "renovate/zizmorcore-zizmor-action-1.x",
+            "action": "hold_checks",
+            "status": "existing_branch",
+            "exists": true,
+            "reserved_before": 0,
+            "new_branch_reserved": false
+          }
+        ]
+      }
+    ]
+  }
+]
