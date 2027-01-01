@@ -16,3 +16,22 @@ unchanged. Independently rendered synthetic expected lock from known
 existing exact version/role semantics, no actual SDK claim, no new source
 authority or production changes. Source-only draft pending allocated Rust
 normal test gate.
+
+## Actual ordinary Rust positive regression PASS (2027-01-03)
+
+Official stable Nextest pnpm/pins/workspace53/53, zero skip, strict
+Clippy/debug PASS. New single routine regression exercises four complete
+local lifecycle transactions: both Git formats, root required+member
+optional, and all root/member/untouched owner optional. Expected lock
+bytes/digest/optional flag and exact three changed files, unchanged
+untouched manifest/marker/committed docs, duplicate create, read-only
+reviewed stage twice, withdrawal/restore, original HEAD/dirty staged
+README unchanged. This is a synthetic ordinary positive test, no pnpm SDK
+runtime or independent actual source capture claimed, no production/authority
+or coverage threshold change. Binary SHA256
+50f3ea753e41a92a547b8856c36774b96252c5022cf518e8b2fcb57439105102;
+separate gzip /dev/shm/renovo-e-pnpm-cohort-test-immutable.onGsXd/renovo.gz
+14752905 bytes SHA256
+d53cb33d9beb0990ebf845087178888b2c9591851531ff41d11dd15681e9b68f;
+independent decompression cmp/SHA exact; archive rehash after own generated
+compiler cleanup662.9MiB unchanged. Aggregate coverage unmeasured here.
