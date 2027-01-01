@@ -902,6 +902,8 @@ fn run() -> Result<(), String> {
                     | "verify-pnpm"
                     | "verify-pnpm-workspace"
                     | "branch-pnpm-workspace"
+                    | "verify-nuget-cpm-roster"
+                    | "branch-nuget-cpm-roster"
                     | "verify-nuget-cpm-shared"
                     | "branch-nuget-cpm-shared"
                     | "verify-nuget-cpm"
@@ -1025,6 +1027,12 @@ fn run() -> Result<(), String> {
             Some("branch-terraform-provider-lock") => {
                 output(&renovo::lockfile::terraform::branch(&bytes, name, base)?)
             }
+            Some("verify-nuget-cpm-roster") => output(
+                &renovo::lockfile::nuget::cpm::roster::verify(&bytes, name, base)?,
+            ),
+            Some("branch-nuget-cpm-roster") => output(
+                &renovo::lockfile::nuget::cpm::roster::branch(&bytes, name, base)?,
+            ),
             Some("verify-nuget-cpm-shared") => output(
                 &renovo::lockfile::nuget::cpm::shared::verify(&bytes, name, base)?,
             ),
@@ -1127,7 +1135,9 @@ fn run() -> Result<(), String> {
     if matches!(
         command,
         Some(
-            "restore-nuget-cpm-shared"
+            "restore-nuget-cpm-roster"
+                | "stage-check-nuget-cpm-roster"
+                | "restore-nuget-cpm-shared"
                 | "stage-check-nuget-cpm-shared"
                 | "restore-nuget-cpm"
                 | "stage-check-nuget-cpm"
@@ -1169,6 +1179,12 @@ fn run() -> Result<(), String> {
         }
         let (base, tree, commit) = (arg(2)?, arg(3)?, arg(4)?);
         return output(&match command {
+            Some("restore-nuget-cpm-roster") => {
+                renovo::lockfile::nuget::cpm::roster::restore(&bytes, name, base, tree, commit)
+            }
+            Some("stage-check-nuget-cpm-roster") => {
+                renovo::lockfile::nuget::cpm::roster::stage_check(&bytes, name, base, tree, commit)
+            }
             Some("restore-nuget-cpm-shared") => {
                 renovo::lockfile::nuget::cpm::shared::restore(&bytes, name, base, tree, commit)
             }
