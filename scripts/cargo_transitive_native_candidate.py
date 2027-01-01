@@ -21,10 +21,10 @@ def request(source, base, *, grouped=False):
                 trusted=[dict(row, source_complete=True, yanked=False) for row in source["recorded_receipts"]])
 
 
-def native_capture(binary, source, object_format, cargo=None, rustc=None, *, topology=False, grouped=False, overlap=False):
-    require(sum((topology, grouped, overlap)) <= 1)
-    multiple_parents = grouped or overlap
-    kind = "overlap" if overlap else "grouped" if grouped else "topology" if topology else "transitive"
+def native_capture(binary, source, object_format, cargo=None, rustc=None, *, topology=False, grouped=False, overlap=False, split=False):
+    require(sum((topology, grouped, overlap, split)) <= 1)
+    multiple_parents = grouped or overlap or split
+    kind = "split" if split else "overlap" if overlap else "grouped" if grouped else "topology" if topology else "transitive"
     other = "transitive" if topology else "topology"
     bad_message = f"renovo: invalid or unsupported Cargo {kind} pair\n".encode()
     with tempfile.TemporaryDirectory(prefix="renovo-cargo-transitive-native-") as temp:
@@ -74,7 +74,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
             lambda x:x["group"]["updates"][0]["dep"].update(current=NEW),
         )
         if multiple_parents:
-            for alternate in (("transitive", "topology", "grouped") if overlap else ("transitive", "topology")):
+            for alternate in (("transitive", "topology", "grouped", "overlap") if split else ("transitive", "topology", "grouped") if overlap else ("transitive", "topology")):
                 native([f"verify-cargo-{alternate}-pair","weekly",base],req,hold=f"renovo: invalid or unsupported Cargo {alternate} pair\n".encode())
             reversed_req=copy.deepcopy(req)
             reversed_req["group"]["updates"].reverse()
@@ -84,13 +84,19 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
                 lambda x:x["group"]["updates"].pop(),
                 lambda x:x["group"]["updates"].append(copy.deepcopy(x["group"]["updates"][0])),
                 lambda x:x["group"]["updates"][1]["dep"].update(name=TOP),
-                lambda x:next(row for row in x["trusted"] if row["name"]==TOP2 and row["version"]==NEW).update(deps={"fixture-child":"=1.0.0"}),
+                lambda x:next(row for row in x["trusted"] if row["name"]==TOP2 and row["version"]==NEW).update(deps={"fixture-child":"=2.0.0" if split else "=1.0.0"}),
             )
         if overlap:
             controls += (
                 lambda x:next(row for row in x["trusted"] if row["name"]==TOP2 and row["version"]==NEW).update(deps={"fixture-child":"2.0.0"}),
                 lambda x:next(row for row in x["trusted"] if row["name"]==TOP2 and row["version"]==NEW).update(deps={"fixture-child":"^1.0.0"}),
                 lambda x:next(row for row in x["trusted"] if row["name"]==TOP and row["version"]==NEW).update(deps={"fixture-child":"^1.0.0"}),
+            )
+        if split:
+            controls += (
+                lambda x:next(row for row in x["trusted"] if row["name"]==TOP and row["version"]==NEW).update(deps={"fixture-child":"=1.0.0"}),
+                lambda x:next(row for row in x["trusted"] if row["name"]==TOP and row["version"]==NEW).update(deps={"fixture-child":"=1.1.0"}),
+                lambda x:x["files"].update({"Cargo.lock":source["after"]["lock"]}),
             )
         for mutate in controls:
             bad=copy.deepcopy(req);mutate(bad);native(verify,bad,hold=bad_message)
@@ -118,7 +124,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
         require(native(stage,req)==report)
         require(git("rev-parse","HEAD").decode().strip()==base and git("status","--porcelain")==status and git("write-tree")==index)
         if cargo is not None:
-            require(load(json.dumps(replay(cargo,rustc,candidate=actual,topology=topology,grouped=grouped,overlap=overlap)).encode())==source)
+            require(load(json.dumps(replay(cargo,rustc,candidate=actual,topology=topology,grouped=grouped,overlap=overlap,split=split)).encode())==source)
         # Additional committed source configuration is outside this finite
         # standalone mode, independent of the unchanged ordinary graph route.
         (project/".cargo").mkdir()
@@ -131,7 +137,7 @@ def native_capture(binary, source, object_format, cargo=None, rustc=None, *, top
         return dict(object_format=object_format,actual_branch_frozen=cargo is not None, native_exact=True,
                     changed_paths=sorted(actual), unchanged_committed=True, dirty_index_preserved=True,
                     local_branch=True,retry=True,reviewed_stage_checks=2,withdrawn_hold=True,
-                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls)+int(topology)+2*int(grouped)+3*int(overlap),publication_authorized=False,
+                    verified_restore=True,hidden_config_hold=True,input_holds=len(controls)+int(topology)+2*int(grouped)+3*int(overlap)+4*int(split),publication_authorized=False,
                     tree=tree,commit=commit)
 
 
@@ -147,6 +153,7 @@ def main():
     scope.add_argument("--topology",action="store_true")
     scope.add_argument("--grouped",action="store_true")
     scope.add_argument("--overlap",action="store_true")
+    scope.add_argument("--split",action="store_true")
     args=parser.parse_args()
     require(bool(args.cargo)==bool(args.rustc))
     fixture=FIXTURE.with_name("cargo-topology-sdk-1.101.0.reference.json") if args.topology else FIXTURE
@@ -157,10 +164,13 @@ def main():
     if args.overlap:
         fixture=FIXTURE.with_name("cargo-overlap-sdk-1.101.0.reference.json")
         expected="7088d53c805f07dd31eb50c992232b07f5417c0ce2a004a950037459465465f1"
+    if args.split:
+        fixture=FIXTURE.with_name("cargo-split-sdk-1.101.0.reference.json")
+        expected="19ccf6237dc8f0bcdb43877018e5b632e9367cb5534a39cce3b0065f694a78dd"
     raw=fixture.read_bytes()
     require(hashlib.sha256(raw).hexdigest()==expected)
     print(json.dumps(native_capture(args.binary.resolve(strict=True),load(raw),args.object_format,
-        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None,topology=args.topology,grouped=args.grouped,overlap=args.overlap),sort_keys=True))
+        args.cargo.resolve(strict=True) if args.cargo else None,args.rustc.resolve(strict=True) if args.rustc else None,topology=args.topology,grouped=args.grouped,overlap=args.overlap,split=args.split),sort_keys=True))
 
 
 if __name__=="__main__":
