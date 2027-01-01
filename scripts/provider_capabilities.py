@@ -40,7 +40,7 @@ LOCK = {
     "pep621": ("uv-leaf-lock-reference.md", "read-only relative-mirror pair and actual fixed private HTTPS synthetic solver plus typed local pair lifecycle; hosted namespace preflight remains failed; public registry/remote held"),
     "pip_requirements": ("lockfile.md", "reviewed legacy hash receipt local stage/recovery and closed multi-platform hash-set local branch; generic authority and general resolver held"),
     "terraform": ("providers.md", "reviewed filesystem-mirror h1 proposal, exact closed local branch, receipt-bound stage observation and recovery; generic stage/restore, registry and additional modules held"),
-    "nuget": ("nuget-cpm-project-graph-candidate.md", "prior explicit leaf/graph/single/shared and canonical 1-8 owner roster plus actual one-edge CPM ProjectReference downstream lock lifecycle; multi-edge/chains/general projects and generic stage held"),
+    "nuget": ("nuget-cpm-project-chain-candidate.md", "prior explicit leaf/graph/single/shared/canonical owner roster and one-edge plus actual linear CPM ProjectReference chain and direct overlap lifecycle; fanout/general projects and generic stage held"),
 }
 
 # The enum is deliberately small. Other pinned versioning modules require
@@ -222,6 +222,10 @@ def render(root=ROOT):
             manifest = "[offline supplied GitHub page stability/age, literal patch and replan](github-release-literals.md); exact numeric pins only"
         if manager == "nodenv":
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
+        if manager == "nodenv":
+            manifest += "; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md)"
+        if manager == "nvm":
+            manifest = "[offline supplied Node index LTS/day selection, prefix normalization and literal patch/replan](node-literal-index.md); exact triples only"
         if manager == "rust-toolchain":
             manifest = "[reviewed finite Rust channel preview](rust-toolchain-release-reference.md); host/runtime execution and automatic publication held"
         lock = "Unclassified"
@@ -255,7 +259,7 @@ def render(root=ROOT):
         if source == "github-releases":
             page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held"
         if source == "node-version":
-            page = "[supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held"
+            page = "[supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md)"
         if source == "rust-version":
             page = "[reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held"
         if source == "aws-eks-addon":

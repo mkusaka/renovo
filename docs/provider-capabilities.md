@@ -94,10 +94,10 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | mise | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| nodenv | [original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held | node-version | None recorded | No lock edit in this reviewed case |
+| nodenv | [original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md) | node-version | None recorded | No lock edit in this reviewed case |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [prior explicit leaf/graph/single/shared and canonical 1-8 owner roster plus actual one-edge CPM ProjectReference downstream lock lifecycle; multi-edge/chains/general projects and generic stage held](nuget-cpm-project-graph-candidate.md) |
-| nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [prior explicit leaf/graph/single/shared/canonical owner roster and one-edge plus actual linear CPM ProjectReference chain and direct overlap lifecycle; fanout/general projects and generic stage held](nuget-cpm-project-chain-candidate.md) |
+| nvm | [offline supplied Node index LTS/day selection, prefix normalization and literal patch/replan](node-literal-index.md); exact triples only | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | paket | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
@@ -207,7 +207,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes-api | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | maven | [single-page fixture](../tests/registry_matrix.rs) | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
 | nextcloud | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| node-version | [supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held | asdf, mise, nodenv, nvm, proto, travis | None recorded |
+| node-version | [supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md) | asdf, mise, nodenv, nvm, proto, travis | None recorded |
 | npm | [single-page fixture](../tests/registry_matrix.rs) | asdf, bun, bun-version, cdnurl, deno, html, meteor, mise, npm, proto | bun, npm |
 | nuget | [single-page fixture](../tests/registry_matrix.rs) | cake, dotnet-tools, nuget, paket | None recorded |
 | orb | [single-page fixture](../tests/registry_matrix.rs) | circleci | None recorded |
