@@ -1,6 +1,7 @@
 # Aggregate original fixed ordinary lifecycle source scopes
 
-Source-only verification prepared; no new production behavior. The separately
+Source-only verification prepared; actual ordinary source helper 69/69
+passed (57 ready/12 pending, existing/create, rc0); no new production behavior. The separately
 verified 8 ordinary lanes are jointly constructed in the same request
 (app baseline and all seven independent opt-ins). Independently reconstructed
 fixed source roster, per-occurrence identities, observed priority order and
@@ -27,4 +28,4 @@ source order for each none-ledger; report canonical order independently.
 Existing capacity, pending, trusted merge intersection, and separate scope
 summary are reused. Full source dashboard unavailable. No tool, workflow,
 registry, runtime, worker, real SCM, or other external operation.
-Source ordinary helper and native comparison pending explicit gate.
+Native comparison pending explicit gate.
