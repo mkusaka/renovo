@@ -227,7 +227,7 @@ def render(root=ROOT):
         if manager == "deno":
             manifest += "; [supplied exact Deno npm imports, archived metadata and ordinary patch/replan](npm-packument.md); runtime/lock held"
         if manager == "npm":
-            manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; independent ordinary multi-file owner-specific exact selection](npm-packument.md); [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock"
+            manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; independent ordinary multi-file owner-specific exact selection; root exact npm aliases with separate local and registry selectors](npm-packument.md); [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock"
         if manager == "html":
             manifest += "; [supplied ordinary single script or preload, exact asset key and stable label edit](html-cdnjs.md); SRI, asset existence and live transport held"
         if manager == "cargo":
@@ -248,6 +248,8 @@ def render(root=ROOT):
         if manager in LOCK:
             evidence, contract = LOCK[manager]
             lock = f"[{contract}]({evidence})"
+        if manager == "cargo":
+            lock += "; [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md)"
         lines.append(f"| {manager} | {manifest} | {names(by_manager[manager])} | "
                      f"{names(PUBLIC.get(manager))} | {lock} |")
 
@@ -273,7 +275,7 @@ def render(root=ROOT):
         if source == "github-releases":
             page = "[supplied terminal page: draft, prerelease and UTC age in three literal managers](github-release-literals.md); pagination, transport and pending reporting held; separate [setup-action runtime builds](actions-runtime-pages.md) and [three-tool asdf input](asdf-mixed-releases.md), [all singles and pairs](asdf-release-subsets.md)"
         if source == "npm":
-            page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection](npm-packument.md); general/live/lock held"
+            page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held"
         if source == "pypi":
             page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held"
         if source == "cdnjs":
