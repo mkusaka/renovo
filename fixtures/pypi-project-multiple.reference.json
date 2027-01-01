@@ -1,0 +1,1773 @@
+{
+  "cases": [
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "age:pip_requirements",
+      "manager": "pip_requirements",
+      "manifest": "numpy==1.5.0\nazure-cli-monitor==0.1.4\n",
+      "now": 1527033600,
+      "packageFile": "requirements.txt",
+      "pins": [
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.4",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "age:pep621",
+      "manager": "pep621",
+      "manifest": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.0',\n  'azure-cli-monitor==0.1.4',\n]\n",
+      "now": 1527033600,
+      "packageFile": "pyproject.toml",
+      "pins": [
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.4",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "age:pipenv",
+      "manager": "pipenv",
+      "manifest": "[packages]\nnumpy = \"==1.5.0\"\nazure-cli-monitor = \"==0.1.4\"\n",
+      "now": 1527033600,
+      "packageFile": "Pipfile",
+      "pins": [
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.4",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "reverse:pip_requirements",
+      "manager": "pip_requirements",
+      "manifest": "azure-cli-monitor==0.1.4\nnumpy==1.5.0",
+      "now": 1527033600,
+      "packageFile": "requirements.txt",
+      "pins": [
+        {
+          "current": "0.1.4",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        },
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "reverse:pep621",
+      "manager": "pep621",
+      "manifest": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.4',\n  'numpy==1.5.0',\n]",
+      "now": 1527033600,
+      "packageFile": "pyproject.toml",
+      "pins": [
+        {
+          "current": "0.1.4",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        },
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "reverse:pipenv",
+      "manager": "pipenv",
+      "manifest": "[packages]\nazure-cli-monitor = \"==0.1.4\"\nnumpy = \"==1.5.0\"",
+      "now": 1527033600,
+      "packageFile": "Pipfile",
+      "pins": [
+        {
+          "current": "0.1.4",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        },
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "separateMajorMinor": false
+      },
+      "label": "latest-mixed:pip_requirements",
+      "manager": "pip_requirements",
+      "manifest": "azure-cli-monitor==0.1.5\nnumpy==1.5.0\n",
+      "now": 1527033600,
+      "packageFile": "requirements.txt",
+      "pins": [
+        {
+          "current": "0.1.5",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-latest-mixed"
+        },
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "separateMajorMinor": false
+      },
+      "label": "latest-mixed:pep621",
+      "manager": "pep621",
+      "manifest": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.5',\n  'numpy==1.5.0',\n]\n",
+      "now": 1527033600,
+      "packageFile": "pyproject.toml",
+      "pins": [
+        {
+          "current": "0.1.5",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-latest-mixed"
+        },
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "separateMajorMinor": false
+      },
+      "label": "latest-mixed:pipenv",
+      "manager": "pipenv",
+      "manifest": "[packages]\nazure-cli-monitor = \"==0.1.5\"\nnumpy = \"==1.5.0\"\n",
+      "now": 1527033600,
+      "packageFile": "Pipfile",
+      "pins": [
+        {
+          "current": "0.1.5",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-latest-mixed"
+        },
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "separateMajorMinor": false
+      },
+      "label": "current-mixed:pip_requirements",
+      "manager": "pip_requirements",
+      "manifest": "numpy==1.5.0\nazure-cli-monitor==0.1.6\n",
+      "now": 1527033600,
+      "packageFile": "requirements.txt",
+      "pins": [
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.6",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-latest-mixed"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "separateMajorMinor": false
+      },
+      "label": "current-mixed:pep621",
+      "manager": "pep621",
+      "manifest": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.0',\n  'azure-cli-monitor==0.1.6',\n]\n",
+      "now": 1527033600,
+      "packageFile": "pyproject.toml",
+      "pins": [
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.6",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-latest-mixed"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "separateMajorMinor": false
+      },
+      "label": "current-mixed:pipenv",
+      "manager": "pipenv",
+      "manifest": "[packages]\nnumpy = \"==1.5.0\"\nazure-cli-monitor = \"==0.1.6\"\n",
+      "now": 1527033600,
+      "packageFile": "Pipfile",
+      "pins": [
+        {
+          "current": "1.5.0",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.6",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-latest-mixed"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "no-ready:pip_requirements",
+      "manager": "pip_requirements",
+      "manifest": "numpy==1.5.1\nazure-cli-monitor==0.1.5\n",
+      "now": 1527033600,
+      "packageFile": "requirements.txt",
+      "pins": [
+        {
+          "current": "1.5.1",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.5",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "no-ready:pep621",
+      "manager": "pep621",
+      "manifest": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.5',\n]\n",
+      "now": 1527033600,
+      "packageFile": "pyproject.toml",
+      "pins": [
+        {
+          "current": "1.5.1",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.5",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        }
+      ]
+    },
+    {
+      "config": {
+        "groupName": "Python pins",
+        "minimumReleaseAge": "3 days",
+        "separateMajorMinor": false
+      },
+      "label": "no-ready:pipenv",
+      "manager": "pipenv",
+      "manifest": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.5\"\n",
+      "now": 1527033600,
+      "packageFile": "Pipfile",
+      "pins": [
+        {
+          "current": "1.5.1",
+          "packageName": "numpy",
+          "project": "numpy"
+        },
+        {
+          "current": "0.1.5",
+          "packageName": "azure-cli-monitor",
+          "project": "azure-cli-monitor"
+        }
+      ]
+    }
+  ],
+  "live_registry": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "requests": 60,
+    "rows": [
+      {
+        "after": "numpy==1.5.1\nazure-cli-monitor==0.1.5\n",
+        "edits": [
+          {
+            "after": "numpy==1.5.1\nazure-cli-monitor==0.1.4\n",
+            "depIndex": 0
+          },
+          {
+            "after": "numpy==1.5.1\nazure-cli-monitor==0.1.5\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-03-27T17:55:25.000Z",
+            "currentValue": "==0.1.4",
+            "currentVersion": "0.1.4",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-04-10T17:25:47.000Z",
+                "value": "==0.1.5",
+                "version": "0.1.5",
+                "waiting": [
+                  "0.1.7"
+                ]
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "age:pip_requirements",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.5',\n]\n",
+        "edits": [
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.4',\n]\n",
+            "depIndex": 0
+          },
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.5',\n]\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-03-27T17:55:25.000Z",
+            "currentValue": "==0.1.4",
+            "currentVersion": "0.1.4",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-04-10T17:25:47.000Z",
+                "value": "==0.1.5",
+                "version": "0.1.5",
+                "waiting": [
+                  "0.1.7"
+                ]
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "age:pep621",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.5\"\n",
+        "edits": [
+          {
+            "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.4\"\n",
+            "depIndex": 0
+          },
+          {
+            "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.5\"\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-03-27T17:55:25.000Z",
+            "currentValue": "==0.1.4",
+            "currentVersion": "0.1.4",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-04-10T17:25:47.000Z",
+                "value": "==0.1.5",
+                "version": "0.1.5",
+                "waiting": [
+                  "0.1.7"
+                ]
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "age:pipenv",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "azure-cli-monitor==0.1.5\nnumpy==1.5.1",
+        "edits": [
+          {
+            "after": "azure-cli-monitor==0.1.5\nnumpy==1.5.0",
+            "depIndex": 0
+          },
+          {
+            "after": "azure-cli-monitor==0.1.5\nnumpy==1.5.1",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2018-03-27T17:55:25.000Z",
+            "currentValue": "==0.1.4",
+            "currentVersion": "0.1.4",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-04-10T17:25:47.000Z",
+                "value": "==0.1.5",
+                "version": "0.1.5",
+                "waiting": [
+                  "0.1.7"
+                ]
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "reverse:pip_requirements",
+        "replan": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.5',\n  'numpy==1.5.1',\n]",
+        "edits": [
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.5',\n  'numpy==1.5.0',\n]",
+            "depIndex": 0
+          },
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.5',\n  'numpy==1.5.1',\n]",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2018-03-27T17:55:25.000Z",
+            "currentValue": "==0.1.4",
+            "currentVersion": "0.1.4",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-04-10T17:25:47.000Z",
+                "value": "==0.1.5",
+                "version": "0.1.5",
+                "waiting": [
+                  "0.1.7"
+                ]
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "reverse:pep621",
+        "replan": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[packages]\nazure-cli-monitor = \"==0.1.5\"\nnumpy = \"==1.5.1\"",
+        "edits": [
+          {
+            "after": "[packages]\nazure-cli-monitor = \"==0.1.5\"\nnumpy = \"==1.5.0\"",
+            "depIndex": 0
+          },
+          {
+            "after": "[packages]\nazure-cli-monitor = \"==0.1.5\"\nnumpy = \"==1.5.1\"",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2018-03-27T17:55:25.000Z",
+            "currentValue": "==0.1.4",
+            "currentVersion": "0.1.4",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-04-10T17:25:47.000Z",
+                "value": "==0.1.5",
+                "version": "0.1.5",
+                "waiting": [
+                  "0.1.7"
+                ]
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "reverse:pipenv",
+        "replan": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "azure-cli-monitor==0.1.5\nnumpy==1.5.1\n",
+        "edits": [
+          {
+            "after": "azure-cli-monitor==0.1.5\nnumpy==1.5.1\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "latest-mixed:pip_requirements",
+        "replan": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.5',\n  'numpy==1.5.1',\n]\n",
+        "edits": [
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'azure-cli-monitor==0.1.5',\n  'numpy==1.5.1',\n]\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "latest-mixed:pep621",
+        "replan": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[packages]\nazure-cli-monitor = \"==0.1.5\"\nnumpy = \"==1.5.1\"\n",
+        "edits": [
+          {
+            "after": "[packages]\nazure-cli-monitor = \"==0.1.5\"\nnumpy = \"==1.5.1\"\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "latest-mixed:pipenv",
+        "replan": [
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "numpy==1.5.1\nazure-cli-monitor==0.1.7\n",
+        "edits": [
+          {
+            "after": "numpy==1.5.1\nazure-cli-monitor==0.1.6\n",
+            "depIndex": 0
+          },
+          {
+            "after": "numpy==1.5.1\nazure-cli-monitor==0.1.7\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-05-07T17:59:09.000Z",
+            "currentValue": "==0.1.6",
+            "currentVersion": "0.1.6",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "current-mixed:pip_requirements",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-05-22T17:25:23.000Z",
+            "currentValue": "==0.1.7",
+            "currentVersion": "0.1.7",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.7',\n]\n",
+        "edits": [
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.6',\n]\n",
+            "depIndex": 0
+          },
+          {
+            "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.7',\n]\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-05-07T17:59:09.000Z",
+            "currentValue": "==0.1.6",
+            "currentVersion": "0.1.6",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "current-mixed:pep621",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-05-22T17:25:23.000Z",
+            "currentValue": "==0.1.7",
+            "currentVersion": "0.1.7",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.7\"\n",
+        "edits": [
+          {
+            "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.6\"\n",
+            "depIndex": 0
+          },
+          {
+            "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.7\"\n",
+            "depIndex": 1
+          }
+        ],
+        "first": [
+          {
+            "currentTimestamp": "2010-08-31T18:15:09.000Z",
+            "currentValue": "==1.5.0",
+            "currentVersion": "1.5.0",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2010-11-18T14:16:58.000Z",
+                "value": "==1.5.1",
+                "version": "1.5.1",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-05-07T17:59:09.000Z",
+            "currentValue": "==0.1.6",
+            "currentVersion": "0.1.6",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": false,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "current-mixed:pipenv",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-05-22T17:25:23.000Z",
+            "currentValue": "==0.1.7",
+            "currentVersion": "0.1.7",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "numpy==1.5.1\nazure-cli-monitor==0.1.5\n",
+        "edits": [],
+        "first": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "no-ready:pip_requirements",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[project]\nname = 'demo'\ndependencies = [\n  'numpy==1.5.1',\n  'azure-cli-monitor==0.1.5',\n]\n",
+        "edits": [],
+        "first": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "no-ready:pep621",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ]
+      },
+      {
+        "after": "[packages]\nnumpy = \"==1.5.1\"\nazure-cli-monitor = \"==0.1.5\"\n",
+        "edits": [],
+        "first": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ],
+        "label": "no-ready:pipenv",
+        "replan": [
+          {
+            "currentTimestamp": "2010-11-18T14:16:58.000Z",
+            "currentValue": "==1.5.1",
+            "currentVersion": "1.5.1",
+            "datasource": "pypi",
+            "depIndex": 0,
+            "depName": "numpy",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "numpy",
+            "sourceUrl": "https://github.com/numpy/numpy",
+            "updates": [],
+            "versioning": "pep440"
+          },
+          {
+            "currentTimestamp": "2018-04-10T17:25:47.000Z",
+            "currentValue": "==0.1.5",
+            "currentVersion": "0.1.5",
+            "datasource": "pypi",
+            "depIndex": 1,
+            "depName": "azure-cli-monitor",
+            "ignoreDeprecated": true,
+            "minimumReleaseAgeBuffer": "30 minutes",
+            "packageName": "azure-cli-monitor",
+            "sourceUrl": "https://github.com/Azure/azure-cli",
+            "updates": [
+              {
+                "kind": "patch",
+                "pending": true,
+                "published": "2018-05-22T17:25:23.000Z",
+                "value": "==0.1.7",
+                "version": "0.1.7",
+                "waiting": []
+              }
+            ],
+            "versioning": "pep440"
+          }
+        ]
+      }
+    ]
+  },
+  "project_code": false,
+  "registry": "https://pypi.org/pypi",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 2,
+  "single_pin_sha256": "fb3e006f171ed55610cad74336598ae17e054159871a431d8cffc5054905ea1f",
+  "stage": false,
+  "synthetic": {
+    "base": "azure-cli-monitor",
+    "file_index": 0,
+    "project": "azure-latest-mixed",
+    "version": "0.1.7",
+    "yanked": true
+  },
+  "tool_execution": false,
+  "upstream_projects_sha256": {
+    "azure-cli-monitor": "262ae6d4d887911b7468842ed48f3e360ec4d3889e0a602678aeb4bce67fdf00",
+    "numpy": "ff33dc4fa9a95766d1e3af8ebd411dc008e6904d35eada0adf64eb11e02bc252"
+  },
+  "upstream_specs_sha256": {
+    "lib/data/source-urls.json": "2be67f1e64f0674ea232dc19ca3f26ef87dd62094ee701bfffcc73a48fafab60",
+    "lib/modules/datasource/index.ts": "46d3257001a6197b097832ac08e94b9583991301cfbff4c643fad9000f909ed8",
+    "lib/modules/datasource/pypi/index.ts": "1b1ed38e1316fb22ac45c1e3ff9b3bcfc872e17632580cc5838d9dca8afe93dd",
+    "lib/modules/datasource/pypi/schema.ts": "00bba741f946dc93446dc2914842135edec4855cff4a68b7e32e72a50e27f62e",
+    "lib/modules/manager/pep621/extract.spec.ts": "62c4b4cf48a714189d0a4d6247788c46909fc7183b79cd28834e0c8676aabb92",
+    "lib/modules/manager/pip_requirements/extract.spec.ts": "13c0b42b872d07eb78e521294e34b99ed11738a1c42ad99295df880f88c51b54",
+    "lib/modules/manager/pipenv/extract.spec.ts": "41eb6d8a2b09d3e6c5289890b073a089acc93b39d66868c6cc095b414814861a",
+    "lib/workers/repository/process/lookup/filter.ts": "d35fdcfa04dc04d671925dd6af25c5f8147b133a2b31ff91f140510c86909c36"
+  }
+}

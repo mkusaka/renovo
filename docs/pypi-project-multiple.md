@@ -39,4 +39,37 @@ It records the current, ready and pending results from each new lookup.
 No network, package installation, project code, solver, lock operation,
 Git write, branch or publication is involved.
 
-Source and native verification are pending.
+## Pinned source observations
+
+Source commit `05b027e09368a37dad105e50342fbcee3368e6ff0d7f0c655fe9fbe2ffb1ff98`,
+Node 24.22.3, upstream `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`.
+
+* 2027-01-01T06:39:32Z to 2027-01-01T06:39:40Z: the original 15 files
+  produced the same [single-pin bytes](../fixtures/pypi-project.reference.json)
+  across 30 in-memory adapter requests, SHA-256
+  `fb3e006f171ed55610cad74336598ae17e054159871a431d8cffc5054905ea1f`.
+* 2027-01-01T06:39:40Z to 2027-01-01T06:39:48Z: 15 [two-pin files](../fixtures/pypi-project-multiple.reference.json),
+  60 adapter requests, 12 changed files and 21 literal edits. SHA-256
+  `f55d2253410627029e8933b1b00c39f4742750ce1f1047db0d826d6e5398ad07`.
+
+Both pins changed in nine files. Reversing the lines reversed the
+observed edit order without adding a final newline. In the three latest
+mixed cases the first pin (azure-cli-monitor 0.1.5) stayed put while
+NumPy advanced from 1.5.0 to 1.5.1. In the three current mixed cases
+azure-cli-monitor advanced from the already deprecated 0.1.6 to 0.1.7.
+The no-ready controls had no edited bytes.
+
+The fresh scans included 9 pending updates. No ready update remained.
+This records the source lookups and edits, not the display of a pending
+check on a particular platform.
+
+```sh
+python3 -B scripts/pypi_project_source.py \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --verify fixtures/pypi-project.reference.json
+python3 -B scripts/pypi_project_source.py --multiple \
+  --reference-root "$REFERENCE" --node "$NODE" \
+  --verify fixtures/pypi-project-multiple.reference.json
+```
+
+Native verification is pending.
