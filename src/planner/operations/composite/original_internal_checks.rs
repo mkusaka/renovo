@@ -161,6 +161,10 @@ pub(crate) struct Reviewed {
 }
 
 impl Reviewed {
+    pub(crate) fn represents_source_name(&self, name: &str) -> bool {
+        self.groups.contains_key(name)
+    }
+
     pub(crate) fn pending_for(&self, group: &Group) -> Option<bool> {
         let (expected, pending, _) = self.groups.get(&group.name)?;
         // Preserve exact ordered source membership and target values; a

@@ -800,6 +800,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             settings.dashboard,
             &items,
             observed,
+            source_internal_checks.as_ref(),
         )
     });
     Ok(Report {

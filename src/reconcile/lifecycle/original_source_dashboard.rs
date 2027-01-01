@@ -1,7 +1,8 @@
 //! Finite ordinary original dashboard body from exact source metadata and a
 //! complete separately observed branch-result roster. This is a read-only
 //! intent, not a live issue update or provider adapter.
-use super::{Intent, Item, original_dashboard_refresh};
+use super::{Intent, Item, original_dashboard_refresh, source_internal_checks};
+use crate::planner::operations::composite::original_internal_checks::Reviewed;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -607,12 +608,92 @@ fn render_body(point: &Point, roster: &[Observed<'_>]) -> String {
     body
 }
 
+/// Advanced source body is still an ordinary scoped synthetic observation.
+/// Do not infer completion of a represented Create/Update/Rebase from an
+/// intent. The exact current typed source roster and each represented local
+/// lifecycle decision must match its ordinary supplied result and PR identity.
+fn advanced_roster_matches(
+    point: &Point,
+    roster: &[Observed<'_>],
+    items: &[Item],
+    checked: Option<&Reviewed>,
+) -> bool {
+    let Some(checked) = checked else {
+        return false;
+    };
+    let summary = &checked.summary;
+    if summary.status != "reviewed_finite_ordinary"
+        || summary.source_observation_sha256.as_deref()
+            != Some(point.source_observation_sha256.as_str())
+        || summary.source_branch_count != roster.len()
+        || summary
+            .source_roster_order
+            .iter()
+            .map(String::as_str)
+            .ne(roster
+                .iter()
+                .map(|(branch, _)| branch.source_branch.as_str()))
+    {
+        return false;
+    }
+    let mut represented = 0;
+    for (branch, row) in roster {
+        if !checked.represents_source_name(&branch.source_branch) {
+            continue;
+        }
+        represented += 1;
+        let mut matches = items
+            .iter()
+            .filter(|item| item.group == branch.source_branch);
+        let Some(item) = matches.next() else {
+            return false;
+        };
+        if matches.next().is_some() {
+            return false;
+        }
+        let status = item
+            .source_internal_checks
+            .as_ref()
+            .map(source_internal_checks::Review::status);
+        let ready = status == Some(source_internal_checks::Status::Ready);
+        let pending = status == Some(source_internal_checks::Status::Pending);
+        let agrees = match item.action {
+            Intent::Unchanged => {
+                ready
+                    && item.number.is_some()
+                    && item.number == row.pr_number
+                    && matches!(row.result, ResultKind::Done | ResultKind::NoWork)
+            }
+            Intent::HoldChecks => {
+                pending && item.number == row.pr_number && row.result == ResultKind::Pending
+            }
+            Intent::HoldQuota => {
+                ready
+                    && item.number.is_none()
+                    && row.pr_number.is_none()
+                    && row.result == ResultKind::PrLimitReached
+            }
+            Intent::HoldClosed => {
+                (ready || pending)
+                    && row.result == ResultKind::AlreadyExisted
+                    && row.pr_number.is_some()
+            }
+            _ => false,
+        };
+        if !agrees {
+            return false;
+        }
+    }
+    represented == summary.represented_app_groups
+}
+
 pub(super) fn review(
     base: &str,
     snapshot_complete: bool,
     dashboard_enabled: bool,
     items: &[Item],
     input: &Observation,
+    checked: Option<&Reviewed>,
 ) -> Review {
     let Ok(points) = point_table() else {
         return result(None, "fixed_source_unavailable", None);
@@ -646,6 +727,10 @@ pub(super) fn review(
         .any(|(branch, row)| branch.source_branch != row.source_branch || row.pr_number == Some(0))
     {
         return result(Some(point), "ordinary_roster_incomplete", None);
+    }
+    let advanced = matches!(point.scenario.as_str(), "all_ready" | "mixed_age");
+    if advanced && !advanced_roster_matches(point, &roster, items, checked) {
+        return result(Some(point), "ordinary_source_action_unobserved", None);
     }
     // Only the exact prior source-closed review may establish the closed
     // category/number of the historical ordinary roster. Other source
@@ -694,7 +779,7 @@ pub(super) fn review(
                             })
                     })
             });
-        review.refresh = Some(if previous_complete {
+        review.refresh = Some(if previous_complete && !advanced {
             original_dashboard_refresh::review(
                 &body,
                 &render_body(point, &prior),
