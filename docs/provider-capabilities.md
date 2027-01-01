@@ -96,7 +96,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held | node-version | None recorded | No lock edit in this reviewed case |
 | npm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [npm offline worker, selected leaf and standalone lock-only local recovery, shared pnpm and closed Yarn dedupe local recovery; separate exact original-tree npm pin/historical local components; full original workers held](lockfile.md) |
-| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [prior explicit leaf/graph and fixed SDK schema-two single-project and exact shared two-owner central version typed local lifecycles; arbitrary ownership/general generic stage held](nuget-cpm-shared-owner-candidate.md) |
+| nuget | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | [prior explicit leaf/graph/single/shared local lifecycles and canonical 1-8 owner central version roster (actual 3 affected/untouched scope); general projects and generic stage held](nuget-cpm-canonical-roster-candidate.md) |
 | nvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | node-version | None recorded | Unclassified |
 | ocb | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | go | None recorded | Unclassified |
 | osgi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
