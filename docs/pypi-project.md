@@ -116,4 +116,50 @@ python3 -B scripts/pypi_project_native.py --binary "$RENOVO" \
   --reference-root "$REFERENCE" --legacy-binary "$PREVIOUS_RENOVO"
 ```
 
-Native verification is pending.
+## Native verification
+
+[Independent ordinary CLI comparison](ordinary-reference-evidence/independent-d02e6d3e-pypi-project.json)
+SHA-256 `6b8f1951db45a758954b9a7437337235ef6b5b4535b1cd4ece8c4865128dd792`.
+
+Both the full fixture bodies and the compact schema projections gave
+the same plan, exact file bytes and fresh plan for all 15 manifests.
+Each form took 42 commands: 12 plans with a patch and a fresh
+plan, plus three no-change decisions checked a second time on the same
+file. The pinned worker left 0.1.7 pending in three age cases. The local
+test checked that no further update was ready, not the text of a pending
+message.
+
+The previous release and candidate agreed on 45 label-only
+command pairs and three inventory pairs.
+Across the three managers the age profile selected 0.1.5 rather than
+label-only 0.1.6. The synthetic mixed-latest profile stayed at 0.1.5
+rather than moving to label-only 0.1.7. The distinction is
+intentional: listing files and selecting upgrades are different
+operations. Existing supplied GitHub, Node, setup-action and asdf inputs
+gave the same output in 192 more pairs. The worked example above
+also matched its recorded plan, patch and replan. Total: 567 CLI
+invocations, counting both binaries. These are correctness checks,
+not timing data.
+
+* Candidate `d02e6d3e4d20e073618694b1d4aec2474a219ae7c4b153fc79e1e97f00fd8b00`, source tree `191a35b2f54cb50fce1ac962456f269bba5670f1df5225ae1b01a3898dd1b2f1`, debug CLI
+  `f5d4224c8e4083cbbeb4f14302fd48d4514ca67402109aef9bef1906da8a8730`. Its gzip archive had SHA-256 `51cbf83ce329217eff423e1cd12f98fb2471ce38b26e6da9f36004ed07c974ca`.
+* Baseline `e0ee4388dc712c0da2fe5998e4218c538fa6899f34ac782881e67bc4c9bdee65`, optimized CLI
+  `674cc19f77d7a6c608ec4fd96d5d04b92310a8ff528f1879a84eacfa0b43b041`, gzip archive `1cb7251744afc68a81a778fe8453c1be30017ef87badf4820ab63f8405c5beb9`.
+* Both executables were compared byte for byte with the archived copy
+  and checked by SHA-256. The new archive was checked again after
+  reclaiming the private build target. Verification interval:
+  2027-01-01T06:14:21Z to 2027-01-01T06:20:51Z.
+
+Stable Rust 1.101.0 with mold, one build job, no incremental compilation
+or debug symbols. Formatting, 51 tests in nine selected suites
+(no skips), and strict all-target Clippy passed.
+
+```sh
+cargo fmt --all -- --check
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test pypi_project --test planner_current_age --test planner_python_types \
+  --test planner_manager_age --test provider_matrix --test asdf_mixed_releases \
+  --test actions_runtime_pages --test github_release_literals --test node_literal_index \
+  --no-fail-fast --test-threads 4
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
