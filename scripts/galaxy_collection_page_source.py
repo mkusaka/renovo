@@ -18,7 +18,7 @@ from galaxy_role_source import FILE, ready
 from github_release_literal_source import NODE_SHA, sha
 from groups_oracle import verify
 
-REGISTRY = "https://galaxy.ansible.com/api/"
+REGISTRY = "https://galaxy.ansible.com/api"
 NAME = "community.kubernetes"
 PATH = "/api/v3/plugin/ansible/content/published/collections/index/community/kubernetes/"
 BASE = "https://galaxy.ansible.com" + PATH
