@@ -711,6 +711,19 @@ pub(crate) fn create_go_mvs_multilevel_branch(
     )
 }
 
+pub(crate) fn create_go_mvs_grouped_branch(
+    base: &str,
+    proposal: &crate::lockfile::go_sums::mvs::grouped::Proposal,
+) -> Result<Published, String> {
+    go_leaf::check_mvs_grouped(base, proposal)?;
+    create_tree_branch(
+        base,
+        proposal.changes(),
+        proposal.originals(),
+        b"Update verified Go grouped MVS dependencies\n",
+    )
+}
+
 /// Read-only candidate inspection. Generic GitHub staging still uses the
 /// ordinary guarded approved_entries path, never these typed observations.
 pub(crate) fn check_nuget_leaf_stage(
@@ -807,6 +820,20 @@ pub(crate) fn check_go_mvs_multilevel_stage(
         tree,
         commit,
         reviewed_stage::Pair::GoMvsMultilevel(proposal),
+    )
+}
+
+pub(crate) fn check_go_mvs_grouped_stage(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::grouped::Proposal,
+) -> Result<usize, String> {
+    reviewed_stage::check(
+        base,
+        tree,
+        commit,
+        reviewed_stage::Pair::GoMvsGrouped(proposal),
     )
 }
 
@@ -2301,6 +2328,7 @@ enum CandidateMove<'a> {
     ReviewedGoRestore(&'a crate::lockfile::go_sums::leaf::GoLeafProposal),
     ReviewedGoMvsRestore(&'a crate::lockfile::go_sums::mvs::Proposal),
     ReviewedGoMvsMultilevelRestore(&'a crate::lockfile::go_sums::mvs::multilevel::Proposal),
+    ReviewedGoMvsGroupedRestore(&'a crate::lockfile::go_sums::mvs::grouped::Proposal),
     ReviewedPipLegacyRestore(&'a crate::lockfile::pip::LegacyProposal),
     ReviewedPipHashSetRestore(&'a crate::lockfile::pip::hash_set::HashSetProposal),
     ReviewedTerraformMirrorRestore(&'a crate::lockfile::terraform::MirrorProposal),
@@ -2594,6 +2622,20 @@ pub(crate) fn restore_go_mvs_multilevel(
         tree,
         commit,
         CandidateMove::ReviewedGoMvsMultilevelRestore(proposal),
+    )
+}
+
+pub(crate) fn restore_go_mvs_grouped(
+    base: &str,
+    tree: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::grouped::Proposal,
+) -> Result<(), String> {
+    move_candidate_checked(
+        base,
+        tree,
+        commit,
+        CandidateMove::ReviewedGoMvsGroupedRestore(proposal),
     )
 }
 
@@ -3019,6 +3061,11 @@ fn move_candidate_checked(
             // Both exact MVS candidate blobs and the complete original roster are rechecked.
             go_leaf::check_mvs_multilevel(base, proposal)?;
             reviewed_stage::check_go_mvs_multilevel_candidate(&index, base, commit, proposal)?;
+        }
+        CandidateMove::ReviewedGoMvsGroupedRestore(proposal) => {
+            // Both exact MVS candidate blobs and the complete original roster are rechecked.
+            go_leaf::check_mvs_grouped(base, proposal)?;
+            reviewed_stage::check_go_mvs_grouped_candidate(&index, base, commit, proposal)?;
         }
         CandidateMove::ReviewedPipLegacyRestore(proposal) => {
             pip_hashes::check_legacy(base, proposal)?;

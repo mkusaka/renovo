@@ -37,3 +37,16 @@ Raw `fixtures/go-mvs-grouped-sdk-1.27.5.reference.json` (12,290 bytes)
 SHA256 `7a7be2ec0292110a1036f6565a3cd99298d4ededb09dd6063859491a9753b988`.
 Native proposal, local Git lifecycle and independent frozen candidate replay
 remain unimplemented. Other anticipated history shapes were not observed.
+
+Native source-only separate finite grouped route `verify|branch|stage-check|restore-go-mvs-grouped-sums` uses the measured exact three direct owner/two
+selected/one common indirect shape. Old all direct minima equal, new distinct
+raised minima and unchanged third direct lower bound, exactly eight consumed
+selected/minimum inventory tuples; only seven actual selected/history tuples
+produce 14 rows, not the lower unselected minimum. The old eight selected rows
+are independently checked and retained, no arbitrary additional old history
+for this initial finite mode. Both branch-specific sealed pair and recovery
+reuse existing closed local Go owner/tree semantics; no generic path or old
+single/multilevel changes. Independent fixed source and actual fresh candidate
+SDK metadata-only comparators drafted both object formats. Tests use exact
+retained source bytes and reversed updates/receipts, routine partial/missing
+minimum/stale selection controls. No native actual test yet; scheduled slot.

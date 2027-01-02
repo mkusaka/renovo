@@ -37,6 +37,7 @@ pub(super) enum Pair<'a> {
     Go(&'a GoLeafProposal),
     GoMvs(&'a crate::lockfile::go_sums::mvs::Proposal),
     GoMvsMultilevel(&'a crate::lockfile::go_sums::mvs::multilevel::Proposal),
+    GoMvsGrouped(&'a crate::lockfile::go_sums::mvs::grouped::Proposal),
     TerraformMirror(&'a MirrorProposal),
     Gradle(&'a GradleProposal),
     YarnDedupe(&'a DedupeProposal),
@@ -90,6 +91,10 @@ impl Pair<'_> {
             }
             Pair::GoMvsMultilevel(proposal) => {
                 super::go_leaf::check_mvs_multilevel(base, proposal)?;
+                Ok((proposal.originals(), proposal.changes()))
+            }
+            Pair::GoMvsGrouped(proposal) => {
+                super::go_leaf::check_mvs_grouped(base, proposal)?;
                 Ok((proposal.originals(), proposal.changes()))
             }
             Pair::TerraformMirror(proposal) => {
@@ -842,6 +847,22 @@ pub(super) fn check_go_mvs_multilevel_candidate(
     base: &str,
     commit: &str,
     proposal: &crate::lockfile::go_sums::mvs::multilevel::Proposal,
+) -> Result<(), String> {
+    let changed = checked_pair_bytes(
+        index,
+        base,
+        commit,
+        proposal.originals(),
+        proposal.changes(),
+    )?;
+    (changed == 2).then_some(()).ok_or_else(|| BAD.into())
+}
+
+pub(super) fn check_go_mvs_grouped_candidate(
+    index: &Path,
+    base: &str,
+    commit: &str,
+    proposal: &crate::lockfile::go_sums::mvs::grouped::Proposal,
 ) -> Result<(), String> {
     let changed = checked_pair_bytes(
         index,
