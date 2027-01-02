@@ -57,7 +57,7 @@ pub use time::TimeContext;
 use time::{Age, Schedule};
 use versioning::{Versioning, format_pin, rounded_image_cmp};
 pub(crate) use versioning::{
-    docker_month, gitlab_coerced_tag, image_rank, image_tag, observed_image_tag,
+    cpan_perl_pin, docker_month, gitlab_coerced_tag, image_rank, image_tag, observed_image_tag,
 };
 pub use versioning::{docker_pin, numeric_pin};
 
@@ -1434,7 +1434,14 @@ fn plan_eligible(
         } else {
             false
         };
-        let numeric_coordinate = maven_literal || gradle_literal || gitlab_coerced;
+        let perl_literal = matches!(mode, Versioning::Perl);
+        if perl_literal {
+            let content = files
+                .and_then(|files| files.get(&dep.file))
+                .ok_or("Perl module versioning requires the original declaration")?;
+            crate::providers::cpan_perl_scope(dep, content)?;
+        }
+        let numeric_coordinate = maven_literal || gradle_literal || gitlab_coerced || perl_literal;
         let floating_action = github_action_literal
             && mode
                 .current(raw)
@@ -1675,7 +1682,7 @@ fn plan_eligible(
         if literal_ecosystem.is_some()
             && policies.iter().any(|policy| {
                 (policy.range_strategy.is_some()
-                    && !(gitlab_coerced
+                    && !((gitlab_coerced || perl_literal)
                         && matches!(policy.range_strategy, Some(RangeStrategy::Replace))))
                     || policy.allowed.is_some()
                     || ((nuget_default || floating_action) && policy.age.0 > 0)
@@ -1702,7 +1709,7 @@ fn plan_eligible(
                 );
             }
             None
-        } else if gitlab_coerced {
+        } else if gitlab_coerced || perl_literal {
             // Exact observed labels, not a range projection.
             None
         } else {
@@ -1875,6 +1882,20 @@ fn plan_eligible(
                     || ranks.insert(rank, label).is_some_and(|old| old != label)
                 {
                     return Err("ambiguous coerced GitLab tag or unquoted numeric scalar".into());
+                }
+            }
+        }
+        if perl_literal {
+            if !versions.iter().any(|label| label == &dep.current) {
+                return Err(
+                    "Perl module versioning requires the exact observed current label".into(),
+                );
+            }
+            let mut ranks = BTreeMap::new();
+            for label in versions {
+                let (rank, _) = cpan_perl_pin(label).ok_or("unsupported Perl module version")?;
+                if ranks.insert(rank, label).is_some_and(|old| old != label) {
+                    return Err("ambiguous Perl module numeric rank".into());
                 }
             }
         }

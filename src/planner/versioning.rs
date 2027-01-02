@@ -104,6 +104,7 @@ pub(super) enum Versioning {
     Loose,
     #[serde(rename = "semver-coerced")]
     SemverCoerced,
+    Perl,
     Docker,
     #[serde(rename = "docker-rounded")]
     DockerRounded,
@@ -158,6 +159,29 @@ pub(crate) fn gitlab_coerced_tag(raw: &str) -> Option<(Version, usize)> {
     Some((Version::new(parts[0], parts[1], parts[2]), count))
 }
 
+/// Fixed stable CPAN module literals. A single decimal fraction is split
+/// into right-padded three-digit Perl components; canonical dotted triples
+/// use their actual coordinates. Retain the raw release separately.
+pub(crate) fn cpan_perl_pin(raw: &str) -> Option<(Version, usize)> {
+    let (whole, fraction) = raw.split_once('.')?;
+    if fraction.contains('.') {
+        return js_numeric(raw).filter(|(_, precision)| *precision == 3);
+    }
+    let (major, width) = js_numeric(whole)?;
+    if width != 1
+        || fraction.is_empty()
+        || fraction.len() > 6
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let value = fraction.parse::<u64>().ok()? * 10u64.pow((6 - fraction.len()) as u32);
+    Some((
+        Version::new(major.major, value / 1000, value % 1000),
+        if fraction.len() <= 3 { 2 } else { 3 },
+    ))
+}
+
 impl Versioning {
     /// Only the independently compared canonical literal profile is enabled.
     pub(super) fn literal_ecosystem(self) -> Option<(&'static str, &'static str)> {
@@ -178,6 +202,7 @@ impl Versioning {
             Self::Elm => Some(("elm", "elm-package")),
             Self::Hex => Some(("mix", "hex")),
             Self::SemverCoerced => Some(("gitlabci-include", "gitlab-tags")),
+            Self::Perl => Some(("cpanfile", "cpan")),
             _ => None,
         }
     }
@@ -212,6 +237,7 @@ impl Versioning {
             | Self::Hex => npm_pin(raw).map(|v| (v, 3)),
             Self::Maven | Self::Gradle | Self::GithubActions => js_numeric(raw),
             Self::SemverCoerced => gitlab_coerced_tag(raw),
+            Self::Perl => cpan_perl_pin(raw),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
@@ -238,6 +264,7 @@ impl Versioning {
             | Self::Hex => npm_pin(raw),
             Self::Maven | Self::Gradle => js_numeric(raw).map(|(version, _)| version),
             Self::SemverCoerced => gitlab_coerced_tag(raw).map(|(version, _)| version),
+            Self::Perl => cpan_perl_pin(raw).map(|(version, _)| version),
             Self::GithubActions => {
                 let value = raw.strip_prefix(prefix)?;
                 if prefix.is_empty() && raw.len() >= 7 && raw.bytes().all(|b| b.is_ascii_hexdigit())

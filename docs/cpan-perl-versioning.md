@@ -1,0 +1,17 @@
+# Fixed ordinary CPAN module Perl versioning
+
+Pinned Renovate `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`, fixed Node 24.22.3. Ordinary source `perl` version comparison, actual `cpanfile` extraction, in-memory CPAN release lookup, scratch literal update and fresh plan. The source fixture `fixtures/cpan-perl.reference.json` SHA-256 `0b9b6d18b1a0fd67f42d8104af14a98b8a552943d479f2eb131c3ebae0a57720` records eight cases: seven ordinary, fifteen in-memory lookups, six exact raw edits followed by fresh no-op, one already-current and one equal numeric alias source lookup held in native. Decimal ordering (`1.10` below `1.9`), right-padded six-digit fraction, dotted/decimal raw target transitions, zero major and unchanged comment/quotes/CRLF are represented. No real registry, package manager, Perl runtime/project, provider operation or external action.
+
+The initial Node worker completed the same fixed source scope, but the independent comparator incorrectly conflated a missing third coordinate (upstream `GenericVersioningApi._getSection` returns null) with the zero used exclusively for numeric ordering. The first failure is preserved. The approved correction `d48d4179341341f67aa2c702002c7c2bb6cdcbdfdf342a359e41bc54ccbda7b4` changes only that API-component expectation and optional preservation of actual raw observations; original source, numeric comparison, targets, literal and fresh expectations remain unchanged. The one authorized rerun passed. Raw actual Node observation SHA-256 `1a2739b69051e0e183156fb65e8ca0c924b9f52829151c25e8c935641f3fd207` is retained separately.
+
+Native explicit `versioning: "perl"` supports only the bounded `cpanfile` / `cpan` ordinary flat quoted `requires` module form, using one to six decimal fraction digits or canonical stable dotted triples, exactly observed current and target raw labels, and unique numeric rank. Different equal-rank aliases are held. A separate Perl language directive, operators, phases, underscores/prereleases, arbitrary runtime code and write authority are not supported by this mode. Newly extracted decimal noncanonical refs remain held with explicit unsupported-current diagnostics by the previous default SemVer policy, rather than silent omission. Canonical default and previous standalone editor behavior are unchanged.
+
+Native measured commit `6ae4cf42199d18e07434924ac9b4f2d24d8cd8ca024924fbf839d48afef39f74`: fixed official Rust 1.101.0 standard Cargo offline, 42/42 ordinary tests (cpan_perl 1, extended_providers 36, gitlab_include 3, provider_matrix 2), zero failure/ignored/filtered; strict Clippy and debug build passed. Independent eight native CLI cases all matched exact source, including six edits/fresh, one alias hold, six old default no-patch controls. All eight previous ordinary GitLab coerced source cases independently matched again.
+
+```
+python3 -B scripts/cpan_perl_source_oracle.py --reference-root "$REFERENCE" --verify fixtures/cpan-perl.reference.json
+python3 -B scripts/cpan_perl_native_oracle.py --binary "$RENOVO"
+python3 -B scripts/gitlab_coerced_native_oracle.py --binary "$RENOVO"
+```
+
+Durable evidence `c-evidence/cpan-perl-6ae4cf42`: native binary SHA-256 `96a4af0a99272d0befb0167459a8b068227c28601ab8a6acf4984848112de33f`, gzip SHA-256 `fecde602d40179e093f0874ee8a9c9acfbc9f1c422fa866150aac7fbdca64161`, 14,989,261 bytes, independent decompressed byte comparison and SHA match; own compiler outputs cleaned (723.9 MiB).

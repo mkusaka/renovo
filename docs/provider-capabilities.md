@@ -273,7 +273,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | nuget | Present | [unlocked canonical bare NuGet lower-bound default; lock cases held](../scripts/ecosystem_literal_oracle.py) |
 | paket | Not classified as a separate mode | Unclassified separate comparator |
 | pep440 | Present | [canonical stable pip equality literal](../scripts/ecosystem_literal_more_oracle.py) |
-| perl | Not classified as a separate mode | Unclassified separate comparator |
+| perl | Present | [explicit stable quoted CPAN module decimal and dotted labels; exact observed rank, aliases held](../scripts/cpan_perl_source_oracle.py) |
 | poetry | Not classified as a separate mode | Unclassified separate comparator |
 | pvp | Not classified as a separate mode | [Reviewed canonical bounded Cabal widening](pvp-cabal-reference.md); automatic full comparator not classified |
 | python | Not classified as a separate mode | Unclassified separate comparator |

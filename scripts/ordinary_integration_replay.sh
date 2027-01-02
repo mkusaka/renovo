@@ -143,6 +143,8 @@ run custom-jsonata-jsonc-source scripts/custom_jsonata_jsonc_source_oracle.py --
 run custom-jsonata-jsonc scripts/custom_jsonata_jsonc_native_oracle.py --binary "$binary"
 run gitlab-coerced-source scripts/gitlab_coerced_source_oracle.py --reference-root "$reference" --verify fixtures/gitlab-coerced.reference.json
 run gitlab-coerced scripts/gitlab_coerced_native_oracle.py --binary "$binary"
+run cpan-perl-source scripts/cpan_perl_source_oracle.py --reference-root "$reference" --verify fixtures/cpan-perl.reference.json
+run cpan-perl scripts/cpan_perl_native_oracle.py --binary "$binary"
 for format in sha1 sha256; do
  run "cpm-$format" scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format "$format"
  for scope in shared roster project_graph project_chain project_fanout repository; do

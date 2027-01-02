@@ -1,0 +1,612 @@
+{
+  "actual_registry_verified": false,
+  "ambiguous_held": 1,
+  "changed": 6,
+  "external_operations": 0,
+  "file": "cpanfile",
+  "fixed_now": 1727740800,
+  "inputs": [
+    {
+      "content": "# keep 1.59\r\nrequires 'URI', '1.59';\r\n",
+      "current": "1.59",
+      "expected_after": "# keep 1.59\r\nrequires 'URI', '1.61';\r\n",
+      "held": false,
+      "label": "decimal-minor",
+      "name": "URI",
+      "ordered": [
+        "1.59",
+        "1.6",
+        "1.61"
+      ],
+      "releases": [
+        "1.6",
+        "1.59",
+        "1.61"
+      ],
+      "target": "1.61"
+    },
+    {
+      "content": "# keep 1.10\r\nrequires 'URI', \"1.10\";\r\n",
+      "current": "1.10",
+      "expected_after": "# keep 1.10\r\nrequires 'URI', \"1.9\";\r\n",
+      "held": false,
+      "label": "decimal-order",
+      "name": "URI",
+      "ordered": [
+        "1.10",
+        "1.2",
+        "1.9"
+      ],
+      "releases": [
+        "1.9",
+        "1.2",
+        "1.10"
+      ],
+      "target": "1.9"
+    },
+    {
+      "content": "# keep 1.002003\r\nrequires 'Example::Tool', '1.002003';\r\n",
+      "current": "1.002003",
+      "expected_after": "# keep 1.002003\r\nrequires 'Example::Tool', '1.002004';\r\n",
+      "held": false,
+      "label": "decimal-patch",
+      "name": "Example::Tool",
+      "ordered": [
+        "1.002003",
+        "1.002004"
+      ],
+      "releases": [
+        "1.002004",
+        "1.002003"
+      ],
+      "target": "1.002004"
+    },
+    {
+      "content": "# keep 1.002003\r\nrequires 'Example::Tool', '1.002003';\r\n",
+      "current": "1.002003",
+      "expected_after": "# keep 1.002003\r\nrequires 'Example::Tool', '1.2.4';\r\n",
+      "held": false,
+      "label": "decimal-to-dotted",
+      "name": "Example::Tool",
+      "ordered": [
+        "1.002003",
+        "1.2.4"
+      ],
+      "releases": [
+        "1.2.4",
+        "1.002003"
+      ],
+      "target": "1.2.4"
+    },
+    {
+      "content": "# keep 1.2.3\r\nrequires 'Example::Tool', '1.2.3';\r\n",
+      "current": "1.2.3",
+      "expected_after": "# keep 1.2.3\r\nrequires 'Example::Tool', '1.002004';\r\n",
+      "held": false,
+      "label": "dotted-to-decimal",
+      "name": "Example::Tool",
+      "ordered": [
+        "1.2.3",
+        "1.002004"
+      ],
+      "releases": [
+        "1.002004",
+        "1.2.3"
+      ],
+      "target": "1.002004"
+    },
+    {
+      "content": "# keep 0.034\r\nrequires 'HTTP::Tiny', '0.034';\r\n",
+      "current": "0.034",
+      "expected_after": "# keep 0.034\r\nrequires 'HTTP::Tiny', '0.035';\r\n",
+      "held": false,
+      "label": "zero-major-decimal",
+      "name": "HTTP::Tiny",
+      "ordered": [
+        "0.034",
+        "0.035"
+      ],
+      "releases": [
+        "0.035",
+        "0.034"
+      ],
+      "target": "0.035"
+    },
+    {
+      "content": "# keep 1.9\r\nrequires 'URI', '1.9';\r\n",
+      "current": "1.9",
+      "expected_after": "# keep 1.9\r\nrequires 'URI', '1.9';\r\n",
+      "held": false,
+      "label": "head-unchanged",
+      "name": "URI",
+      "ordered": [
+        "1.10",
+        "1.9"
+      ],
+      "releases": [
+        "1.10",
+        "1.9"
+      ],
+      "target": "1.9"
+    },
+    {
+      "content": "# keep 1.002003\r\nrequires 'Example::Tool', '1.002003';\r\n",
+      "current": "1.002003",
+      "expected_after": null,
+      "held": true,
+      "label": "equal-rank-alias-held",
+      "name": "Example::Tool",
+      "ordered": [
+        "1.002003",
+        "1.002004",
+        "1.2.4"
+      ],
+      "releases": [
+        "1.002003",
+        "1.002004",
+        "1.2.4"
+      ],
+      "target": null
+    }
+  ],
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "source": {
+    "lookups": 15,
+    "rows": [
+      {
+        "after": "# keep 1.59\r\nrequires 'URI', '1.61';\r\n",
+        "comparison": {
+          "components": [
+            [
+              1,
+              600,
+              null
+            ],
+            [
+              1,
+              590,
+              null
+            ],
+            [
+              1,
+              610,
+              null
+            ]
+          ],
+          "ordered": [
+            "1.59",
+            "1.6",
+            "1.61"
+          ],
+          "stable": [
+            true,
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.59",
+          "datasource": "cpan",
+          "lookupCurrent": "1.59",
+          "name": "URI",
+          "packageName": "URI",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "minor",
+              "value": "1.61",
+              "version": "1.61"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.61",
+          "datasource": "cpan",
+          "lookupCurrent": "1.61",
+          "name": "URI",
+          "packageName": "URI",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "decimal-minor"
+      },
+      {
+        "after": "# keep 1.10\r\nrequires 'URI', \"1.9\";\r\n",
+        "comparison": {
+          "components": [
+            [
+              1,
+              900,
+              null
+            ],
+            [
+              1,
+              200,
+              null
+            ],
+            [
+              1,
+              100,
+              null
+            ]
+          ],
+          "ordered": [
+            "1.10",
+            "1.2",
+            "1.9"
+          ],
+          "stable": [
+            true,
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.10",
+          "datasource": "cpan",
+          "lookupCurrent": "1.10",
+          "name": "URI",
+          "packageName": "URI",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "minor",
+              "value": "1.9",
+              "version": "1.9"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.9",
+          "datasource": "cpan",
+          "lookupCurrent": "1.9",
+          "name": "URI",
+          "packageName": "URI",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "decimal-order"
+      },
+      {
+        "after": "# keep 1.002003\r\nrequires 'Example::Tool', '1.002004';\r\n",
+        "comparison": {
+          "components": [
+            [
+              1,
+              2,
+              4
+            ],
+            [
+              1,
+              2,
+              3
+            ]
+          ],
+          "ordered": [
+            "1.002003",
+            "1.002004"
+          ],
+          "stable": [
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.002003",
+          "datasource": "cpan",
+          "lookupCurrent": "1.002003",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "value": "1.002004",
+              "version": "1.002004"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.002004",
+          "datasource": "cpan",
+          "lookupCurrent": "1.002004",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "decimal-patch"
+      },
+      {
+        "after": "# keep 1.002003\r\nrequires 'Example::Tool', '1.2.4';\r\n",
+        "comparison": {
+          "components": [
+            [
+              1,
+              2,
+              4
+            ],
+            [
+              1,
+              2,
+              3
+            ]
+          ],
+          "ordered": [
+            "1.002003",
+            "1.2.4"
+          ],
+          "stable": [
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.002003",
+          "datasource": "cpan",
+          "lookupCurrent": "1.002003",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "cpan",
+          "lookupCurrent": "1.2.4",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "decimal-to-dotted"
+      },
+      {
+        "after": "# keep 1.2.3\r\nrequires 'Example::Tool', '1.002004';\r\n",
+        "comparison": {
+          "components": [
+            [
+              1,
+              2,
+              4
+            ],
+            [
+              1,
+              2,
+              3
+            ]
+          ],
+          "ordered": [
+            "1.2.3",
+            "1.002004"
+          ],
+          "stable": [
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.2.3",
+          "datasource": "cpan",
+          "lookupCurrent": "1.2.3",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "value": "1.002004",
+              "version": "1.002004"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.002004",
+          "datasource": "cpan",
+          "lookupCurrent": "1.002004",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "dotted-to-decimal"
+      },
+      {
+        "after": "# keep 0.034\r\nrequires 'HTTP::Tiny', '0.035';\r\n",
+        "comparison": {
+          "components": [
+            [
+              0,
+              35,
+              null
+            ],
+            [
+              0,
+              34,
+              null
+            ]
+          ],
+          "ordered": [
+            "0.034",
+            "0.035"
+          ],
+          "stable": [
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "0.034",
+          "datasource": "cpan",
+          "lookupCurrent": "0.034",
+          "name": "HTTP::Tiny",
+          "packageName": "HTTP::Tiny",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "minor",
+              "value": "0.035",
+              "version": "0.035"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "0.035",
+          "datasource": "cpan",
+          "lookupCurrent": "0.035",
+          "name": "HTTP::Tiny",
+          "packageName": "HTTP::Tiny",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "zero-major-decimal"
+      },
+      {
+        "after": "# keep 1.9\r\nrequires 'URI', '1.9';\r\n",
+        "comparison": {
+          "components": [
+            [
+              1,
+              100,
+              null
+            ],
+            [
+              1,
+              900,
+              null
+            ]
+          ],
+          "ordered": [
+            "1.10",
+            "1.9"
+          ],
+          "stable": [
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.9",
+          "datasource": "cpan",
+          "lookupCurrent": "1.9",
+          "name": "URI",
+          "packageName": "URI",
+          "replaceString": null,
+          "updates": []
+        },
+        "fresh": {
+          "current": "1.9",
+          "datasource": "cpan",
+          "lookupCurrent": "1.9",
+          "name": "URI",
+          "packageName": "URI",
+          "replaceString": null,
+          "updates": []
+        },
+        "held": false,
+        "label": "head-unchanged"
+      },
+      {
+        "comparison": {
+          "components": [
+            [
+              1,
+              2,
+              3
+            ],
+            [
+              1,
+              2,
+              4
+            ],
+            [
+              1,
+              2,
+              4
+            ]
+          ],
+          "ordered": [
+            "1.002003",
+            "1.002004",
+            "1.2.4"
+          ],
+          "stable": [
+            true,
+            true,
+            true
+          ],
+          "valid": [
+            true,
+            true,
+            true
+          ]
+        },
+        "first": {
+          "current": "1.002003",
+          "datasource": "cpan",
+          "lookupCurrent": "1.002003",
+          "name": "Example::Tool",
+          "packageName": "Example::Tool",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "held": true,
+        "label": "equal-rank-alias-held"
+      }
+    ]
+  },
+  "specs": {
+    "lib/modules/manager/cpanfile/extract.spec.ts": "7ed671ea6c22a3367ad303cfa6821b763b7ad272cfdbce39423a7ce56d8ecf5a",
+    "lib/modules/versioning/perl/index.spec.ts": "6da6c8e5453e13dfa744774136c672b4fa337a32a9d265de839363f2f293ca45"
+  },
+  "synthetic_releases": true
+}

@@ -75,7 +75,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | tekton | task.yaml | `docker:org/tool` | Task and ClusterTask step or sidecar image values following kind. |
 | devcontainer | .devcontainer/devcontainer.json | `docker:org/dev` | Top-level image in strict devcontainer.json or .devcontainer.json. No JSONC or features. |
 | crow | .crow.yml | `docker:org/app` | Block-style steps and service image values. |
-| cpanfile | cpanfile | `cpan:Example` | Quoted module names and requirements. The checked release parser maps module separators to distribution hyphens. Nonstandard module-to-distribution mappings need a separate release map. |
+| cpanfile | cpanfile | `cpan:Example` | Quoted module names and requirements; explicit bounded Perl decimal/dotted module versioning. The checked release parser maps module separators to distribution hyphens. Nonstandard module-to-distribution mappings need a separate release map. |
 | typst | document.typ | `typst:widget` | Literal preview imports in .typ documents. |
 | rebar | rebar.config | `hex:widget` | Single-line Hex dependency pairs. No Erlang evaluation or dependency block resolution. |
 | setup-cfg | setup.cfg | `pypi:widget` | Indented exact pins in options dependency lists and extras sections. |

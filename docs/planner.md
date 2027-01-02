@@ -1681,6 +1681,21 @@ recognized noncanonical refs remain held with an unsupported-current
 diagnostic under the previous default SemVer mode; the existing canonical
 default selection and standalone edit contract are unchanged.
 
+A direct flat `cpanfile` of ordinary quoted `requires` module declarations
+supports an explicit `versioning: "perl"` rule for `cpanfile` / `cpan`.
+Stable decimal fractions of one to six digits follow Perl's right-padded
+three-digit grouping (e.g. `1.02` orders as 1.20.0 and `1.002003`
+as 1.2.3); canonical dotted triples use their numeric coordinates.
+Only an exact observed advancing catalog label is edited. Different raw
+labels sharing a numeric rank are held. The exact current label must occur
+in the supplied catalog. The flat quoted module shape excludes the
+separate Perl language directive, requirement operators, phases,
+prereleases and arbitrary Perl execution. Newly recognized noncanonical
+decimal literals remain held with an unsupported-current warning by the
+previous default SemVer selection; established canonical default and
+standalone edit behavior remain unchanged.
+
+
 
 For comparisons only, missing trailing components are treated as zeroes.
 This also applies to `matchCurrentVersion` and `allowedVersions`.

@@ -1184,6 +1184,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     } else {
         Vec::new()
     };
+    let cpan_perl = provider == ("cpanfile", "cpan") && cpan_perl_direct(content);
     for caps in matcher.captures_iter(content) {
         let version = caps.get(2).ok_or("missing version")?;
         let recognized = if provider.1 == "docker" {
@@ -1195,12 +1196,59 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             numeric_pin(value).is_some() || Version::parse(value).is_ok()
         } else {
             Version::parse(strip_prefix(version.as_str())).is_ok()
+                || (cpan_perl && crate::planner::cpan_perl_pin(version.as_str()).is_some())
         };
         if recognized {
             hits.push(hit(file, content, provider, &caps[1], version.range()));
         }
     }
     Ok(hits)
+}
+
+// The independently reviewed Perl module profile is a flat file of
+// ordinary quoted requires declarations. Existing generic canonical
+// extraction remains available for its previous forms.
+fn cpan_perl_direct(content: &str) -> bool {
+    let quoted = |line: &str, span: Range<usize>| {
+        span.start
+            .checked_sub(1)
+            .and_then(|i| line.as_bytes().get(i))
+            .is_some_and(|q| matches!(q, b'\'' | b'"') && line.as_bytes().get(span.end) == Some(q))
+    };
+    content.lines().all(|line| {
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            return true;
+        }
+        if !line.trim_start().starts_with("requires") {
+            return false;
+        }
+        let Some(caps) = literal::CPAN.captures(line) else {
+            return false;
+        };
+        let Some(name) = caps.get(1) else {
+            return false;
+        };
+        let Some(version) = caps.get(2) else {
+            return false;
+        };
+        name.as_str() != "perl"
+            && quoted(line, name.range())
+            && quoted(line, version.range())
+            && crate::planner::cpan_perl_pin(version.as_str()).is_some()
+    })
+}
+
+pub(crate) fn cpan_perl_scope(dep: &Dependency, content: &str) -> Result<(), String> {
+    if dep.manager != "cpanfile" || dep.datasource != "cpan" || !cpan_perl_direct(content) {
+        return Err("expected ordinary quoted CPAN module declarations".into());
+    }
+    let mut hits = locate(&dep.file, content)?
+        .into_iter()
+        .filter(|hit| hit.dep == *dep);
+    if hits.next().is_none() || hits.next().is_some() {
+        return Err("ambiguous CPAN module declaration".into());
+    }
+    Ok(())
 }
 
 pub fn extract(file: &str, content: &str) -> Result<Vec<Dependency>, String> {
@@ -1368,6 +1416,22 @@ pub(crate) fn edit_scoped(
         }
         if !legacy {
             return Err("coerced GitLab edit requires an advancing reviewed plan".into());
+        }
+    }
+    if dep.manager == "cpanfile" && dep.datasource == "cpan" {
+        let legacy = Version::parse(strip_prefix(&dep.current)).is_ok();
+        if reviewed_plan
+            && cpan_perl_scope(dep, content).is_ok()
+            && let Some((old, _)) = crate::planner::cpan_perl_pin(&dep.current)
+            && let Some((new, _)) = crate::planner::cpan_perl_pin(&update.next)
+            && new > old
+        {
+            let mut output = content.to_owned();
+            output.replace_range(found.span, &update.next);
+            return Ok(output);
+        }
+        if !legacy {
+            return Err("Perl module edit requires an advancing reviewed plan".into());
         }
     }
     let current = if dep.datasource == "docker" {
