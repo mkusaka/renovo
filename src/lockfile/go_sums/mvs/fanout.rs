@@ -285,7 +285,40 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if after_terminal_add && old_sum.lines().count() != 12 {
         return Err(BAD);
     }
-    let old = selection(&root, &catalog, &dep.name, after_terminal_add, None)?;
+    // The observed ordinary subsequent baseline may contain one reviewed
+    // explicit terminal root with no incoming module requirement, retained
+    // by Go's default prior update. Both direct modules must share the
+    // remaining leaf, and the original ten checksum rows remain exact.
+    let old_direct = root.direct.pins.get(&dep.name).ok_or(BAD)?;
+    let old_owner = catalog
+        .get(&(dep.name.clone(), old_direct.clone()))
+        .ok_or(BAD)?;
+    let after_terminal_remove = if root.direct.pins.len() == 2
+        && root.indirect.len() == 2
+        && old_owner.dependencies.len() == 1
+    {
+        if old_sum.lines().count() != 10 {
+            return Err(BAD);
+        }
+        let mut explicit = root
+            .indirect
+            .keys()
+            .filter(|path| !old_owner.dependencies.contains_key(*path));
+        let leaf = explicit.next().ok_or(BAD)?;
+        if explicit.next().is_some() {
+            return Err(BAD);
+        }
+        Some(leaf.clone())
+    } else {
+        None
+    };
+    let old = selection(
+        &root,
+        &catalog,
+        &dep.name,
+        after_terminal_add,
+        after_terminal_remove.as_deref(),
+    )?;
     if old.versions != root.indirect {
         return Err(BAD);
     }
@@ -366,7 +399,17 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     // explicit indirect root and its selected/checksum rows untouched. Only
     // one formerly independent old edge may disappear, and the remaining
     // requirement must retain its exact value. No tidy or root removal.
-    let retained_explicit_leaf = if root.direct.pins.len() == 2
+    let retained_explicit_leaf = if let Some(path) = after_terminal_remove.as_deref() {
+        if receipt.dependencies.len() != 1
+            || receipt
+                .dependencies
+                .keys()
+                .ne(previous_owner.dependencies.keys())
+        {
+            return Err(BAD);
+        }
+        Some(path)
+    } else if root.direct.pins.len() == 2
         && root.indirect.len() == 2
         && receipt.dependencies.len() == 1
     {
@@ -431,7 +474,8 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if raised > root.indirect.len()
         || (terminal_add && raised != 0)
         || (after_terminal_add && raised != 1)
-        || (retained_explicit_leaf.is_some() && raised != 0)
+        || (after_terminal_remove.is_some() && raised != 1)
+        || (after_terminal_remove.is_none() && retained_explicit_leaf.is_some() && raised != 0)
     {
         return Err(BAD);
     }
@@ -442,7 +486,8 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if selected.len() != old.selected.len() + added
         || all.len() != catalog.len()
         || (after_terminal_add && all.len() != 7)
-        || (retained_explicit_leaf.is_some() && all.len() != 5)
+        || (after_terminal_remove.is_some() && all.len() != 6)
+        || (after_terminal_remove.is_none() && retained_explicit_leaf.is_some() && all.len() != 5)
         || !(selected.len()..=selected.len() + root.direct.pins.len() - 1).contains(&all.len())
     {
         return Err(BAD);
@@ -784,5 +829,33 @@ mod tests {
             .unwrap()
             .retain(|row| row["module"] != "example.invalid/other");
         assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
+    }
+
+    #[test]
+    fn actual_subsequent_default_removal_keeps_disconnected_explicit_leaf_and_raises_shared_leaf() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-remove-successive-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(64);
+        let mut req = request(&data, &base);
+        let keys = data["transaction_receipts"].as_array().unwrap();
+        req["trusted"].as_array_mut().unwrap().retain(|receipt| {
+            keys.iter()
+                .any(|key| key[0] == receipt["module"] && key[1] == receipt["version"])
+        });
+        req["group"]["updates"][0]["dep"]["current"] = json!("v1.1.0");
+        req["group"]["updates"][0]["next"] = json!("v1.2.0");
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
     }
 }
