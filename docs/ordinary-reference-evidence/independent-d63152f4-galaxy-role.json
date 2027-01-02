@@ -1,0 +1,378 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "1a051a407308b947d1eecf9ae4ce7dbc1a52a82672d3d54485ce1853b1db156e",
+  "upstream_body_sha256": {
+    "timezone": "a5c621d490dfd56fa67c1f6376b0ae8fd7204de491ae3721d18173f4794a221d",
+    "datadog": "d2628506734b27151e658e2edb07d58e4b2f1d489b81092c0af3eb87f6bf055f"
+  },
+  "binary_sha256": "da276742f040a705d18d84b3ffb6dcc70d5139acec76a434057b962bd85bda79",
+  "legacy_binary_sha256": "3d89eb7b6135dc90364660937936b70258ed410f3ecabaebad1cf9ecc2c3c66a",
+  "full_commands": 30,
+  "legacy_commands": 62,
+  "inventory_commands": 16,
+  "paired_inventory": [
+    {
+      "source": "galaxy",
+      "name": "DataDog.datadog",
+      "operation": "releases-for",
+      "stdout_sha256": "08b0fff5f24a031adb83459fd57a07571950dbd2ad9c34464bc51df59d22d27e"
+    },
+    {
+      "source": "galaxy",
+      "name": "DataDog.datadog",
+      "operation": "releases-for-plan",
+      "stdout_sha256": "08b0fff5f24a031adb83459fd57a07571950dbd2ad9c34464bc51df59d22d27e"
+    },
+    {
+      "source": "galaxy",
+      "name": "datadog.datadog",
+      "operation": "releases-for",
+      "stdout_sha256": "6eeac9284fff5a8c64f40969b53442b0b9ab245b3ed6315b0af313947e3392ba"
+    },
+    {
+      "source": "galaxy",
+      "name": "datadog.datadog",
+      "operation": "releases-for-plan",
+      "stdout_sha256": "6eeac9284fff5a8c64f40969b53442b0b9ab245b3ed6315b0af313947e3392ba"
+    },
+    {
+      "source": "galaxy",
+      "name": "yatesr.timezone",
+      "operation": "releases-for",
+      "stdout_sha256": "f9e44ea72df601a062df2b4bd50b037cf30b175d8853897afff066b736403798"
+    },
+    {
+      "source": "galaxy",
+      "name": "yatesr.timezone",
+      "operation": "releases-for-plan",
+      "stdout_sha256": "f9e44ea72df601a062df2b4bd50b037cf30b175d8853897afff066b736403798"
+    },
+    {
+      "source": "galaxy-collection",
+      "name": "org.widget",
+      "operation": "releases-for",
+      "stdout_sha256": "8c001a4b29638bcc1122eb2879c10c11af6babb5a949070753cac4537a45bd72"
+    },
+    {
+      "source": "galaxy-collection",
+      "name": "org.widget",
+      "operation": "releases-for-plan",
+      "stdout_sha256": "8c001a4b29638bcc1122eb2879c10c11af6babb5a949070753cac4537a45bd72"
+    }
+  ],
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "label": "current",
+      "result": {
+        "selected": null,
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "minor",
+      "result": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "c3b97664d114074c2c265f4bf66b745eb64129d216d5dac7c9fb7b33ba5ed64c",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "c3b97664d114074c2c265f4bf66b745eb64129d216d5dac7c9fb7b33ba5ed64c",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "before",
+      "result": {
+        "selected": null,
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "1.2.0"
+      ],
+      "legacy": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "8abd3b4a783bfc0d142738e6bffbbfbfdbcdb3dafd112147a2e43a05a3128998",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "after",
+      "result": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "8abd3b4a783bfc0d142738e6bffbbfbfdbcdb3dafd112147a2e43a05a3128998",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "8abd3b4a783bfc0d142738e6bffbbfbfdbcdb3dafd112147a2e43a05a3128998",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "older",
+      "result": {
+        "selected": "1.1.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "98c52fc9e601c0cefaa2da84152012d2ef1be5e2a5bf36ee7756e13c64b6cca5",
+          "1c8bb4f61eca1d1ad7d605329fe543266c82395b119b8ab1001e4d5b3287761d",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "1.2.0"
+      ],
+      "legacy": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "c3b97664d114074c2c265f4bf66b745eb64129d216d5dac7c9fb7b33ba5ed64c",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "zero",
+      "result": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "8abd3b4a783bfc0d142738e6bffbbfbfdbcdb3dafd112147a2e43a05a3128998",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "1.2.0",
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "8abd3b4a783bfc0d142738e6bffbbfbfdbcdb3dafd112147a2e43a05a3128998",
+          "62dc82ac72a133f7e4ba82ff05410495cf9263915a1e4a4513d2e24f6708a595",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "upper-current",
+      "result": {
+        "selected": null,
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "upper-minor",
+      "result": {
+        "selected": "4.22.0",
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "c203e9a4b580936bd07a26b2cb05bfdc3094dd5121535b27a873520c4cb67949",
+          "6686e780e584e5001caf505bca2e17139e89269e9752d5a28f6075d8f99cdb11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "4.22.0",
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "c203e9a4b580936bd07a26b2cb05bfdc3094dd5121535b27a873520c4cb67949",
+          "6686e780e584e5001caf505bca2e17139e89269e9752d5a28f6075d8f99cdb11",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "upper-undated",
+      "result": {
+        "selected": null,
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.20.0\"\n",
+        "warnings": [
+          "galaxy:DataDog.datadog: missing release timestamp"
+        ],
+        "stdout_sha256": [
+          "8ce0dcf081227476bcc4c15c7941539056cd2617c8c29add837c7974a8c9d5ed",
+          "8ce0dcf081227476bcc4c15c7941539056cd2617c8c29add837c7974a8c9d5ed"
+        ]
+      },
+      "pending_source_versions": [
+        "4.22.0"
+      ],
+      "legacy": {
+        "selected": null,
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.20.0\"\n",
+        "warnings": [
+          "galaxy:DataDog.datadog: missing release timestamp"
+        ],
+        "stdout_sha256": [
+          "8ce0dcf081227476bcc4c15c7941539056cd2617c8c29add837c7974a8c9d5ed",
+          "8ce0dcf081227476bcc4c15c7941539056cd2617c8c29add837c7974a8c9d5ed"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "lower-current",
+      "result": {
+        "selected": null,
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "lower-minor",
+      "result": {
+        "selected": "4.23.0",
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "5bf45b3bcff73d498868698c6ec20591f5a805d897bba213faffd8eccd394b0a",
+          "2a0e29949e22f926b4fa2db7933f480c0c72100608c1a94f3f1c08c5a22ca1ac",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "4.23.0",
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+        "warnings": [],
+        "stdout_sha256": [
+          "5bf45b3bcff73d498868698c6ec20591f5a805d897bba213faffd8eccd394b0a",
+          "2a0e29949e22f926b4fa2db7933f480c0c72100608c1a94f3f1c08c5a22ca1ac",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "lower-undated",
+      "result": {
+        "selected": null,
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.20.0\"\n",
+        "warnings": [
+          "galaxy:datadog.datadog: missing release timestamp"
+        ],
+        "stdout_sha256": [
+          "2c7a1056048a860404ca4d3b2074ce9b0b33b31b1d9fcf6ad6760da0edce17fe",
+          "2c7a1056048a860404ca4d3b2074ce9b0b33b31b1d9fcf6ad6760da0edce17fe"
+        ]
+      },
+      "pending_source_versions": [
+        "4.23.0"
+      ],
+      "legacy": {
+        "selected": null,
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.20.0\"\n",
+        "warnings": [
+          "galaxy:datadog.datadog: missing release timestamp"
+        ],
+        "stdout_sha256": [
+          "2c7a1056048a860404ca4d3b2074ce9b0b33b31b1d9fcf6ad6760da0edce17fe",
+          "2c7a1056048a860404ca4d3b2074ce9b0b33b31b1d9fcf6ad6760da0edce17fe"
+        ]
+      },
+      "legacy_unchanged": true
+    }
+  ],
+  "pending_reporting_checked": false,
+  "live_registry": false,
+  "tool_execution": false,
+  "project_code": false,
+  "lock_worker": false,
+  "stage": false
+}
