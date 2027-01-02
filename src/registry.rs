@@ -6,6 +6,8 @@ mod crate_sparse;
 pub use crate_sparse::CrateSparse;
 pub mod eks_addon_review;
 mod galaxy;
+mod galaxy_observation;
+pub use galaxy_observation::GalaxyRole;
 mod github_release;
 pub use github_release::GithubReleasePage;
 pub mod gitlab_component_review;

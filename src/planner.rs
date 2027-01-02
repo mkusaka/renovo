@@ -8,6 +8,7 @@ mod crate_sparse;
 mod current_age;
 pub mod digest;
 pub mod docker_order;
+mod galaxy_role;
 mod github_release;
 mod helm_index;
 mod hex_public;

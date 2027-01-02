@@ -60,6 +60,8 @@ pub struct Input {
     #[serde(default)]
     pub maven_literal: Option<crate::registry::maven_review::Request>,
     #[serde(default)]
+    pub galaxy_role: Option<crate::registry::GalaxyRole>,
+    #[serde(default)]
     pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,
