@@ -224,6 +224,8 @@ def render(root=ROOT):
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager in ("pip_requirements", "pep621", "pipenv"):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
+        if manager == "poetry":
+            manifest += "; [supplied exact root Poetry PyPI single/pair pins and intermediate literal edits](pypi-poetry.md); solver, lock and tool held"
         if manager == "deno":
             manifest += "; [supplied exact Deno npm imports, archived metadata and ordinary patch/replan](npm-packument.md); runtime/lock held"
         if manager == "npm":
@@ -293,7 +295,7 @@ def render(root=ROOT):
         if source == "npm":
             page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held"
         if source == "pypi":
-            page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held"
+            page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); [exact root Poetry single/pair](pypi-poetry.md); transport and general versions held"
         if source == "hex":
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":

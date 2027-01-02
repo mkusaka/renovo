@@ -55,6 +55,31 @@ fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option
             }
             pins.is_empty().then_some("pipenv")
         }
+        ("poetry", "pyproject.toml") if first.file == "pyproject.toml" => {
+            if files.keys().any(|path| {
+                matches!(
+                    path.rsplit('/').next(),
+                    Some("poetry.toml" | "pyproject.lock")
+                )
+            }) {
+                return None;
+            }
+            let tool = doc.get("tool")?.as_table()?;
+            if tool.len() != 1 {
+                return None;
+            }
+            let poetry = tool.get("poetry")?.as_table()?;
+            if poetry.len() != 1 {
+                return None;
+            }
+            let dependencies = poetry.get("dependencies")?.as_table()?;
+            for (name, value) in dependencies {
+                if pins.remove(name)? != value.as_str()?.strip_prefix("==")? {
+                    return None;
+                }
+            }
+            pins.is_empty().then_some("poetry")
+        }
         ("pep621", "pyproject.toml") => {
             let project = doc.get("project")?.as_table()?;
             if !project

@@ -303,3 +303,79 @@ fn an_independent_npm_label_does_not_change_a_supplied_python_selection() {
     assert!(updates.clone().any(|u| u == &expected));
     assert!(updates.any(|u| u["dep"]["name"] == "q" && u["next"] == "1.4.1"));
 }
+
+const POETRY: &[u8] = include_bytes!("../fixtures/pypi-poetry.reference.json");
+
+#[test]
+fn supplied_poetry_exact_pins_match_recovered_source_and_intermediate_edits() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(POETRY)),
+        "8a1bb02c0917f178fce733c30bf9a658cbe464d4fbebb1cf4219e5064df62f77"
+    );
+    let data: Value = serde_json::from_slice(POETRY).unwrap();
+    let original: Value = serde_json::from_slice(SOURCE).unwrap();
+    assert_eq!(
+        data["single_pin_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    assert_eq!(data["observed"]["requests"], 30);
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (10, 10));
+    let mut files = 0;
+    let mut edits = 0;
+    for (case, row) in cases.iter().zip(rows) {
+        let file = "pyproject.toml";
+        assert_eq!(case["label"], row["label"]);
+        assert_eq!(case["manager"], "poetry");
+        if case["pins"].is_array() {
+            let mut q = multiple_request(&original, case);
+            let ready = row["edits"].as_array().unwrap();
+            check_pair(&q, case, row, ready);
+            if ready.len() == 2 {
+                q["files"][file] = ready[0]["after"].clone();
+                check_pair(&q, case, row, &ready[1..]);
+            }
+            q["files"][file] = row["after"].clone();
+            check_pair(&q, case, row, &[]);
+            files += usize::from(!ready.is_empty());
+            edits += ready.len();
+        } else {
+            let mut q = request(&original, case);
+            if row["after"] != case["manifest"] {
+                let group = single(&q);
+                assert_eq!(group["checked_files"], json!([file]));
+                let job = &group["jobs"][0];
+                assert_eq!(job["manager"], "poetry");
+                let update = &job["updates"][0];
+                assert_eq!(update["dep"]["name"], case["packageName"]);
+                assert_eq!(update["dep"]["current"], case["current"]);
+                assert_eq!(update["next"], row["replan"]["currentVersion"]);
+                let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+                assert_eq!(patch, json!({(file):row["after"]}));
+                q["files"][file] = patch[file].clone();
+                files += 1;
+                edits += 1;
+            }
+            unchanged(&q, 1);
+        }
+    }
+    assert_eq!((files, edits), (8, 11));
+
+    let case = cases
+        .iter()
+        .find(|c| c["label"] == "single:ordinary:poetry")
+        .unwrap();
+    let q = request(&original, case);
+    for name in ["poetry.lock", "pyproject.lock", "poetry.toml"] {
+        let mut unreviewed = q.clone();
+        unreviewed["files"][name] = json!("unchanged\n");
+        assert!(!invoke(&["plan"], &unreviewed).status.success());
+    }
+    let mut metadata = q.clone();
+    metadata["files"]["pyproject.toml"] = json!(format!(
+        "{}\n[tool.poetry.group.dev.dependencies]\npytest = \"==8.0.0\"\n",
+        case["manifest"].as_str().unwrap()
+    ));
+    assert!(!invoke(&["plan"], &metadata).status.success());
+}

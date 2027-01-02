@@ -108,7 +108,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | pip_setup | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | pipenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md) | pypi | None recorded | Unclassified |
 | pixi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | conda | None recorded | Unclassified |
-| poetry | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
+| poetry | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied exact root Poetry PyPI single/pair pins and intermediate literal edits](pypi-poetry.md); solver, lock and tool held | pypi | None recorded | Unclassified |
 | pre-commit | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | proto | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | pub | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | dart | None recorded | Unclassified |
@@ -214,7 +214,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | packagist | [single-page fixture](../tests/registry_matrix.rs); [supplied finite P2 pages, explicit stable labels and time, ordinary literal patch/replan](packagist-p2.md); platform, transport and other minified metadata held | composer | None recorded |
 | pod | [single-page fixture](../tests/registry_matrix.rs) | cocoapods | None recorded |
 | puppet-forge | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed four-release public page and created_at offset-aware age](puppet-forge.md); transport and broader metadata held | puppet | None recorded |
-| pypi | [single-page fixture](../tests/registry_matrix.rs); [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held | homeassistant-manifest, pep621, pep723, pip-compile, pip_requirements, pip_setup, pipenv, poetry, setup-cfg | None recorded |
+| pypi | [single-page fixture](../tests/registry_matrix.rs); [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); [exact root Poetry single/pair](pypi-poetry.md); transport and general versions held | homeassistant-manifest, pep621, pep723, pip-compile, pip_requirements, pip_setup, pipenv, poetry, setup-cfg | None recorded |
 | python-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, pyenv, runtime-version | None recorded |
 | repology | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | rpm | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
