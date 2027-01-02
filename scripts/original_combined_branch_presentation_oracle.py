@@ -90,12 +90,12 @@ def main():
     result = expected(args.reference_root.resolve(), args.tree_json.resolve(),
                       args.public_root.resolve(), args.supplied_source_json.resolve())
     raw = (json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)+'\n').encode()
+    # Both output and verification must retain the independently observed
+    # exact bytes. The shared JSON comparator does not accept byte strings.
+    equal(digest(raw),'d307de8efe642070c21327208f8e4c3f58de12c013a5dec00e23ed70a704302b')
     if args.verify:
-        equal(args.verify.read_bytes(), raw)
+        require(args.verify.read_bytes() == raw)
     else:
-        # Recover only the same previously observed source fixture, not a
-        # substitute expected value from the native implementation.
-        equal(digest(raw),'d307de8efe642070c21327208f8e4c3f58de12c013a5dec00e23ed70a704302b')
         with args.output.open('xb') as stream:
             stream.write(raw)
     print(json.dumps(dict(sha256=digest(raw), source_cases=79, source_members=168,

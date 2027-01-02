@@ -178,3 +178,19 @@ matched. A combined exact direct C and all-target strict lint also passed.
 FF 1 ahead/0 behind, 18 files/5 expected source files, no workflow or Cargo
 changes, nonforced, updated main independently identical. New full-body
 static source remains held; existing hosted/final gates not claimed passed.
+
+The first whole integration attempt observed 46 successful ordinary
+stages and stopped at the next presentation source comparison: the
+reconstructed verify-mode harness passed bytes to a JSON comparator,
+raising TypeError. The initial error log is preserved
+([raw](ordinary-reference-evidence/recovered-8ac9031f-targeted/first-presentation-verify-error.log),
+SHA256 `d2d23fa29c55e53f18e14c01dc43c1ca6d8954fea1fc07514d0526864bbfddba`).
+Only the source verifier was corrected to check raw byte equality and
+the same independently observed SHA d307de8e. The corrected actual source
+comparison passed 79/168 and known69/155, held10/13, zero external
+operations ([raw](ordinary-reference-evidence/recovered-8ac9031f-targeted/corrected-presentation-verify.log)).
+Production tree remained
+`2b4a6574b7a9a9544706a456079fd4c0141a7d9127135b0b8cb1b390009dc7a7`
+and the previously compiled release digest was verified unchanged.
+Full retained ordinary replay is rerunning from its first stage, rather
+than counting the interrupted attempt as a pass.
