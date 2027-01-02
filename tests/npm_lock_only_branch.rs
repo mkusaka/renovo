@@ -198,3 +198,139 @@ fn closed_standalone_roster_holds_hidden_managers_and_controls() {
         assert_eq!(transaction::git(root, &["show-ref"]), refs);
     }
 }
+
+/// Existing synthetic npm graph fixture, independently fixed archive
+/// receipts. Keep both root caret declarations unchanged while updating
+/// both selected installed direct rows over their shared transitive chain.
+fn dual_caret(line_end: &str) -> (Value, String) {
+    let fixture: Value = serde_json::from_str(include_str!("support/npm_graph.json")).unwrap();
+    let mut req = fixture["request"].clone();
+    for path in ["package.json", "package-lock.json"] {
+        let original = req["files"][path].as_str().unwrap();
+        assert_eq!(original.matches(r#""widget": "1.0.1""#).count(), 1);
+        req["files"][path] = original
+            .replace(r#""widget": "1.0.1""#, r#""widget": "^1.0.1""#)
+            .replace('\n', line_end)
+            .into();
+    }
+    req["group"]["updates"][0]["next"] = "1.1.0".into();
+    req["group"]["updates"][1]["dep"]["current"] = "^1.0.1".into();
+    req["group"]["updates"][1]["next"] = "1.1.0".into();
+    // The pre-existing fixture's independent paired expected lock already
+    // contains both selected new records. Restore only the two root range
+    // declarations to derive the independent expected lock-only bytes.
+    let paired = fixture["expected"]["package-lock.json"].as_str().unwrap();
+    assert_eq!(paired.matches(r#""alpha": "^1.1.0""#).count(), 1);
+    assert_eq!(paired.matches(r#""widget": "1.1.0""#).count(), 1);
+    let expected = paired
+        .replace(r#""alpha": "^1.1.0""#, r#""alpha": "^1.0.0""#)
+        .replace(r#""widget": "1.1.0""#, r#""widget": "^1.0.1""#)
+        .replace('\n', line_end);
+    (req, expected)
+}
+
+#[test]
+fn ordinary_dual_caret_lock_only_preserves_shared_graph_and_line_endings() {
+    for format in ["sha1", "sha256"] {
+        for newline in ["\n", "\r\n"] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path();
+            let (request, expected) = dual_caret(newline);
+            let request = baseline(root, format, request);
+            let base = request["revision"].as_str().unwrap();
+            let refs = transaction::git(root, &["show-ref"]);
+            let view = success(run(
+                root,
+                &["verify-npm-lock-only", "weekly", base],
+                Some(&request),
+            ));
+            assert_eq!(view, json!({"package-lock.json":expected}));
+            assert_eq!(transaction::git(root, &["show-ref"]), refs);
+            let mut reversed = request.clone();
+            reversed["group"]["updates"]
+                .as_array_mut()
+                .unwrap()
+                .reverse();
+            reversed["trusted"].as_array_mut().unwrap().reverse();
+            assert_eq!(
+                success(run(
+                    root,
+                    &["verify-npm-lock-only", "weekly", base],
+                    Some(&reversed)
+                )),
+                view
+            );
+            let old: Value =
+                serde_json::from_str(request["files"]["package-lock.json"].as_str().unwrap())
+                    .unwrap();
+            let new: Value = serde_json::from_str(&expected).unwrap();
+            assert_eq!(old["packages"][""], new["packages"][""]);
+            for name in ["middle", "foundation"] {
+                let path = format!("node_modules/{name}");
+                assert_eq!(old["packages"][&path], new["packages"][&path]);
+            }
+            for pair in request["trusted"].as_array().unwrap() {
+                let name = pair["package"].as_str().unwrap();
+                let path = format!("node_modules/{name}");
+                assert_eq!(old["packages"][&path], pair["old"]["node"]);
+                assert_eq!(new["packages"][&path], pair["new"]["node"]);
+            }
+            fs::write(root.join("README.md"), "ordinary staged notes\n").unwrap();
+            transaction::git(root, &["add", "README.md"]);
+            fs::write(root.join("README.md"), "ordinary working notes\n").unwrap();
+            let status = transaction::git(root, &["status", "--porcelain"]);
+            let index = transaction::git(root, &["write-tree"]);
+            let args = ["branch-npm-lock-only", "weekly", base];
+            let created = success(run(root, &args, Some(&request)));
+            assert_eq!(created["created"], true);
+            let commit = created["commit"].as_str().unwrap();
+            let tree = transaction::git(root, &["rev-parse", &format!("{commit}^{{tree}}")])
+                .trim()
+                .to_owned();
+            assert_eq!(
+                transaction::git(root, &["show", "-s", "--format=%P", commit]).trim(),
+                base
+            );
+            assert_eq!(
+                transaction::git(root, &["diff", "--name-only", base, commit]),
+                "package-lock.json\n"
+            );
+            assert_eq!(
+                transaction::git(root, &["show", &format!("{commit}:package-lock.json")]),
+                expected
+            );
+            assert_eq!(
+                transaction::git(root, &["show", &format!("{commit}:package.json")]),
+                request["files"]["package.json"].as_str().unwrap()
+            );
+            assert_eq!(
+                transaction::git(root, &["show", &format!("{commit}:README.md")]),
+                transaction::git(root, &["show", &format!("{base}:README.md")])
+            );
+            let stage = ["stage-check-npm-lock-only", "weekly", base, &tree, commit];
+            let restore = ["restore-npm-lock-only", "weekly", base, &tree, commit];
+            let observation = success(run(root, &stage, Some(&request)));
+            assert_eq!(observation["files"], 1);
+            assert_eq!(observation["publication_authorized"], false);
+            assert_eq!(
+                success(run(root, &["withdraw-local", base, &tree, commit], None))["restored"],
+                false
+            );
+            assert_eq!(
+                success(run(root, &restore, Some(&request))),
+                json!({"restored":true,"commit":commit})
+            );
+            assert_eq!(success(run(root, &stage, Some(&request))), observation);
+            let retry = success(run(root, &args, Some(&request)));
+            assert_eq!(retry["created"], false);
+            assert_eq!(retry["commit"], commit);
+            assert_eq!(transaction::git(root, &["rev-parse", "HEAD"]).trim(), base);
+            assert_eq!(transaction::git(root, &["status", "--porcelain"]), status);
+            assert_eq!(transaction::git(root, &["write-tree"]), index);
+            assert_eq!(
+                fs::read_to_string(root.join("README.md")).unwrap(),
+                "ordinary working notes\n"
+            );
+        }
+    }
+}
