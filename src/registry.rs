@@ -34,6 +34,8 @@ mod metadata;
 pub(crate) mod node_index;
 mod npm_packument;
 pub use npm_packument::NpmPackument;
+mod nuget_v3_registration;
+pub use nuget_v3_registration::NugetV3Registration;
 mod orb;
 mod packages;
 mod pypi_project;

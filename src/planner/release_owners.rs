@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.nuget_v3_registration.take() {
+            self.bind_nuget_v3_registration(page, input, deps)?;
+        }
         if let Some(page) = input.dotnet_sdk_index.take() {
             self.bind_dotnet_sdk_index(page, input, deps)?;
         }

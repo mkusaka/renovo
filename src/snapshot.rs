@@ -72,6 +72,8 @@ pub struct Input {
     #[serde(default)]
     pub dotnet_sdk_index: Option<crate::registry::DotnetSdkIndex>,
     #[serde(default)]
+    pub nuget_v3_registration: Option<crate::registry::NugetV3Registration>,
+    #[serde(default)]
     pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,

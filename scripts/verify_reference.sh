@@ -158,6 +158,7 @@ compare_stage scripts/rubygems_literal_native.py --reference-root "$work" --bina
 compare_stage scripts/puppet_forge_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/jenkins_plugins_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/dotnet_sdk_index_native.py --reference-root "$work" --binary "$binary"
+compare_stage scripts/nuget_v3_registration_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"

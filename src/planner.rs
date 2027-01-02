@@ -17,6 +17,7 @@ mod jenkins_plugins;
 mod maven_literal;
 mod node_index;
 mod npm_packument;
+mod nuget_v3_registration;
 mod packagist_p2;
 mod puppet_forge;
 mod pypi_project;

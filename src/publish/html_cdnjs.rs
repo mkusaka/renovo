@@ -118,6 +118,7 @@ impl ObservedHtml {
             || input.puppet_forge.is_some()
             || input.jenkins_plugins.is_some()
             || input.dotnet_sdk_index.is_some()
+            || input.nuget_v3_registration.is_some()
         {
             return None;
         }
