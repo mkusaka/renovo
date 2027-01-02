@@ -3908,3 +3908,31 @@ Current main `d0dfb83d3fa6060ed7756ecd08cbce20d91fab8c7775c270dbdfc564afe82cf2` 
 Next integrated exact local `31d0013f0236da920a02323e75c894cabaf75f1f92121babf9dc468f72190f8b`, source tree `a745e78a7a6cc27f729cc25e94ded55e4714903b5d598bf4b8c643b20f641942`. C held-literal same-candidate four exact unsupported source records, subtractive old-wire comparison, three source replacement successes retaining tool-command hold and one source Docker literal Error/zero changed files, all known69/held10 unchanged; actual source4/native6,58 ordinary independently. E ordinary Go finite fanout source fixed SDK old/new2+fresh1, shared/independent two terminal indirect leaves and exact old8+new6 checksum history, actual native transactions/fixed SDK-free both Git formats, 14+32 native, prior one/multi/grouped12 replay. Perf V3 observed nonterminal collection page+3 details source-only6/4 edits/60 in-memory responses, first slash guard failure preserved and one exact corrected replay passed, catalog_complete=false (no native admission). A Packagist actual source12/24/72, explicit historical minified stable+dev pages,8 exact root require/require-dev literal edits and fresh ready0/pending4; first checker future devel timestamp assumption corrected according to fixed source validity window, all source rows before/after identical. Native ordinary32 commands,32 prior-label pairs,4 inventory pairs unchanged, no PHP/Composer/worker/transport/lock. Integrated ordinary direct16/16 (Packagist1 covering12, held-literal1 with57 others filtered in this invocation, Go14 with660 others filtered), strict Clippy3m12, fmt/doc0, own720.4MiB generated cleaned; capability ledger3/3. Exact official release11m36. Durable compressed executable `renovo-a-ordinary-packagist-fanout-held-immutable.WFPtTP/renovo.gz` 8,136,547 bytes SHA `f3c3311b4df00726d43ac4701a5a796884e2723355984842ba53c2da483a12a2`, expanded `456be312614fc020999454ba88802e34761427363f415cfb71b1045d954e0698`, independent restoration/cmp before and after own release compiler clean383.7MiB/full comparison; preceding main exact durable a9db4452… restored and rechecked. **All133 ordinary stages passed** (all prior126 unchanged plus held-literal-source/native, V3 source-only, P2 source/native, Go fanout both formats). Native Packagist raw SHA `aa395e3d2bb604c761e662bc1e13f19f554225ea7b71322d6870eb93a9d8be3b`, held-literal `8ee16d2b9bc2a824d3e3c7648f58e1ae38a489d8f4142e8b1da84c17b745f888`, V3 source `0b3fe550bc46e52377898454f4fa63d648290ef549db081595f17378d81bf78b`. Full/local135+7=142 log members preserved in exact gzip tar `docs/ordinary-reference-evidence/independent-31d0013f-full-ordinary-logs.tar.gz` SHA `41c00cb6ce7b07700259db9816203343a29e29794d6fadf9d274e9fe65300020` and companion per-member SHA/size JSON; every member byte-verified. Workspace approximately109MiB free after durable archive/raw storage; no unrelated cleanup. Normal candidate CI next. No existing gate, environment, protection, denominator or authorization change.
 
 Next fixed source-only rounds: C exact 69 ordinary presentation commit/body/update table/pending/dedup (all79 raw source identities,10 workers held), E successive Go fanout update preserving existing checksum history, Perf RubyGems ordinary metadata-only Gemfile/gemspec without stopped Bundler runtime, A exact Poetry single/pair using prior verified PyPI archive. C direct after this successful full replay. All actual source first, native only on independently observed ordinary evidence.
+
+## Recovered ordinary integration, 2027-01-02
+
+The prior execution workspace became unavailable on reconnect at 04:21 UTC.
+Remote main and its historical 133-stage evidence/142 logs were preserved.
+In a separate directory on the same existing environment, all fixed public
+source inputs and exact approved tools were restored; old and new evidence
+are explicitly separated in [the recovery ledger](ordinary-recovery-20270102.md).
+Separate normal non-forced main fast-forwards integrated the independently
+reverified Go successive/selective fanout, supplied RubyGems exact literals,
+Puppet Forge offset-aware dates and ordinary 69-branch presentation. The
+new static full PR body remains held. Go/Ruby/Puppet delayed branch CI
+subsequently succeeded; C branch CI was cancelled, not passed.
+
+The latest integrated Poetry candidate re-observed source10/15 pins/30
+lookups/8 changed files/11 literal edits, native34 compact and34 full
+plus60 previous-label and6 inventory commands, 4 source pending.
+The restored combined target passed31 fresh tests, strict all-target Clippy,
+fmt/doc, immutable release and all **145** whole ordinary comparison stages.
+A mechanical source byte-verifier bug found at the 47th stage of the first
+whole attempt was corrected with exact d307 source bytes and unchanged
+production, then every stage reran from the beginning to terminal PASS.
+205 individually verified raw log members including both attempts are
+retained at [recovery archive](ordinary-reference-evidence/recovered-62a67d93-full-ordinary-logs.tar.gz)
+and [manifest](ordinary-reference-evidence/recovered-62a67d93-full-ordinary-logs.json).
+Whole final acceptance remains separate: existing UV hosted namespace
+unavailable, unobserved worker/transport/authority, and other mandatory
+outstanding requirements are not passed or retried.

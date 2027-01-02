@@ -54,4 +54,5 @@ Current release SHA256
 and gzip SHA256
 `4f8693aeb7ceae8a44d496aa8817715ab21504e63da1fb2ce485fd1e86d53d8c`,
 independent restoration cmp and digest checked; whole integrated replay
-continues concurrently and is not yet signaled PASS.
+subsequently passed all 145 ordinary stages, after the separately recorded
+source-verifier mechanical correction without production change.

@@ -194,3 +194,30 @@ Production tree remained
 and the previously compiled release digest was verified unchanged.
 Full retained ordinary replay is rerunning from its first stage, rather
 than counting the interrupted attempt as a pass.
+
+### Full ordinary recovery integration completed
+
+The corrected exact combined checkout
+`62a67d93ab23c73751cb22e07672c0d2b2018c89f539df57ae5dbe95ee90a660`
+retained production tree
+`2b4a6574b7a9a9544706a456079fd4c0141a7d9127135b0b8cb1b390009dc7a7`.
+Fresh targeted native 31/31, strict all-target/all-features Clippy, fmt and
+doc pass were followed by official release 10m06s. The corrected whole
+ordinary fixed comparison started again at the first stage, reached all
+**145** stages, and exited 0; the same exact current binary and the
+newly rebuilt pre-recovery main baseline were unchanged through the replay.
+No stage was removed, skipped or counted from the failed initial attempt.
+
+The initial 46 successful stages and the 47th harness TypeError, the
+full corrected 145 stages, targeted tests/lint/release, and independent
+source recovery logs are preserved as **205 individually checked raw log
+members**: [raw archive](ordinary-reference-evidence/recovered-62a67d93-full-ordinary-logs.tar.gz),
+[per-member manifest](ordinary-reference-evidence/recovered-62a67d93-full-ordinary-logs.json).
+Archive SHA256
+`698bedc12dcac5c0c7c567088aec0ae06f927d00d3a4ac8ba7770eea161d12fb`,
+93,321 bytes; independent decompression and every member's bytes/SHA matched.
+Current release gzip digest 4f8693ae… and restored binary digest eb6b52ee…
+unchanged after the replay; previous baseline 60ac072f… unchanged.
+This is new actual integrated evidence, separate from the historical 133
+stage run and its retained 142 logs, and does not claim final full upstream
+parity, actual publication, stopped investigations or the existing UV hold.
