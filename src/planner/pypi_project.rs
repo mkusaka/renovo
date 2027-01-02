@@ -90,24 +90,8 @@ fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option
                 .and_then(|p| p.strip_suffix("/manifest.json"))
                 .is_some_and(|component| !component.is_empty() && !component.contains('/')))
     {
-        let value: serde_json::Value = serde_json::from_str(text).ok()?;
-        let table = value.as_object()?;
-        if table.len() != 3
-            || table.get("domain")?.as_str()?.is_empty()
-            || table.get("name")?.as_str()?.is_empty()
-        {
-            return None;
-        }
-        // The fixed source exercise used canonical JSON text; do not
-        // silently reinterpret duplicate keys, escaped pins, or other syntax.
-        let canonical = serde_json::to_string_pretty(&value).ok()?;
-        if text.as_str() != canonical.as_str()
-            && text.strip_suffix('\n') != Some(canonical.as_str())
-        {
-            return None;
-        }
-        for requirement in table.get("requirements")?.as_array()? {
-            if !take_requirement(&mut pins, requirement.as_str()?) {
+        for requirement in crate::providers::assistant_plain_requirements(text)? {
+            if !take_requirement(&mut pins, &requirement) {
                 return None;
             }
         }

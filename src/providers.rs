@@ -17,6 +17,7 @@ mod actions_types;
 pub mod batect;
 pub(crate) mod bazel_registry_guard;
 mod catalog;
+pub(crate) use catalog::assistant_plain_requirements;
 pub(crate) fn julia_requires_review(content: &str) -> bool {
     catalog::julia_requires_review(content)
 }

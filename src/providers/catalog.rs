@@ -456,53 +456,49 @@ pub(super) fn script(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     Ok(hits)
 }
 
-// The ordinary source comparison distinguishes a Home Assistant root
-// manifest from unrelated manifest.json documents. Admit only the
-// independently observed whole exact literal profile at this new path.
-pub(super) fn root_assistant_manifest(file: &str, content: &str) -> Result<Vec<Hit>, String> {
-    let Ok(data) = serde_json::from_str::<serde_json::Value>(content) else {
-        return Ok(Vec::new());
-    };
-    let Some(table) = data.as_object() else {
-        return Ok(Vec::new());
-    };
-    if table.len() != 3
-        || !table
-            .get("domain")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|s| !s.is_empty())
-        || !table
-            .get("name")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|s| !s.is_empty())
-    {
-        return Ok(Vec::new());
-    }
-    let Some(items) = table
-        .get("requirements")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Ok(Vec::new());
-    };
-    if items.is_empty()
-        || items.iter().any(|item| {
-            let Some(value) = item.as_str() else {
-                return true;
-            };
-            let Some(captures) = REQUIREMENT.captures(value) else {
-                return true;
-            };
-            value != format!("{}=={}", &captures[1], &captures[2])
-                || Version::parse(&captures[2]).is_err()
+// Parse the complete measured Home Assistant plain exact dependency
+// profile while preserving the source bytes for the existing locator.
+// The observed inert metadata fields remain non-executable strings or
+// string lists; all other fields stay outside this supplied profile.
+pub(crate) fn assistant_plain_requirements(content: &str) -> Option<Vec<String>> {
+    let data = serde_json::from_str::<crate::unique_json::Unique<false>>(content)
+        .ok()?
+        .0;
+    let table = data.as_object()?;
+    if table.get("domain")?.as_str()?.is_empty()
+        || table.get("name")?.as_str()?.is_empty()
+        || !table.iter().all(|(key, value)| match key.as_str() {
+            "domain" | "name" | "version" | "documentation" => value.is_string(),
+            "requirements" | "dependencies" | "codeowners" => value
+                .as_array()
+                .is_some_and(|items| items.iter().all(serde_json::Value::is_string)),
+            _ => false,
         })
     {
-        return Ok(Vec::new());
+        return None;
     }
-    let canonical =
-        serde_json::to_string_pretty(&data).map_err(|_| "invalid integration manifest")?;
-    if content != canonical.as_str() && content.strip_suffix('\n') != Some(canonical.as_str()) {
-        return Ok(Vec::new());
+    let items = table.get("requirements")?.as_array()?;
+    if items.is_empty() {
+        return None;
     }
+    let mut pins = Vec::with_capacity(items.len());
+    for item in items {
+        let value = item.as_str()?;
+        let captures = REQUIREMENT.captures(value)?;
+        if value != format!("{}=={}", &captures[1], &captures[2])
+            || Version::parse(&captures[2]).is_err()
+        {
+            return None;
+        }
+        pins.push(value.to_owned());
+    }
+    Some(pins)
+}
+
+pub(super) fn root_assistant_manifest(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let Some(items) = assistant_plain_requirements(content) else {
+        return Ok(Vec::new());
+    };
     let hits = assistant_manifest(file, content)?;
     if hits.len() != items.len() {
         return Ok(Vec::new());

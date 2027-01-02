@@ -695,3 +695,74 @@ fn supplied_homeassistant_root_exact_pins_match_source_and_intermediate_edits() 
         assert_eq!(success(&["extract"], &payload), json!([]));
     }
 }
+
+const HOMEASSISTANT_LAYOUT: &[u8] =
+    include_bytes!("../fixtures/pypi-homeassistant-layout.reference.json");
+
+#[test]
+fn supplied_homeassistant_layout_exact_pins_match_source_and_intermediate_edits() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(HOMEASSISTANT_LAYOUT)),
+        "cddaee1fa7f1532b96addfb5cdc1ecd42aa64a3d432b9b5871376194e63ddde2"
+    );
+    let data: Value = serde_json::from_slice(HOMEASSISTANT_LAYOUT).unwrap();
+    let original: Value = serde_json::from_slice(SOURCE).unwrap();
+    assert_eq!(
+        data["single_pin_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    assert_eq!(data["observed"]["requests"], 30);
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (10, 10));
+    let mut files = 0;
+    let mut edits = 0;
+    for (case, row) in cases.iter().zip(rows) {
+        let file = case["packageFile"].as_str().unwrap();
+        assert_eq!(case["label"], row["label"]);
+        assert_eq!(case["manager"], "homeassistant-manifest");
+        assert!(case["layout"].is_string());
+        if case["pins"].is_array() {
+            let mut q = multiple_request(&original, case);
+            let ready = row["edits"].as_array().unwrap();
+            check_pair(&q, case, row, ready);
+            if ready.len() == 2 {
+                q["files"][file] = ready[0]["after"].clone();
+                check_pair(&q, case, row, &ready[1..]);
+            }
+            q["files"][file] = row["after"].clone();
+            check_pair(&q, case, row, &[]);
+            files += usize::from(!ready.is_empty());
+            edits += ready.len();
+        } else {
+            let mut q = request(&original, case);
+            if row["after"] != case["manifest"] {
+                let group = single(&q);
+                assert_eq!(group["checked_files"], json!([file]));
+                let job = &group["jobs"][0];
+                assert_eq!(job["manager"], "homeassistant-manifest");
+                let update = &job["updates"][0];
+                assert_eq!(update["dep"]["name"], case["packageName"]);
+                assert_eq!(update["dep"]["current"], case["current"]);
+                assert_eq!(update["next"], row["replan"]["currentVersion"]);
+                let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+                assert_eq!(patch, json!({(file):row["after"]}));
+                q["files"][file] = patch[file].clone();
+                files += 1;
+                edits += 1;
+            }
+            unchanged(&q, 1);
+        }
+    }
+    assert_eq!((files, edits), (8, 11));
+
+    let case = cases
+        .iter()
+        .find(|c| c["packageFile"] == "manifest.json")
+        .unwrap();
+    let mut q = request(&original, case);
+    let mut value: Value = serde_json::from_str(case["manifest"].as_str().unwrap()).unwrap();
+    value["iot_class"] = json!("unobserved");
+    q["files"]["manifest.json"] = json!(serde_json::to_string_pretty(&value).unwrap());
+    assert!(!invoke(&["plan"], &q).status.success());
+}
