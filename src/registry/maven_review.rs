@@ -6,7 +6,7 @@ use roxmltree::{Document, Node, ParsingOptions};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const INVALID: &str = "invalid reviewed Maven metadata";
 const REGISTRY: &str = "https://repo.maven.apache.org/maven2";
@@ -483,6 +483,106 @@ pub fn inspect(request: Request) -> Result<Report, String> {
         executable: false,
         rows,
     })
+}
+
+/// A separate ordinary, literal-only projection of the same validated
+/// coordinate evidence. Do not treat review flags as an execution grant;
+/// use dates/versions only, and keep missing required timestamps pending.
+pub(crate) fn ordinary_catalog(
+    request: Request,
+    body: &str,
+    dep: &crate::Dependency,
+    now: u64,
+    age: u64,
+    buffer: u64,
+) -> Result<(Vec<String>, BTreeMap<String, u64>), String> {
+    if request.manifest.body != body
+        || request.metadata.package != dep.name
+        || request.trusted.now != now
+        || request.trusted.minimum_release_age_seconds != age
+        || request.trusted.minimum_release_age_buffer_seconds != buffer
+        || !request.trusted.timestamp_required
+        || numeric_pin(&dep.current).is_none_or(|(_, count)| count != 3)
+    {
+        return invalid();
+    }
+    // Literal root with exactly one direct dependency; do not infer
+    // other Maven declarations/settings, inheritance, plugins or ranges.
+    let doc = parse(body, 1_048_576)?;
+    let root = doc.root_element();
+    let direct = |node: Node<'_, '_>, names: &[&str]| -> bool {
+        node.attributes().len() == 0
+            && node.tag_name().namespace().is_none()
+            && node
+                .children()
+                .filter(Node::is_element)
+                .map(|n| n.tag_name().name())
+                .eq(names.iter().copied())
+    };
+    let (group, artifact) = coordinate(&dep.name).ok_or(INVALID)?;
+    let dependencies = child(root, "dependencies")?;
+    let dependency = child(dependencies, "dependency")?;
+    if !root.has_tag_name("project")
+        || !direct(
+            root,
+            &[
+                "modelVersion",
+                "groupId",
+                "artifactId",
+                "version",
+                "dependencies",
+            ],
+        )
+        || !direct(dependencies, &["dependency"])
+        || !direct(dependency, &["groupId", "artifactId", "version"])
+        || value(root, "modelVersion")? != "4.0.0"
+        || coordinate(&format!(
+            "{}:{}",
+            value(root, "groupId")?,
+            value(root, "artifactId")?
+        ))
+        .is_none()
+        || numeric_pin(value(root, "version")?).is_none_or(|(_, count)| count != 3)
+        || value(dependency, "groupId")? != group
+        || value(dependency, "artifactId")? != artifact
+        || value(dependency, "version")? != dep.current
+    {
+        return invalid();
+    }
+    let report = inspect(request)?;
+    if !report.response_fresh
+        || report.current != dep.current
+        || report.matching_current_labels != 1
+    {
+        return invalid();
+    }
+    let mut labels = Vec::new();
+    let mut dates = BTreeMap::new();
+    for row in report.rows {
+        if numeric_pin(&row.version).is_none_or(|(_, count)| count != 3) {
+            return invalid();
+        }
+        if row.status == Status::NotFound {
+            continue;
+        }
+        if !matches!(
+            row.status,
+            Status::NotUpgrade
+                | Status::ReleaseTooYoung
+                | Status::MissingTimestamp
+                | Status::Eligible
+        ) {
+            return invalid();
+        }
+        if let Some(date) = row.published_at {
+            dates.insert(row.version.clone(), date);
+        }
+        labels.push(row.version);
+    }
+    if !dates.contains_key(&dep.current) {
+        return invalid();
+    }
+    Ok((labels, dates))
 }
 
 #[cfg(test)]

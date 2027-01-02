@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.maven_literal.take() {
+            self.bind_maven_literal(page, input, deps)?;
+        }
         if let Some(page) = input.hex_public.take() {
             self.bind_hex_public(page, input, deps)?;
         }

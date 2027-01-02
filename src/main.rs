@@ -1904,6 +1904,9 @@ fn run() -> Result<(), String> {
         if input.helm_index.is_some() {
             return Err("Helm index requires offline plan or patch".into());
         }
+        if input.maven_literal.is_some() {
+            return Err("Maven literal metadata requires offline plan or patch".into());
+        }
         if input.hex_public.is_some() {
             return Err("public Hex metadata requires offline plan or patch".into());
         }
@@ -2095,6 +2098,9 @@ fn run() -> Result<(), String> {
     if input.helm_index.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("Helm index requires offline plan or patch".into());
     }
+    if input.maven_literal.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("Maven literal metadata requires offline plan or patch".into());
+    }
     if input.hex_public.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("public Hex metadata requires offline plan or patch".into());
     }
@@ -2138,6 +2144,7 @@ fn run() -> Result<(), String> {
         || input.crate_sparse.is_some()
         || input.helm_index.is_some()
         || input.hex_public.is_some()
+        || input.maven_literal.is_some()
     {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }

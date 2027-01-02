@@ -111,6 +111,7 @@ impl ObservedHtml {
             || input.crate_sparse.is_some()
             || input.helm_index.is_some()
             || input.hex_public.is_some()
+            || input.maven_literal.is_some()
         {
             return None;
         }
