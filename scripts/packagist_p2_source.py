@@ -138,17 +138,33 @@ def ready(row):
 
 def check(inputs,pages,rows):
     require(len(inputs)==len(rows)==12)
-    expected={r["version"].removeprefix('v'):dict(gitRef=r["version"],
-        time=datetime.fromisoformat(r["time"]).isoformat(timespec="milliseconds").replace("+00:00","Z"))
-        for page in pages.values() for r in page["packages"][NAME]}
-    require(len(expected)==22)
+    raw_rows={r["version"].removeprefix('v'):r for page in pages.values() for r in page["packages"][NAME]}
+    require(len(raw_rows)==22)
+    numeric=lambda raw: tuple(map(int,raw.split('.'))) + (0,)*(3-len(raw.split('.')))
     for c,row in zip(inputs,rows,strict=True):
         current=c["current"];require(row["label"]==c["label"])
+        # The pinned Timestamp validator rejects time outside the millennium
+        # and fixed now + 24h range. The historical dev-master is a future
+        # tag for this fixed 2019 clock, not a missing input date.
+        expected={}
+        for label,raw in raw_rows.items():
+            stamp=datetime.fromisoformat(raw["time"])
+            valid=946684800 < stamp.timestamp() < c["now"]+86400
+            expected[label]=dict(gitRef=raw["version"],time=stamp.isoformat(timespec="milliseconds").replace("+00:00","Z") if valid else None)
+        require([k for k,v in expected.items() if v["time"] is None]==["dev-master"])
+        age=int(c["config"]["minimumReleaseAge"].split()[0])*86400
+        minimum=age+int(c["config"]["minimumReleaseAgeBuffer"].split()[0]) if age else 0
         for phase in ("first","fresh"):
             x=row[phase];require(x["name"]==x["packageName"]==NAME and x["depType"]==c["section"])
             require(x["currentValue"]==x["current"]==current and x["versioning"]=="composer")
-            observed={r["version"]:dict(gitRef=r["gitRef"],time=r["releaseTimestamp"]) for r in x["catalog"]["releases"]}
+            observed={r["version"]:dict(gitRef=r["gitRef"],time=r.get("releaseTimestamp")) for r in x["catalog"]["releases"]}
             require(observed==expected and len(x["catalog"]["releases"])==22)
+            require(all(r.get("constraints")=={"php":[">=5.3"]} for r in x["catalog"]["releases"]))
+            stable=[k for k in expected if not k.startswith("dev-") and numeric(k)>numeric(current)]
+            require(all(len(k.split('.'))==3 for k in stable))
+            eligible=[k for k in stable if c["now"]-datetime.fromisoformat(raw_rows[k]["time"]).timestamp()>=minimum]
+            wanted=[max(eligible,key=numeric)] if eligible else []
+            require([u["value"] for u in ready(x)]==wanted)
             for update in x["updates"]:
                 require(update["version"] in expected and update["value"]==update["version"] and not update["lockOnly"])
                 require(update["timestamp"]==expected[update["version"]]["time"])
