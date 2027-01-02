@@ -13,6 +13,47 @@ fn take_requirement(pins: &mut Pins<'_>, line: &str) -> bool {
         .is_some_and(|(name, current)| pins.remove(name) == Some(current))
 }
 
+// The supplied inline-metadata comparison covers one inert script block.
+// Do not infer unobserved Python/runtime metadata from the ordinary extractor.
+fn plain_script(text: &str, pins: &mut Pins<'_>) -> Option<()> {
+    let mut inside = false;
+    let mut closed = false;
+    let mut content = String::new();
+    for line in text.lines() {
+        if line == "# /// script" {
+            if inside || closed {
+                return None;
+            }
+            inside = true;
+        } else if inside && line == "# ///" {
+            inside = false;
+            closed = true;
+        } else if inside {
+            let item = line
+                .strip_prefix("# ")
+                .or_else(|| (line == "#").then_some(""))?;
+            content.push_str(item);
+            content.push('\n');
+        } else if (!line.is_empty() && !line.starts_with('#')) || line.starts_with("# ///") {
+            return None;
+        }
+    }
+    if !closed || inside {
+        return None;
+    }
+    let doc = ImDocument::parse(content.as_str()).ok()?;
+    if doc.as_table().len() != 1 {
+        return None;
+    }
+    let deps = doc.get("dependencies")?.as_array()?;
+    for value in deps {
+        if !take_requirement(pins, value.as_str()?) {
+            return None;
+        }
+    }
+    pins.is_empty().then_some(())
+}
+
 // Check the whole physical manifest, not only the rows the ordinary
 // extractor recognized. Each plain declaration consumes one owner.
 fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option<&'static str> {
@@ -40,6 +81,13 @@ fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option
             .filter(|line| !line.is_empty())
             .all(|line| take_requirement(&mut pins, line));
         return (plain && pins.is_empty()).then_some("pip_requirements");
+    }
+    if first.manager == "pep723" && file.ends_with(".py") && first.file == file {
+        if files.contains_key(&format!("{file}.lock")) {
+            return None;
+        }
+        plain_script(text, &mut pins)?;
+        return Some("pep723");
     }
     let doc = ImDocument::parse(text).ok()?;
     if doc.as_table().len() != 1 {
@@ -109,7 +157,7 @@ fn release_dates(
     let current_deprecated = catalog.get(&dep.current).ok_or(INVALID)?.deprecated;
     let mut dates = BTreeMap::new();
     for (version, release) in catalog {
-        // The three managers share the same ordering only within the
+        // These exact-pin managers share the same ordering only within the
         // reviewed family of canonical numeric triples.
         if Versioning::Pep440.current(&version).is_none() {
             return Err(INVALID);
@@ -155,6 +203,15 @@ impl PreparedPlan {
             return Err(INVALID);
         }
         let manager = plain_owner(&input.files, &python).ok_or(INVALID)?;
+        if manager == "pep723"
+            && !self
+                .cfg
+                .enabled_managers
+                .as_ref()
+                .is_some_and(|managers| managers.iter().any(|name| name == "pep723"))
+        {
+            return Err(INVALID);
+        }
         if deps.iter().filter(|d| d.manager == manager).count() != python.len() {
             return Err(INVALID);
         }

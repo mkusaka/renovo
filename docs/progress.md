@@ -3936,3 +3936,26 @@ and [manifest](ordinary-reference-evidence/recovered-62a67d93-full-ordinary-logs
 Whole final acceptance remains separate: existing UV hosted namespace
 unavailable, unobserved worker/transport/authority, and other mandatory
 outstanding requirements are not passed or retried.
+
+## Next ordinary slices, 2027-01-02 UTC
+
+[Seven-condition status and AC mapping](final-seven-conditions.md) records
+the agreed final criteria and explicit remaining prerequisites. No final
+acceptance is asserted. After the recovered145-stage pass, main sequentially
+integrated Go direct-only fanout (unchanged two leaf version selections,
+old8→10 checksums, 5 receipts), supplied Jenkins plugin metadata (8 fixed
+cases/5 edits/16 lookups), and five pure PR presentation sections for the
+same known69/155 roster (held10/13). These were independently actual verified,
+with 17+32 Go tests, Jenkins32, C60, and exact prior regressions. Ordinary
+normal FF candidates `1ca8a7c4`, `f2178e87`, `bbfec688`; Jenkins CI369
+terminal success, Go368 and C371 cancelled at existing unrelated worker
+steps and not passed; exact changed-scope local gates independently met.
+No workflow/Cargo/approval/authority changes.
+
+Next PEP 723 fixed opt-in exact inline metadata actual10/15/30/8 edits
+(source only inert comments) and corrected integrated ordinary30 plus
+strict fmt/lint/doc and release10m10 pass. Independent new 34 compact/34 full,
+60 earlier label/6 inventory commands matched; 4 source pending.
+Full 153-stage next ordinary replay is currently running, not a terminal
+pass in this checkpoint. The initial wrong fixture-path regression failure
+is retained separately, no expected output or production change in correction.

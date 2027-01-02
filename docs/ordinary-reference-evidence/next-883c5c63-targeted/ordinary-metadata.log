@@ -1,0 +1,26 @@
+   Compiling renovo v0.1.0 (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/integrated2)
+    Finished `test` profile [unoptimized] target(s) in 1.13s
+     Running tests/jenkins_plugins.rs (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/a-next-target.k3M9lr/target/debug/build/renovo/031059eccd80d476/out/jenkins_plugins-031059eccd80d476)
+
+running 3 tests
+test build_date_and_release_timestamp_mature_at_their_own_boundaries ... ok
+test multiple_plugins_or_undated_upgrade_rows_stay_outside_the_observation ... ok
+test exact_jenkins_pins_match_update_site_source_edits_and_fresh_scans ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/pypi_project.rs (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/a-next-target.k3M9lr/target/debug/build/renovo/d4b8b1fca6f865de/out/pypi_project-d4b8b1fca6f865de)
+
+running 9 tests
+test a_mixed_release_stays_available_but_its_upgrade_depends_on_the_current_pin ... ok
+test an_independent_npm_label_does_not_change_a_supplied_python_selection ... ok
+test the_observed_age_buffer_respects_an_explicit_zero ... ok
+test ordinary_python_lock_and_manifest_layouts_do_not_infer_missing_owners ... ok
+test a_normal_package_rule_can_keep_one_pin_without_losing_its_sibling ... ok
+test supplied_poetry_exact_pins_match_recovered_source_and_intermediate_edits ... ok
+test project_pins_match_all_fifteen_original_results_and_fresh_manifests ... ok
+test supplied_opt_in_pep723_exact_pins_match_source_and_intermediate_edits ... ok
+test paired_pins_match_the_source_initial_intermediate_and_fresh_scans ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+

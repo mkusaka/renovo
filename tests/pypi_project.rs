@@ -379,3 +379,82 @@ fn supplied_poetry_exact_pins_match_recovered_source_and_intermediate_edits() {
     ));
     assert!(!invoke(&["plan"], &metadata).status.success());
 }
+
+const PEP723: &[u8] = include_bytes!("../fixtures/pypi-pep723.reference.json");
+
+#[test]
+fn supplied_opt_in_pep723_exact_pins_match_source_and_intermediate_edits() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(PEP723)),
+        "f2a4c530cf820d76808310f30be7ad623db7dc8bbd2d526577557b83018eae73"
+    );
+    let data: Value = serde_json::from_slice(PEP723).unwrap();
+    let original: Value = serde_json::from_slice(SOURCE).unwrap();
+    assert_eq!(
+        data["single_pin_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    assert_eq!(data["observed"]["requests"], 30);
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (10, 10));
+    let mut files = 0;
+    let mut edits = 0;
+    for (case, row) in cases.iter().zip(rows) {
+        let file = "script.py";
+        assert_eq!(case["label"], row["label"]);
+        assert_eq!(case["manager"], "pep723");
+        if case["pins"].is_array() {
+            let mut q = multiple_request(&original, case);
+            let ready = row["edits"].as_array().unwrap();
+            check_pair(&q, case, row, ready);
+            if ready.len() == 2 {
+                q["files"][file] = ready[0]["after"].clone();
+                check_pair(&q, case, row, &ready[1..]);
+            }
+            q["files"][file] = row["after"].clone();
+            check_pair(&q, case, row, &[]);
+            files += usize::from(!ready.is_empty());
+            edits += ready.len();
+        } else {
+            let mut q = request(&original, case);
+            if row["after"] != case["manifest"] {
+                let group = single(&q);
+                assert_eq!(group["checked_files"], json!([file]));
+                let job = &group["jobs"][0];
+                assert_eq!(job["manager"], "pep723");
+                let update = &job["updates"][0];
+                assert_eq!(update["dep"]["name"], case["packageName"]);
+                assert_eq!(update["dep"]["current"], case["current"]);
+                assert_eq!(update["next"], row["replan"]["currentVersion"]);
+                let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+                assert_eq!(patch, json!({(file):row["after"]}));
+                q["files"][file] = patch[file].clone();
+                files += 1;
+                edits += 1;
+            }
+            unchanged(&q, 1);
+        }
+    }
+    assert_eq!((files, edits), (8, 11));
+
+    let case = cases
+        .iter()
+        .find(|c| c["label"] == "single:ordinary:pep723")
+        .unwrap();
+    let q = request(&original, case);
+    let mut no_opt_in = q.clone();
+    no_opt_in["config"] = json!("{}");
+    assert!(!invoke(&["plan"], &no_opt_in).status.success());
+    for name in ["script.py.lock", "uv.lock"] {
+        let mut unreviewed = q.clone();
+        unreviewed["files"][name] = json!("unchanged\n");
+        assert!(!invoke(&["plan"], &unreviewed).status.success());
+    }
+    let mut additional = q.clone();
+    additional["files"]["script.py"] = json!(format!(
+        "{}\nprint('unobserved project code')\n",
+        case["manifest"].as_str().unwrap()
+    ));
+    assert!(!invoke(&["plan"], &additional).status.success());
+}

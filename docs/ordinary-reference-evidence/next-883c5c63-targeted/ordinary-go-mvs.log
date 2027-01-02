@@ -1,0 +1,25 @@
+   Compiling renovo v0.1.0 (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/integrated2)
+    Finished `test` profile [unoptimized] target(s) in 1m 27s
+     Running unittests src/lib.rs (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/a-next-target.k3M9lr/target/debug/build/renovo/9872a51f62ba8350/out/renovo-9872a51f62ba8350)
+
+running 17 tests
+test lockfile::go_sums::mvs::multilevel::tests::actual_multilevel_competing_lower_first_graph_holds ... ok
+test lockfile::go_sums::mvs::fanout::tests::actual_fanout_independent_leaf_and_shared_minimum_both_required ... ok
+test lockfile::go_sums::mvs::multilevel::tests::actual_multilevel_old_new_versions_and_history_exact ... ok
+test lockfile::go_sums::mvs::grouped::tests::actual_grouped_partial_selection_and_missing_lower_minimum_are_outside_scope ... ok
+test lockfile::go_sums::mvs::tests::actual_mvs_metadata_parser_holds_unknown_go_mod ... ok
+test lockfile::go_sums::mvs::multilevel::tests::actual_multilevel_root_role_and_order_hold ... ok
+test lockfile::go_sums::mvs::multilevel::tests::actual_multilevel_cycle_or_extra_chain_holds ... ok
+test lockfile::go_sums::mvs::fanout::tests::actual_direct_only_fanout_keeps_both_unchanged_leaves_and_checksum_history ... ok
+test lockfile::go_sums::mvs::fanout::tests::actual_fanout_both_indirect_leaves_and_reversed_receipt_order_exact ... ok
+test lockfile::go_sums::mvs::tests::actual_mvs_missing_indirect_minimum_holds ... ok
+test lockfile::go_sums::mvs::tests::actual_mvs_root_direct_indirect_role_exact ... ok
+test lockfile::go_sums::mvs::grouped::tests::actual_grouped_selected_only_history_and_reversed_group_exact ... ok
+test lockfile::go_sums::mvs::tests::actual_mvs_transitive_nonleaf_or_wrong_path_holds ... ok
+test lockfile::go_sums::mvs::multilevel::tests::actual_multilevel_unknown_or_missing_lower_leaf_holds ... ok
+test lockfile::go_sums::mvs::tests::actual_mvs_old_new_selected_minimum_and_history_match ... ok
+test lockfile::go_sums::mvs::fanout::tests::actual_selective_fanout_keeps_the_unchanged_leaf_and_all_checksum_rows ... ok
+test lockfile::go_sums::mvs::fanout::tests::actual_successive_fanout_retains_all_old_rows_and_historical_shared_minimum ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 660 filtered out; finished in 0.01s
+

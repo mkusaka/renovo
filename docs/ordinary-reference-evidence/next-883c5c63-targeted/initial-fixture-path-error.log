@@ -1,0 +1,132 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling syn v3.0.12
+   Compiling memchr v2.8.4
+   Compiling synstructure v0.14.0
+   Compiling zerofrom-derive v0.1.8
+   Compiling zerofrom v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling object v0.39.1
+   Compiling stable_deref_trait v1.2.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling cc v1.16.0
+   Compiling yoke v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling libc v0.2.192
+   Compiling zerovec v0.11.9
+   Compiling ar_archive_writer v0.5.5
+   Compiling displaydoc v0.2.7
+   Compiling cfg-if v1.0.5
+   Compiling psm v0.1.32
+   Compiling stacker v0.1.25
+   Compiling tinystr v0.8.5
+   Compiling utf_types v1.0.0
+   Compiling pest_stack_guard v1.0.1
+   Compiling version_check v0.9.5
+   Compiling litemap v0.8.3
+   Compiling writeable v0.6.4
+   Compiling icu_locale_core v2.4.0
+   Compiling generic-array v0.14.7
+   Compiling utf8_iter v1.1.0
+   Compiling zerotrie v0.2.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_normalizer_data v2.4.0
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling serde_core v1.0.230
+   Compiling ucd-trie v0.1.8
+   Compiling typenum v1.20.1
+   Compiling pest v2.9.7
+   Compiling smallvec v1.16.7
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling pest_meta v2.9.7
+   Compiling aho-corasick v1.1.5
+   Compiling getrandom v0.4.4
+   Compiling zmij v1.0.23
+   Compiling regex-syntax v0.8.12
+   Compiling rustix v1.1.7
+   Compiling serde v1.0.230
+   Compiling regex-automata v0.4.19
+   Compiling pest_generator v2.9.7
+   Compiling idna_adapter v1.2.2
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling serde_derive v1.0.230
+   Compiling percent-encoding v2.3.2
+   Compiling serde_json v1.0.157
+   Compiling linux-raw-sys v0.12.1
+   Compiling equivalent v1.0.3
+   Compiling hashbrown v0.17.2
+   Compiling bitflags v2.13.3
+   Compiling indexmap v2.15.0
+   Compiling form_urlencoded v1.2.3
+   Compiling digest v0.10.7
+   Compiling idna v1.1.0
+   Compiling pest_derive v2.9.7
+   Compiling bstr v1.14.0
+   Compiling log v0.4.35
+   Compiling tz-rs v0.7.3
+   Compiling once_cell v1.21.4
+   Compiling toml_datetime v0.6.11
+   Compiling toml_write v0.1.2
+   Compiling itoa v1.0.19
+   Compiling cpufeatures v0.2.17
+   Compiling winnow v0.7.15
+   Compiling fastrand v2.5.0
+   Compiling tempfile v3.27.0
+   Compiling toml_edit v0.22.27
+   Compiling sha2 v0.10.9
+   Compiling tzdb_data v0.2.7
+   Compiling globset v0.4.22
+   Compiling json5 v0.4.1
+   Compiling url v2.5.9
+   Compiling regex v1.13.2
+   Compiling roxmltree v0.21.3
+   Compiling base64 v0.22.1
+   Compiling zeroize v1.9.2
+   Compiling semver v1.0.28
+   Compiling renovo v0.1.0 (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/integrated2)
+    Finished `test` profile [unoptimized] target(s) in 2m 47s
+     Running tests/jenkins_plugins.rs (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/a-next-target.k3M9lr/target/debug/build/renovo/031059eccd80d476/out/jenkins_plugins-031059eccd80d476)
+
+running 3 tests
+test build_date_and_release_timestamp_mature_at_their_own_boundaries ... ok
+test multiple_plugins_or_undated_upgrade_rows_stay_outside_the_observation ... ok
+test exact_jenkins_pins_match_update_site_source_edits_and_fresh_scans ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+     Running tests/pypi_project.rs (/workspace/scratch/183e171a7a35/renovo-recovery-20270102/a-next-target.k3M9lr/target/debug/build/renovo/d4b8b1fca6f865de/out/pypi_project-d4b8b1fca6f865de)
+
+running 9 tests
+test supplied_opt_in_pep723_exact_pins_match_source_and_intermediate_edits ... FAILED
+test a_mixed_release_stays_available_but_its_upgrade_depends_on_the_current_pin ... ok
+test the_observed_age_buffer_respects_an_explicit_zero ... ok
+test an_independent_npm_label_does_not_change_a_supplied_python_selection ... ok
+test ordinary_python_lock_and_manifest_layouts_do_not_infer_missing_owners ... ok
+test a_normal_package_rule_can_keep_one_pin_without_losing_its_sibling ... ok
+test supplied_poetry_exact_pins_match_recovered_source_and_intermediate_edits ... ok
+test project_pins_match_all_fifteen_original_results_and_fresh_manifests ... ok
+test paired_pins_match_the_source_initial_intermediate_and_fresh_scans ... ok
+
+failures:
+
+---- supplied_opt_in_pep723_exact_pins_match_source_and_intermediate_edits stdout ----
+
+thread 'supplied_opt_in_pep723_exact_pins_match_source_and_intermediate_edits' (1486) panicked at tests/pypi_project.rs:387:5:
+assertion `left == right` failed
+  left: "8a1bb02c0917f178fce733c30bf9a658cbe464d4fbebb1cf4219e5064df62f77"
+ right: "f2a4c530cf820d76808310f30be7ad623db7dc8bbd2d526577557b83018eae73"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    supplied_opt_in_pep723_exact_pins_match_source_and_intermediate_edits
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+error: test failed, to rerun pass `--test pypi_project`

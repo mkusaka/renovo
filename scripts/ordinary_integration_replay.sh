@@ -88,6 +88,8 @@ run pypi-project-multiple-source scripts/pypi_project_source.py --multiple --ref
 run pypi-project-multiple scripts/pypi_project_native.py --include-multiple --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run pypi-poetry-source scripts/pypi_poetry_source.py --reference-root "$reference" --node "$node" --verify fixtures/pypi-poetry.reference.json
 run pypi-poetry scripts/pypi_poetry_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run pypi-pep723-source scripts/pypi_pep723_source.py --reference-root "$reference" --node "$node" --verify fixtures/pypi-pep723.reference.json
+run pypi-pep723 scripts/pypi_pep723_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run npm-packument-source scripts/npm_packument_source.py --reference-root "$reference" --node "$node" --verify fixtures/npm-packument.reference.json
 run npm-packument scripts/npm_packument_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 for profile in owners scoped ranges optional deno multi aliases; do
