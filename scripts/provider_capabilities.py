@@ -273,7 +273,7 @@ def render(root=ROOT):
             evidence, contract = LOCK[manager]
             lock = f"[{contract}]({evidence})"
         if manager == "gomod":
-            lock += "; [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md); [single direct update with independent and shared terminal indirect fanout](go-mvs-fanout-candidate.md); [successive checksum history and selective unchanged indirect owner](go-mvs-fanout-recovery-candidate.md); [direct-only fanout update retaining both indirect owners](go-mvs-fanout-direct-only-candidate.md); [three direct owners and terminal indirect leaves](go-mvs-fanout-three-candidate.md)"
+            lock += "; [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md); [single direct update with independent and shared terminal indirect fanout](go-mvs-fanout-candidate.md); [successive checksum history and selective unchanged indirect owner](go-mvs-fanout-recovery-candidate.md); [direct-only fanout update retaining both indirect owners](go-mvs-fanout-direct-only-candidate.md); [three direct owners and terminal indirect leaves](go-mvs-fanout-three-candidate.md); [one new independently terminal indirect leaf](go-mvs-fanout-add-candidate.md)"
         if manager == "cargo":
             lock += "; [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md); [ordinary two-parent shared-child caret overlap](cargo-overlap-candidate.md); [ordinary incompatible major child split with qualified edges](cargo-split-candidate.md)"
         lines.append(f"| {manager} | {manifest} | {names(by_manager[manager])} | "

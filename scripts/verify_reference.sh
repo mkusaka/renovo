@@ -288,6 +288,8 @@ compare_stage scripts/go_mvs_fanout_direct_only_native_candidate.py --binary "$b
 compare_stage scripts/go_mvs_fanout_direct_only_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/go_mvs_fanout_three_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/go_mvs_fanout_three_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_add_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_add_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only --topology

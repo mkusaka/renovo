@@ -144,9 +144,15 @@ struct Selection {
     selected: BTreeSet<ModuleKey>,
     minima: BTreeSet<ModuleKey>,
 }
-fn selection(root: &Root, catalog: &Catalog, updated: &str) -> Result<Selection, &'static str> {
+fn selection(
+    root: &Root,
+    catalog: &Catalog,
+    updated: &str,
+    terminal_add: bool,
+) -> Result<Selection, &'static str> {
     if !(2..=3).contains(&root.direct.pins.len())
-        || root.indirect.len() != root.direct.pins.len()
+        || (root.indirect.len() != root.direct.pins.len()
+            && !(terminal_add && root.direct.pins.len() == 2 && root.indirect.len() == 3))
         || !root.direct.pins.contains_key(updated)
     {
         return Err(BAD);
@@ -257,7 +263,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     let catalog = catalog(req.trusted, &root.direct.language)?;
     let update = &req.group.updates[0];
     let dep = &update.dep;
-    let old = selection(&root, &catalog, &dep.name)?;
+    let old = selection(&root, &catalog, &dep.name, false)?;
     if old.versions != root.indirect {
         return Err(BAD);
     }
@@ -293,10 +299,48 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if parsed.direct != root.direct || parsed.indirect != root.indirect {
         return Err(BAD);
     }
-    let new = selection(&root, &catalog, &dep.name)?;
     let previous_owner = catalog
         .get(&(dep.name.clone(), dep.current.clone()))
         .ok_or(BAD)?;
+    // Separately measured topology transition: from the canonical two-leaf
+    // root the selected owner may add exactly one new terminal requirement,
+    // retaining both existing exact requirements and every existing minimum.
+    // This does not admit an unequal old root or arbitrary recursive graph.
+    let terminal_add = if root.direct.pins.len() == 2
+        && root.indirect.len() == 2
+        && receipt.dependencies.len() == 3
+    {
+        if old_sum.lines().count() != 8
+            || previous_owner.dependencies.len() != 2
+            || previous_owner
+                .dependencies
+                .iter()
+                .any(|(path, minimum)| receipt.dependencies.get(path) != Some(minimum))
+        {
+            return Err(BAD);
+        }
+        let mut extra = receipt
+            .dependencies
+            .iter()
+            .filter(|(path, _)| !root.indirect.contains_key(*path));
+        let (path, minimum) = extra.next().ok_or(BAD)?;
+        if extra.next().is_some()
+            || path == &root.direct.module
+            || root.direct.pins.contains_key(path)
+            || !catalog
+                .get(&(path.clone(), minimum.clone()))
+                .ok_or(BAD)?
+                .dependencies
+                .is_empty()
+        {
+            return Err(BAD);
+        }
+        root.indirect.insert(path.clone(), minimum.clone());
+        true
+    } else {
+        false
+    };
+    let new = selection(&root, &catalog, &dep.name, terminal_add)?;
     let mut raised = 0usize;
     for (module, version) in &old.versions {
         let target = new.versions.get(module).ok_or(BAD)?;
@@ -313,10 +357,10 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
             return Err(BAD);
         }
     }
-    if raised > root.indirect.len() {
+    if raised > root.indirect.len() || (terminal_add && raised != 0) {
         return Err(BAD);
     }
-    let added = 1 + raised; // one direct owner plus the actually raised leaves
+    let added = 1 + raised + usize::from(terminal_add); // direct owner plus changed/new leaves
     let selected: BTreeSet<_> = old.selected.union(&new.selected).cloned().collect();
     let minima: BTreeSet<_> = old.minima.union(&new.minima).cloned().collect();
     let all: BTreeSet<_> = selected.union(&minima).cloned().collect();
@@ -582,6 +626,32 @@ mod tests {
             .as_array_mut()
             .unwrap()
             .retain(|r| r["module"] != "example.invalid/alpha");
+        assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
+    }
+
+    #[test]
+    fn actual_terminal_add_fanout_preserves_existing_leaf_versions_and_adds_one_indirect() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-add-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(64);
+        let mut req = request(&data, &base);
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|r| r["module"] != "example.invalid/deep");
         assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
     }
 }
