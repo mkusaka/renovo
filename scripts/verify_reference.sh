@@ -272,6 +272,10 @@ compare_stage scripts/go_mvs_grouped_native_candidate.py --binary "$binary" --ob
 compare_stage scripts/go_mvs_grouped_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/go_mvs_fanout_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/go_mvs_fanout_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_successive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_successive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_selective_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_selective_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only --topology

@@ -198,7 +198,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     let update = &req.group.updates[0];
     let dep = &update.dep;
     let old = selection(&root, &catalog, &dep.name)?;
-    if old.versions != root.indirect || old_sum.lines().count() != old.selected.len() * 2 {
+    if old.versions != root.indirect {
         return Err(BAD);
     }
     for key in &old.selected {
@@ -234,18 +234,58 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
         return Err(BAD);
     }
     let new = selection(&root, &catalog, &dep.name)?;
+    let previous_owner = catalog
+        .get(&(dep.name.clone(), dep.current.clone()))
+        .ok_or(BAD)?;
+    let mut raised = 0usize;
     for (module, version) in &old.versions {
-        if stable(module, new.versions.get(module).ok_or(BAD)?)? <= stable(module, version)? {
+        let target = new.versions.get(module).ok_or(BAD)?;
+        let before = stable(module, version)?;
+        let after = stable(module, target)?;
+        if after < before {
+            return Err(BAD);
+        }
+        if after > before {
+            raised += 1;
+        } else if previous_owner.dependencies.get(module) != receipt.dependencies.get(module) {
+            // The observed unchanged leaf retains the selected owner's exact
+            // original minimum as well as its resolution and digest rows.
             return Err(BAD);
         }
     }
-    let all: BTreeSet<_> = old.selected.union(&new.selected).cloned().collect();
-    if all.len() != 7
+    if !(1..=2).contains(&raised) {
+        return Err(BAD);
+    }
+    let added = 1 + raised; // one direct owner plus the actually raised leaves
+    let selected: BTreeSet<_> = old.selected.union(&new.selected).cloned().collect();
+    let minima: BTreeSet<_> = old.minima.union(&new.minima).cloned().collect();
+    let all: BTreeSet<_> = selected.union(&minima).cloned().collect();
+    if selected.len() != 4 + added
         || all.len() != catalog.len()
-        || !old.minima.is_subset(&all)
-        || !new.minima.is_subset(&all)
+        || !(selected.len()..=selected.len() + 1).contains(&all.len())
     {
         return Err(BAD);
+    }
+    // A retained owner's lower minimum may have been selected previously.
+    // Its independent exact receipt is still required. An unselected minimum
+    // must already be present in the original canonical history, not newly
+    // inferred or appended by this bounded selected-only transaction.
+    for key in minima.difference(&selected) {
+        let receipt = catalog.get(key).ok_or(BAD)?;
+        if sums.get(&key.0, &key.1, false)? != Some(receipt.zip_sum.as_str())
+            || sums.get(&key.0, &key.1, true)? != Some(receipt.mod_sum.as_str())
+        {
+            return Err(BAD);
+        }
+    }
+    // Only genuinely new selected tuples append rows. Previously observed
+    // unrelated historical rows are kept by Sums; no prior checksum is
+    // rewritten or removed. The observed selective transition appends two,
+    // initial and successive full fanout append three.
+    for key in new.selected.difference(&old.selected) {
+        if sums.get(&key.0, &key.1, false)?.is_some() || sums.get(&key.0, &key.1, true)?.is_some() {
+            return Err(BAD);
+        }
     }
     root.indirect = new.versions;
     let edited = root.render();
@@ -256,7 +296,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     }
     let sum = sums.render()?;
     if !inspect(&edited, &sum).map_err(|_| BAD)?.complete
-        || sum.lines().count() != 14
+        || sum.lines().count() != old_sum.lines().count() + added * 2
         || sum == *old_sum
         || edited == *manifest
     {
@@ -381,5 +421,60 @@ mod tests {
                 .retain(|row| row["module"] != module || row["version"] != version);
             assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
         }
+    }
+
+    #[test]
+    fn actual_successive_fanout_retains_all_old_rows_and_historical_shared_minimum() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-successive-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(64);
+        let mut req = request(&data, &base);
+        let transaction = data["transaction_receipts"].as_array().unwrap();
+        req["trusted"].as_array_mut().unwrap().retain(|receipt| {
+            transaction
+                .iter()
+                .any(|key| key[0] == receipt["module"] && key[1] == receipt["version"])
+        });
+        req["group"]["updates"][0]["dep"]["current"] = json!("v1.1.0");
+        req["group"]["updates"][0]["next"] = json!("v1.2.0");
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 8);
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|row| row["module"] != "example.invalid/middle" || row["version"] != "v1.0.0");
+        assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
+    }
+
+    #[test]
+    fn actual_selective_fanout_keeps_the_unchanged_leaf_and_all_checksum_rows() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-selective-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(40);
+        let mut req = request(&data, &base);
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
     }
 }
