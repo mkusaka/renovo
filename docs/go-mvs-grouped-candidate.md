@@ -23,3 +23,17 @@ No native implementation/authority changes until actual source result. Old
 single direct, one-indirect, two-level and generic modes unchanged; no general
 MVS solver claim. Source-only syntax checked; allocated fixed SDK execution
 pending.
+
+Actual fixed Go1.27.5 metadata-only source comparison on 4565cdb4 exit0.
+Two independently generated old/new pairs and fresh exact repeat passed.
+The actual checksum-history shape is **selected_only**: old four selected
+modules/eight digest rows retained, Alpha1.1, Top1.1, Middle1.2 as three new
+selected tuples (six rows appended, 14 total), no additional Middle1.1
+minimum row. Old Go mod SHA `8dc144de589687a032c7544c8c8fcdd05b9fced6923b3f1ec878b8be7edde8ac`,
+sums `c7ad863552d0b1ca6c7b21b55ab005eb1a73134ad5dfdcae9969201f6392b38a`;
+new and repeat mod `ca94c1437f27fa54c1d3474e3e06d1b59cd7a38c92ec0a90df0e8fe76383e4b4`,
+sums `51917ac1ea835ae990e05d0e66383554a9e7ac50e1cae9ef3c75b3a6b12fb9b3`.
+Raw `fixtures/go-mvs-grouped-sdk-1.27.5.reference.json` (12,290 bytes)
+SHA256 `7a7be2ec0292110a1036f6565a3cd99298d4ededb09dd6063859491a9753b988`.
+Native proposal, local Git lifecycle and independent frozen candidate replay
+remain unimplemented. Other anticipated history shapes were not observed.
