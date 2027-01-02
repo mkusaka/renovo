@@ -50,3 +50,31 @@ single/multilevel changes. Independent fixed source and actual fresh candidate
 SDK metadata-only comparators drafted both object formats. Tests use exact
 retained source bytes and reversed updates/receipts, routine partial/missing
 minimum/stale selection controls. No native actual test yet; scheduled slot.
+
+Actual native gate: initial c0afc60e units12/12 and existing Go integration
+32/32 passed, strict Clippy failed solely on unused `ModuleKey` import. Removed
+that import in cce906b9 and reran exact final candidate: official locked
+offline nextest 12/12 selected lib tests (660 other lib tests not selected)
+plus existing six ordinary Go integration suites32/32 (zero skip), strict
+lib/bin Clippy and debug build all passed. The independent grouped comparator
+passed actual fixed SDK candidate metadata frozen and explicit SDK-free fixed
+capture replays separately in both Git object formats: 4 exact local
+transactions, six routine input/scope controls each, two changed files only,
+retained checksum history, exact shared indirect, same tree across actual and
+fixed mode, dirty and staged non-target bytes/HEAD/index unchanged, retry,
+reviewed stage, withdrawal, exact reviewed recovery, generic hold unchanged.
+Prior one-level and multilevel actual and fixed comparators both formats (8
+additional transactions) passed on the exact final binary. No Go package
+build/run/test or external registry/network.
+
+Actual/fixed grouped raw SHA1 `9d71e291e7111d6871002d1e4031715db55d54d9bb108f19018ad4c0112fd486`
+/ `f4920560baece5716278e0f17e5956fecab5e78420849fe96ced66a8405132c3`;
+SHA256 `65e14304e5eaa234c63b69c1be2183b599485793ec929d50b83d66513f2a8dd5`
+/ `a3e6f53d751092d7356a574c9f6a9affff131c56086d9fd08c2c41128d7ef3cb`.
+Binary `427ac0d797376b743f9fe465db8e93a85d66f9039ff3490df96b4a51b090360b`,
+new separate deterministic gzip 14,774,438 bytes SHA256
+`a2509fc807c37f1cfd8747fca295b9fd14a5393a7f5817f3c1b096fb39d80f96`;
+restored SHA/cmp and archive post-own-clean SHA exact, own 743.3 MiB
+regenerable generated output cleaned. All results bounded ordinary fixture,
+not generalized Go solver or remote authority; other observed-history-like
+shapes not supported by this route.
