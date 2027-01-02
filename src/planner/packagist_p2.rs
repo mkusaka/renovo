@@ -30,7 +30,7 @@ fn owner(input: &Input, dep: &Dependency) -> bool {
     map.len() == 1
         && matches!(key.as_str(), "require" | "require-dev")
         && section.len() == 1
-        && section.get(&dep.name).and_then(serde_json::Value::as_str) == Some(&dep.current)
+        && section.get(&dep.name).and_then(serde_json::Value::as_str) == Some(dep.current.as_str())
 }
 
 impl PreparedPlan {
@@ -46,6 +46,9 @@ impl PreparedPlan {
             || !matches!(cfg.versioning, Versioning::Composer)
             || !cfg.root_versioning_explicit
             || cfg.separate_major_minor != Some(false)
+            || cfg.separate_multiple_major == Some(true)
+            || cfg.separate_multiple_minor == Some(true)
+            || cfg.separate_minor_patch == Some(true)
             || cfg.range_strategy.is_some()
             || !cfg.managers.is_empty()
             || !cfg.package_rules.is_empty()
