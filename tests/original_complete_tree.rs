@@ -4475,3 +4475,127 @@ fn frozen_original_combined_source_maintenance_facts_retains_worker_hold() {
     }
     assert_eq!(totals, (6, 9, 69));
 }
+
+#[test]
+fn frozen_original_combined_source_held_literal_facts_never_admit_worker() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let mut totals = (0, 0, 0);
+    for c in array(&cases) {
+        let project = text(&c["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == c["scenario"])
+            .unwrap();
+        let desired: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!([]));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+            "include_original_maintenance_facts",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        let before =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        req["source_internal_checks"]["include_original_held_literal_facts"] = json!(true);
+        let mut got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let held = got["source_internal_checks_summary"]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_held_literal_facts")
+            .unwrap();
+        assert_eq!(got, before);
+        assert_eq!(
+            held["source_observation_sha256"],
+            c["source_observation_sha256"]
+        );
+        assert_eq!(held["represented_as_ordinary_groups"], false);
+        assert_eq!(held["worker_verified"], false);
+        assert_eq!(held["local_artifact_equivalent"], false);
+        assert_eq!(held["executable"], false);
+        assert_eq!(
+            got["source_internal_checks_summary"]["unrepresented_source_branches"],
+            c["unsupported"]
+        );
+        let facts = array(&held["facts"]);
+        if project == ESLINT {
+            assert_eq!(held["status"], "no_fixed_held_literal_facts");
+            assert!(facts.is_empty());
+        } else {
+            assert_eq!(held["status"], "reviewed_source_held_literal_facts");
+            assert_eq!(
+                facts.len(),
+                if c["scenario"] == "common_currents" {
+                    2
+                } else {
+                    1
+                }
+            );
+            for row in facts {
+                assert_eq!(row["executable"], false);
+                assert_eq!(row["lock_worker_executed"], false);
+                assert_eq!(row["artifact_complete"], false);
+                let steps = array(&row["steps"]);
+                assert_eq!(steps.len(), 1);
+                if row["source_branch"] == "renovate/jdx-jactionlint-replacement" {
+                    assert_eq!(steps[0]["name"], "jdx/jactionlint");
+                    assert_eq!(steps[0]["new_name"], "jdx/arbitre");
+                    assert_eq!(steps[0]["new_value"], "v3.0.0");
+                    assert_eq!(steps[0]["status"], "changed");
+                    assert_eq!(row["source_literal_sequence_complete"], true);
+                    assert_eq!(
+                        row["changed_files"],
+                        json!([{
+                            "path":".github/workflows/workflow-lint.yml",
+                            "before_sha256":"d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+                            "after_sha256":"695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e"
+                        }])
+                    );
+                    assert!(
+                        array(&row["operational_holds"])
+                            .contains(&json!("held_regex_renamed_directive_but_old_tool_commands"))
+                    );
+                    totals.0 += 1;
+                } else {
+                    assert_eq!(
+                        row["source_branch"],
+                        "renovate/github-actions-non-major-updates"
+                    );
+                    assert_eq!(steps[0]["type"], "pinDigest");
+                    assert_eq!(steps[0]["error_kind"], "Error");
+                    assert_eq!(steps[0]["status"], "held_source_literal_edit_failed");
+                    assert_eq!(row["source_literal_sequence_complete"], false);
+                    assert!(array(&row["changed_files"]).is_empty());
+                    assert!(
+                        array(&row["operational_holds"])
+                            .contains(&json!("held_source_literal_edit_failed"))
+                    );
+                    totals.1 += 1;
+                }
+            }
+        }
+        totals.2 += desired.len();
+    }
+    assert_eq!(totals, (3, 1, 69));
+}

@@ -2,9 +2,9 @@
 //! complete-tree candidate evaluator. All exact app Groups across the six
 //! measured source rosters are represented; other lanes remain explicit.
 use super::{
-    complete_tree_candidate, groups, original_mixed_app_node, original_mixed_pin_lifecycle,
-    original_package_manager_lifecycle, original_pure_actions, original_regex_ordinary,
-    original_remaining_ordinary,
+    complete_tree_artifact, complete_tree_candidate, groups, original_mixed_app_node,
+    original_mixed_pin_lifecycle, original_package_manager_lifecycle, original_pure_actions,
+    original_regex_ordinary, original_remaining_ordinary,
 };
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
@@ -91,6 +91,38 @@ impl MaintenanceSummary {
             facts,
             represented_as_ordinary_group: false,
             maintenance_worker_verified: false,
+            local_artifact_equivalent: false,
+            executable: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct HeldLiteralSummary {
+    status: &'static str,
+    source_observation_sha256: String,
+    facts: Vec<complete_tree_artifact::HeldLiteralFacts>,
+    represented_as_ordinary_groups: bool,
+    worker_verified: bool,
+    local_artifact_equivalent: bool,
+    executable: bool,
+}
+
+impl HeldLiteralSummary {
+    fn new(
+        source: &complete_tree_candidate::Report,
+        facts: Option<Vec<complete_tree_artifact::HeldLiteralFacts>>,
+    ) -> Self {
+        Self {
+            status: match facts.as_ref() {
+                Some(facts) if facts.is_empty() => "no_fixed_held_literal_facts",
+                Some(_) => "reviewed_source_held_literal_facts",
+                None => "source_held_literal_scope_unavailable",
+            },
+            source_observation_sha256: source.observation_sha256.clone(),
+            facts: facts.unwrap_or_default(),
+            represented_as_ordinary_groups: false,
+            worker_verified: false,
             local_artifact_equivalent: false,
             executable: false,
         }
@@ -302,6 +334,8 @@ pub struct Summary {
     pub(crate) source_remaining_ordinary: Option<RemainingOrdinarySummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_maintenance: Option<MaintenanceSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_held_literal_facts: Option<HeldLiteralSummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -414,6 +448,7 @@ impl Reviewed {
                 source_mixed_app_node: None,
                 source_remaining_ordinary: None,
                 source_maintenance: None,
+                source_held_literal_facts: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -503,6 +538,7 @@ pub(crate) struct Extensions {
     pub(crate) mixed_app_node: bool,
     pub(crate) remaining_ordinary: bool,
     pub(crate) maintenance_facts: bool,
+    pub(crate) held_literal_facts: bool,
 }
 
 fn maintenance_summary(
@@ -576,6 +612,45 @@ fn maintenance_summary(
     })
 }
 
+fn held_literal_summary(
+    report: &complete_tree_candidate::Report,
+    scope: &Scope,
+    scenario: &Scenario,
+    files: &BTreeMap<String, String>,
+) -> Option<Vec<complete_tree_artifact::HeldLiteralFacts>> {
+    let expected: &[(&str, &str)] = match (scope.project.as_str(), scenario.scenario.as_str()) {
+        ("eslint-plugin-with-tsc-error", _) => &[],
+        ("pi-speed-mode", "common_currents") => &[
+            (
+                "renovate/github-actions-non-major-updates",
+                "non_npm_worker",
+            ),
+            ("renovate/jdx-jactionlint-replacement", "replacement_worker"),
+        ],
+        ("pi-speed-mode", "all_ready" | "mixed_age") => {
+            &[("renovate/jdx-jactionlint-replacement", "replacement_worker")]
+        }
+        _ => return None,
+    };
+    let mut result = Vec::with_capacity(expected.len());
+    for &(name, reason) in expected {
+        let row = scenario
+            .unrepresented
+            .iter()
+            .find(|row| row.source_branch == name)?;
+        if row.reason != reason || row.member_count != 1 || row.source_pending {
+            return None;
+        }
+        let branch = report.branches.iter().find(|branch| branch.name == name)?;
+        if branch.source_pending() {
+            return None;
+        }
+        result
+            .push(complete_tree_artifact::held_original_literal_facts(branch, report, files).ok()?);
+    }
+    Some(result)
+}
+
 fn check(
     request: complete_tree_candidate::Request,
     local_base: &str,
@@ -593,8 +668,16 @@ fn check(
     } else {
         None
     };
-    let report =
-        complete_tree_candidate::inspect(request).map_err(|_| "source_candidate_unverified")?;
+    let (report, held_files) = if extensions.held_literal_facts {
+        let (report, files) = complete_tree_candidate::inspect_with_files(request)
+            .map_err(|_| "source_candidate_unverified")?;
+        (report, Some(files))
+    } else {
+        (
+            complete_tree_candidate::inspect(request).map_err(|_| "source_candidate_unverified")?,
+            None,
+        )
+    };
     if !report.finite_complete_tree_source_candidate_complete
         || report.observation_sha256 != expected_observation_sha256
     {
@@ -1009,6 +1092,14 @@ fn check(
                 .and_then(|policy| maintenance_summary(&report, &scope.project, policy).ok()),
         )
     });
+    let source_held_literal_facts = extensions.held_literal_facts.then(|| {
+        HeldLiteralSummary::new(
+            &report,
+            held_files
+                .as_ref()
+                .and_then(|files| held_literal_summary(&report, scope, scenario, files)),
+        )
+    });
     Ok(Reviewed {
         summary: Summary {
             status: "reviewed_finite_ordinary",
@@ -1066,6 +1157,7 @@ fn check(
                 },
             ),
             source_maintenance,
+            source_held_literal_facts,
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()

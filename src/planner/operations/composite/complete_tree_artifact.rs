@@ -21,7 +21,7 @@ pub(super) enum LiteralOutcome {
     },
     HeldSourceLiteralEditFailed,
 }
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct Step {
     manager: &'static str,
     file: String,
@@ -490,6 +490,96 @@ fn review_branch(
         artifact_complete: false,
         executable: false,
         operational_holds: held,
+    })
+}
+
+/// Hash-only ordinary evidence for the two exact still-unsupported held
+/// literal shapes. Never returns changed contents or a publication receipt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(super) struct HeldLiteralFacts {
+    source_branch: String,
+    source_literal_sequence_complete: bool,
+    steps: Vec<Step>,
+    changed_files: Vec<HeldChangedFile>,
+    operational_holds: Vec<&'static str>,
+    lock_worker_executed: bool,
+    actual_registry_verified: bool,
+    artifact_complete: bool,
+    executable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct HeldChangedFile {
+    path: String,
+    before_sha256: String,
+    after_sha256: String,
+}
+
+pub(super) fn held_original_literal_facts(
+    branch: &Branch,
+    candidate: &complete_tree_candidate::Report,
+    files: &BTreeMap<String, String>,
+) -> Result<HeldLiteralFacts, String> {
+    if branch.member_indices.len() != 1 {
+        return Err(INVALID.into());
+    }
+    let literal = review_branch(branch, candidate, files)?;
+    let [step] = literal.steps.as_slice() else {
+        return Err(INVALID.into());
+    };
+    if step.file != ".github/workflows/workflow-lint.yml" {
+        return Err(INVALID.into());
+    }
+    let verified = match branch.name.as_str() {
+        "renovate/jdx-jactionlint-replacement" => {
+            literal.source_literal_sequence_complete
+                && literal.changed_files.len() == 1
+                && step.manager == "regex"
+                && step.kind == "replacement"
+                && step.name.as_deref() == Some("jdx/jactionlint")
+                && step.new_name.as_deref() == Some("jdx/arbitre")
+                && step.new_value.as_deref() == Some("v3.0.0")
+                && step.status == "changed"
+                && literal
+                    .operational_holds
+                    .contains(&"held_regex_renamed_directive_but_old_tool_commands")
+        }
+        "renovate/github-actions-non-major-updates" => {
+            !literal.source_literal_sequence_complete
+                && literal.changed_files.is_empty()
+                && step.manager == "github-actions"
+                && step.kind == "pinDigest"
+                && step.name.as_deref() == Some("ghcr.io/zizmorcore/zizmor")
+                && step.new_value.as_deref() == Some("v1.30.0")
+                && step.status == "held_source_literal_edit_failed"
+                && step.error_kind == Some("Error")
+                && literal
+                    .operational_holds
+                    .contains(&"held_source_literal_edit_failed")
+        }
+        _ => false,
+    };
+    if !verified {
+        return Err(INVALID.into());
+    }
+    Ok(HeldLiteralFacts {
+        source_branch: literal.branch,
+        source_literal_sequence_complete: literal.source_literal_sequence_complete,
+        steps: literal.steps,
+        changed_files: literal
+            .changed_files
+            .into_iter()
+            .map(|file| HeldChangedFile {
+                path: file.path,
+                before_sha256: file.before_sha256,
+                after_sha256: file.after_sha256,
+            })
+            .collect(),
+        operational_holds: literal.operational_holds,
+        lock_worker_executed: false,
+        actual_registry_verified: false,
+        artifact_complete: false,
+        executable: false,
     })
 }
 
