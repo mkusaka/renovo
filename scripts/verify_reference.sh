@@ -140,6 +140,7 @@ compare_stage scripts/pypi_poetry_native.py --reference-root "$work" --binary "$
 compare_stage scripts/pypi_pep723_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/pypi_setup_cfg_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/pypi_homeassistant_native.py --reference-root "$work" --binary "$binary"
+compare_stage scripts/pypi_homeassistant_root_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/npm_packument_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/npm_packument_native.py --owners --reference-root "$work" --binary "$binary"
 compare_stage scripts/npm_packument_native.py --scoped --reference-root "$work" --binary "$binary"

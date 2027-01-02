@@ -94,6 +94,8 @@ run pypi-setup-cfg-source scripts/pypi_setup_cfg_source.py --reference-root "$re
 run pypi-setup-cfg scripts/pypi_setup_cfg_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run pypi-homeassistant-source scripts/pypi_homeassistant_source.py --reference-root "$reference" --node "$node" --verify fixtures/pypi-homeassistant.reference.json
 run pypi-homeassistant scripts/pypi_homeassistant_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run pypi-homeassistant-root-source scripts/pypi_homeassistant_root_source.py --reference-root "$reference" --node "$node" --verify fixtures/pypi-homeassistant-root-controls.reference.json
+run pypi-homeassistant-root scripts/pypi_homeassistant_root_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run npm-packument-source scripts/npm_packument_source.py --reference-root "$reference" --node "$node" --verify fixtures/npm-packument.reference.json
 run npm-packument scripts/npm_packument_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 for profile in owners scoped ranges optional deno multi aliases; do

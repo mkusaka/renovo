@@ -1103,6 +1103,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some("ProjectVersion.txt") if unity_editor::exact_manifest(file) => {
             return unity_editor::extract(file, content);
         }
+        Some("manifest.json") if file == "manifest.json" => {
+            return catalog::root_assistant_manifest(file, content);
+        }
         Some("manifest.json")
             if file == "Packages/manifest.json" || file.ends_with("/Packages/manifest.json") =>
         {

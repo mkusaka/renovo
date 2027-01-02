@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "7ca88fc8e11a2accdd1a4f538128b94593df424580b9d2d5f3cb3496d76cbfc0",
+  "binary_sha256": "c1c55b146046879700943dbeb042d6f2291786bb730fa08e849efb4ca640e601",
+  "legacy_binary_sha256": "e4a9bc17478345b0afe127ad7b1a0467b8d927c68c753394a33313a4c0a3fa1b",
+  "compact_commands": 34,
+  "full_commands": 34,
+  "legacy_commands": 0,
+  "inventory_commands": 6,
+  "unrelated_root_controls": 4,
+  "prior_root_unsupported": true,
+  "rows": [
+    {
+      "label": "single:earliest:homeassistant-manifest",
+      "result": {
+        "selected": "1.5.1",
+        "after": "{\n  \"domain\": \"example\",\n  \"name\": \"Example Integration\",\n  \"requirements\": [\n    \"numpy==1.5.1\"\n  ]\n}\n",
+        "stdout_sha256": [
+          "e5d8879c66c41255a97a6fd857dae57d30a53d1c5b3f9465218496587fb4a287",
+          "a7a4f1327a33d7fa2eb6fc1be3fb900bdc2b32c58ca846b0688d9f2c97dadd00",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "single:ordinary:homeassistant-manifest",
+      "result": {
+        "selected": "0.1.7",
+        "after": "{\n  \"domain\": \"example\",\n  \"name\": \"Example Integration\",\n  \"requirements\": [\n    \"azure-cli-monitor==0.1.7\"\n  ]\n}\n",
+        "stdout_sha256": [
+          "96faa720a4bc16c4fd0762d4a311797bb78f34ec688a5cf6bffe19f2a1c465e5",
+          "340306030846a140b05dfa9c949a80bc091f542da3706cfbf02af3aab5912405",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "single:age:homeassistant-manifest",
+      "result": {
+        "selected": "0.1.5",
+        "after": "{\n  \"domain\": \"example\",\n  \"name\": \"Example Integration\",\n  \"requirements\": [\n    \"azure-cli-monitor==0.1.5\"\n  ]\n}\n",
+        "stdout_sha256": [
+          "60c5ef1ffbf4038481e2e799d362a6c9ec00d7322bea459fdf8b65050b2f83ac",
+          "9a298a994bddae84d01e0fd288b479f4707b3efa0a47058f26c73c9c737aadc0",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 1
+    },
+    {
+      "label": "single:latest-mixed:homeassistant-manifest",
+      "result": {
+        "selected": null,
+        "after": "{\n  \"domain\": \"example\",\n  \"name\": \"Example Integration\",\n  \"requirements\": [\n    \"azure-cli-monitor==0.1.5\"\n  ]\n}\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "single:current-mixed:homeassistant-manifest",
+      "result": {
+        "selected": "0.1.7",
+        "after": "{\n  \"domain\": \"example\",\n  \"name\": \"Example Integration\",\n  \"requirements\": [\n    \"azure-cli-monitor==0.1.7\"\n  ]\n}\n",
+        "stdout_sha256": [
+          "cae885f2d035ab596df59d032a8a016ffa04d114e7c1d3bd7e1ed6d0a1b81f8f",
+          "340306030846a140b05dfa9c949a80bc091f542da3706cfbf02af3aab5912405",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "paired:age:homeassistant-manifest",
+      "result": {
+        "selected": {
+          "azure-cli-monitor": "0.1.5",
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": {
+          "azure-cli-monitor": "0.1.5"
+        },
+        "after_sha256": "480772c7cc682375200a92554b1be23f2b18cc9dd5696610b096ed8f45528da8",
+        "stdout_sha256": [
+          "d434f4311dbbf48f5fe1055b816df61cd15d047593e1355c75b2d3a2430c396b",
+          "524bf241d24ffeb62a779c67ab04cbac3205de0bd25e765fe480d5c983c5e02e",
+          "f669da6a6bc9af4e7f79d68e90e1d17d2c0942cd4ec5e32c3e4794be726eca3b",
+          "524bf241d24ffeb62a779c67ab04cbac3205de0bd25e765fe480d5c983c5e02e",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 1
+    },
+    {
+      "label": "paired:reverse:homeassistant-manifest",
+      "result": {
+        "selected": {
+          "azure-cli-monitor": "0.1.5",
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": {
+          "numpy": "1.5.1"
+        },
+        "after_sha256": "2b0e13c1e9ecd8f3baa0f8d4f823c5e3f00c4783e64fe6630fd50ff50e4a78a6",
+        "stdout_sha256": [
+          "d434f4311dbbf48f5fe1055b816df61cd15d047593e1355c75b2d3a2430c396b",
+          "0fca01246c4c423121af1358bb97c142e001db78ff4493577ecd980d7450ac35",
+          "da903ddaa269b4841f5ce520dc63f2021a062b6b97141f2a45f179dce6636171",
+          "0fca01246c4c423121af1358bb97c142e001db78ff4493577ecd980d7450ac35",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 1
+    },
+    {
+      "label": "paired:latest-mixed:homeassistant-manifest",
+      "result": {
+        "selected": {
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": null,
+        "after_sha256": "c530616f3928397d1ae8f50786418d5b61db3ec2a29aeb129d069860a44942fd",
+        "stdout_sha256": [
+          "da903ddaa269b4841f5ce520dc63f2021a062b6b97141f2a45f179dce6636171",
+          "2dd450255f9d0fbdc45f09b27270966debd30d6565c99d848ad9a0215b28efcf",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "paired:current-mixed:homeassistant-manifest",
+      "result": {
+        "selected": {
+          "azure-cli-monitor": "0.1.7",
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": {
+          "azure-cli-monitor": "0.1.7"
+        },
+        "after_sha256": "576c47ba7b29b3318538c1e2faa3df5735e039be0e6fd7850d1f69a10ea799d7",
+        "stdout_sha256": [
+          "f31be3bffb55e223230ee8f6ab3c634c032bf51222e3bf43e923319c67addeae",
+          "e5a280038f127b69c293183a6d72b3f464f3f674b65e4b058e94e44901821453",
+          "02c2042288b6e1823b8aee96f8179cde312fc4c2b73d28b30833af5403bd494f",
+          "e5a280038f127b69c293183a6d72b3f464f3f674b65e4b058e94e44901821453",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "paired:no-ready:homeassistant-manifest",
+      "result": {
+        "selected": {},
+        "remaining_after_first": null,
+        "after_sha256": "480772c7cc682375200a92554b1be23f2b18cc9dd5696610b096ed8f45528da8",
+        "stdout_sha256": [
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 1
+    }
+  ],
+  "live_registry": false,
+  "tool_execution": false,
+  "stage": false
+}

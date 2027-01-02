@@ -40,3 +40,9 @@ gzip f8eb434e29538d0c8a548c7bba961ef8441471637be3e5c85362b30374b5a5cc
 restored cmp exact. Independent nested native 34 compact +34 full,
 60 legacy label and six inventory commands PASS. Raw SHA efaebfa75258ef8a8d86d17593ee5c7d22f86c92b42a8202d8c3b817bd84b492.
 Root still unimplemented, separately preserved. Complete169 assembled ordinary replay subsequently passed; see progress and raw evidence.
+
+The earlier root discrepancy remains preserved in this historical
+section. A subsequent [separate exact root profile](pypi-homeassistant-root.md)
+has been independently observed and verified, with four unrelated root
+no-dependency controls. That resolves only the measured plain canonical
+root profile; other layouts/metadata/requirements remain separate.

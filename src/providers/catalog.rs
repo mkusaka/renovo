@@ -456,6 +456,60 @@ pub(super) fn script(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     Ok(hits)
 }
 
+// The ordinary source comparison distinguishes a Home Assistant root
+// manifest from unrelated manifest.json documents. Admit only the
+// independently observed whole exact literal profile at this new path.
+pub(super) fn root_assistant_manifest(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let Ok(data) = serde_json::from_str::<serde_json::Value>(content) else {
+        return Ok(Vec::new());
+    };
+    let Some(table) = data.as_object() else {
+        return Ok(Vec::new());
+    };
+    if table.len() != 3
+        || !table
+            .get("domain")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+        || !table
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+    {
+        return Ok(Vec::new());
+    }
+    let Some(items) = table
+        .get("requirements")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Ok(Vec::new());
+    };
+    if items.is_empty()
+        || items.iter().any(|item| {
+            let Some(value) = item.as_str() else {
+                return true;
+            };
+            let Some(captures) = REQUIREMENT.captures(value) else {
+                return true;
+            };
+            value != format!("{}=={}", &captures[1], &captures[2])
+                || Version::parse(&captures[2]).is_err()
+        })
+    {
+        return Ok(Vec::new());
+    }
+    let canonical =
+        serde_json::to_string_pretty(&data).map_err(|_| "invalid integration manifest")?;
+    if content != canonical.as_str() && content.strip_suffix('\n') != Some(canonical.as_str()) {
+        return Ok(Vec::new());
+    }
+    let hits = assistant_manifest(file, content)?;
+    if hits.len() != items.len() {
+        return Ok(Vec::new());
+    }
+    Ok(hits)
+}
+
 pub(super) fn assistant_manifest(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let data: serde_json::Value =
         serde_json::from_str(content).map_err(|_| "invalid integration manifest")?;

@@ -1,0 +1,45 @@
+{
+  "inputs": [
+    {
+      "label": "missing-domain",
+      "text": "{\"name\":\"Other\",\"requirements\":[\"numpy==1.5.0\"]}"
+    },
+    {
+      "label": "missing-name",
+      "text": "{\"domain\":\"other\",\"requirements\":[\"numpy==1.5.0\"]}"
+    },
+    {
+      "label": "chrome-like",
+      "text": "{\"manifest_version\":3,\"name\":\"Other\",\"version\":\"1.0.0\",\"permissions\":[\"storage\"]}"
+    },
+    {
+      "label": "empty-requirements",
+      "text": "{\"domain\":\"example\",\"name\":\"Example\",\"requirements\":[]}"
+    }
+  ],
+  "live_registry": false,
+  "observed": [
+    {
+      "extracted": null,
+      "label": "missing-domain"
+    },
+    {
+      "extracted": null,
+      "label": "missing-name"
+    },
+    {
+      "extracted": null,
+      "label": "chrome-like"
+    },
+    {
+      "extracted": null,
+      "label": "empty-requirements"
+    }
+  ],
+  "project_code": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "root": "manifest.json",
+  "schema": 1,
+  "stage": false,
+  "tool_execution": false
+}

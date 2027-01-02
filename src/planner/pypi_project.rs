@@ -83,11 +83,12 @@ fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option
         return (plain && pins.is_empty()).then_some("pip_requirements");
     }
     if first.manager == "homeassistant-manifest"
-        && first
-            .file
-            .strip_prefix("custom_components/")
-            .and_then(|p| p.strip_suffix("/manifest.json"))
-            .is_some_and(|component| !component.is_empty() && !component.contains('/'))
+        && (first.file == "manifest.json"
+            || first
+                .file
+                .strip_prefix("custom_components/")
+                .and_then(|p| p.strip_suffix("/manifest.json"))
+                .is_some_and(|component| !component.is_empty() && !component.contains('/')))
     {
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
         let table = value.as_object()?;

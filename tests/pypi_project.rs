@@ -598,21 +598,6 @@ fn supplied_homeassistant_exact_pins_match_source_and_intermediate_edits() {
         .find(|c| c["label"] == "single:ordinary:homeassistant-manifest")
         .unwrap();
     let q = request(&original, case);
-    // The fixed source also extracts root manifest.json. The native
-    // extractor intentionally does not broaden that path here.
-    let root: Value = serde_json::from_slice(include_bytes!(
-        "../fixtures/pypi-homeassistant-root-held.reference.json"
-    ))
-    .unwrap();
-    let root_case = root["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["label"] == "single:ordinary:homeassistant-manifest")
-        .unwrap();
-    let root_q = request(&original, root_case);
-    assert!(!invoke(&["plan"], &root_q).status.success());
-
     for name in ["Pipfile.lock", "uv.lock"] {
         let mut unreviewed = q.clone();
         unreviewed["files"][name] = json!("unchanged\n");
@@ -624,4 +609,89 @@ fn supplied_homeassistant_exact_pins_match_source_and_intermediate_edits() {
     additional["files"]["custom_components/example/manifest.json"] =
         json!(serde_json::to_string_pretty(&value).unwrap());
     assert!(!invoke(&["plan"], &additional).status.success());
+}
+
+const HOMEASSISTANT_ROOT: &[u8] =
+    include_bytes!("../fixtures/pypi-homeassistant-root-held.reference.json");
+
+#[test]
+fn supplied_homeassistant_root_exact_pins_match_source_and_intermediate_edits() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(HOMEASSISTANT_ROOT)),
+        "7ca88fc8e11a2accdd1a4f538128b94593df424580b9d2d5f3cb3496d76cbfc0"
+    );
+    let data: Value = serde_json::from_slice(HOMEASSISTANT_ROOT).unwrap();
+    let original: Value = serde_json::from_slice(SOURCE).unwrap();
+    assert_eq!(
+        data["single_pin_sha256"],
+        format!("{:x}", Sha256::digest(SOURCE))
+    );
+    assert_eq!(data["observed"]["requests"], 30);
+    let cases = data["cases"].as_array().unwrap();
+    let rows = data["observed"]["rows"].as_array().unwrap();
+    assert_eq!((cases.len(), rows.len()), (10, 10));
+    let mut files = 0;
+    let mut edits = 0;
+    for (case, row) in cases.iter().zip(rows) {
+        let file = "manifest.json";
+        assert_eq!(case["label"], row["label"]);
+        assert_eq!(case["manager"], "homeassistant-manifest");
+        if case["pins"].is_array() {
+            let mut q = multiple_request(&original, case);
+            let ready = row["edits"].as_array().unwrap();
+            check_pair(&q, case, row, ready);
+            if ready.len() == 2 {
+                q["files"][file] = ready[0]["after"].clone();
+                check_pair(&q, case, row, &ready[1..]);
+            }
+            q["files"][file] = row["after"].clone();
+            check_pair(&q, case, row, &[]);
+            files += usize::from(!ready.is_empty());
+            edits += ready.len();
+        } else {
+            let mut q = request(&original, case);
+            if row["after"] != case["manifest"] {
+                let group = single(&q);
+                assert_eq!(group["checked_files"], json!([file]));
+                let job = &group["jobs"][0];
+                assert_eq!(job["manager"], "homeassistant-manifest");
+                let update = &job["updates"][0];
+                assert_eq!(update["dep"]["name"], case["packageName"]);
+                assert_eq!(update["dep"]["current"], case["current"]);
+                assert_eq!(update["next"], row["replan"]["currentVersion"]);
+                let patch = success(&["patch", group["name"].as_str().unwrap()], &q);
+                assert_eq!(patch, json!({(file):row["after"]}));
+                q["files"][file] = patch[file].clone();
+                files += 1;
+                edits += 1;
+            }
+            unchanged(&q, 1);
+        }
+    }
+    assert_eq!((files, edits), (8, 11));
+
+    let case = cases
+        .iter()
+        .find(|c| c["label"] == "single:ordinary:homeassistant-manifest")
+        .unwrap();
+    let q = request(&original, case);
+    for name in ["Pipfile.lock", "uv.lock"] {
+        let mut unreviewed = q.clone();
+        unreviewed["files"][name] = json!("unchanged\n");
+        assert!(!invoke(&["plan"], &unreviewed).status.success());
+    }
+    let mut additional = q.clone();
+    let mut value: Value = serde_json::from_str(case["manifest"].as_str().unwrap()).unwrap();
+    value["domain"] = Value::Null;
+    additional["files"]["manifest.json"] = json!(serde_json::to_string_pretty(&value).unwrap());
+    assert!(!invoke(&["plan"], &additional).status.success());
+
+    let controls: Value = serde_json::from_slice(include_bytes!(
+        "../fixtures/pypi-homeassistant-root-controls.reference.json"
+    ))
+    .unwrap();
+    for c in controls["inputs"].as_array().unwrap() {
+        let payload = json!({"files":{"manifest.json":c["text"]},"config":"{}","releases":{}});
+        assert_eq!(success(&["extract"], &payload), json!([]));
+    }
 }
