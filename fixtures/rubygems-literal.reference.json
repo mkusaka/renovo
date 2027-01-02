@@ -1,0 +1,1038 @@
+{
+  "artifact_download": false,
+  "live_registry": false,
+  "lock_worker": false,
+  "managers": {
+    "bundler": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "3.0.0",
+          "label": "current",
+          "manifest": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "1.0.0",
+          "label": "latest",
+          "manifest": "source 'https://rubygems.org'\ngem 'foobar', '1.0.0'\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.0.0",
+          "label": "before",
+          "manifest": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.0.0",
+          "label": "after",
+          "manifest": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+          "now": 1672619401
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.0.0",
+          "label": "zero",
+          "manifest": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "1.0.0",
+          "label": "earlier",
+          "manifest": "source 'https://rubygems.org'\ngem 'foobar', '1.0.0'\n",
+          "now": 1672619399
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "releases": [
+            {
+              "releaseTimestamp": "2021-01-01T00:00:00.000Z",
+              "version": "1.0.0"
+            },
+            {
+              "releaseTimestamp": "2022-01-01T00:00:00.000Z",
+              "version": "2.0.0"
+            },
+            {
+              "releaseTimestamp": "2023-01-01T00:00:00.000Z",
+              "version": "3.0.0"
+            }
+          ]
+        },
+        "lookups": 12,
+        "requests": [
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json"
+        ],
+        "rows": [
+          {
+            "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2021-01-01T00:00:00.000Z",
+              "currentValue": "'1.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2021-01-01T00:00:00.000Z",
+              "currentValue": "'1.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2022-01-01T00:00:00.000Z",
+                  "value": "'2.0.0'",
+                  "version": "2.0.0",
+                  "waiting": [
+                    "3.0.0"
+                  ]
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "bundler",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "Gemfile",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            }
+          }
+        ]
+      }
+    },
+    "gemspec": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "3.0.0",
+          "label": "current",
+          "manifest": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "1.0.0",
+          "label": "latest",
+          "manifest": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '1.0.0'\nend\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.0.0",
+          "label": "before",
+          "manifest": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.0.0",
+          "label": "after",
+          "manifest": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+          "now": 1672619401
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.0.0",
+          "label": "zero",
+          "manifest": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+          "now": 1672619399
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "1.0.0",
+          "label": "earlier",
+          "manifest": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '1.0.0'\nend\n",
+          "now": 1672619399
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "releases": [
+            {
+              "releaseTimestamp": "2021-01-01T00:00:00.000Z",
+              "version": "1.0.0"
+            },
+            {
+              "releaseTimestamp": "2022-01-01T00:00:00.000Z",
+              "version": "2.0.0"
+            },
+            {
+              "releaseTimestamp": "2023-01-01T00:00:00.000Z",
+              "version": "3.0.0"
+            }
+          ]
+        },
+        "lookups": 12,
+        "requests": [
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json",
+          "https://rubygems.org/versions",
+          "https://rubygems.org/api/v1/versions/foobar.json",
+          "https://rubygems.org/api/v1/gems/foobar.json"
+        ],
+        "rows": [
+          {
+            "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2021-01-01T00:00:00.000Z",
+              "currentValue": "'1.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2023-01-01T00:00:00.000Z",
+              "currentValue": "'3.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2021-01-01T00:00:00.000Z",
+              "currentValue": "'1.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2022-01-01T00:00:00.000Z",
+                  "value": "'2.0.0'",
+                  "version": "2.0.0",
+                  "waiting": [
+                    "3.0.0"
+                  ]
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.0.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2022-01-01T00:00:00.000Z",
+              "currentValue": "'2.0.0'",
+              "datasource": "rubygems",
+              "depName": "foobar",
+              "depType": "runtime",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "gemspec",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "sample.gemspec",
+              "packageName": "foobar",
+              "separateMajorMinor": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2023-01-01T00:00:00.000Z",
+                  "value": "'3.0.0'",
+                  "version": "3.0.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "package_name": "foobar",
+  "project_code": false,
+  "registry": "https://rubygems.org",
+  "responses": {
+    "https://rubygems.org/api/v1/gems/foobar.json": {},
+    "https://rubygems.org/api/v1/versions/foobar.json": [
+      {
+        "created_at": "2021-01-01",
+        "number": "1.0.0"
+      },
+      {
+        "created_at": "2022-01-01",
+        "number": "2.0.0"
+      },
+      {
+        "created_at": "2023-01-01",
+        "number": "3.0.0"
+      }
+    ],
+    "https://rubygems.org/versions": "created_at: 2023-01-01T00:00:00.000Z\n---\nfoobar 1.0.0,2.0.0,3.0.0 01010101010101010101010101010101"
+  },
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "synthetic_manifests": true,
+  "synthetic_upstream_example": true,
+  "tool_execution": false,
+  "upstream_spec_sha256": "e4063811396cf5cfe6d97e01913743137d18d74f8d0748fa3b8351dcffc34b07"
+}

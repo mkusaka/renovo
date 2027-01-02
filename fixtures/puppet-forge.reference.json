@@ -1,0 +1,505 @@
+{
+  "artifact_download": false,
+  "cases": [
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "7.0.0",
+      "label": "current",
+      "manifest": "mod 'puppetlabs-apache', '7.0.0'\n",
+      "now": 1634051843
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "6.4.0",
+      "label": "latest",
+      "manifest": "mod 'puppetlabs-apache', '6.4.0'\n",
+      "now": 1634051843
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "6.5.1",
+      "label": "before",
+      "manifest": "mod 'puppetlabs-apache', '6.5.1'\n",
+      "now": 1634051843
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "6.5.1",
+      "label": "after",
+      "manifest": "mod 'puppetlabs-apache', '6.5.1'\n",
+      "now": 1634051845
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "minimumReleaseAgeBuffer": "0 seconds",
+        "separateMajorMinor": false
+      },
+      "current": "6.5.1",
+      "label": "zero",
+      "manifest": "mod 'puppetlabs-apache', '6.5.1'\n",
+      "now": 1634051843
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "6.5.0",
+      "label": "earlier",
+      "manifest": "mod 'puppetlabs-apache', '6.5.0'\n",
+      "now": 1634051843
+    }
+  ],
+  "file": "Puppetfile",
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "catalog": {
+      "homepage": "https://github.com/puppetlabs/puppetlabs-apache",
+      "releases": [
+        {
+          "downloadUrl": "/v3/files/puppetlabs-apache-7.0.0.tar.gz",
+          "registryUrl": "https://forgeapi.puppet.com",
+          "releaseTimestamp": "2021-10-11T14:47:24.000Z",
+          "version": "7.0.0"
+        },
+        {
+          "downloadUrl": "/v3/files/puppetlabs-apache-6.5.1.tar.gz",
+          "registryUrl": "https://forgeapi.puppet.com",
+          "releaseTimestamp": "2021-08-25T11:16:27.000Z",
+          "version": "6.5.1"
+        },
+        {
+          "downloadUrl": "/v3/files/puppetlabs-apache-6.5.0.tar.gz",
+          "registryUrl": "https://forgeapi.puppet.com",
+          "releaseTimestamp": "2021-08-24T15:20:22.000Z",
+          "version": "6.5.0"
+        },
+        {
+          "downloadUrl": "/v3/files/puppetlabs-apache-6.4.0.tar.gz",
+          "registryUrl": "https://forgeapi.puppet.com",
+          "releaseTimestamp": "2021-08-02T13:49:41.000Z",
+          "version": "6.4.0"
+        }
+      ]
+    },
+    "lookups": 12,
+    "requests": [
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release",
+      "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release"
+    ],
+    "rows": [
+      {
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "7.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-10-11T14:47:24.000Z",
+          "currentValue": "7.0.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        },
+        "label": "current",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "7.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-10-11T14:47:24.000Z",
+          "currentValue": "7.0.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "6.4.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-02T13:49:41.000Z",
+          "currentValue": "6.4.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2021-10-11T14:47:24.000Z",
+              "value": "7.0.0",
+              "version": "7.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "latest",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "7.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-10-11T14:47:24.000Z",
+          "currentValue": "7.0.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "mod 'puppetlabs-apache', '6.5.1'\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "6.5.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-25T11:16:27.000Z",
+          "currentValue": "6.5.1",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2021-10-11T14:47:24.000Z",
+              "value": "7.0.0",
+              "version": "7.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "before",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "6.5.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-25T11:16:27.000Z",
+          "currentValue": "6.5.1",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2021-10-11T14:47:24.000Z",
+              "value": "7.0.0",
+              "version": "7.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "6.5.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-25T11:16:27.000Z",
+          "currentValue": "6.5.1",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2021-10-11T14:47:24.000Z",
+              "value": "7.0.0",
+              "version": "7.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "after",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "7.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-10-11T14:47:24.000Z",
+          "currentValue": "7.0.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "6.5.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-25T11:16:27.000Z",
+          "currentValue": "6.5.1",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2021-10-11T14:47:24.000Z",
+              "value": "7.0.0",
+              "version": "7.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "zero",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "7.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-10-11T14:47:24.000Z",
+          "currentValue": "7.0.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "mod 'puppetlabs-apache', '6.5.1'\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "6.5.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-24T15:20:22.000Z",
+          "currentValue": "6.5.0",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2021-08-25T11:16:27.000Z",
+              "value": "6.5.1",
+              "version": "6.5.1",
+              "waiting": [
+                "7.0.0"
+              ]
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "earlier",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "6.5.1",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-08-25T11:16:27.000Z",
+          "currentValue": "6.5.1",
+          "datasource": "puppet-forge",
+          "depName": "puppetlabs-apache",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "puppet",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "Puppetfile",
+          "packageName": "puppetlabs-apache",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2021-10-11T14:47:24.000Z",
+              "value": "7.0.0",
+              "version": "7.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        }
+      }
+    ]
+  },
+  "package_name": "puppetlabs-apache",
+  "project_code": false,
+  "registry": "https://forgeapi.puppet.com",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "synthetic_manifests": true,
+  "tool_execution": false,
+  "upstream_body_sha256": "38dd0151b141243a00f197d1d9f21a9fb6ffeb7854cfc48276548dbca02dbaa3",
+  "url": "https://forgeapi.puppet.com/v3/modules/puppetlabs-apache?exclude_fields=current_release"
+}

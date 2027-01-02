@@ -27,7 +27,8 @@ def inputs():
     for case in [*base.cases(), *base.multiple_cases()]:
         if case["manager"] != "pipenv":
             continue
-        case.update(label=case["label"].replace(":pipenv", ":poetry"), manager="poetry", packageFile="pyproject.toml",
+        case.update(label=("paired:" if "pins" in case else "single:") + case["label"].replace(":pipenv", ":poetry"),
+                    manager="poetry", packageFile="pyproject.toml",
                     manifest=manifest(case.get("pins", [case]), case["manifest"].endswith("\n")))
         yield case
 
@@ -42,6 +43,12 @@ def capture(root, node):
     probe = base.PROBE.replace("const managers={pip_requirements,pep621,pipenv};",
         "const managers={pip_requirements,pep621,pipenv,poetry};")
     probe = probe.replace("import {reset} from", "import {extractPackageFile as poetry} from './lib/modules/manager/poetry/extract.ts';\nimport {reset} from")
+    # Poetry does not set currentVersion during extraction: lookup computes it.
+    # Check the exact physical literal now and the resolved version in check_pin.
+    old = "dep.currentValue!=='=='+dep.currentVersion"
+    new = r"!(typeof dep.currentValue==='string'&&/^==[0-9]+\.[0-9]+\.[0-9]+$/.test(dep.currentValue)&&(!dep.currentVersion||dep.currentValue==='=='+dep.currentVersion))"
+    require(probe.count(old) == 1)
+    probe = probe.replace(old, new)
     require(probe != base.PROBE)
     with TemporaryDirectory(prefix="renovo-pypi-poetry-") as home:
         for index in range(len(cases)):

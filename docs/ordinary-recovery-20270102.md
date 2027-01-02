@@ -55,3 +55,26 @@ local validation, no new actual failures and no policy changes. Final
 acceptance conditions remain unchanged. Previously stopped investigations,
 external human-only requirements, and unavailable mandatory gates are not
 retried or represented as completed.
+
+### 04:39 UTC update
+
+The initial pnpm preparation became stalled with no downloaded packages and
+was stopped (exit 130). Retaining the existing standard Node proxy/CA
+environment restored ordinary HTTPS without relaxing certificate validation.
+The unchanged frozen production-only pnpm install (no optional dependencies,
+no lifecycle scripts) completed in 18.4s; all 1255 lockfile supply-chain
+policy checks passed. The original pinned emojibase data digest and generated
+imports were checked. No project code or worker was executed.
+
+Clean restored main, exact source tree, official Rust 1.101.0,
+mold 3.1.0, locked offline release and jobs=1 passed in 11m30s. New
+executable SHA256
+`60ac072f0b217babe035021d09309e2dc5411e32cb188e4798c39ed5fa80c443`
+and gzip SHA256
+`33aea6d4532deb6343c4cdb17dfbdb9793dc417552b334ce0e7810afaa69ea1b`;
+independent decompression `cmp` passed before the dedicated compiler
+output cleanup (384.1MiB). This is a newly rebuilt same-source baseline,
+not a recovered original executable; its digest differs from the lost
+binary `456be312614fc020999454ba88802e34761427363f415cfb71b1045d954e0698`.
+It provides an independently built local baseline for future ordinary
+semantic comparisons, not a byte-identical replacement for the old archive.

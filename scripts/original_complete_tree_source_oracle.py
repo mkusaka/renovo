@@ -217,7 +217,7 @@ if(input.catalogCases){
      ...flags(b), members:b.upgrades.map(u=>({identity:update(u),...flags(u)})),
     }));
    }
-   if(input.collectPresentation && scenario.name==='common_currents'){
+   if((input.collectPresentation && scenario.name==='common_currents') || input.collectPresentationAll){
     // Materialize linked upgrade metadata through the unmodified source.
     // Disable only final body assembly; no platform adapter is needed.
     const {getPrBody}=await import('./lib/workers/repository/update/pr/body/index.ts');
@@ -421,15 +421,16 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False,collect_manual_labels=False,collect_branch_limits=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False,collect_manual_labels=False,collect_branch_limits=False,collect_presentation_all=False):
     if collect_priority:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_history_all:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_manual_labels:require(collect_history_all)
     if collect_branch_limits:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_static_body:require(collect_history)
     if collect_history:require(collect_presentation)
-    if collect_presentation:
+    if collect_presentation or collect_presentation_all:
         require(prior is not None and checkout_v1_digest is None and not collect_artifacts)
+    if collect_presentation_all:require(not collect_static_body and not collect_history)
     if checkout_v1_digest is not None:
         require(prior is not None and len(checkout_v1_digest)==40 and all(c in "0123456789abcdef" for c in checkout_v1_digest))
     if collect_artifacts:require(prior is not None)
@@ -444,6 +445,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
                 inp['now'],inp['catalogCases']=witness_catalogs(project,prior,checkout_v1_digest)
             if collect_artifacts:inp['collectArtifacts']=True
             if collect_presentation:inp['collectPresentation']=True
+            if collect_presentation_all:inp['collectPresentationAll']=True
             if collect_history:inp['collectHistory']=True
             if collect_static_body:inp['collectStaticBody']=True
             if collect_priority:inp['collectPriority']=True
