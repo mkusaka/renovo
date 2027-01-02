@@ -1,0 +1,1 @@
+{"source_cases": 69, "source_capacity_cases": 4, "source_capacity_rows": 72, "native": {"create": 46, "unchanged": 8, "update": 4, "snapshots": 8, "hold_checks": 24, "hold_quota": 50}, "external_operations": 0}
