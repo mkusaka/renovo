@@ -1,4 +1,4 @@
-//! Compare both independent manifests to the NuGet source. No
+//! Compare four independent manifests to the NuGet source. No
 //! installation, package, tool, project or restore is run here.
 #[path = "support/ordinary_literal_cli.rs"]
 mod cli;
@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const SOURCE: &[u8] = include_bytes!("../fixtures/nuget-v3-registration.reference.json");
+const SCRIPT_SOURCE: &[u8] = include_bytes!("../fixtures/nuget-paket-cake.reference.json");
+const PAKET: &str = "paket.dependencies";
+const CAKE: &str = "build.cake";
 const PROJECT: &str = "App.csproj";
 const TOOL: &str = "dotnet-tools.json";
 const PACKAGE: &str = "NUnit";
@@ -28,7 +31,12 @@ fn request(data: &Value, case: &Value) -> Value {
 }
 
 fn control(file: &str, label: &str) -> Value {
-    let data: Value = serde_json::from_slice(SOURCE).unwrap();
+    let bytes = if matches!(file, PAKET | CAKE) {
+        SCRIPT_SOURCE
+    } else {
+        SOURCE
+    };
+    let data: Value = serde_json::from_slice(bytes).unwrap();
     let case = data["records"][file]["cases"]
         .as_array()
         .unwrap()
@@ -51,8 +59,21 @@ fn bare_project_and_exact_tool_match_source_edits_and_fresh_scans() {
         format!("{:x}", Sha256::digest(SOURCE)),
         "18984646d394524d43509eafc97f61ee3f4c057327976a78120cd61ddeb85f11"
     );
-    let data: Value = serde_json::from_slice(SOURCE).unwrap();
-    for (file, manager) in [(PROJECT, "nuget"), (TOOL, "dotnet-tools")] {
+    verify_edits(SOURCE, [(PROJECT, "nuget"), (TOOL, "dotnet-tools")]);
+}
+
+#[test]
+fn bare_paket_and_explicit_cake_match_source_edits_and_fresh_scans() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(SCRIPT_SOURCE)),
+        "e9463cb82ded05ac9e22c55e5c57b8ec10ffdba24258180a8b3d228f579e1477"
+    );
+    verify_edits(SCRIPT_SOURCE, [(PAKET, "paket"), (CAKE, "cake")]);
+}
+
+fn verify_edits(source: &[u8], owners: [(&str, &str); 2]) {
+    let data: Value = serde_json::from_slice(source).unwrap();
+    for (file, manager) in owners {
         let record = &data["records"][file];
         let cases = record["cases"].as_array().unwrap();
         let rows = record["observed"]["rows"].as_array().unwrap();
@@ -125,5 +146,28 @@ fn the_same_tool_observation_matures_after_the_fractional_boundary() {
     q["files"][TOOL] = json!(
         r#"{"version":1,"isRoot":true,"tools":{"NUnit":{"version":"2.6.2","commands":["example"]},"second":{"version":"2.6.2","commands":["other"]}}}"#
     );
+    selector::held(&q, &ready, "unsupported supplied NuGet package owner");
+}
+
+#[test]
+fn cake_bump_is_explicit_for_the_one_directive() {
+    let mut q = control(CAKE, "latest");
+    let ready = single(&q);
+    let mut no_bump = q.clone();
+    no_bump["config"] = json!(r#"{"separateMajorMinor":false}"#);
+    selector::held(&no_bump, &ready, "unsupported supplied NuGet package owner");
+    q["files"][CAKE] = json!("#tool nuget:?package=NUnit&version=2.6.1\n");
+    selector::held(&q, &ready, "unsupported supplied NuGet package owner");
+}
+
+#[test]
+fn bare_paket_requires_one_unlocked_main_group() {
+    let mut q = control(PAKET, "earlier");
+    let ready = single(&q);
+    assert_eq!(ready["jobs"][0]["updates"][0]["next"], "2.6.2");
+    let mut grouped = q.clone();
+    grouped["files"][PAKET] = json!("group Test\nnuget NUnit 2.6.1\n");
+    selector::held(&grouped, &ready, "unsupported supplied NuGet package owner");
+    q["files"]["paket.lock"] = json!("NUGET\n  specs:\n    NUnit (2.6.1)\n");
     selector::held(&q, &ready, "unsupported supplied NuGet package owner");
 }

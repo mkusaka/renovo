@@ -1,7 +1,7 @@
-//! Keep supplied NuGet's manager-default bump separate from raw-label
-//! or projected lower-bound planning. Only bare stable XML versions
-//! and the tool's exact SemVer share this ordered three-part catalog.
-use super::{Age, PreparedPlan, Versioning};
+//! An XML bare version and an explicitly bumped Cake floor are NuGet
+//! constraints. Bare Paket and dotnet tool values are exact. Only the
+//! verified single-owner cases share the stable three-part selector.
+use super::{Age, PreparedPlan, RangeStrategy, Versioning};
 use crate::{Dependency, registry::NugetV3Registration, snapshot::Input};
 use roxmltree::{Document, Node};
 use serde_json::Value;
@@ -49,14 +49,35 @@ fn tool(text: &str, dep: &Dependency) -> Option<()> {
     .then_some(())
 }
 
-fn owner(input: &Input, dep: &Dependency) -> Option<bool> {
+enum Owner {
+    Project,
+    Tool,
+    Paket,
+    Cake,
+}
+
+fn owner(input: &Input, dep: &Dependency) -> Option<Owner> {
     if input.files.len() != 1 || dep.datasource != "nuget" {
         return None;
     }
     let text = input.files.get(&dep.file)?;
     match (dep.file.as_str(), dep.manager.as_str()) {
-        ("App.csproj", "nuget") => project(text, dep).map(|()| false),
-        ("dotnet-tools.json", "dotnet-tools") => tool(text, dep).map(|()| true),
+        ("App.csproj", "nuget") => project(text, dep).map(|()| Owner::Project),
+        ("dotnet-tools.json", "dotnet-tools") => tool(text, dep).map(|()| Owner::Tool),
+        // The existing extractors already located the numeric span.
+        // Establish ownership over the entire declaration: no Paket
+        // sources, groups, ranges, Cake script or second directive.
+        ("paket.dependencies", "paket") => text
+            .lines()
+            .eq([format!("nuget {} {}", dep.name, dep.current)])
+            .then_some(Owner::Paket),
+        ("build.cake", "cake") => text
+            .lines()
+            .eq([format!(
+                "#addin nuget:?package={}&version={}",
+                dep.name, dep.current
+            )])
+            .then_some(Owner::Cake),
         _ => None,
     }
 }
@@ -69,15 +90,19 @@ impl PreparedPlan {
         deps: &[Dependency],
     ) -> Result<(), &'static str> {
         let [dep] = deps else { return Err(INVALID) };
-        let is_tool = owner(input, dep).ok_or(INVALID)?;
+        let owner = owner(input, dep).ok_or(INVALID)?;
         let cfg = &self.cfg;
+        let supported_strategy = match owner {
+            Owner::Cake => matches!(cfg.range_strategy, Some(RangeStrategy::Bump)),
+            Owner::Project | Owner::Tool | Owner::Paket => cfg.range_strategy.is_none(),
+        };
         if cfg.root_versioning_explicit
             || !matches!(cfg.versioning, Versioning::Semver)
             || cfg.separate_major_minor != Some(false)
             || cfg.separate_multiple_major == Some(true)
             || cfg.separate_multiple_minor == Some(true)
             || cfg.separate_minor_patch == Some(true)
-            || cfg.range_strategy.is_some()
+            || !supported_strategy
             || !cfg.managers.is_empty()
             || !cfg.package_rules.is_empty()
             || cfg.allowed_versions.is_some()
@@ -112,13 +137,24 @@ impl PreparedPlan {
             .filter(|t| t.published.is_empty())
             .ok_or(INVALID)?;
         let catalog = page
-            .catalog(&dep.name, &dep.current, is_tool, clock.now)
+            .catalog(
+                &dep.name,
+                &dep.current,
+                matches!(owner, Owner::Tool),
+                clock.now,
+            )
             .ok_or("unsupported supplied NuGet V3 registration")?;
         let key = format!("nuget:{}", dep.name);
         input
             .releases
             .insert(key.clone(), catalog.keys().cloned().collect());
         clock.published.insert(key, catalog);
+        if matches!(owner, Owner::Cake) {
+            // The validated three-part NuGet floor advances by replacing
+            // its bare text, just like the project default bump. Consume
+            // this policy only here, never in generic range projection.
+            self.cfg.range_strategy = None;
+        }
         self.cfg
             .minimum_release_age_buffer
             .get_or_insert(Age(30 * 60));

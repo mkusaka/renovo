@@ -2,7 +2,9 @@
 
 Two independent synthetic inputs, one per process. Only the original reader,
 decision code and literal update run. No tool is installed or invoked. This
-is not a restore, an artifact fetch, or a claim that NUnit is a dotnet tool.
+is not a restore, an artifact fetch, or a claim that NUnit is a dotnet tool
+or Cake addin. --owners paket-cake tests a bare Paket pin and an explicit
+Cake bump separately from the project and tool defaults.
 """
 import argparse
 from datetime import datetime
@@ -29,6 +31,9 @@ PACKAGE = "NUnit"
 PROJECT = "App.csproj"
 TOOLS = "dotnet-tools.json"
 FILES = (PROJECT, TOOLS)
+PAKET = "paket.dependencies"
+CAKE = "build.cake"
+SCRIPT_FILES = (PAKET, CAKE)
 BEFORE = 1557968068  # 390 ms before the one-day + 30-minute age
 
 
@@ -44,13 +49,20 @@ def upstream(root):
 
 
 def cases(file):
-    require(file in FILES)
+    require(file in FILES or file in SCRIPT_FILES)
 
     def case(label, version, *, now=BEFORE, **policy):
         if file == PROJECT:
             body = ('<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>\n'
                     f'    <PackageReference Include="{PACKAGE}" Version="{version}" />\n'
                     '  </ItemGroup>\n</Project>\n')
+        elif file == PAKET:
+            # Bare versions are exact in Paket. No lock or custom group.
+            body = f"nuget {PACKAGE} {version}\n"
+        elif file == CAKE:
+            # NuGet reads this version as a floor. Bump is opt-in here.
+            body = f"#addin nuget:?package={PACKAGE}&version={version}\n"
+            policy["rangeStrategy"] = "bump"
         else:
             spec = dict(version=version, commands=["example"])
             body = json.dumps(dict(version=1, isRoot=True, tools={PACKAGE: spec}), indent=2) + "\n"
@@ -77,7 +89,7 @@ import {GlobalConfig} from './lib/config/global.ts';
 import {getManagerConfig,applyDatasourceDefaultConfig,mergeChildConfig} from './lib/config/index.ts';
 import {getDatasourceFor,getDefaultVersioning} from './lib/modules/datasource/common.ts';
 import {ServicesIndexRaw,PackageRegistration} from './lib/modules/datasource/nuget/schema.ts';
-import {extractPackageFile} from './lib/modules/manager/nuget/extract.ts';
+import {extractPackageFile} from './lib/modules/manager/index.ts';
 import {get as getVersioning} from './lib/modules/versioning/index.ts';
 import {calculateMinimumReleaseAgeMs} from './lib/util/minimum-release-age.ts';
 import {reset} from './lib/util/cache/memory/index.ts';
@@ -88,7 +100,13 @@ import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/rang
 import {doAutoReplace} from './lib/workers/repository/update/branch/auto-replace.ts';
 
 const {registry,registration,nuspec,name,packageFile,responses,cases}=await json(process.stdin);
-const manager='nuget',datasource='nuget';
+const datasource='nuget';
+const [manager,expectedType]={
+  'App.csproj':['nuget','nuget'],
+  'dotnet-tools.json':['nuget','nuget'],
+  'paket.dependencies':['paket','dependencies'],
+  'build.cake':['cake',null],
+}[packageFile];
 const path=process.env.HOME+'/'+packageFile;
 Settings.defaultZone='utc';
 mock.timers.enable({apis:['Date'],now:cases[0].now*1000});
@@ -125,14 +143,15 @@ async function lookup(c,content){
   reset();
   const defaults=mergeChildConfig(getConfig(),c.config);
   const managerConfig=getManagerConfig(defaults,manager);
-  const file=await extractPackageFile(content,packageFile,managerConfig);
+  const file=await extractPackageFile(manager,content,packageFile,managerConfig);
   if(file?.deps?.length!==1||file.lockFiles?.length)
     throw Error('not one ordinary package '+c.label);
   const [dep]=file.deps;
   normalizeDepNames(dep);
   const {depName,packageName,currentValue}=dep;
   const depType=dep.depType??null;
-  if(depName!==name||packageName!==name||dep.datasource!==datasource||depType!==datasource||
+  if(depName!==name||packageName!==name||dep.datasource!==datasource||depType!==expectedType||
+      (manager==='paket'&&dep.managerData?.group!=='Main')||
       dep.skipReason||dep.registryUrls?.length||
       dep.lockedVersion||dep.currentDigest||dep.gitRef||file.registryUrls?.length)
     throw Error('unexpected ordinary dependency '+JSON.stringify({dep,file}));
@@ -173,6 +192,7 @@ async function lookup(c,content){
     updates:val.updates.map(u=>({value:u.newValue,version:u.newVersion,kind:u.updateType,
       digest:u.newDigest??null,published:u.releaseTimestamp??null,pending:u.pendingChecks??false,
       waiting:u.pendingVersions??[],lockOnly:u.isLockfileUpdate??false}))};
+  if(manager==='paket') row.group=dep.managerData.group;
   const ready=val.updates.filter(u=>!u.pendingChecks&&!u.isLockfileUpdate&&u.newValue!==currentValue);
   return {policy,row,ready};
 }
@@ -205,11 +225,21 @@ def ready(row):
 def check_observation(row, case, current, dates, stable, valid):
     config = case["config"]
     require(row["depName"] == row["packageName"] == PACKAGE)
-    require(row["manager"] == row["depType"] == row["datasource"] == "nuget")
     require(row["packageFile"] == case["file"] and row["valid"] == valid)
-    tool = row["packageFile"] == TOOLS
-    require(row["versioning"] == ("semver" if tool else "nuget") and row["single"] is tool)
-    require(row["configuredStrategy"] == row["effectiveStrategy"] == "bump")
+    require(row["datasource"] == "nuget")
+    if row["packageFile"] == PAKET:
+        require(row["manager"] == row["versioning"] == "paket" and row["single"])
+        require(row["depType"] == "dependencies" and row["group"] == "Main")
+        require(row["configuredStrategy"] == "auto" and row["effectiveStrategy"] == "update-lockfile")
+    elif row["packageFile"] == CAKE:
+        require(row["manager"] == "cake" and row["depType"] is None)
+        require(row["versioning"] == "nuget" and row["single"] is False)
+        require(config["rangeStrategy"] == row["configuredStrategy"] == row["effectiveStrategy"] == "bump")
+    else:
+        require(row["manager"] == row["depType"] == "nuget")
+        tool = row["packageFile"] == TOOLS
+        require(row["versioning"] == ("semver" if tool else "nuget") and row["single"] is tool)
+        require(row["configuredStrategy"] == row["effectiveStrategy"] == "bump")
     require(row["ignoreUnstable"] and row["ignoreDeprecated"] and not row["separateMajorMinor"])
     require(row["minimumReleaseAgeBehaviour"] == "timestamp-required")
     require(row["minimumReleaseAge"] == config.get("minimumReleaseAge"))
@@ -298,15 +328,16 @@ def observe(root, node, responses, file):
     return dict(cases=inputs, observed=load(run.stdout))
 
 
-def capture(root, node):
+def capture(root, node, files=FILES):
+    require(files in (FILES, SCRIPT_FILES))
     require(sha(node.read_bytes()) == NODE_SHA)
     verify(root)
     responses = upstream(root)
-    records = {f: observe(root, node, responses, f) for f in FILES}
+    records = {f: observe(root, node, responses, f) for f in files}
     try:
         for file, record in records.items():
             check(responses, file, record["cases"], record["observed"])
-        require(records[PROJECT]["observed"]["catalog"] == records[TOOLS]["observed"]["catalog"])
+        require(records[files[0]]["observed"]["catalog"] == records[files[1]]["observed"]["catalog"])
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(json.dumps(records)) from exc
     return dict(schema=1, revision=REVISION, node_sha256=NODE_SHA, archive_sha256=ARCHIVES,
@@ -320,11 +351,13 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--reference-root", required=True, type=Path)
     cli.add_argument("--node", required=True, type=Path)
+    cli.add_argument("--owners", choices=("project-tool", "paket-cake"), default="project-tool")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path)
     mode.add_argument("--verify", type=Path)
     args = cli.parse_args()
-    result = capture(args.reference_root.resolve(), args.node.resolve())
+    files = SCRIPT_FILES if args.owners == "paket-cake" else FILES
+    result = capture(args.reference_root.resolve(), args.node.resolve(), files)
     raw = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
     if args.verify:
         require(args.verify.read_bytes() == raw)

@@ -226,6 +226,8 @@ def render(root=ROOT):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
         if manager == "fvm":
             manifest += "; [supplied single exact Flutter stable Linux index, age and same-label channel](fvm-linux.md); SDK/runtime/transport held"
+        if manager in ("paket", "cake"):
+            manifest += "; [supplied fixed NuGet V3 ordinary unlocked Paket/Cake exact owner](nuget-paket-cake.md); runtime/lock held"
         if manager == "nuget":
             manifest += "; [supplied fixed V3 registration ordinary unlocked project/tool owner](nuget-v3-registration.md); SDK/restore/lock held"
         if manager == "dotnet-sdk":
@@ -317,7 +319,7 @@ def render(root=ROOT):
         if source == "flutter-version":
             page += "; [supplied stable Linux release metadata and fractional date boundary](fvm-linux.md); SDK/runtime/transport held"
         if source == "nuget":
-            page += "; [supplied fixed NuGet V3 registration, listed/version/date evidence](nuget-v3-registration.md); SDK/restore/transport held"
+            page += "; [supplied fixed NuGet V3 registration, listed/version/date evidence](nuget-v3-registration.md); [Paket and explicit-bump Cake ordinary owners](nuget-paket-cake.md); SDK/restore/transport held"
         if source == "dotnet-version":
             page += "; [supplied fixed release index and four channel SDK pages](dotnet-sdk-index.md); runtime/preview/transport held"
         if source == "jenkins-plugins":
