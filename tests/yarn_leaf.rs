@@ -196,3 +196,16 @@ fn paired_yarn_leaf_preserves_generic_local_stage_and_recovery() {
     assert_eq!(restored.stdout, stage.stdout);
     assert!(transaction::git(path, &["status", "--porcelain"]).is_empty());
 }
+
+#[path = "support/ordinary_single_leaf.rs"]
+mod ordinary_single_leaf;
+
+#[test]
+fn ordinary_single_leaf_keeps_the_scoped_dev_sibling_in_both_git_formats() {
+    ordinary_single_leaf::commit(
+        request(1),
+        &files("new", "old"),
+        "verify-yarn",
+        "branch-yarn",
+    );
+}

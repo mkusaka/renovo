@@ -138,3 +138,11 @@ fn cli_rejects_untrusted_inputs_and_competing_modes() {
         transaction::reject(request(2), "branch-bun", config);
     }
 }
+
+#[path = "support/ordinary_single_leaf.rs"]
+mod ordinary_single_leaf;
+
+#[test]
+fn ordinary_single_leaf_keeps_the_scoped_dev_sibling_in_both_git_formats() {
+    ordinary_single_leaf::commit(request(1), &files("new", "old"), "verify-bun", "branch-bun");
+}
