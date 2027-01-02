@@ -1669,6 +1669,19 @@ snapshots should preserve original tag spelling. Docker `1.10` sorts after
 overflow are rejected by the numeric parser. This intentionally covers
 only a subset of upstream loose versioning.
 
+For a literal GitLab repository include list with one project, ref and file,
+set `versioning: "semver-coerced"` explicitly on the
+`gitlabci-include` / `gitlab-tags` pair. This finite subset orders one to three
+stable decimal components (optional lowercase v and zero padding) and
+publishes only an exact observed label. Plain short numeric YAML refs must
+remain quoted. The exact current ref is required in the supplied catalog;
+different spellings of the same numeric rank are held. No general coercion
+or range support, registry access or GitLab operation is added. Newly
+recognized noncanonical refs remain held with an unsupported-current
+diagnostic under the previous default SemVer mode; the existing canonical
+default selection and standalone edit contract are unchanged.
+
+
 For comparisons only, missing trailing components are treated as zeroes.
 This also applies to `matchCurrentVersion` and `allowedVersions`.
 `matchCurrentValue` inspects the original text. The last applicable

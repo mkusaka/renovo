@@ -145,9 +145,17 @@ struct ListEntry<'a> {
     excluded: bool,
     // A single GitLab include map has one depth and one literal file.
     gitlab_map: Option<(usize, bool)>,
+    gitlab_list_file: bool,
+    gitlab_list_extra: bool,
 }
 impl ListEntry<'_> {
-    fn finish(self, file: &str, content: &str, source: Option<(&str, &str)>) -> Option<Hit> {
+    fn finish(
+        self,
+        file: &str,
+        content: &str,
+        source: Option<(&str, &str)>,
+        coerced_only: bool,
+    ) -> Option<Hit> {
         if self.excluded || matches!(self.gitlab_map, Some((_, false))) {
             return None;
         }
@@ -167,12 +175,19 @@ impl ListEntry<'_> {
                     return None;
                 }
                 let span = self.version?;
-                Version::parse(
-                    content[span.clone()]
-                        .strip_prefix('v')
-                        .unwrap_or(&content[span.clone()]),
-                )
-                .ok()?;
+                let raw = &content[span.clone()];
+                let canonical = Version::parse(raw.strip_prefix('v').unwrap_or(raw)).is_ok();
+                if coerced_only || !canonical {
+                    if self.gitlab_map.is_some() || !self.gitlab_list_file || self.gitlab_list_extra
+                    {
+                        return None;
+                    }
+                    let (_, precision) = crate::planner::gitlab_coerced_tag(raw)?;
+                    if precision < 3 && !raw.starts_with('v') && !gitlab_ref_quoted(content, &span)
+                    {
+                        return None;
+                    }
+                }
                 return Some(hit(file, content, source, name, span));
             }
             "helmfile" => {
@@ -200,7 +215,29 @@ impl ListEntry<'_> {
     }
 }
 
+pub(super) fn gitlab_ref_quoted(content: &str, span: &Range<usize>) -> bool {
+    span.start
+        .checked_sub(1)
+        .and_then(|i| content.as_bytes().get(i))
+        .is_some_and(|quote| {
+            matches!(quote, b'\'' | b'"') && content.as_bytes().get(span.end) == Some(quote)
+        })
+}
+
 pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<Vec<Hit>, String> {
+    dependency_rows(file, content, filename, false)
+}
+
+pub(super) fn coerced_gitlab_dependencies(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    dependency_rows(file, content, "gitlab", true)
+}
+
+fn dependency_rows(
+    file: &str,
+    content: &str,
+    filename: &str,
+    coerced_only: bool,
+) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let mut source = None;
     let mut depth = None;
@@ -220,7 +257,7 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
             continue;
         }
         if indent == 0 && !code.starts_with("- ") {
-            hits.extend(std::mem::take(&mut item).finish(file, content, source));
+            hits.extend(std::mem::take(&mut item).finish(file, content, source, coerced_only));
             source = match (filename, code) {
                 ("gitlab", "---") => {
                     included = false;
@@ -269,7 +306,7 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
             if *depth.get_or_insert(indent) != indent {
                 continue;
             }
-            hits.extend(std::mem::take(&mut item).finish(file, content, source));
+            hits.extend(std::mem::take(&mut item).finish(file, content, source, coerced_only));
             code = field.trim_start();
         } else if !depth.is_some_and(|d| d + 2 == indent) {
             continue;
@@ -308,11 +345,25 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
                     }
                     continue;
                 }
+                "file" => {
+                    let path = v.strip_prefix('/').unwrap_or(v);
+                    item.gitlab_list_extra |= std::mem::replace(&mut item.gitlab_list_file, true)
+                        || !path.split('/').all(|part| {
+                            !matches!(part, "" | "." | "..")
+                                && part
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+                        });
+                    continue;
+                }
                 _ if item.gitlab_map.is_some() => {
                     item.excluded = true;
                     continue;
                 }
-                _ => continue,
+                _ => {
+                    item.gitlab_list_extra = true;
+                    continue;
+                }
             }
         } else {
             key
@@ -339,7 +390,7 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
             _ => {}
         }
     }
-    hits.extend(item.finish(file, content, source));
+    hits.extend(item.finish(file, content, source, coerced_only));
     Ok(hits)
 }
 

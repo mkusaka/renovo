@@ -251,6 +251,7 @@ compare_stage scripts/recursive_oracle.py "$work" --binary "$binary"
 compare_stage scripts/custom_regex_combination_native_oracle.py --binary "$binary"
 compare_stage scripts/custom_jsonata_index_native_oracle.py --binary "$binary"
 compare_stage scripts/custom_jsonata_jsonc_native_oracle.py --binary "$binary"
+compare_stage scripts/gitlab_coerced_native_oracle.py --binary "$binary"
 compare_stage scripts/matcher_oracle.py "$work" --binary "$binary"
 compare_stage scripts/pip_hash_oracle.py --root "$work" --binary "$binary" --reviewed-local
 compare_stage scripts/pip_hash_set_oracle.py --root "$work" --binary "$binary" --branch --stage-check --restore

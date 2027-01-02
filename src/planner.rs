@@ -55,7 +55,9 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 pub use time::TimeContext;
 use time::{Age, Schedule};
 use versioning::{Versioning, format_pin, rounded_image_cmp};
-pub(crate) use versioning::{docker_month, image_rank, image_tag, observed_image_tag};
+pub(crate) use versioning::{
+    docker_month, gitlab_coerced_tag, image_rank, image_tag, observed_image_tag,
+};
 pub use versioning::{docker_pin, numeric_pin};
 
 #[derive(Default, Deserialize)]
@@ -1422,7 +1424,16 @@ fn plan_eligible(
         let github_action_literal = matches!(mode, Versioning::GithubActions);
         let maven_literal = matches!(mode, Versioning::Maven);
         let gradle_literal = matches!(mode, Versioning::Gradle);
-        let numeric_coordinate = maven_literal || gradle_literal;
+        let gitlab_coerced = matches!(mode, Versioning::SemverCoerced);
+        let gitlab_quoted = if gitlab_coerced {
+            let content = files
+                .and_then(|files| files.get(&dep.file))
+                .ok_or("coerced GitLab tags require the original include")?;
+            crate::providers::gitlab_coerced_scope(dep, content)?
+        } else {
+            false
+        };
+        let numeric_coordinate = maven_literal || gradle_literal || gitlab_coerced;
         let floating_action = github_action_literal
             && mode
                 .current(raw)
@@ -1662,7 +1673,9 @@ fn plan_eligible(
         }
         if literal_ecosystem.is_some()
             && policies.iter().any(|policy| {
-                policy.range_strategy.is_some()
+                (policy.range_strategy.is_some()
+                    && !(gitlab_coerced
+                        && matches!(policy.range_strategy, Some(RangeStrategy::Replace))))
                     || policy.allowed.is_some()
                     || ((nuget_default || floating_action) && policy.age.0 > 0)
             })
@@ -1687,6 +1700,9 @@ fn plan_eligible(
                     "exact versioning cannot evaluate numeric constraints or range strategy".into(),
                 );
             }
+            None
+        } else if gitlab_coerced {
+            // Exact observed labels, not a range projection.
             None
         } else {
             policies[0]
@@ -1845,6 +1861,21 @@ fn plan_eligible(
                 .any(|raw| mode.candidate(raw, prefix, *precision).is_none())
         {
             return Err("restricted versioning requires a canonical stable release catalog".into());
+        }
+        if gitlab_coerced {
+            if !versions.iter().any(|label| label == &dep.current) {
+                return Err("coerced GitLab tags require the exact observed current label".into());
+            }
+            let mut ranks = BTreeMap::new();
+            for label in versions {
+                let (rank, precision) =
+                    gitlab_coerced_tag(label).ok_or("unsupported coerced GitLab tag")?;
+                if (!gitlab_quoted && precision < 3 && !label.starts_with('v'))
+                    || ranks.insert(rank, label).is_some_and(|old| old != label)
+                {
+                    return Err("ambiguous coerced GitLab tag or unquoted numeric scalar".into());
+                }
+            }
         }
         // The pinned Gradle comparator orders an added numeric zero above
         // a shorter label, but lookup does not reliably yield an update kind

@@ -1251,6 +1251,21 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     edit_scoped(content, update, false, false)
 }
 
+pub(crate) fn gitlab_coerced_scope(dep: &Dependency, content: &str) -> Result<bool, String> {
+    if dep.manager != "gitlabci-include" || dep.datasource != "gitlab-tags" {
+        return Err("expected repository include".into());
+    }
+    let rows = text::coerced_gitlab_dependencies(&dep.file, content)?;
+    let mut matching = rows.iter().filter(|hit| hit.dep == *dep);
+    let hit = matching
+        .next()
+        .ok_or("expected a literal GitLab include list")?;
+    if matching.next().is_some() {
+        return Err("ambiguous GitLab include".into());
+    }
+    Ok(text::gitlab_ref_quoted(content, &hit.span))
+}
+
 // Precision fallback is permitted only during reconstruction of a trusted
 // selected plan. A standalone provider edit keeps the legacy precision
 // restriction and does not imply that a less-specific ref was unavailable.
@@ -1335,6 +1350,24 @@ pub(crate) fn edit_scoped(
         let mut output = content.to_owned();
         output.replace_range(found.span, &update.next);
         return Ok(output);
+    }
+    if dep.manager == "gitlabci-include" && dep.datasource == "gitlab-tags" {
+        // The new structural subset does not alter a standalone provider edit.
+        let legacy = Version::parse(dep.current.strip_prefix('v').unwrap_or(&dep.current)).is_ok();
+        if reviewed_plan
+            && let Ok(quoted) = gitlab_coerced_scope(dep, content)
+            && let Some((old, _)) = crate::planner::gitlab_coerced_tag(&dep.current)
+            && let Some((new, precision)) = crate::planner::gitlab_coerced_tag(&update.next)
+            && new > old
+            && (quoted || precision == 3 || update.next.starts_with('v'))
+        {
+            let mut output = content.to_owned();
+            output.replace_range(found.span, &update.next);
+            return Ok(output);
+        }
+        if !legacy {
+            return Err("coerced GitLab edit requires an advancing reviewed plan".into());
+        }
     }
     let current = if dep.datasource == "docker" {
         dep.current.as_str()

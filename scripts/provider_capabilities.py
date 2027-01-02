@@ -67,6 +67,7 @@ VERSION_MODES = {
     "Elm": "elm",
     "Hex": "hex",
     "Loose": "loose",
+    "SemverCoerced": "semver-coerced",
     "Docker": "docker",
     "DockerRounded": "docker-rounded",
     "DockerCalendar": "docker-calendar",
@@ -94,6 +95,7 @@ VERSION_TESTS = {
     "npm": ("scripts/npm_ranges_oracle.py", "stable/literal and range projection controls"),
     "docker": ("scripts/docker_calendar_oracle.py", "tag ordering and planner controls"),
     "loose": ("src/planner/versioning.rs", "restricted numeric pins; matching precision"),
+    "semver-coerced": ("scripts/gitlab_coerced_source_oracle.py", "explicit stable numeric GitLab repository include tags; exact observed labels, aliases held"),
 }
 
 PLATFORMS = {

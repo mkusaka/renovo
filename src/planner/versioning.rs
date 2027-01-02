@@ -102,6 +102,8 @@ pub(super) enum Versioning {
     Elm,
     Hex,
     Loose,
+    #[serde(rename = "semver-coerced")]
+    SemverCoerced,
     Docker,
     #[serde(rename = "docker-rounded")]
     DockerRounded,
@@ -135,6 +137,27 @@ fn js_numeric(raw: &str) -> Option<(Version, usize)> {
         .then_some((version, precision))
 }
 
+/// The fixed GitLab repository tag subset: one to three ASCII decimal
+/// components, optional lowercase v, and bounded JS-safe numeric values.
+/// Keep the spelling as catalog evidence; the tuple is only for ordering.
+pub(crate) fn gitlab_coerced_tag(raw: &str) -> Option<(Version, usize)> {
+    let raw = raw.strip_prefix('v').unwrap_or(raw);
+    let mut parts = [0; 3];
+    let mut count = 0;
+    for part in raw.split('.') {
+        if part.is_empty() || part.len() > 16 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let value: u64 = part.parse().ok()?;
+        if value >= 1u64 << 53 {
+            return None;
+        }
+        *parts.get_mut(count)? = value;
+        count += 1;
+    }
+    Some((Version::new(parts[0], parts[1], parts[2]), count))
+}
+
 impl Versioning {
     /// Only the independently compared canonical literal profile is enabled.
     pub(super) fn literal_ecosystem(self) -> Option<(&'static str, &'static str)> {
@@ -154,6 +177,7 @@ impl Versioning {
             Self::Devbox => Some(("devbox", "devbox")),
             Self::Elm => Some(("elm", "elm-package")),
             Self::Hex => Some(("mix", "hex")),
+            Self::SemverCoerced => Some(("gitlabci-include", "gitlab-tags")),
             _ => None,
         }
     }
@@ -162,7 +186,7 @@ impl Versioning {
         match self {
             Self::Cargo => matches!(prefix, "" | "="),
             Self::Composer => matches!(prefix, "" | "^"),
-            Self::GithubActions => matches!(prefix, "" | "v"),
+            Self::GithubActions | Self::SemverCoerced => matches!(prefix, "" | "v"),
             Self::Gomod => prefix == "v",
             Self::Hex => matches!(prefix, "" | "== "),
             _ => prefix.is_empty(),
@@ -187,6 +211,7 @@ impl Versioning {
             | Self::Elm
             | Self::Hex => npm_pin(raw).map(|v| (v, 3)),
             Self::Maven | Self::Gradle | Self::GithubActions => js_numeric(raw),
+            Self::SemverCoerced => gitlab_coerced_tag(raw),
             // Exact strings have equality but no ordered SemVer projection.
             Self::Exact => None,
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
@@ -212,6 +237,7 @@ impl Versioning {
             | Self::Elm
             | Self::Hex => npm_pin(raw),
             Self::Maven | Self::Gradle => js_numeric(raw).map(|(version, _)| version),
+            Self::SemverCoerced => gitlab_coerced_tag(raw).map(|(version, _)| version),
             Self::GithubActions => {
                 let value = raw.strip_prefix(prefix)?;
                 if prefix.is_empty() && raw.len() >= 7 && raw.bytes().all(|b| b.is_ascii_hexdigit())

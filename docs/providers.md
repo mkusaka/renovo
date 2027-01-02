@@ -80,7 +80,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | rebar | rebar.config | `hex:widget` | Single-line Hex dependency pairs. No Erlang evaluation or dependency block resolution. |
 | setup-cfg | setup.cfg | `pypi:widget` | Indented exact pins in options dependency lists and extras sections. |
 | pip-compile | requirements.in | `pypi:sample` | Simple equality pins in requirements*.in or requirements/*.in. No output regeneration. |
-| gitlabci-include | ci/.gitlab-ci.yml | `gitlab-tags:org/pipeline` | Block-list include project/ref pairs with numeric tags. |
+| gitlabci-include | ci/.gitlab-ci.yml | `gitlab-tags:org/pipeline` | Block-list include project/ref pairs with numeric tags; explicit bounded semver-coerced labels. |
 | pep723 | tool.py | `pypi:widget` | One column-zero script metadata block in Python. Exact requirements only. No Python execution or syntax analysis. |
 | homeassistant-manifest | custom_components/widget/manifest.json | `pypi:widget` | Exact requirement strings in integration manifests under components or custom_components. |
 | crossplane | provider.yaml | `docker:org/provider` | Provider, Configuration or Function package following API version and kind. |

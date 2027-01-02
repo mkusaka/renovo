@@ -285,7 +285,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | rust-release-channel | Not classified as a separate mode | [Reviewed finite canonical stable/beta/nightly channel preview](rust-toolchain-release-reference.md); general automatic comparator/runtime not classified |
 | same-major | Present | [canonical stable npm major-only selection; other coercions held](../scripts/same_major_oracle.py) |
 | semver | Present | [SemVer selection controls](../scripts/semver_oracle.py) |
-| semver-coerced | Not classified as a separate mode | [Reviewed canonical exact/partial Typst preview](typst-coerced-source.md); raw coercion and automatic comparator not classified |
+| semver-coerced | Present | [explicit stable numeric GitLab repository include tags; exact observed labels, aliases held](../scripts/gitlab_coerced_source_oracle.py) |
 | semver-extended | Not classified as a separate mode | Unclassified separate comparator |
 | semver-partial | Not classified as a separate mode | [Reviewed canonical exact/partial/latest GitLab component preview](gitlab-component-source.md); general automatic comparator/runtime not classified |
 | swift | Not classified as a separate mode | Unclassified separate comparator |
