@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.dotnet_sdk_index.take() {
+            self.bind_dotnet_sdk_index(page, input, deps)?;
+        }
         if let Some(page) = input.jenkins_plugins.take() {
             self.bind_jenkins_plugins(page, input, deps)?;
         }

@@ -4,6 +4,8 @@ mod cocoapods;
 pub mod conan_review;
 mod crate_sparse;
 pub use crate_sparse::CrateSparse;
+mod dotnet_sdk_index;
+pub use dotnet_sdk_index::DotnetSdkIndex;
 pub mod eks_addon_review;
 mod galaxy;
 mod galaxy_observation;

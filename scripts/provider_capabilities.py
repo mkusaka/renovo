@@ -224,6 +224,8 @@ def render(root=ROOT):
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager in ("pip_requirements", "pep621", "pipenv"):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
+        if manager == "dotnet-sdk":
+            manifest += "; [supplied global.json exact SDK stable index and channel observations](dotnet-sdk-index.md); SDK runtime/preview/transport held"
         if manager == "pep723":
             manifest += "; [supplied exact opt-in inert inline metadata single/pair and intermediate edit](pypi-pep723.md); Python code/runtime/lock held"
         if manager == "poetry":
@@ -304,6 +306,8 @@ def render(root=ROOT):
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":
             page += "; [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held"
+        if source == "dotnet-version":
+            page += "; [supplied fixed release index and four channel SDK pages](dotnet-sdk-index.md); runtime/preview/transport held"
         if source == "jenkins-plugins":
             page += "; [supplied fixed two-response plugin metadata, publication and build date](jenkins-plugins.md); runtime/transport held"
         if source == "puppet-forge":

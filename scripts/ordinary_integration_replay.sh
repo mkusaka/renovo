@@ -117,6 +117,8 @@ run puppet-forge-source scripts/puppet_forge_source.py --reference-root "$refere
 run puppet-forge scripts/puppet_forge_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run jenkins-plugins-source scripts/jenkins_plugins_source.py --reference-root "$reference" --node "$node" --verify fixtures/jenkins-plugins.reference.json
 run jenkins-plugins scripts/jenkins_plugins_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run dotnet-sdk-index-source scripts/dotnet_sdk_index_source.py --reference-root "$reference" --node "$node" --verify fixtures/dotnet-sdk-index.reference.json
+run dotnet-sdk-index scripts/dotnet_sdk_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 for format in sha1 sha256; do
  run "cpm-$format" scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format "$format"
  for scope in shared roster project_graph project_chain project_fanout repository; do

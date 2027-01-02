@@ -117,6 +117,7 @@ impl ObservedHtml {
             || input.rubygems_literal.is_some()
             || input.puppet_forge.is_some()
             || input.jenkins_plugins.is_some()
+            || input.dotnet_sdk_index.is_some()
         {
             return None;
         }

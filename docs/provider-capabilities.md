@@ -170,7 +170,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | deno | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | devbox | [single-page fixture](../tests/registry_matrix.rs) | devbox | None recorded |
 | docker | [single-page fixture](../tests/registry_matrix.rs) | ansible, azure-pipelines, batect, bicep, bitbucket-pipelines, buildpacks, circleci, cloudbuild, crossplane, crow, devcontainer, docker-compose, dockerfile, droneci, github-actions, gitlabci, helm-values, kubernetes, kustomize, quadlet, tekton, velaci, vendir, woodpecker | None recorded |
-| dotnet-version | [single-page fixture](../tests/registry_matrix.rs) | dotnet-sdk | None recorded |
+| dotnet-version | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed release index and four channel SDK pages](dotnet-sdk-index.md); runtime/preview/transport held | dotnet-sdk | None recorded |
 | elm-package | [single-page fixture](../tests/registry_matrix.rs) | elm | None recorded |
 | endoflife-date | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | flutter-version | [single-page fixture](../tests/registry_matrix.rs) | fvm | None recorded |
