@@ -9,7 +9,7 @@ fixed source extractor controls for missing domain, missing name,
 Chrome-like manifest and empty requirements all returned no result.
 Controls fixture SHA256
 6ab738e2c9a46ba7545a1553ac1f096d353bbd354bda5da470a03bb1c3cf280a.
-Native reproduction pending; historical initial root gap is retained.
+Native reproduction completed separately below; historical initial root gap is retained.
 No root general grammar/runtime or unrelated manifest support claimed.
 
 Root exact plain manifest profile now reproduced. Exact assembled source
@@ -29,4 +29,4 @@ The old root label behavior was unsupported and is not counted as
 legacy parity. Nested behavior remains unchanged. General root JSON
 layouts, additional fields and full requirements grammar are still
 unimplemented/held and not conflated with this observed exact profile.
-Full177 assembled ordinary replay running.
+Full177 assembled ordinary replay subsequently passed; see progress and raw evidence.

@@ -4090,3 +4090,54 @@ AC-02/06/12/17 ordinary evidence only; final exact main, cross-target/
 host reproduction and required real operational gates remain pending.
 No external publication, signature, permissions changes, stopped or
 negative security tests.
+
+
+## 2027-01-02 ordinary177 and normal distribution continuation
+
+Nonforced main updates29–35: `2c62a970` whole169 evidence,
+`b22ac777` current-main ordinary distribution/contract/upstream,
+`e5e07577` Go successive terminal update, `3bf503cf` FVM stable
+Linux index, `91c14a28` JSONata JSONC, `1c2c27f1` Home Assistant
+plain exact root profile, `aa0ecb84` normal preview switch21 evidence.
+Each exact main comparison checked 0/0 afterwards. CI399/402/404/
+406/407/410/411 long queued at integration; changed portions
+independently verified locally and no actual new failures. These
+hosted checks were not counted passed, no workflow, permissions,
+thresholds or stopped investigations were modified.
+
+- E fixed subsequent update after adding terminal Go indirect:
+  source checksum12→16/7 current receipts, native20+32/strict/debug,
+  both formats actual/fixed4 and prior36 all PASS.
+- Perf FVM fixed Linux stable source8/5 edits, 16 lookups, raw37/source36,
+  stable10, native21, Rust32+selected lib1/strict, prior label23/
+  inventory1/NuGet67 pairs PASS.
+- C JSONC ordinary source6/4 edits/10 lookup, one current/one empty;
+  native41/41 strict/debug, independent6 plus prior JSONata index9 PASS.
+- A independently reproduced initially unsupported root Home Assistant
+  exact source10/30 previous raw SHA7ca88…, plus four separate ordinary
+  unrelated-root extractor controls. New bounded root native34 compact
+  +34 full/controls4/old inventory6 PASS. Root label-only previous
+  unsupported behavior not parity; the unresolved general root JSON
+  layouts/metadata/requirements are explicitly separate.
+
+Assembled exact `751b392818a206cbbf3deb6f70434d6eead1e39c370d87c46c54b5a811210fd0`,
+production tree `010fd254ef7ae815ebd454f5eb92abc05b46fe538708acace720a4d4e3e7d9ba`,
+fresh targeted121 +Go20 +FVM1, fmt/strict Clippy3m06/doc/capabilities
+PASS first attempt. Existing CI-style path-remapped release11m30,
+binary c1c55b146046879700943dbeb042d6f2291786bb730fa08e849efb4ca640e601,
+gzip aa6c62b90d819bc965bd935ae4dcad4cb4b97d02be1d959e20836d2877a5821f,
+restored cmp exact; private existing preview verifier archive SHA
+4db670817648ba4dafdfb4688583b8459c08ae3dda46920d34d13b6c26cf6afc
+PASS. Complete **177/177** ordinary comparisons exit0; both new and
+preceding exact binaries unchanged. [Archive](ordinary-reference-evidence/next-751b3928-full-ordinary-logs.tar.gz)
+125994 bytes SHA a4dc809d2c597d843920f08a3be3a2de99d76c4d0116f8d32cb93caa0d7f3a93,
+[manifest](ordinary-reference-evidence/next-751b3928-full-ordinary-logs.json)
+206 independently byte-checked raw members.
+
+Condition6 distinct actual positive upgrade/rollback21/21 across two
+verified previews (old 6671e395 and new exact assembled candidate),
+private disposable regular replacement only. Rollback exact old
+binary and both archives unchanged, no actual installation, external
+publication or failure replay. Existing [distribution onboarding](distribution-onboarding.md)
+includes exact proof and remaining scope. All seven final requirements
+remain incomplete; see [checkpoint](final-seven-conditions.md).
