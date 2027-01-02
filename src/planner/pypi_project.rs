@@ -97,6 +97,23 @@ fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option
         }
         return pins.is_empty().then_some("homeassistant-manifest");
     }
+    if first.manager == "pip_setup" && first.file == "setup.py" {
+        let mut lines = text.lines();
+        if lines.next()? != "install_requires = [" {
+            return None;
+        }
+        loop {
+            let line = lines.next()?;
+            if line == "]" {
+                break;
+            }
+            let requirement = line.strip_prefix("    \"")?.strip_suffix("\",")?;
+            if !take_requirement(&mut pins, requirement) {
+                return None;
+            }
+        }
+        return (lines.next().is_none() && pins.is_empty()).then_some("pip_setup");
+    }
     if first.manager == "setup-cfg" && first.file == "setup.cfg" {
         let mut lines = text.lines();
         if lines.next()? != "[options]" || lines.next()? != "install_requires =" {

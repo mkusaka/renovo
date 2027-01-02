@@ -238,6 +238,8 @@ def render(root=ROOT):
             manifest += "; [supplied global.json exact SDK stable index and channel observations](dotnet-sdk-index.md); SDK runtime/preview/transport held"
         if manager == "homeassistant-manifest":
             manifest += "; [supplied exact nested custom_components integration requirements](pypi-homeassistant.md); [root plain exact integration manifest and unrelated controls](pypi-homeassistant-root.md); [compact, reordered, CRLF and observed inert metadata layouts](pypi-homeassistant-layout.md); runtime/lock held"
+        if manager == "pip_setup":
+            manifest += "; [supplied exact root inert literal install_requires single/pair](pypi-pip-setup.md); project code/runtime/lock held"
         if manager == "setup-cfg":
             manifest += "; [supplied exact root install_requires single/pair](pypi-setup-cfg.md); runtime/lock held"
         if manager == "pep723":
@@ -317,7 +319,7 @@ def render(root=ROOT):
         if source == "npm":
             page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held"
         if source == "pypi":
-            page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); [exact root Poetry single/pair](pypi-poetry.md); [explicit opt-in inert inline metadata](pypi-pep723.md); [root setup.cfg install_requires](pypi-setup-cfg.md); [nested custom_components integration manifest](pypi-homeassistant.md); [root plain exact integration manifest](pypi-homeassistant-root.md); [ordinary supported layouts and inert metadata](pypi-homeassistant-layout.md); transport and general versions held"
+            page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); [exact root Poetry single/pair](pypi-poetry.md); [explicit opt-in inert inline metadata](pypi-pep723.md); [root setup.cfg install_requires](pypi-setup-cfg.md); [root setup.py inert literal install_requires](pypi-pip-setup.md); [nested custom_components integration manifest](pypi-homeassistant.md); [root plain exact integration manifest](pypi-homeassistant-root.md); [ordinary supported layouts and inert metadata](pypi-homeassistant-layout.md); transport and general versions held"
         if source == "hex":
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":
