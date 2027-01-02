@@ -4,6 +4,7 @@ Retain the previously observed synthetic Maven coordinate and POM response
 recipe; no live registry, solver, build, downloaded package or project code.
 """
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -160,11 +161,14 @@ def verify_rows(inputs, rows):
             require(observed["depName"] == observed["packageName"] == PACKAGE)
             require(observed["manager"] == observed["datasource"] == observed["versioning"] == "maven")
             require(observed["currentValue"] == observed["current"] == current)
+            require(observed["strategy"] == "replace" and not observed["warnings"])
             require([r["version"] for r in observed["catalog"]["releases"]] == list(source))
             for update in observed["updates"]:
                 require(update["value"] == update["version"] and not update["lockOnly"])
                 rejected, epoch, _, pending = source[update["version"]]
                 require(not rejected and update["pending"] == pending)
+                timestamp = None if epoch is None else datetime.fromtimestamp(epoch, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                require(update["timestamp"] == timestamp)
                 require(tuple(map(int, update["version"].split("."))) > tuple(map(int, current.split("."))))
             if phase == "first":
                 selected = ready(observed)

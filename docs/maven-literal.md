@@ -11,7 +11,7 @@ actual Maven datasource and full lookup path, calls the literal update helper
 and looks it up again.
 
 Actual source-only `ea7b75b4` on pinned upstream and Node24.22.3:
-12 conditions, 24 initial/fresh lookups, 84 intercepted in-memory text requests,
+12 conditions, 24 initial/fresh lookups, 89 intercepted in-memory text requests,
 7 exact edits, 5 initial no-edit; fresh no ready, three pending (below exact age,
 newer upper candidate while applying older ready, missing timestamp). 99s
 held, 100/101s eligible, 404 upper candidate rejected while eligible lower
