@@ -34,6 +34,8 @@ mod orb;
 mod packages;
 mod pypi_project;
 pub use pypi_project::PypiProject;
+mod puppet_forge;
+pub use puppet_forge::PuppetForge;
 pub mod pvp_review;
 mod quay_pages;
 mod rubygems_literal;

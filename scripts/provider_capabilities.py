@@ -236,6 +236,8 @@ def render(root=ROOT):
             manifest += "; [supplied finite P2 stable exact require/require-dev declarations, archived times and literal patch/replan](packagist-p2.md); PHP/Composer runtime and lock held"
         if manager == "bundler":
             manifest += "; [supplied fixed RubyGems public metadata and ordinary exact Gemfile/gemspec literal edits](rubygems-literal.md); runtime and lock held"
+        if manager == "puppet":
+            manifest += "; [supplied fixed Forge page metadata and ordinary Puppetfile stable exact pin edit](puppet-forge.md); tool and lock held"
         if manager == "maven":
             manifest += "; [supplied canonical root direct coordinate and complete finite POM dates, ordinary literal patch/replan](maven-literal.md); solver and lock held"
         if manager == "helmv3":
@@ -296,6 +298,8 @@ def render(root=ROOT):
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":
             page += "; [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held"
+        if source == "puppet-forge":
+            page += "; [supplied fixed four-release public page and created_at offset-aware age](puppet-forge.md); transport and broader metadata held"
         if source == "rubygems":
             page += "; [supplied fixed day-only V1 versions and compact single gem metadata](rubygems-literal.md); runtime and lock held"
         if source == "packagist":

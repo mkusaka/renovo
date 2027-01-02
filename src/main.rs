@@ -1952,6 +1952,9 @@ fn run() -> Result<(), String> {
         if input.rubygems_literal.is_some() {
             return Err("RubyGems metadata requires offline plan or patch".into());
         }
+        if input.puppet_forge.is_some() {
+            return Err("Puppet Forge metadata requires offline plan or patch".into());
+        }
         if input.galaxy_role.is_some() {
             return Err("Galaxy roles require offline plan or patch".into());
         }
@@ -2155,6 +2158,9 @@ fn run() -> Result<(), String> {
     if input.rubygems_literal.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("RubyGems metadata requires offline plan or patch".into());
     }
+    if input.puppet_forge.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("Puppet Forge metadata requires offline plan or patch".into());
+    }
     if input.galaxy_role.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("Galaxy roles require offline plan or patch".into());
     }
@@ -2202,6 +2208,7 @@ fn run() -> Result<(), String> {
         || input.galaxy_role.is_some()
         || input.packagist_p2.is_some()
         || input.rubygems_literal.is_some()
+        || input.puppet_forge.is_some()
     {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }

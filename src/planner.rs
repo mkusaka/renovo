@@ -16,6 +16,7 @@ mod maven_literal;
 mod node_index;
 mod npm_packument;
 mod packagist_p2;
+mod puppet_forge;
 mod pypi_project;
 mod release_owners;
 mod rubygems_literal;

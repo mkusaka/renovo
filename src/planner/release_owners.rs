@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.puppet_forge.take() {
+            self.bind_puppet_forge(page, input, deps)?;
+        }
         if let Some(page) = input.rubygems_literal.take() {
             self.bind_rubygems_literal(page, input, deps)?;
         }

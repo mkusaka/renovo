@@ -1,0 +1,58 @@
+{
+  "additional_pairs": 68,
+  "base": {
+    "archive_sha256": "8611b824dbe2fe2b26ba1034d7dd76cfbca19f62abc5be5f5326839480fd186b",
+    "binary_sha256": "2e0bcf038dc0ac78ff628487ab3427fa2391d018f75474c30749960a583d1f5c",
+    "commit": "0e378023dc7a29a3cae97160cbc75b6f064b9a68353b3415711cb60483cf85d7",
+    "src": "c45aa39d8cbe178353427c5d897a0cfcf2a06312e64fbef85c4827567120b960"
+  },
+  "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+  "comparison_end": "2027-01-02T05:08:08Z",
+  "comparison_start": "2027-01-02T05:08:04Z",
+  "compile_end": "2027-01-02T05:07:57Z",
+  "current": {
+    "archive_sha256": "d49b1ca79c943673fb345acbeabf61a456c12d84fb9409792dabf7e8ae592077",
+    "binary_sha256": "ce4ec55f3d91e68e0d2cb62aa29e12ab973feca2a99a2d040e1c113828ecad03",
+    "bytes": 14925964,
+    "commit": "540bff507be4996c7b306d0e42f381b273490cd838cd45a8dd3d4308c44257e7",
+    "src": "28472018c0dd0504fdeace5b9a9a050ed1037eae0e32a3422cbb13feaf1594f7",
+    "tree": "c0dd0603bdac7d8b0ab59437f8a0c380c16dc7369a30918fb49e0f3448a1d17a"
+  },
+  "differences": [
+    {
+      "label": "before",
+      "legacy": "7.0.0",
+      "supplied": null
+    },
+    {
+      "label": "earlier",
+      "legacy": "7.0.0",
+      "supplied": "6.5.1"
+    }
+  ],
+  "finish": "2027-01-02T05:08:08Z",
+  "hashes": {
+    "actual.json": "3527f591beb95a0eed6b182e0691bef2ed2cd47dfcdf71cab4dc46e6eedc241b",
+    "cargo-test": "c2595524844af2e3a1a7599441498ccc0cc247f35a70b7eedc4644f01640404a",
+    "cli": "148008a3dc2c6b75a26c1aeb8523e537a1b87f96be0df0e649a3ed5d2efd948f",
+    "clippy": "56aa0ab69243cc22a4c647b8b2d4aa224840b76f3cd2c436e35368ecbe2b8301",
+    "inputs": "e7808066acfc6a061b0cb6f04ca9ff83c7e68d02dba34ea4447c523dbc4f18d5",
+    "rubygems_literal-candidate.json": "9134006606812ea98cb201eb02c901fd5e1b9eafad0f097b145ef5075a49898c",
+    "rubygems_literal-previous.json": "24b761171b67e06287da9ccf7c949448e5b78ce162fa6eeace9a060c805afd19",
+    "source": "8f39ff93cd30e38cbc626a341afa5dc2daac1549b831eb601cb1c16b65c0b02d"
+  },
+  "inventory_pairs": 2,
+  "legacy_pairs": 17,
+  "neighbors": {
+    "rubygems_literal": {
+      "inventory_pairs": 2,
+      "legacy_pairs": 34,
+      "supplied_pairs": 32
+    }
+  },
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "start": "2027-01-02T05:01:48Z",
+  "suites": 6,
+  "supplied_commands": 16,
+  "tests": 32
+}

@@ -112,7 +112,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | pre-commit | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | proto | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | pub | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | dart | None recorded | Unclassified |
-| puppet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | puppet-forge | None recorded | Unclassified |
+| puppet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed Forge page metadata and ordinary Puppetfile stable exact pin edit](puppet-forge.md); tool and lock held | puppet-forge | None recorded | Unclassified |
 | pyenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
 | quadlet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | rebar | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held | hex | None recorded | Unclassified |
@@ -213,7 +213,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | orb | [single-page fixture](../tests/registry_matrix.rs) | circleci | None recorded |
 | packagist | [single-page fixture](../tests/registry_matrix.rs); [supplied finite P2 pages, explicit stable labels and time, ordinary literal patch/replan](packagist-p2.md); platform, transport and other minified metadata held | composer | None recorded |
 | pod | [single-page fixture](../tests/registry_matrix.rs) | cocoapods | None recorded |
-| puppet-forge | [single-page fixture](../tests/registry_matrix.rs) | puppet | None recorded |
+| puppet-forge | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed four-release public page and created_at offset-aware age](puppet-forge.md); transport and broader metadata held | puppet | None recorded |
 | pypi | [single-page fixture](../tests/registry_matrix.rs); [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held | homeassistant-manifest, pep621, pep723, pip-compile, pip_requirements, pip_setup, pipenv, poetry, setup-cfg | None recorded |
 | python-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, pyenv, runtime-version | None recorded |
 | repology | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |

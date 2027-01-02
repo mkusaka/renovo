@@ -66,6 +66,8 @@ pub struct Input {
     #[serde(default)]
     pub rubygems_literal: Option<crate::registry::RubyGemsLiteral>,
     #[serde(default)]
+    pub puppet_forge: Option<crate::registry::PuppetForge>,
+    #[serde(default)]
     pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,

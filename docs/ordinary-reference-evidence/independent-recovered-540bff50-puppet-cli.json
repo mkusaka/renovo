@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "39b4adb06812bffbd81361862aa04d9ef89dfa9ce0d97f77a051b6833db7f37f",
+  "upstream_body_sha256": "38dd0151b141243a00f197d1d9f21a9fb6ffeb7854cfc48276548dbca02dbaa3",
+  "binary_sha256": "ce4ec55f3d91e68e0d2cb62aa29e12ab973feca2a99a2d040e1c113828ecad03",
+  "legacy_binary_sha256": "2e0bcf038dc0ac78ff628487ab3427fa2391d018f75474c30749960a583d1f5c",
+  "full_commands": 16,
+  "legacy_commands": 34,
+  "inventory_commands": 4,
+  "paired_inventory": {
+    "releases-for": "e10beaa98c18c6a037e19cc1a8c13be580a77544200c382d633b2e30d859a881",
+    "releases-for-plan": "e10beaa98c18c6a037e19cc1a8c13be580a77544200c382d633b2e30d859a881"
+  },
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "label": "current",
+      "result": {
+        "selected": null,
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "latest",
+      "result": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "8fea8ea6e714deaf50c398f28ddc81532bd1f6f5853874976e1ac830fb83c03c",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "8fea8ea6e714deaf50c398f28ddc81532bd1f6f5853874976e1ac830fb83c03c",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "before",
+      "result": {
+        "selected": null,
+        "after": "mod 'puppetlabs-apache', '6.5.1'\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "7.0.0"
+      ],
+      "legacy": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "1c0b8598e44743c390df0a12ca3114384cda4dcaf50af0664d2483c8ae7856de",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "after",
+      "result": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "1c0b8598e44743c390df0a12ca3114384cda4dcaf50af0664d2483c8ae7856de",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "1c0b8598e44743c390df0a12ca3114384cda4dcaf50af0664d2483c8ae7856de",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "zero",
+      "result": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "1c0b8598e44743c390df0a12ca3114384cda4dcaf50af0664d2483c8ae7856de",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "1c0b8598e44743c390df0a12ca3114384cda4dcaf50af0664d2483c8ae7856de",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "label": "earlier",
+      "result": {
+        "selected": "6.5.1",
+        "after": "mod 'puppetlabs-apache', '6.5.1'\n",
+        "stdout_sha256": [
+          "2dee63a6838f0eba9ee824e8101d1927dd8e6aa8edacef8b755ceb4f438cdb90",
+          "d9d6538f917f569ed4ff13dee9e7a571d73fca2645ff47392b713045d7595283",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "7.0.0"
+      ],
+      "legacy": {
+        "selected": "7.0.0",
+        "after": "mod 'puppetlabs-apache', '7.0.0'\n",
+        "stdout_sha256": [
+          "f4215e80760da08e888835a7c986e7fc888b893eccdc5e89993e9c0081249e6f",
+          "f573a64ee368d77ba62b71025c17acc165fa9db94d42e2e982e53cecbda50f37",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    }
+  ],
+  "pending_reporting_checked": false,
+  "synthetic_manifests": true,
+  "live_registry": false,
+  "tool_execution": false,
+  "project_code": false,
+  "artifact_download": false,
+  "lock_worker": false,
+  "stage": false
+}
