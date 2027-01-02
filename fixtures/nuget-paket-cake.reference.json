@@ -1,0 +1,1911 @@
+{
+  "archive_sha256": {
+    "nunit/v3_nuget_org.xml": "81e258e40e57b84284d5ad90fd59e31060d11ac7dc7830a2b77f34c6b4fa606d",
+    "nunit/v3_registration.json": "c5126bb9877679c560c6c9d98fbce93baeeffb10e1dc99f415372b9f4cd6da98",
+    "v3_index.json": "b7ccc99a1b0c80d2e6180693e7114c95cc76afca47c85eb5b3f7a4b1e83d8a67"
+  },
+  "artifact_download": false,
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "package_name": "NUnit",
+  "project_code": false,
+  "records": {
+    "build.cake": {
+      "cases": [
+        {
+          "config": {
+            "rangeStrategy": "bump",
+            "separateMajorMinor": false
+          },
+          "current": "3.12.0",
+          "file": "build.cake",
+          "label": "current",
+          "manifest": "#addin nuget:?package=NUnit&version=3.12.0\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "rangeStrategy": "bump",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.1",
+          "file": "build.cake",
+          "label": "latest",
+          "manifest": "#addin nuget:?package=NUnit&version=2.6.1\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "rangeStrategy": "bump",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.2",
+          "file": "build.cake",
+          "label": "before",
+          "manifest": "#addin nuget:?package=NUnit&version=2.6.2\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "rangeStrategy": "bump",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.2",
+          "file": "build.cake",
+          "label": "after",
+          "manifest": "#addin nuget:?package=NUnit&version=2.6.2\n",
+          "now": 1557968069
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "rangeStrategy": "bump",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.2",
+          "file": "build.cake",
+          "label": "zero",
+          "manifest": "#addin nuget:?package=NUnit&version=2.6.2\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "rangeStrategy": "bump",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.1",
+          "file": "build.cake",
+          "label": "earlier",
+          "manifest": "#addin nuget:?package=NUnit&version=2.6.1\n",
+          "now": 1557968068
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "changelogContent": "This package includes the NUnit 3 framework assembly, which is referenced by your tests. You will need\n      to install version 3 of the nunit3-console program or a third-party runner that supports NUnit 3 in order to\n      execute tests. Runners intended for use with NUnit 2.x will not run NUnit 3 tests correctly.\n    ",
+          "homepage": "https://nunit.org/",
+          "releases": [
+            {
+              "releaseTimestamp": "2011-01-07T07:57:55.387Z",
+              "version": "2.5.7.10213"
+            },
+            {
+              "isDeprecated": true,
+              "version": "2.6.0.12051"
+            },
+            {
+              "releaseTimestamp": "2012-08-05T03:08:28.403Z",
+              "version": "2.6.1"
+            },
+            {
+              "releaseTimestamp": "2012-10-23T15:37:48.000Z",
+              "version": "2.6.2"
+            },
+            {
+              "releaseTimestamp": "2014-09-23T03:11:33.430Z",
+              "version": "3.0.0-alpha"
+            },
+            {
+              "releaseTimestamp": "2019-05-15T00:24:28.390Z",
+              "version": "3.12.0"
+            }
+          ],
+          "sourceUrl": "https://github.com/nunit/nunit"
+        },
+        "lookups": 12,
+        "requests": [
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec"
+        ],
+        "rows": [
+          {
+            "after": "#addin nuget:?package=NUnit&version=3.12.0\n",
+            "first": {
+              "configuredStrategy": "bump",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "bump",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            }
+          },
+          {
+            "after": "#addin nuget:?package=NUnit&version=3.12.0\n",
+            "first": {
+              "configuredStrategy": "bump",
+              "current": "2.6.1",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-08-05T03:08:28.403Z",
+              "currentValue": "2.6.1",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "bump",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            }
+          },
+          {
+            "after": "#addin nuget:?package=NUnit&version=2.6.2\n",
+            "first": {
+              "configuredStrategy": "bump",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "bump",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            }
+          },
+          {
+            "after": "#addin nuget:?package=NUnit&version=3.12.0\n",
+            "first": {
+              "configuredStrategy": "bump",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "bump",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            }
+          },
+          {
+            "after": "#addin nuget:?package=NUnit&version=3.12.0\n",
+            "first": {
+              "configuredStrategy": "bump",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "bump",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            }
+          },
+          {
+            "after": "#addin nuget:?package=NUnit&version=2.6.2\n",
+            "first": {
+              "configuredStrategy": "bump",
+              "current": "2.6.1",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-08-05T03:08:28.403Z",
+              "currentValue": "2.6.1",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "patch",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2012-10-23T15:37:48.000Z",
+                  "value": "2.6.2",
+                  "version": "2.6.2",
+                  "waiting": [
+                    "3.12.0"
+                  ]
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "bump",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": null,
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "bump",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "cake",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "build.cake",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": false,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "nuget"
+            }
+          }
+        ]
+      }
+    },
+    "paket.dependencies": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "3.12.0",
+          "file": "paket.dependencies",
+          "label": "current",
+          "manifest": "nuget NUnit 3.12.0\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "2.6.1",
+          "file": "paket.dependencies",
+          "label": "latest",
+          "manifest": "nuget NUnit 2.6.1\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.2",
+          "file": "paket.dependencies",
+          "label": "before",
+          "manifest": "nuget NUnit 2.6.2\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.2",
+          "file": "paket.dependencies",
+          "label": "after",
+          "manifest": "nuget NUnit 2.6.2\n",
+          "now": 1557968069
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.2",
+          "file": "paket.dependencies",
+          "label": "zero",
+          "manifest": "nuget NUnit 2.6.2\n",
+          "now": 1557968068
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "1 day",
+            "separateMajorMinor": false
+          },
+          "current": "2.6.1",
+          "file": "paket.dependencies",
+          "label": "earlier",
+          "manifest": "nuget NUnit 2.6.1\n",
+          "now": 1557968068
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "changelogContent": "This package includes the NUnit 3 framework assembly, which is referenced by your tests. You will need\n      to install version 3 of the nunit3-console program or a third-party runner that supports NUnit 3 in order to\n      execute tests. Runners intended for use with NUnit 2.x will not run NUnit 3 tests correctly.\n    ",
+          "homepage": "https://nunit.org/",
+          "releases": [
+            {
+              "releaseTimestamp": "2011-01-07T07:57:55.387Z",
+              "version": "2.5.7.10213"
+            },
+            {
+              "isDeprecated": true,
+              "version": "2.6.0.12051"
+            },
+            {
+              "releaseTimestamp": "2012-08-05T03:08:28.403Z",
+              "version": "2.6.1"
+            },
+            {
+              "releaseTimestamp": "2012-10-23T15:37:48.000Z",
+              "version": "2.6.2"
+            },
+            {
+              "releaseTimestamp": "2014-09-23T03:11:33.430Z",
+              "version": "3.0.0-alpha"
+            },
+            {
+              "releaseTimestamp": "2019-05-15T00:24:28.390Z",
+              "version": "3.12.0"
+            }
+          ],
+          "sourceUrl": "https://github.com/nunit/nunit"
+        },
+        "lookups": 12,
+        "requests": [
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "https://api.nuget.org/v3/index.json",
+          "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec"
+        ],
+        "rows": [
+          {
+            "after": "nuget NUnit 3.12.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            }
+          },
+          {
+            "after": "nuget NUnit 3.12.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.1",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-08-05T03:08:28.403Z",
+              "currentValue": "2.6.1",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            }
+          },
+          {
+            "after": "nuget NUnit 2.6.2\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            }
+          },
+          {
+            "after": "nuget NUnit 3.12.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            }
+          },
+          {
+            "after": "nuget NUnit 3.12.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "3.12.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2019-05-15T00:24:28.390Z",
+              "currentValue": "3.12.0",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 86400000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            }
+          },
+          {
+            "after": "nuget NUnit 2.6.2\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.1",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-08-05T03:08:28.403Z",
+              "currentValue": "2.6.1",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "patch",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2012-10-23T15:37:48.000Z",
+                  "value": "2.6.2",
+                  "version": "2.6.2",
+                  "waiting": [
+                    "3.12.0"
+                  ]
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.2",
+              "currentSatisfies": true,
+              "currentTimestamp": "2012-10-23T15:37:48.000Z",
+              "currentValue": "2.6.2",
+              "datasource": "nuget",
+              "depName": "NUnit",
+              "depType": "dependencies",
+              "effectiveAgeMs": 88200000,
+              "effectiveStrategy": "update-lockfile",
+              "group": "Main",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "paket",
+              "minimumReleaseAge": "1 day",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "paket.dependencies",
+              "packageName": "NUnit",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2019-05-15T00:24:28.390Z",
+                  "value": "3.12.0",
+                  "version": "3.12.0",
+                  "waiting": []
+                }
+              ],
+              "valid": [
+                "2.5.7.10213",
+                "2.6.0.12051",
+                "2.6.1",
+                "2.6.2",
+                "3.0.0-alpha",
+                "3.12.0"
+              ],
+              "versioning": "paket"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "registry": "https://api.nuget.org/v3/index.json",
+  "responses": {
+    "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.nuspec": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\">\n  <metadata minClientVersion=\"2.12\">\n    <id>NUnit</id>\n    <version>3.12.0</version>\n    <title>NUnit</title>\n    <authors>Charlie Poole, Rob Prouse</authors>\n    <owners>Charlie Poole, Rob Prouse</owners>\n    <requireLicenseAcceptance>false</requireLicenseAcceptance>\n    <license type=\"file\">LICENSE.txt</license>\n    <licenseUrl>https://aka.ms/deprecateLicenseUrl</licenseUrl>\n    <projectUrl>https://nunit.org/</projectUrl>\n    <iconUrl>https://cdn.rawgit.com/nunit/resources/master/images/icon/nunit_256.png</iconUrl>\n    <description>NUnit features a fluent assert syntax, parameterized, generic and theory tests and is user-extensible.\n\n      This package includes the NUnit 3 framework assembly, which is referenced by your tests. You will need to install\n      version 3 of the nunit3-console program or a third-party runner that supports NUnit 3 in order to execute tests.\n      Runners intended for use with NUnit 2.x will not run NUnit 3 tests correctly.\n\n      Supported platforms:\n      - .NET Framework 3.5+\n      - .NET Standard 1.4+\n      - .NET Core\n    </description>\n    <summary>NUnit is a unit-testing framework for all .NET languages with a strong TDD focus.</summary>\n    <releaseNotes>This package includes the NUnit 3 framework assembly, which is referenced by your tests. You will need\n      to install version 3 of the nunit3-console program or a third-party runner that supports NUnit 3 in order to\n      execute tests. Runners intended for use with NUnit 2.x will not run NUnit 3 tests correctly.\n    </releaseNotes>\n    <copyright>Copyright (c) 2019 Charlie Poole, Rob Prouse</copyright>\n    <language>en-US</language>\n    <tags>nunit test testing tdd framework fluent assert theory plugin addin</tags>\n    <repository type=\"git\" url=\"https://github.com/nunit/nunit\"/>\n    <dependencies>\n      <group targetFramework=\".NETFramework3.5\"/>\n      <group targetFramework=\".NETFramework4.0\"/>\n      <group targetFramework=\".NETFramework4.5\"/>\n      <group targetFramework=\".NETStandard1.4\">\n        <dependency id=\"NETStandard.Library\" version=\"1.6.1\"/>\n        <dependency id=\"System.ComponentModel.TypeConverter\" version=\"4.3.0\"/>\n        <dependency id=\"System.Reflection.TypeExtensions\" version=\"4.4.0\" exclude=\"compile\"/>\n      </group>\n      <group targetFramework=\".NETStandard2.0\">\n        <dependency id=\"NETStandard.Library\" version=\"2.0.0\"/>\n      </group>\n    </dependencies>\n  </metadata>\n</package>\n",
+    "https://api.nuget.org/v3/index.json": {
+      "@context": {
+        "@vocab": "http://schema.nuget.org/services#",
+        "comment": "http://www.w3.org/2000/01/rdf-schema#comment"
+      },
+      "resources": [
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/query",
+          "@type": "SearchQueryService",
+          "comment": "Query endpoint of NuGet Search service (primary)"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/query",
+          "@type": "SearchQueryService",
+          "comment": "Query endpoint of NuGet Search service (secondary)"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService",
+          "comment": "Autocomplete endpoint of NuGet Search service (primary)"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService",
+          "comment": "Autocomplete endpoint of NuGet Search service (secondary)"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/",
+          "@type": "SearchGalleryQueryService/3.0.0-rc",
+          "comment": "Azure Website based Search Service used by Gallery (primary)"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/",
+          "@type": "SearchGalleryQueryService/3.0.0-rc",
+          "comment": "Azure Website based Search Service used by Gallery (secondary)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-semver1/",
+          "@type": "RegistrationsBaseUrl",
+          "comment": "Base URL of Azure storage where NuGet package registration info is stored"
+        },
+        {
+          "@id": "https://api.nuget.org/v3-flatcontainer/",
+          "@type": "PackageBaseAddress/3.0.0",
+          "comment": "Base URL of where NuGet packages are stored, in the format https://api.nuget.org/v3-flatcontainer/{id-lower}/{version-lower}/{id-lower}.{version-lower}.nupkg"
+        },
+        {
+          "@id": "https://www.nuget.org/api/v2",
+          "@type": "LegacyGallery"
+        },
+        {
+          "@id": "https://www.nuget.org/api/v2",
+          "@type": "LegacyGallery/2.0.0"
+        },
+        {
+          "@id": "https://www.nuget.org/api/v2/package",
+          "@type": "PackagePublish/2.0.0"
+        },
+        {
+          "@id": "https://www.nuget.org/api/v2/symbolpackage",
+          "@type": "SymbolPackagePublish/4.9.0",
+          "comment": "The gallery symbol publish endpoint."
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/query",
+          "@type": "SearchQueryService/3.0.0-rc",
+          "comment": "Query endpoint of NuGet Search service (primary) used by RC clients"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/query",
+          "@type": "SearchQueryService/3.0.0-rc",
+          "comment": "Query endpoint of NuGet Search service (secondary) used by RC clients"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/query",
+          "@type": "SearchQueryService/3.5.0",
+          "comment": "Query endpoint of NuGet Search service (primary) that supports package type filtering"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/query",
+          "@type": "SearchQueryService/3.5.0",
+          "comment": "Query endpoint of NuGet Search service (secondary) that supports package type filtering"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService/3.0.0-rc",
+          "comment": "Autocomplete endpoint of NuGet Search service (primary) used by RC clients"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService/3.0.0-rc",
+          "comment": "Autocomplete endpoint of NuGet Search service (secondary) used by RC clients"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService/3.5.0",
+          "comment": "Autocomplete endpoint of NuGet Search service (primary) that supports package type filtering"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService/3.5.0",
+          "comment": "Autocomplete endpoint of NuGet Search service (secondary) that supports package type filtering"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-semver1/",
+          "@type": "RegistrationsBaseUrl/3.0.0-rc",
+          "comment": "Base URL of Azure storage where NuGet package registration info is stored used by RC clients. This base URL does not include SemVer 2.0.0 packages."
+        },
+        {
+          "@id": "https://www.nuget.org/packages/{id}/{version}/ReportAbuse",
+          "@type": "ReportAbuseUriTemplate/3.0.0-rc",
+          "comment": "URI template used by NuGet Client to construct Report Abuse URL for packages used by RC clients"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-semver1/{id-lower}/index.json",
+          "@type": "PackageDisplayMetadataUriTemplate/3.0.0-rc",
+          "comment": "URI template used by NuGet Client to construct display metadata for Packages using ID"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-semver1/{id-lower}/{version-lower}.json",
+          "@type": "PackageVersionDisplayMetadataUriTemplate/3.0.0-rc",
+          "comment": "URI template used by NuGet Client to construct display metadata for Packages using ID, Version"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/query",
+          "@type": "SearchQueryService/3.0.0-beta",
+          "comment": "Query endpoint of NuGet Search service (primary) used by beta clients"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/query",
+          "@type": "SearchQueryService/3.0.0-beta",
+          "comment": "Query endpoint of NuGet Search service (secondary) used by beta clients"
+        },
+        {
+          "@id": "https://azuresearch-usnc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService/3.0.0-beta",
+          "comment": "Autocomplete endpoint of NuGet Search service (primary) used by beta clients"
+        },
+        {
+          "@id": "https://azuresearch-ussc.nuget.org/autocomplete",
+          "@type": "SearchAutocompleteService/3.0.0-beta",
+          "comment": "Autocomplete endpoint of NuGet Search service (secondary) used by beta clients"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-semver1/",
+          "@type": "RegistrationsBaseUrl/3.0.0-beta",
+          "comment": "Base URL of Azure storage where NuGet package registration info is stored used by Beta clients. This base URL does not include SemVer 2.0.0 packages."
+        },
+        {
+          "@id": "https://www.nuget.org/packages/{id}/{version}/ReportAbuse",
+          "@type": "ReportAbuseUriTemplate/3.0.0-beta",
+          "comment": "URI template used by NuGet Client to construct Report Abuse URL for packages"
+        },
+        {
+          "@id": "https://www.nuget.org/packages/{id}/{version}?_src=template",
+          "@type": "PackageDetailsUriTemplate/5.1.0",
+          "comment": "URI template used by NuGet Client to construct details URL for packages"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-gz-semver1/",
+          "@type": "RegistrationsBaseUrl/3.4.0",
+          "comment": "Base URL of Azure storage where NuGet package registration info is stored in GZIP format. This base URL does not include SemVer 2.0.0 packages."
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-gz-semver2/",
+          "@type": "RegistrationsBaseUrl/3.6.0",
+          "comment": "Base URL of Azure storage where NuGet package registration info is stored in GZIP format. This base URL includes SemVer 2.0.0 packages."
+        },
+        {
+          "@id": "https://api.nuget.org/v3/registration5-gz-semver2/",
+          "@type": "RegistrationsBaseUrl/Versioned",
+          "clientVersion": "4.3.0-alpha",
+          "comment": "Base URL of Azure storage where NuGet package registration info is stored in GZIP format. This base URL includes SemVer 2.0.0 packages."
+        },
+        {
+          "@id": "https://api.nuget.org/v3-index/repository-signatures/4.7.0/index.json",
+          "@type": "RepositorySignatures/4.7.0",
+          "comment": "The endpoint for discovering information about this package source's repository signatures."
+        },
+        {
+          "@id": "https://api.nuget.org/v3-index/repository-signatures/5.0.0/index.json",
+          "@type": "RepositorySignatures/5.0.0",
+          "comment": "The endpoint for discovering information about this package source's repository signatures."
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/index.json",
+          "@type": "Catalog/3.0.0",
+          "comment": "Index of the NuGet package catalog."
+        }
+      ],
+      "version": "3.0.0"
+    },
+    "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json": {
+      "@context": {
+        "@vocab": "http://schema.nuget.org/schema#",
+        "catalog": "http://schema.nuget.org/catalog#",
+        "commitId": {
+          "@id": "catalog:commitId"
+        },
+        "commitTimeStamp": {
+          "@id": "catalog:commitTimeStamp",
+          "@type": "xsd:dateTime"
+        },
+        "count": {
+          "@id": "catalog:count"
+        },
+        "dependencies": {
+          "@container": "@set",
+          "@id": "dependency"
+        },
+        "dependencyGroups": {
+          "@container": "@set",
+          "@id": "dependencyGroup"
+        },
+        "items": {
+          "@container": "@set",
+          "@id": "catalog:item"
+        },
+        "packageContent": {
+          "@type": "@id"
+        },
+        "packageTargetFrameworks": {
+          "@container": "@set",
+          "@id": "packageTargetFramework"
+        },
+        "parent": {
+          "@id": "catalog:parent",
+          "@type": "@id"
+        },
+        "published": {
+          "@type": "xsd:dateTime"
+        },
+        "reasons": {
+          "@container": "@set"
+        },
+        "registration": {
+          "@type": "@id"
+        },
+        "tags": {
+          "@container": "@set",
+          "@id": "tag"
+        },
+        "xsd": "http://www.w3.org/2001/XMLSchema#"
+      },
+      "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+      "@type": [
+        "catalog:CatalogRoot",
+        "PackageRegistration",
+        "catalog:Permalink"
+      ],
+      "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+      "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+      "count": 1,
+      "items": [
+        {
+          "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json#page/2.5.7.10213/3.12.0",
+          "@type": "catalog:CatalogPage",
+          "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+          "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+          "count": 6,
+          "items": [
+            {
+              "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/2.5.7.10213.json",
+              "@type": "Package",
+              "catalogEntry": {
+                "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.04.27/nunit.2.5.7.10213.json",
+                "@type": "PackageDetails",
+                "authors": "Charlie Poole",
+                "description": "NUnit is a unit-testing framework for all .Net languages. Initially ported from JUnit, the current production release, version 2.5, is the sixth major release of this xUnit based unit testing tool for Microsoft .NET.",
+                "iconUrl": "",
+                "id": "NUnit",
+                "language": "en-US",
+                "licenseExpression": "",
+                "licenseUrl": "",
+                "listed": true,
+                "minClientVersion": "",
+                "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.5.7.10213/nunit.2.5.7.10213.nupkg",
+                "projectUrl": "",
+                "published": "2011-01-07T07:57:55.387+00:00",
+                "requireLicenseAcceptance": false,
+                "summary": "NUnit is a unit-testing framework for all .Net languages. Initially ported from JUnit, the current production release, version 2.5, is the sixth major release of this xUnit based unit testing tool for Microsoft .NET.",
+                "tags": [
+                  ""
+                ],
+                "title": "",
+                "version": "2.5.7.10213"
+              },
+              "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+              "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+              "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.5.7.10213/nunit.2.5.7.10213.nupkg",
+              "registration": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json"
+            },
+            {
+              "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/2.6.0.12051.json",
+              "@type": "Package",
+              "catalogEntry": {
+                "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.04.06/nunit.2.6.0.12051.json",
+                "@type": "PackageDetails",
+                "authors": "Charlie Poole",
+                "deprecation": {
+                  "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.04.06/nunit.2.6.0.12051.json#deprecation",
+                  "@type": "deprecation",
+                  "reasons": [
+                    "Legacy"
+                  ]
+                },
+                "description": "NUnit features a fluent assert syntax, parameterized, generic and theory tests and is user-extensible. A number of runners, both from the NUnit project and by third parties, are able to execute NUnit tests.\n\nVersion 2.6 is the seventh major release of this well-known and well-tested programming tool.\n\nThis package includes only the framework assembly. You will need to install the NUnit.Runners package unless you are using a third-party runner.",
+                "iconUrl": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.0.12051/icon",
+                "id": "NUnit",
+                "language": "en-US",
+                "licenseExpression": "",
+                "licenseUrl": "http://nunit.org/nuget/license.html",
+                "listed": false,
+                "minClientVersion": "",
+                "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.0.12051/nunit.2.6.0.12051.nupkg",
+                "projectUrl": "http://nunit.org",
+                "published": "1900-01-01T00:00:00+00:00",
+                "requireLicenseAcceptance": false,
+                "summary": "NUnit is a unit-testing framework for all .Net languages with a strong TDD focus.",
+                "tags": [
+                  "test",
+                  "testing",
+                  "tdd",
+                  "framework",
+                  "fluent",
+                  "assert",
+                  "theory",
+                  "plugin",
+                  "addin"
+                ],
+                "title": "NUnit",
+                "version": "2.6.0.12051"
+              },
+              "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+              "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+              "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.0.12051/nunit.2.6.0.12051.nupkg",
+              "registration": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json"
+            },
+            {
+              "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/2.6.1.json",
+              "@type": "Package",
+              "catalogEntry": {
+                "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.03.59/nunit.2.6.1.json",
+                "@type": "PackageDetails",
+                "authors": "Charlie Poole",
+                "description": "NUnit features a fluent assert syntax, parameterized, generic and theory tests and is user-extensible. A number of runners, both from the NUnit project and by third parties, are able to execute NUnit tests.\n\nVersion 2.6 is the seventh major release of this well-known and well-tested programming tool.\n\nThis package includes only the framework assembly. You will need to install the NUnit.Runners package unless you are using a third-party runner.",
+                "iconUrl": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.1/icon",
+                "id": "NUnit",
+                "language": "en-US",
+                "licenseExpression": "",
+                "licenseUrl": "http://nunit.org/nuget/license.html",
+                "listed": true,
+                "minClientVersion": "",
+                "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.1/nunit.2.6.1.nupkg",
+                "projectUrl": "http://nunit.org",
+                "published": "2012-08-05T03:08:28.403+00:00",
+                "requireLicenseAcceptance": false,
+                "summary": "NUnit is a unit-testing framework for all .Net languages with a strong TDD focus.",
+                "tags": [
+                  "test",
+                  "testing",
+                  "tdd",
+                  "framework",
+                  "fluent",
+                  "assert",
+                  "theory",
+                  "plugin",
+                  "addin"
+                ],
+                "title": "NUnit",
+                "version": "2.6.1"
+              },
+              "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+              "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+              "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.1/nunit.2.6.1.nupkg",
+              "registration": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json"
+            },
+            {
+              "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/2.6.2.json",
+              "@type": "Package",
+              "catalogEntry": {
+                "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.03.59/nunit.2.6.2.json",
+                "@type": "PackageDetails",
+                "authors": "Charlie Poole",
+                "description": "NUnit features a fluent assert syntax, parameterized, generic and theory tests and is user-extensible. A number of runners, both from the NUnit project and by third parties, are able to execute NUnit tests.\n\nVersion 2.6 is the seventh major release of this well-known and well-tested programming tool.\n\nThis package includes only the framework assembly. You will need to install the NUnit.Runners package unless you are using a third-party runner.",
+                "iconUrl": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.2/icon",
+                "id": "NUnit",
+                "language": "en-US",
+                "licenseExpression": "",
+                "licenseUrl": "http://nunit.org/nuget/license.html",
+                "listed": true,
+                "minClientVersion": "",
+                "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.2/nunit.2.6.2.nupkg",
+                "projectUrl": "http://nunit.org",
+                "published": "2012-10-23T15:37:48+00:00",
+                "requireLicenseAcceptance": false,
+                "summary": "NUnit is a unit-testing framework for all .Net languages with a strong TDD focus.",
+                "tags": [
+                  "test",
+                  "testing",
+                  "tdd",
+                  "framework",
+                  "fluent",
+                  "assert",
+                  "theory",
+                  "plugin",
+                  "addin"
+                ],
+                "title": "NUnit",
+                "version": "2.6.2"
+              },
+              "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+              "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+              "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/2.6.2/nunit.2.6.2.nupkg",
+              "registration": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json"
+            },
+            {
+              "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/3.0.0-alpha.json",
+              "@type": "Package",
+              "catalogEntry": {
+                "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.03.07/nunit.3.0.0-alpha.json",
+                "@type": "PackageDetails",
+                "authors": "Charlie Poole",
+                "dependencyGroups": [
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.03.07/nunit.3.0.0-alpha.json#dependencygroup/.netframework4.0",
+                    "@type": "PackageDependencyGroup",
+                    "dependencies": [
+                      {
+                        "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.03.07/nunit.3.0.0-alpha.json#dependencygroup/.netframework4.0/microsoft.bcl.async",
+                        "@type": "PackageDependency",
+                        "id": "Microsoft.Bcl.Async",
+                        "range": "[1.0.165, )",
+                        "registration": "https://api.nuget.org/v3/registration5-gz-semver2/microsoft.bcl.async/index.json"
+                      }
+                    ],
+                    "targetFramework": ".NETFramework4.0"
+                  },
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2018.10.16.13.03.07/nunit.3.0.0-alpha.json#dependencygroup/.netframework4.5",
+                    "@type": "PackageDependencyGroup",
+                    "targetFramework": ".NETFramework4.5"
+                  }
+                ],
+                "description": "NUnit features a fluent assert syntax, parameterized, generic and theory tests and is user-extensible. A number of runners, both from the NUnit project and by third parties, are able to execute NUnit tests.\n\n\nThis package includes the NUnit 3.0 framework assembly, which is referenced by your tests. You will need to install version 3.0 of the nunit-console program or a third-party runner that supports NUnit 3.0 in order to execute tests. Runners intended for use with NUnit 2.x will not run 3.0 tests correctly.\n\n\nThis is an alpha release and is not intended for production use.",
+                "iconUrl": "https://api.nuget.org/v3-flatcontainer/nunit/3.0.0-alpha/icon",
+                "id": "NUnit",
+                "language": "en-US",
+                "licenseExpression": "",
+                "licenseUrl": "http://nunit.org/nuget/nunit3-license.txt",
+                "listed": true,
+                "minClientVersion": "",
+                "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/3.0.0-alpha/nunit.3.0.0-alpha.nupkg",
+                "projectUrl": "http://nunit.org",
+                "published": "2014-09-23T03:11:33.43+00:00",
+                "requireLicenseAcceptance": false,
+                "summary": "NUnit is a unit-testing framework for all .Net languages with a strong TDD focus.",
+                "tags": [
+                  "nunit",
+                  "test",
+                  "testing",
+                  "tdd",
+                  "framework",
+                  "fluent",
+                  "assert",
+                  "theory",
+                  "plugin",
+                  "addin"
+                ],
+                "title": "NUnit Version 3",
+                "version": "3.0.0-alpha"
+              },
+              "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+              "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+              "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/3.0.0-alpha/nunit.3.0.0-alpha.nupkg",
+              "registration": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json"
+            },
+            {
+              "@id": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/3.12.0.json",
+              "@type": "Package",
+              "catalogEntry": {
+                "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json",
+                "@type": "PackageDetails",
+                "authors": "Charlie Poole, Rob Prouse",
+                "dependencyGroups": [
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netframework3.5",
+                    "@type": "PackageDependencyGroup",
+                    "targetFramework": ".NETFramework3.5"
+                  },
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netframework4.0",
+                    "@type": "PackageDependencyGroup",
+                    "targetFramework": ".NETFramework4.0"
+                  },
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netframework4.5",
+                    "@type": "PackageDependencyGroup",
+                    "targetFramework": ".NETFramework4.5"
+                  },
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netstandard1.4",
+                    "@type": "PackageDependencyGroup",
+                    "dependencies": [
+                      {
+                        "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netstandard1.4/netstandard.library",
+                        "@type": "PackageDependency",
+                        "id": "NETStandard.Library",
+                        "range": "[1.6.1, )",
+                        "registration": "https://api.nuget.org/v3/registration5-gz-semver2/netstandard.library/index.json"
+                      },
+                      {
+                        "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netstandard1.4/system.componentmodel.typeconverter",
+                        "@type": "PackageDependency",
+                        "id": "System.ComponentModel.TypeConverter",
+                        "range": "[4.3.0, )",
+                        "registration": "https://api.nuget.org/v3/registration5-gz-semver2/system.componentmodel.typeconverter/index.json"
+                      },
+                      {
+                        "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netstandard1.4/system.reflection.typeextensions",
+                        "@type": "PackageDependency",
+                        "id": "System.Reflection.TypeExtensions",
+                        "range": "[4.4.0, )",
+                        "registration": "https://api.nuget.org/v3/registration5-gz-semver2/system.reflection.typeextensions/index.json"
+                      }
+                    ],
+                    "targetFramework": ".NETStandard1.4"
+                  },
+                  {
+                    "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netstandard2.0",
+                    "@type": "PackageDependencyGroup",
+                    "dependencies": [
+                      {
+                        "@id": "https://api.nuget.org/v3/catalog0/data/2019.05.15.00.28.51/nunit.3.12.0.json#dependencygroup/.netstandard2.0/netstandard.library",
+                        "@type": "PackageDependency",
+                        "id": "NETStandard.Library",
+                        "range": "[2.0.0, )",
+                        "registration": "https://api.nuget.org/v3/registration5-gz-semver2/netstandard.library/index.json"
+                      }
+                    ],
+                    "targetFramework": ".NETStandard2.0"
+                  }
+                ],
+                "description": "NUnit features a fluent assert syntax, parameterized, generic and theory tests and is user-extensible.\n\nThis package includes the NUnit 3 framework assembly, which is referenced by your tests. You will need to install version 3 of the nunit3-console program or a third-party runner that supports NUnit 3 in order to execute tests. Runners intended for use with NUnit 2.x will not run NUnit 3 tests correctly.\n\nSupported platforms:\n- .NET Framework 3.5+\n- .NET Standard 1.4+\n- .NET Core",
+                "iconUrl": "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/icon",
+                "id": "NUnit",
+                "language": "en-US",
+                "licenseExpression": "",
+                "licenseUrl": "https://www.nuget.org/packages/NUnit/3.12.0/license",
+                "listed": true,
+                "minClientVersion": "2.12",
+                "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.3.12.0.nupkg",
+                "projectUrl": "https://nunit.org/",
+                "published": "2019-05-15T00:24:28.39+00:00",
+                "requireLicenseAcceptance": false,
+                "summary": "NUnit is a unit-testing framework for all .NET languages with a strong TDD focus.",
+                "tags": [
+                  "nunit",
+                  "test",
+                  "testing",
+                  "tdd",
+                  "framework",
+                  "fluent",
+                  "assert",
+                  "theory",
+                  "plugin",
+                  "addin"
+                ],
+                "title": "NUnit",
+                "version": "3.12.0+build-632"
+              },
+              "commitId": "9b827e25-a7c0-4840-a0f3-eb3f46b8ef29",
+              "commitTimeStamp": "2020-02-07T22:41:28.9136138+00:00",
+              "packageContent": "https://api.nuget.org/v3-flatcontainer/nunit/3.12.0/nunit.3.12.0.nupkg",
+              "registration": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json"
+            }
+          ],
+          "lower": "2.5.7.10213",
+          "parent": "https://api.nuget.org/v3/registration5-gz-semver2/nunit/index.json",
+          "upper": "3.12.0"
+        }
+      ]
+    }
+  },
+  "restore": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "sdk_execution": false,
+  "stage": false,
+  "synthetic_manifests": true,
+  "tool_execution": false
+}
