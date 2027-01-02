@@ -36,4 +36,21 @@ fixed original candidate source evidence matched the earlier recorded
 source exactly. Source fixture SHA256
 fc7256c95d4420011ff9361f93e79d2629f216d32c89d8a01ff1454a50b97356.
 Retains only redacted source facts (changed-file hashes), external
-operations=0. Native actual pending.
+operations=0. Official stable 1.101.0 jobs1 complete-tree ordinary suite passed
+58/58 (12 slow, zero skipped; run 7d75afc9-bd99-4738-b5af-85bd51c0818e).
+Strict lib/bin/test Clippy and debug build passed. Independent six
+native same-candidate summaries matched exact standalone redacted
+literal source and fixed source witness in all four held records:
+three replacement source successes retaining old-tool-command hold and
+one Docker source literal Error, no changed files. Removing only the
+additive field gave identical prior ordinary and maintenance output
+across all six scenarios (69 represented ordinary Groups/10 held).
+External operations=0, unchanged-file contents were not returned by the
+new summary and no worker/artifact/authority is inferred.
+
+Verified debug binary SHA256
+1cd28ba59b3120b82949f616f1c5ac47bc4e57c3a4c702abc051ba9b44248264
+and reversible gzip SHA256
+a19a23e8dcf20c34112339c91b65193eb91c2d242430a22298e1a8fc24a2ea69
+(14,785,893 bytes). Decompressed hash and byte-for-byte cmp matched.
+Only own stopped regenerable compiler target cleaned (657.7 MiB).
