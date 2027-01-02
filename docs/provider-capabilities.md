@@ -16,7 +16,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | Pinned manager | Manifest/adapter evidence | Closed metadata sources | Explicit public planning | Lock evidence |
 | --- | --- | --- | --- | --- |
 | ansible | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
-| ansible-galaxy | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | galaxy, galaxy-collection | None recorded | Unclassified |
+| ansible-galaxy | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied public V1 single-role metadata, exact stable triples, case-bound created age and offline literal edit/replan](galaxy-role.md); collections and live runtime held | galaxy, galaxy-collection | None recorded | Unclassified |
 | ant | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | apm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | argocd | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
@@ -67,7 +67,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
-| gomod | [literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held | go, golang-version | go, golang-version | [verified Go leaf and finite one/two-indirect ordinary minimum-version selection checksum history, exact local branch and receipt-bound recovery and stage observation; broader graphs, generic stage/restore and workspace held](go-mvs-multilevel-candidate.md) |
+| gomod | [literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held | go, golang-version | go, golang-version | [verified Go leaf and finite one/two-indirect ordinary minimum-version selection checksum history, exact local branch and receipt-bound recovery and stage observation; broader graphs, generic stage/restore and workspace held](go-mvs-multilevel-candidate.md); [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
 | haskell-cabal | [reviewed Cabal PVP range widening](pvp-cabal-reference.md); legacy exact fixture is not source parity | hackage | None recorded | [reviewed single Cabal range widening; project/freeze companion holds; no solver](pvp-cabal-reference.md) |
@@ -87,7 +87,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | kubernetes | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | kustomize | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | leiningen | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | clojure | None recorded | Unclassified |
-| maven | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
+| maven | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied canonical root direct coordinate and complete finite POM dates, ordinary literal patch/replan](maven-literal.md); solver and lock held | maven | None recorded | Unclassified |
 | maven-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | meteor | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | mint | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
@@ -176,7 +176,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | flutter-version | [single-page fixture](../tests/registry_matrix.rs) | fvm | None recorded |
 | forgejo-releases | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | forgejo-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| galaxy | [single-page fixture](../tests/registry_matrix.rs) | ansible-galaxy | None recorded |
+| galaxy | [single-page fixture](../tests/registry_matrix.rs); [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held | ansible-galaxy | None recorded |
 | galaxy-collection | [single-page fixture](../tests/registry_matrix.rs) | ansible-galaxy | None recorded |
 | git-refs | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | git-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -205,7 +205,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | julia | [paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate | julia | None recorded |
 | julia-general-metadata | [paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate | julia | None recorded |
 | kubernetes-api | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| maven | [single-page fixture](../tests/registry_matrix.rs) | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
+| maven | [single-page fixture](../tests/registry_matrix.rs); [supplied exact coordinate metadata and POM outcomes with ordinary literal edit](maven-literal.md); review, transport and solver remain separate | ant, gradle, kotlin-script, maven, maven-wrapper, osgi, sbt, sbt-version, smithy | None recorded |
 | nextcloud | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | node-version | [supplied Node distribution index UTC days and LTS flags, original Pi engine/nodenv](original-node-index.md); finite input, live transport/exact release time/complete history held; separate [offline NVM/nodenv literal updates](node-literal-index.md) and [three-tool asdf input](asdf-mixed-releases.md), [all singles and pairs](asdf-release-subsets.md) | asdf, mise, nodenv, nvm, proto, travis | None recorded |
 | npm | [single-page fixture](../tests/registry_matrix.rs); [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held | asdf, bun, bun-version, cdnurl, deno, html, meteor, mise, npm, proto | bun, npm |

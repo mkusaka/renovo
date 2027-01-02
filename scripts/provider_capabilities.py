@@ -230,6 +230,10 @@ def render(root=ROOT):
             manifest += "; [supplied npm exact pins, complete owner coverage and intermediate patches, one through six measured; scoped exact names and encoded source URLs; finite ordinary unlocked caret/tilde ranges; complete optional dependency owners and inert manifest fields; independent ordinary multi-file owner-specific exact selection; root exact npm aliases with separate local and registry selectors](npm-packument.md); [four exact ordinary packageManager intent groups](original-package-manager-lifecycle.md), separate from tool runtime and lock"
         if manager in ("mix", "rebar"):
             manifest += "; [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held"
+        if manager == "ansible-galaxy":
+            manifest += "; [supplied public V1 single-role metadata, exact stable triples, case-bound created age and offline literal edit/replan](galaxy-role.md); collections and live runtime held"
+        if manager == "maven":
+            manifest += "; [supplied canonical root direct coordinate and complete finite POM dates, ordinary literal patch/replan](maven-literal.md); solver and lock held"
         if manager == "helmv3":
             manifest += "; [supplied fixed index chart timestamps and single ordinary v2 dependency edit](helm-index.md); runtime and lock held"
         if manager == "html":
@@ -252,6 +256,8 @@ def render(root=ROOT):
         if manager in LOCK:
             evidence, contract = LOCK[manager]
             lock = f"[{contract}]({evidence})"
+        if manager == "gomod":
+            lock += "; [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md)"
         if manager == "cargo":
             lock += "; [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md); [ordinary two-parent shared-child caret overlap](cargo-overlap-candidate.md); [ordinary incompatible major child split with qualified edges](cargo-split-candidate.md)"
         lines.append(f"| {manager} | {manifest} | {names(by_manager[manager])} | "
@@ -284,6 +290,10 @@ def render(root=ROOT):
             page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held"
         if source == "hex":
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
+        if source == "galaxy":
+            page += "; [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held"
+        if source == "maven":
+            page += "; [supplied exact coordinate metadata and POM outcomes with ordinary literal edit](maven-literal.md); review, transport and solver remain separate"
         if source == "helm":
             page += "; [supplied fixed Helm repository index chart releases, timestamps and ordinary age selection](helm-index.md); live transport and digest writes held"
         if source == "cdnjs":

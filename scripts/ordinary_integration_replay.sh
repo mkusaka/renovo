@@ -93,6 +93,10 @@ run helm-index-source scripts/helm_index_source.py --reference-root "$reference"
 run helm-index scripts/helm_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run hex-public-source scripts/hex_public_source.py --reference-root "$reference" --node "$node" --verify fixtures/hex-public.reference.json
 run hex-public scripts/hex_public_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run galaxy-role-source scripts/galaxy_role_source.py --reference-root "$reference" --node "$node" --verify fixtures/galaxy-role.reference.json
+run galaxy-role scripts/galaxy_role_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run maven-literal-source scripts/maven_literal_source.py --reference-root "$reference" --node "$node" --verify fixtures/maven-literal.reference.json
+run maven-literal scripts/maven_literal_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 for format in sha1 sha256; do
  run "cpm-$format" scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format "$format"
  for scope in shared roster project_graph project_chain project_fanout repository; do
