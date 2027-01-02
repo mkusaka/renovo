@@ -1,6 +1,6 @@
 # Same-candidate ordinary held source literal facts
 
-Source-only draft for the exact four still-unrepresented original source
+Fixed source comparison passed for the exact four still-unrepresented original source
 literal records, separately from the already measured six maintenance
 holds/nine occurrences. Fixed complete-tree literal source witness
 decompressed SHA256
@@ -30,4 +30,10 @@ source candidate evidence is compared unchanged to the earlier actual
 witness. Six native typed summaries must agree with the exact standalone
 redacted literal source facts and retain identical previous ordinary +
 maintenance output after removing only the new field.
-Actual source/native pending.
+Actual independent fixed source replay passed all four selected
+ordinary literal records (about 32 seconds, exit 0) and all other
+fixed original candidate source evidence matched the earlier recorded
+source exactly. Source fixture SHA256
+fc7256c95d4420011ff9361f93e79d2629f216d32c89d8a01ff1454a50b97356.
+Retains only redacted source facts (changed-file hashes), external
+operations=0. Native actual pending.

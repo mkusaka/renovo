@@ -1,0 +1,160 @@
+{
+  "external_operations": 0,
+  "schema": 1,
+  "source_cases": 4,
+  "source_literal_sha256": "2c10e4b2cf0664efda6cc8df2f050e9b8e26544441a7f6ccc84cd0e5e1fdd85f",
+  "source_roster": [
+    {
+      "facts": [],
+      "project": "eslint-plugin-with-tsc-error",
+      "scenario": "common_currents",
+      "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031"
+    },
+    {
+      "facts": [],
+      "project": "eslint-plugin-with-tsc-error",
+      "scenario": "all_ready",
+      "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e"
+    },
+    {
+      "facts": [],
+      "project": "eslint-plugin-with-tsc-error",
+      "scenario": "mixed_age",
+      "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899"
+    },
+    {
+      "facts": [
+        {
+          "actual_registry_verified": false,
+          "artifact_complete": false,
+          "changed_files": [],
+          "executable": false,
+          "lock_worker_executed": false,
+          "source_branch": "renovate/github-actions-non-major-updates",
+          "source_literal_sequence_complete": false,
+          "steps": [
+            {
+              "dep_index": 8,
+              "error_kind": "Error",
+              "file": ".github/workflows/workflow-lint.yml",
+              "manager": "github-actions",
+              "name": "ghcr.io/zizmorcore/zizmor",
+              "new_digest": "sha256:2bc4ec8ae660c660b17918350f45666f3e15bf9092628583bbdc697f85cbd121",
+              "new_name": null,
+              "new_value": "v1.30.0",
+              "status": "held_source_literal_edit_failed",
+              "type": "pinDigest"
+            }
+          ]
+        },
+        {
+          "actual_registry_verified": false,
+          "artifact_complete": false,
+          "changed_files": [
+            {
+              "after_sha256": "695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e",
+              "before_sha256": "d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+              "path": ".github/workflows/workflow-lint.yml"
+            }
+          ],
+          "executable": false,
+          "lock_worker_executed": false,
+          "source_branch": "renovate/jdx-jactionlint-replacement",
+          "source_literal_sequence_complete": true,
+          "steps": [
+            {
+              "after_sha256": "695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e",
+              "before_sha256": "d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+              "dep_index": 0,
+              "file": ".github/workflows/workflow-lint.yml",
+              "manager": "regex",
+              "name": "jdx/jactionlint",
+              "new_digest": null,
+              "new_name": "jdx/arbitre",
+              "new_value": "v3.0.0",
+              "status": "changed",
+              "type": "replacement"
+            }
+          ]
+        }
+      ],
+      "project": "pi-speed-mode",
+      "scenario": "common_currents",
+      "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c"
+    },
+    {
+      "facts": [
+        {
+          "actual_registry_verified": false,
+          "artifact_complete": false,
+          "changed_files": [
+            {
+              "after_sha256": "695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e",
+              "before_sha256": "d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+              "path": ".github/workflows/workflow-lint.yml"
+            }
+          ],
+          "executable": false,
+          "lock_worker_executed": false,
+          "source_branch": "renovate/jdx-jactionlint-replacement",
+          "source_literal_sequence_complete": true,
+          "steps": [
+            {
+              "after_sha256": "695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e",
+              "before_sha256": "d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+              "dep_index": 0,
+              "file": ".github/workflows/workflow-lint.yml",
+              "manager": "regex",
+              "name": "jdx/jactionlint",
+              "new_digest": null,
+              "new_name": "jdx/arbitre",
+              "new_value": "v3.0.0",
+              "status": "changed",
+              "type": "replacement"
+            }
+          ]
+        }
+      ],
+      "project": "pi-speed-mode",
+      "scenario": "all_ready",
+      "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2"
+    },
+    {
+      "facts": [
+        {
+          "actual_registry_verified": false,
+          "artifact_complete": false,
+          "changed_files": [
+            {
+              "after_sha256": "695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e",
+              "before_sha256": "d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+              "path": ".github/workflows/workflow-lint.yml"
+            }
+          ],
+          "executable": false,
+          "lock_worker_executed": false,
+          "source_branch": "renovate/jdx-jactionlint-replacement",
+          "source_literal_sequence_complete": true,
+          "steps": [
+            {
+              "after_sha256": "695f2a789f10d3a7dc3951658c8426ba66d2a5690d28ba8a7af5b3435729035e",
+              "before_sha256": "d85ba15b483d0486bec8b91c3d21a7a272b622771cda4a0f91c148f394222ec9",
+              "dep_index": 0,
+              "file": ".github/workflows/workflow-lint.yml",
+              "manager": "regex",
+              "name": "jdx/jactionlint",
+              "new_digest": null,
+              "new_name": "jdx/arbitre",
+              "new_value": "v3.0.0",
+              "status": "changed",
+              "type": "replacement"
+            }
+          ]
+        }
+      ],
+      "project": "pi-speed-mode",
+      "scenario": "mixed_age",
+      "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f"
+    }
+  ]
+}
