@@ -1,0 +1,86 @@
+{
+  "additional_pairs": 199,
+  "base": {
+    "archive_sha256": "33aea6d4532deb6343c4cdb17dfbdb9793dc417552b334ce0e7810afaa69ea1b",
+    "binary_sha256": "60ac072f0b217babe035021d09309e2dc5411e32cb188e4798c39ed5fa80c443",
+    "commit": "6355b6e21ac991ba8ef3693634b2ee5e1601112fb944a55ede432df0aa11aa69",
+    "src": "a745e78a7a6cc27f729cc25e94ded55e4714903b5d598bf4b8c643b20f641942"
+  },
+  "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+  "comparison_end": "2027-01-02T05:01:02Z",
+  "comparison_start": "2027-01-02T05:00:52Z",
+  "compile_end": "2027-01-02T05:00:47Z",
+  "current": {
+    "archive_sha256": "8611b824dbe2fe2b26ba1034d7dd76cfbca19f62abc5be5f5326839480fd186b",
+    "binary_sha256": "2e0bcf038dc0ac78ff628487ab3427fa2391d018f75474c30749960a583d1f5c",
+    "bytes": 14904602,
+    "commit": "310698bd26c1feec0cdff6de173281913a0a6c155c727f00881bad364f2144f3",
+    "src": "c45aa39d8cbe178353427c5d897a0cfcf2a06312e64fbef85c4827567120b960",
+    "tree": "d1e41e68950495438e137dcb1b31dce73855926f664304b1451d4fa775ffb6ab"
+  },
+  "differences": [
+    {
+      "label": "before",
+      "legacy": "3.0.0",
+      "manager": "bundler",
+      "supplied": null
+    },
+    {
+      "label": "earlier",
+      "legacy": "3.0.0",
+      "manager": "bundler",
+      "supplied": "2.0.0"
+    },
+    {
+      "label": "before",
+      "legacy": "3.0.0",
+      "manager": "gemspec",
+      "supplied": null
+    },
+    {
+      "label": "earlier",
+      "legacy": "3.0.0",
+      "manager": "gemspec",
+      "supplied": "2.0.0"
+    }
+  ],
+  "finish": "2027-01-02T05:01:03Z",
+  "hashes": {
+    "actual.json": "0f0558fc9a266efeb9b50373740c59f6f4247aa40bdc7d10f2d5d3af343ff254",
+    "cargo-test": "5881030d001db067b3203c133148d9bd7589a90993ffea4f52818881cd641eb3",
+    "cli": "59e339d2aa27cd2222fead9549dbc67b0a6e0d10e368fb0ddf49b9c9ba0ac0a3",
+    "clippy": "59ef6be760966d9ad623b8805777c574dc6f268ef8ea993be68f471a7148d69a",
+    "galaxy_role-candidate.json": "8401b871009de1845b9c958f186bfe4d4e3008cd8c586b1bfa879ae19fcc36ac",
+    "galaxy_role-previous.json": "eb18b6854fad3cc379d5ddbe5e0260505aefa060ca45aa198c6cd546ecacc8cb",
+    "inputs": "823e5daa9e7693a787f2a712f509c2cf72785878642ba3edcffef84626575a45",
+    "maven_literal-candidate.json": "76cfc67bde4cb0b32306ce57af46f489abea76e4d8e9f6c2251c96cd2635d9f1",
+    "maven_literal-previous.json": "fa87e30f105689f0579dcbd75ff09f4702d832fc1a27d44091044973c484a7ec",
+    "packagist_p2-candidate.json": "1687a9e4b958580892ac46d5cd7207a1ee3f9ee53131e57f33ef997466ede7b9",
+    "packagist_p2-previous.json": "e833c28294fa28e61de216d02b3396f67bd135f84e8effe1bc81b0e8a6fe5b87",
+    "source": "734ac3ac961e99635b661684f5b50055e45086b16508de59eb7506f85ddf9abf"
+  },
+  "inventory_pairs": 2,
+  "legacy_pairs": 34,
+  "neighbors": {
+    "galaxy_role": {
+      "inventory_pairs": 8,
+      "legacy_pairs": 31,
+      "supplied_pairs": 30
+    },
+    "maven_literal": {
+      "inventory_pairs": 0,
+      "legacy_pairs": 31,
+      "supplied_pairs": 31
+    },
+    "packagist_p2": {
+      "inventory_pairs": 4,
+      "legacy_pairs": 32,
+      "supplied_pairs": 32
+    }
+  },
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "start": "2027-01-02T04:54:58Z",
+  "suites": 26,
+  "supplied_commands": 32,
+  "tests": 144
+}

@@ -18,6 +18,7 @@ mod npm_packument;
 mod packagist_p2;
 mod pypi_project;
 mod release_owners;
+mod rubygems_literal;
 #[doc(hidden)]
 pub use node_index::{ObservedNodeEdits, SuppliedNodeIndex};
 mod group;

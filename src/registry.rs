@@ -36,6 +36,8 @@ mod pypi_project;
 pub use pypi_project::PypiProject;
 pub mod pvp_review;
 mod quay_pages;
+mod rubygems_literal;
+pub use rubygems_literal::RubyGemsLiteral;
 pub mod rust_toolchain_review;
 pub mod typst_coerced_review;
 use crate::unique_json::{Unique, from_object};

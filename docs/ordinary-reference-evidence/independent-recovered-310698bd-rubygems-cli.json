@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "c4b1a4868e5e5187d4af0b8b52f27fb95e6ef3d1d216615f71fdc4513ad9ea31",
+  "upstream_spec_sha256": "e4063811396cf5cfe6d97e01913743137d18d74f8d0748fa3b8351dcffc34b07",
+  "binary_sha256": "2e0bcf038dc0ac78ff628487ab3427fa2391d018f75474c30749960a583d1f5c",
+  "legacy_binary_sha256": "60ac072f0b217babe035021d09309e2dc5411e32cb188e4798c39ed5fa80c443",
+  "full_commands": 32,
+  "legacy_commands": 68,
+  "inventory_commands": 4,
+  "paired_inventory": {
+    "releases-for": "61fb647878ac4396ec6541c0866c7852cce4e59ba5e94fdd84846691ed471905",
+    "releases-for-plan": "61fb647878ac4396ec6541c0866c7852cce4e59ba5e94fdd84846691ed471905"
+  },
+  "source_ready_update_differences": 0,
+  "rows": [
+    {
+      "manager": "bundler",
+      "label": "current",
+      "result": {
+        "selected": null,
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "bundler",
+      "label": "latest",
+      "result": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "e35c7da81033a3d3e49e7f2902d4f33388f7016a3b0167e7077e099ba00f75ca",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "e35c7da81033a3d3e49e7f2902d4f33388f7016a3b0167e7077e099ba00f75ca",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "bundler",
+      "label": "before",
+      "result": {
+        "selected": null,
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "3.0.0"
+      ],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "ab5cd8b4bbaf715c35ec0e6482cc2bb4235eee2ca36d3bb5f77205a8a7d2150b",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "bundler",
+      "label": "after",
+      "result": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "ab5cd8b4bbaf715c35ec0e6482cc2bb4235eee2ca36d3bb5f77205a8a7d2150b",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "ab5cd8b4bbaf715c35ec0e6482cc2bb4235eee2ca36d3bb5f77205a8a7d2150b",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "bundler",
+      "label": "zero",
+      "result": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "ab5cd8b4bbaf715c35ec0e6482cc2bb4235eee2ca36d3bb5f77205a8a7d2150b",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "ab5cd8b4bbaf715c35ec0e6482cc2bb4235eee2ca36d3bb5f77205a8a7d2150b",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "bundler",
+      "label": "earlier",
+      "result": {
+        "selected": "2.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '2.0.0'\n",
+        "stdout_sha256": [
+          "f02905e3e9e9dbc9d6ece4a13b45e092b6421086457b45d668cc81e1dbc371b6",
+          "8c91e4c13831b220289ca514e31aba2bdddf1c573d5b60b87b541298860fb45d",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "3.0.0"
+      ],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "source 'https://rubygems.org'\ngem 'foobar', '3.0.0'\n",
+        "stdout_sha256": [
+          "e35c7da81033a3d3e49e7f2902d4f33388f7016a3b0167e7077e099ba00f75ca",
+          "11742de387f59949434de25cfdf3767d979a730699722613281b0fad6396958b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "gemspec",
+      "label": "current",
+      "result": {
+        "selected": null,
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": null,
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "gemspec",
+      "label": "latest",
+      "result": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "fe7186111c5453774bd79c021eead3ad8fdc34264982e4d57924412581ee8304",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "fe7186111c5453774bd79c021eead3ad8fdc34264982e4d57924412581ee8304",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "gemspec",
+      "label": "before",
+      "result": {
+        "selected": null,
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "3.0.0"
+      ],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "f850a172cabc1fc7a0291dc703c1fbaa5ed9395171c3186b3bd308dbf15b1517",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "gemspec",
+      "label": "after",
+      "result": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "f850a172cabc1fc7a0291dc703c1fbaa5ed9395171c3186b3bd308dbf15b1517",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "f850a172cabc1fc7a0291dc703c1fbaa5ed9395171c3186b3bd308dbf15b1517",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "gemspec",
+      "label": "zero",
+      "result": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "f850a172cabc1fc7a0291dc703c1fbaa5ed9395171c3186b3bd308dbf15b1517",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "f850a172cabc1fc7a0291dc703c1fbaa5ed9395171c3186b3bd308dbf15b1517",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    },
+    {
+      "manager": "gemspec",
+      "label": "earlier",
+      "result": {
+        "selected": "2.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '2.0.0'\nend\n",
+        "stdout_sha256": [
+          "0cbb59325a4c1cf49e00a2649638b99a1a1716d8cc365bdfaa1c9dc40e970ad6",
+          "3f6cb65d0ceb07f3e2cfa4976193e84cdda1ed2ae545b21889c792fd90e6e2e0",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending_source_versions": [
+        "3.0.0"
+      ],
+      "legacy": {
+        "selected": "3.0.0",
+        "after": "Gem::Specification.new do |spec|\n  spec.add_dependency 'foobar', '3.0.0'\nend\n",
+        "stdout_sha256": [
+          "fe7186111c5453774bd79c021eead3ad8fdc34264982e4d57924412581ee8304",
+          "b42bfd99705b5b8325225c940facd554e5a0bae103f24a1872e0df579a5d9e3a",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "legacy_unchanged": true
+    }
+  ],
+  "pending_reporting_checked": false,
+  "synthetic_upstream_example": true,
+  "synthetic_manifests": true,
+  "live_registry": false,
+  "tool_execution": false,
+  "project_code": false,
+  "artifact_download": false,
+  "lock_worker": false,
+  "stage": false
+}

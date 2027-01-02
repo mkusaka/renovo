@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.rubygems_literal.take() {
+            self.bind_rubygems_literal(page, input, deps)?;
+        }
         if let Some(page) = input.packagist_p2.take() {
             self.bind_packagist_p2(page, input, deps)?;
         }

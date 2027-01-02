@@ -103,6 +103,8 @@ run maven-literal scripts/maven_literal_native.py --reference-root "$reference" 
 run galaxy-collection-page-source scripts/galaxy_collection_page_source.py --reference-root "$reference" --node "$node" --verify fixtures/galaxy-collection-page.reference.json
 run packagist-p2-source scripts/packagist_p2_source.py --reference-root "$reference" --node "$node" --verify fixtures/packagist-p2.reference.json
 run packagist-p2 scripts/packagist_p2_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run rubygems-literal-source scripts/rubygems_literal_source.py --reference-root "$reference" --node "$node" --verify fixtures/rubygems-literal.reference.json
+run rubygems-literal scripts/rubygems_literal_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 for format in sha1 sha256; do
  run "cpm-$format" scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format "$format"
  for scope in shared roster project_graph project_chain project_fanout repository; do

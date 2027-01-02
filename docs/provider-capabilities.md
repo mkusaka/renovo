@@ -34,7 +34,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | buildpacks | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | buildpacks-registry, docker | None recorded | Unclassified |
 | bun | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | npm | [prior graph/leaf profiles and actual fixed private-mirror paired/maintenance typed local lifecycle; general registry/remote held](bun-private-typed-verified.md) |
 | bun-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
-| bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | rubygems | [offline Bundler worker and selected leaf checks](lockfile.md) |
+| bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed RubyGems public metadata and ordinary exact Gemfile/gemspec literal edits](rubygems-literal.md); runtime and lock held | rubygems | rubygems | [offline Bundler worker and selected leaf checks](lockfile.md) |
 | cake | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | nuget | None recorded | Unclassified |
 | cargo | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied finite sparse index yanked/date and ordinary exact/bare pin selection](crate-sparse.md); resolver/lock not inferred | crate | crate | [offline Cargo worker, selected graph checks, reviewed default-caret lock-only and finite exact direct/transitive graph-preserving and topology-changing paired local lifecycle](cargo-topology-candidate.md); [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md); [ordinary two-parent shared-child caret overlap](cargo-overlap-candidate.md); [ordinary incompatible major child split with qualified edges](cargo-split-candidate.md) |
 | cdnurl | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
@@ -219,7 +219,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | repology | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | rpm | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | ruby-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, ruby-version | None recorded |
-| rubygems | [single-page fixture](../tests/registry_matrix.rs) | bundler, gemspec | bundler |
+| rubygems | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed day-only V1 versions and compact single gem metadata](rubygems-literal.md); runtime and lock held | bundler, gemspec | bundler |
 | rust-version | [reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held | None recorded | None recorded |
 | sbt-package | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | sbt-plugin | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |

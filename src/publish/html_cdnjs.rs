@@ -114,6 +114,7 @@ impl ObservedHtml {
             || input.maven_literal.is_some()
             || input.galaxy_role.is_some()
             || input.packagist_p2.is_some()
+            || input.rubygems_literal.is_some()
         {
             return None;
         }
