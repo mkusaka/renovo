@@ -82,6 +82,18 @@ fn plain_owner(files: &BTreeMap<String, String>, deps: &[&Dependency]) -> Option
             .all(|line| take_requirement(&mut pins, line));
         return (plain && pins.is_empty()).then_some("pip_requirements");
     }
+    if first.manager == "setup-cfg" && first.file == "setup.cfg" {
+        let mut lines = text.lines();
+        if lines.next()? != "[options]" || lines.next()? != "install_requires =" {
+            return None;
+        }
+        for line in lines {
+            if !take_requirement(&mut pins, line.strip_prefix("    ")?) {
+                return None;
+            }
+        }
+        return pins.is_empty().then_some("setup-cfg");
+    }
     if first.manager == "pep723" && file.ends_with(".py") && first.file == file {
         if files.contains_key(&format!("{file}.lock")) {
             return None;

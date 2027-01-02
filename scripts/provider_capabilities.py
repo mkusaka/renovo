@@ -226,6 +226,8 @@ def render(root=ROOT):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
         if manager == "dotnet-sdk":
             manifest += "; [supplied global.json exact SDK stable index and channel observations](dotnet-sdk-index.md); SDK runtime/preview/transport held"
+        if manager == "setup-cfg":
+            manifest += "; [supplied exact root install_requires single/pair](pypi-setup-cfg.md); runtime/lock held"
         if manager == "pep723":
             manifest += "; [supplied exact opt-in inert inline metadata single/pair and intermediate edit](pypi-pep723.md); Python code/runtime/lock held"
         if manager == "poetry":
@@ -301,7 +303,7 @@ def render(root=ROOT):
         if source == "npm":
             page += "; [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held"
         if source == "pypi":
-            page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); [exact root Poetry single/pair](pypi-poetry.md); [explicit opt-in inert inline metadata](pypi-pep723.md); transport and general versions held"
+            page += "; [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); [exact root Poetry single/pair](pypi-poetry.md); [explicit opt-in inert inline metadata](pypi-pep723.md); [root setup.cfg install_requires](pypi-setup-cfg.md); transport and general versions held"
         if source == "hex":
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":

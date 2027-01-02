@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "source_sha256": "0880fe1b4fa4488718a08d0334b705be5c236d8026669c07c6824ed7183fe7e4",
+  "binary_sha256": "c0b98e8bc86c74f138bf9c35877060f65e7c4fea65b693efe75ee6df217a6aa9",
+  "legacy_binary_sha256": "6ede7ec850ace48e4fac1cd25b7b1e388bc1db0aa608b9f93d2c76e37d2c39bb",
+  "compact_commands": 34,
+  "full_commands": 34,
+  "legacy_commands": 60,
+  "inventory_commands": 6,
+  "rows": [
+    {
+      "label": "single:earliest:setup-cfg",
+      "result": {
+        "selected": "1.5.1",
+        "after": "[options]\ninstall_requires =\n    numpy==1.5.1\n",
+        "stdout_sha256": [
+          "667b7059825209b07e6ea03dec39f8767e39eb38b9fcb5b8a0fad8fd37730fab",
+          "4c39080411c63af520514dec8d422d99bfbddbacbc22bc0ef491cfdfef219993",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "single:ordinary:setup-cfg",
+      "result": {
+        "selected": "0.1.7",
+        "after": "[options]\ninstall_requires =\n    azure-cli-monitor==0.1.7\n",
+        "stdout_sha256": [
+          "1ef99a0c0c69e968764e89786c13dfac8b3a1ced35c4c7c9e2e2b176d598ee22",
+          "3666d70f1667d70e4a26fcaf5fcfd781bb18c74da0369d2c0268c927f06d3896",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "single:age:setup-cfg",
+      "result": {
+        "selected": "0.1.5",
+        "after": "[options]\ninstall_requires =\n    azure-cli-monitor==0.1.5\n",
+        "stdout_sha256": [
+          "1481438d361c249ce1cd840c9ebeccb66a0b8ddf578109de6a9cc9f2dd45dd87",
+          "33a7db7d6c1af87ef4b36e6bfddba9caf97d2da286030b1b6b0eea4bb22276ef",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 1
+    },
+    {
+      "label": "single:latest-mixed:setup-cfg",
+      "result": {
+        "selected": null,
+        "after": "[options]\ninstall_requires =\n    azure-cli-monitor==0.1.5\n",
+        "stdout_sha256": [
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "single:current-mixed:setup-cfg",
+      "result": {
+        "selected": "0.1.7",
+        "after": "[options]\ninstall_requires =\n    azure-cli-monitor==0.1.7\n",
+        "stdout_sha256": [
+          "4baeb4092e0c91c37f46571cbcc6093e7dcb69f163ac697e378d192467a03f4b",
+          "3666d70f1667d70e4a26fcaf5fcfd781bb18c74da0369d2c0268c927f06d3896",
+          "4d46c7e26a156fb6601a6600dcd9f6d0643abf4b33066163063f7e2f80a0ce6b"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "paired:age:setup-cfg",
+      "result": {
+        "selected": {
+          "azure-cli-monitor": "0.1.5",
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": {
+          "azure-cli-monitor": "0.1.5"
+        },
+        "after_sha256": "36e9f01c8f3e19fed057950678bbe4a784ae470914a1017bb19f73fb375d59ed",
+        "stdout_sha256": [
+          "402ed8b7992182905c4c93c6983e0c98c25baf85bfc7ea8536c7cfdd0440902d",
+          "54b89a5bd7fd7a5fb16c91093b883f07677715d4e485ffc9eb1c70962864abde",
+          "4dae98f04e0216a9004c1227ed980c81e09fe86b54a6abfa82737affabb95f30",
+          "54b89a5bd7fd7a5fb16c91093b883f07677715d4e485ffc9eb1c70962864abde",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 1
+    },
+    {
+      "label": "paired:reverse:setup-cfg",
+      "result": {
+        "selected": {
+          "azure-cli-monitor": "0.1.5",
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": {
+          "numpy": "1.5.1"
+        },
+        "after_sha256": "be66bf48bbcd1b39f7750ab6ebe1a383c11d9aaec3ccb5a9cde6f74d35dc9042",
+        "stdout_sha256": [
+          "402ed8b7992182905c4c93c6983e0c98c25baf85bfc7ea8536c7cfdd0440902d",
+          "143ef2378529f2603b4e01e6a794ec675d1749b4fde827d36315d50c7fab4805",
+          "753aaea16d528451b8af627f8f7222ba148555eec432f272be20d5f6052e6ab6",
+          "143ef2378529f2603b4e01e6a794ec675d1749b4fde827d36315d50c7fab4805",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 1
+    },
+    {
+      "label": "paired:latest-mixed:setup-cfg",
+      "result": {
+        "selected": {
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": null,
+        "after_sha256": "e166ca02402e231167bfc1d881236d81fe34a17d929e2ca3ede1545a2081cd93",
+        "stdout_sha256": [
+          "753aaea16d528451b8af627f8f7222ba148555eec432f272be20d5f6052e6ab6",
+          "62e7b771572e48aafa3737a3bf0191e1721b3bcc12254fcb4d972dfb1fab40f5",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "paired:current-mixed:setup-cfg",
+      "result": {
+        "selected": {
+          "azure-cli-monitor": "0.1.7",
+          "numpy": "1.5.1"
+        },
+        "remaining_after_first": {
+          "azure-cli-monitor": "0.1.7"
+        },
+        "after_sha256": "083ea273679a519b9a55f411916fccfef62bb1a573944aaa5f066665468ea506",
+        "stdout_sha256": [
+          "821a62181d2919fa66e2f63eb5f3851f75ee85bbc74311868f22d5188f7665d7",
+          "bb3c3e595deb64524a561bd087f7416dded8c6d65b7aeffe491c729246a66e49",
+          "c0be694c46ab84d5433d8bb17bbce5e2209176ecdff0fd60e89331636f96be27",
+          "bb3c3e595deb64524a561bd087f7416dded8c6d65b7aeffe491c729246a66e49",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "label": "paired:no-ready:setup-cfg",
+      "result": {
+        "selected": {},
+        "remaining_after_first": null,
+        "after_sha256": "36e9f01c8f3e19fed057950678bbe4a784ae470914a1017bb19f73fb375d59ed",
+        "stdout_sha256": [
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466",
+          "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+        ]
+      },
+      "pending": 1
+    }
+  ],
+  "live_registry": false,
+  "tool_execution": false,
+  "stage": false
+}
