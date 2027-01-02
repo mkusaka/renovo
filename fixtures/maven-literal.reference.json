@@ -1,0 +1,1960 @@
+{
+  "cases": [
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600
+      ],
+      "label": "existing",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "015945d607e8dcc0be372d98685e3ce79aa6d8f992f5ffff812a05a8a6cf081f",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "015945d607e8dcc0be372d98685e3ce79aa6d8f992f5ffff812a05a8a6cf081f",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "df3b9d33d2a4fba7a60daa3118621045074a62711fddafbdf5e9f50c4a0549ec",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761501
+      ],
+      "label": "before",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:21 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "468050aaed458058e922f7d6a5fb1d0a166a5d74dba52c76c4a25d6ef925a992",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761501,
+          true,
+          true
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "release_too_young"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761500
+      ],
+      "label": "boundary",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "ae21b64d6725816b30a76900648330dcabf19678de5909f03890fa87418be182",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761500,
+          true,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761499
+      ],
+      "label": "after",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:19 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "aa99207231df06f4b1d3618c86066e05cc4b0661b6306b80098d3202a1cb6ae8",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761499,
+          true,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761500,
+        1798761501
+      ],
+      "label": "pending-higher",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version><version>1.0.2</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "eba90a5719b64c501105adb64fbc1070e4b6a19190fb7b5e97780d8670b13b54",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.2</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:21 GMT",
+            "observed_at": 1798761600,
+            "sha256": "a2e9d9dcad432bc1fbfea64cc1ac2e435777539c142a8e92beab641df1abff03",
+            "status": 200,
+            "version": "1.0.2"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "eba90a5719b64c501105adb64fbc1070e4b6a19190fb7b5e97780d8670b13b54",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "8053316959a34c905060e839a846895b3b03d4312fe2e8b87cda632582f1afdf",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761500,
+          true,
+          false
+        ],
+        [
+          "1.0.2",
+          false,
+          1798761501,
+          true,
+          true
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible",
+        "release_too_young"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761499,
+        1798761500
+      ],
+      "label": "same-line",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version><version>1.1.0</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "e070f5283d58bdb9bf8b73c61a2a2719f776ea32e256720dea6345a2395be4d6",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:19 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.1.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.1.0/fixture-1.1.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "3319e62dcf2da5c682458e94a01f717eb8d926e699a711f35731ecab457d05de",
+            "status": 200,
+            "version": "1.1.0"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "e070f5283d58bdb9bf8b73c61a2a2719f776ea32e256720dea6345a2395be4d6",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "eb84199438cb8eaa3efaa99dd5f92c6e5945a99816ac4a0139b0e7bca2638293",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761499,
+          true,
+          false
+        ],
+        [
+          "1.1.0",
+          false,
+          1798761500,
+          true,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible",
+        "eligible"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761500
+      ],
+      "label": "major",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>2.0.0</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "abde26cc94b89f14d00c4bec74f1565096a6b057f6e350d379664e2da15e9f63",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>2.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/2.0.0/fixture-2.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "502e64a1cabde0d84bf0f1b13d00fbc034bcca7a36dfb1f195a623a6402306ec",
+            "status": 200,
+            "version": "2.0.0"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "abde26cc94b89f14d00c4bec74f1565096a6b057f6e350d379664e2da15e9f63",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "1e0ed55a3b088ae603b0a1b2281e953edcb45c52bf70568dc887b8b283ab109a",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "2.0.0",
+          false,
+          1798761500,
+          true,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761500,
+        null
+      ],
+      "label": "missing-higher",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version><version>1.0.2</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "eba90a5719b64c501105adb64fbc1070e4b6a19190fb7b5e97780d8670b13b54",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          },
+          {
+            "body": "",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+            "last_modified": null,
+            "observed_at": 1798761600,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "status": 404,
+            "version": "1.0.2"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "eba90a5719b64c501105adb64fbc1070e4b6a19190fb7b5e97780d8670b13b54",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "ff4b74b2d697219b9a20f621e3d20e37509e4a9b5e6b3557cce9f73cca489be0",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761500,
+          true,
+          false
+        ],
+        [
+          "1.0.2",
+          true,
+          null,
+          true,
+          null
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible",
+        "not_found"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        null
+      ],
+      "label": "missing-only",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": null,
+            "observed_at": 1798761600,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "status": 404,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "f2f0fafcf5d5d6958c4c0bcb3d8bc0f7f64c0e7c0bdb58d4a0c6d6632224b31e",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          true,
+          null,
+          true,
+          null
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "not_found"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        1798761599
+      ],
+      "label": "age-disabled",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:59:59 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 0,
+          "now": 1798761600,
+          "pom_observations_sha256": "0d8ecb4d08e6b28f45593757e9a7eb1cd5b52dacf6725e701844b3460d915f25",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761599,
+          true,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "eligible"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.1",
+      "epochs": [
+        1798760600,
+        1798761500
+      ],
+      "label": "current-latest",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "9e2d1bdb5e41d9464ddd29ca4625315d83bcb423354d0b13ea9a007cd6eff5b5"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:58:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "9e2d1bdb5e41d9464ddd29ca4625315d83bcb423354d0b13ea9a007cd6eff5b5",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "ae21b64d6725816b30a76900648330dcabf19678de5909f03890fa87418be182",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          1798761500,
+          false,
+          false
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "not_upgrade"
+      ]
+    },
+    {
+      "complete": true,
+      "current": "1.0.0",
+      "epochs": [
+        1798760600,
+        null
+      ],
+      "label": "missing-required",
+      "request": {
+        "base": "1111111111111111111111111111111111111111",
+        "manifest": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+          "file": "pom.xml",
+          "sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65"
+        },
+        "metadata": {
+          "base": "1111111111111111111111111111111111111111",
+          "body": "<metadata><groupId>org.example</groupId><artifactId>fixture</artifactId><versioning><versions><version>1.0.0</version><version>1.0.1</version></versions><lastUpdated>20010101000000</lastUpdated></versioning></metadata>",
+          "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "package": "org.example:fixture",
+          "sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "status": 200
+        },
+        "poms": [
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+            "last_modified": "Thu, 31 Dec 2026 23:43:20 GMT",
+            "observed_at": 1798761600,
+            "sha256": "46dd134ea4a82c8cc1115b8a1ed5d5cc7d876a3969061ccad240a5328b41534f",
+            "status": 200,
+            "version": "1.0.0"
+          },
+          {
+            "body": "<project><modelVersion>4.0.0</modelVersion><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></project>",
+            "endpoint": "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+            "last_modified": null,
+            "observed_at": 1798761600,
+            "sha256": "98b2bc16725d35c78d8e97b4701489140565819a0bcced8ebe97c05f3bc158d8",
+            "status": 200,
+            "version": "1.0.1"
+          }
+        ],
+        "schema": 1,
+        "trusted": {
+          "base": "1111111111111111111111111111111111111111",
+          "manifest_sha256": "a4e4eb0f8a867fe0efb5082559cd3eed1c297a88c82b3095edcab4965086ea65",
+          "max_response_age_seconds": 60,
+          "metadata_observed_at": 1798761600,
+          "metadata_sha256": "04aba77b585d378d642a419d106a68161280c16b33a7e17a250b5a0abe6ddf14",
+          "minimum_release_age_buffer_seconds": 10,
+          "minimum_release_age_seconds": 90,
+          "now": 1798761600,
+          "pom_observations_sha256": "a77aa5118f53255c5923d98833d4f705ed9f8da09dc40de902ee461b8129ca44",
+          "timestamp_required": true
+        }
+      },
+      "source": [
+        [
+          "1.0.0",
+          false,
+          1798760600,
+          false,
+          false
+        ],
+        [
+          "1.0.1",
+          false,
+          null,
+          true,
+          true
+        ]
+      ],
+      "statuses": [
+        "not_upgrade",
+        "missing_timestamp"
+      ]
+    }
+  ],
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "project_code": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "rows": [
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "existing"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": true,
+            "timestamp": "2026-12-31T23:58:21.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": true,
+            "timestamp": "2026-12-31T23:58:21.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "before"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:58:20.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "boundary"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:58:19.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "after"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            },
+            {
+              "version": "1.0.2"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:58:20.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": [
+              "1.0.2"
+            ]
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            },
+            {
+              "version": "1.0.2"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": true,
+            "timestamp": "2026-12-31T23:58:21.000Z",
+            "value": "1.0.2",
+            "version": "1.0.2",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "pending-higher"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.1.0</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            },
+            {
+              "version": "1.1.0"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.1.0/fixture-1.1.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.1.0/fixture-1.1.0.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "minor",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:58:20.000Z",
+            "value": "1.1.0",
+            "version": "1.1.0",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            },
+            {
+              "version": "1.1.0"
+            }
+          ]
+        },
+        "current": "1.1.0",
+        "currentValue": "1.1.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.1.0/fixture-1.1.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.1.0/fixture-1.1.0.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "same-line"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>2.0.0</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "2.0.0"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/2.0.0/fixture-2.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/2.0.0/fixture-2.0.0.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "major",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:58:20.000Z",
+            "value": "2.0.0",
+            "version": "2.0.0",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "2.0.0"
+            }
+          ]
+        },
+        "current": "2.0.0",
+        "currentValue": "2.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/2.0.0/fixture-2.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/2.0.0/fixture-2.0.0.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "major"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            },
+            {
+              "version": "1.0.2"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:58:20.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            },
+            {
+              "version": "1.0.2"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.2/fixture-1.0.2.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "missing-higher"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "missing-only"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": false,
+            "timestamp": "2026-12-31T23:59:59.000Z",
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "age-disabled"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.1</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.1",
+        "currentValue": "1.0.1",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "current-latest"
+    },
+    {
+      "after": "<project><modelVersion>4.0.0</modelVersion>\n<groupId>org.example</groupId><artifactId>app</artifactId><version>0.1.0</version>\n<dependencies><dependency><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></dependency></dependencies></project>\n",
+      "first": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": true,
+            "timestamp": null,
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "fresh": {
+        "catalog": {
+          "dependencyUrl": "org/example/fixture",
+          "display": "org.example:fixture",
+          "group": "org.example",
+          "name": "fixture",
+          "packageScope": "org.example",
+          "releases": [
+            {
+              "version": "1.0.0"
+            },
+            {
+              "version": "1.0.1"
+            }
+          ]
+        },
+        "current": "1.0.0",
+        "currentValue": "1.0.0",
+        "datasource": "maven",
+        "depName": "org.example:fixture",
+        "manager": "maven",
+        "packageName": "org.example:fixture",
+        "seen": [
+          "https://repo.maven.apache.org/maven2/org/example/fixture/maven-metadata.xml",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.0/fixture-1.0.0.pom",
+          "https://repo.maven.apache.org/maven2/org/example/fixture/1.0.1/fixture-1.0.1.pom"
+        ],
+        "strategy": "replace",
+        "updates": [
+          {
+            "kind": "patch",
+            "lockOnly": false,
+            "pending": true,
+            "timestamp": null,
+            "value": "1.0.1",
+            "version": "1.0.1",
+            "waiting": []
+          }
+        ],
+        "versioning": "maven",
+        "warnings": []
+      },
+      "label": "missing-required"
+    }
+  ],
+  "schema": 1,
+  "tool_execution": false
+}
