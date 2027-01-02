@@ -43,5 +43,21 @@ buffer and disabled age each select2.5.4. Source exact fixture SHA
 python3 -B scripts/packagist_p2_source.py --reference-root "$REFERENCE" --node "$NODE" --verify fixtures/packagist-p2.reference.json
 ```
 
-Native supplied ordinary route is not yet verified. No runtime or lock
-verification is inferred from this source observation.
+Native supplied `packagist_p2` ordinary offline plan/patch/replan is
+verified at integrated source tree
+`a745e78a7a6cc27f729cc25e94ded55e4714903b5d598bf4b8c643b20f641942`.
+The field binds the exact default registry index URL, stable and dev
+page URLs, the supplied explicit-version/time minified record shape and
+current single manifest owner, with an exact observed clock. Existing
+label/inventory readers are unchanged. Only canonical full stable
+triplets can be selected; short historical labels are compared and
+must be strictly below the current, and dev rows are observed but not
+eligible. No general minification, alternate repository, platform,
+metadata cache/feed freshness, lock or runtime is inferred. Actual
+one Rust test covering all12 passed; independent release comparison
+matched all 8 exact edits and 12 fresh plans (32 CLI total), prior
+label-route 32 stdout pairs and four prior inventory command pairs
+identical, including the unchanged dev inventory. Source pending4
+remains separately recorded, not claimed as CLI pending representation.
+The complete fixed source observation and native comparison also passed
+again in the integrated 133-stage ordinary replay.
