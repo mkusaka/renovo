@@ -25,7 +25,28 @@ aggregate metadata `lastUpdated`, supplies age. Raw actual SHA256
 python3 -B scripts/maven_literal_source.py --reference-root "$REFERENCE" --node "$NODE" --verify fixtures/maven-literal.reference.json
 ```
 
-Native ordinary plan/patch/replan is not yet verified. General Maven
+Native ordinary plan/patch/replan is verified in the combined exact source
+`25515d375d59ba60b0365e5c78082e2848981ec69aac7fb5d2294f4e17f94dfb`.
+The `maven_literal` snapshot field carries the same complete coordinate/POM
+observation shape as the read-only review. The exact current manifest and
+its separately recorded digest, observation age, explicit Maven versioning,
+required timestamp policy and matching configured minimum age/buffer are
+checked. This finite adapter projects only stable triplet versions and
+individual POM dates to the existing literal planner. A 404 is excluded,
+missing candidate date remains held with the existing ordinary warning;
+403, incomplete/stale or noncanonical reviewed observations are not
+interpreted. It is a single root literal dependency, no additional
+manifest or preset/manager/rule age override. A new report after a patch
+contains the same observed page mapped to the exact new manifest bytes.
+
+Official stable 1.101.0 local direct regression matched all 12 fixed
+source profiles and 7 exact edits, zero ready on fresh. The independent
+release CLI compared 31 ordinary plan/patch/fresh operations, 31 prior
+label-route stdout pairs unchanged, and the source fixture reproduced
+byte-for-byte. Source reports three pending versions; ordinary CLI does
+not expose all raw pending metadata, so pending reporting is not claimed.
+The 89 source HTTP-shaped in-memory reads and real literal helper remain
+separate from any actual external registry. General Maven
 ranges/inherited properties/settings/profiles, incomplete or ambiguous
 metadata, alternative registries, runtime/solver and lock/artifact authority
 remain out of scope. The existing reviewed metadata command is unchanged.
