@@ -1,0 +1,2122 @@
+{
+  "archive_sha256": "d82c292633324ad9f0c793a8569368991c9ff31dc77caeb8d9c32e025a86f3ec",
+  "artifact_download": false,
+  "dep_name": "ruby",
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "project_code": false,
+  "records": {
+    ".prototools": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "2.6.0",
+          "label": "current",
+          "manifest": "ruby = \"2.6.0\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "latest",
+          "manifest": "ruby = \"1.8.7\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "before",
+          "manifest": "ruby = \"2.5.3\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "zero",
+          "manifest": "ruby = \"2.5.3\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "earlier",
+          "manifest": "ruby = \"1.8.7\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "after",
+          "manifest": "ruby = \"2.5.3\"\n",
+          "now": 1548289800
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "homepage": "https://www.ruby-lang.org",
+          "releases": [
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/25/ruby-2-6-0-released/",
+              "releaseTimestamp": "2018-12-25T00:00:00.000Z",
+              "version": "2.6.0"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/15/ruby-2-6-0-rc2-released/",
+              "releaseTimestamp": "2018-12-15T00:00:00.000Z",
+              "version": "2.6.0-rc2"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/11/06/ruby-2-6-0-preview3-released/",
+              "releaseTimestamp": "2018-11-06T00:00:00.000Z",
+              "version": "2.6.0-preview3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/10/18/ruby-2-5-3-released/",
+              "releaseTimestamp": "2018-10-18T00:00:00.000Z",
+              "version": "2.5.3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2015/12/16/ruby-2-0-0-p648-released/",
+              "releaseTimestamp": "2015-12-16T00:00:00.000Z",
+              "version": "2.0.0-p648"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2014/11/13/ruby-1-9-3-p551-is-released/",
+              "releaseTimestamp": "2014-11-13T00:00:00.000Z",
+              "version": "1.9.3-p551"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2008/05/31/ruby-1-8-7-has-been-released/",
+              "releaseTimestamp": "2008-05-31T00:00:00.000Z",
+              "version": "1.8.7"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2002/03/01/167-is-released/",
+              "releaseTimestamp": "2002-03-01T00:00:00.000Z",
+              "version": "1.6.7"
+            }
+          ],
+          "sourceUrl": "https://github.com/ruby/ruby"
+        },
+        "lookups": 12,
+        "requests": [
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/"
+        ],
+        "rows": [
+          {
+            "after": "ruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby = \"2.5.3\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby = \"2.5.3\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-10-18T00:00:00.000Z",
+                  "value": "2.5.3",
+                  "version": "2.5.3",
+                  "waiting": [
+                    "2.6.0"
+                  ]
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "proto",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".prototools",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          }
+        ],
+        "stable": [
+          "2.6.0",
+          "2.5.3",
+          "1.8.7",
+          "1.6.7"
+        ]
+      }
+    },
+    ".ruby-version": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "2.6.0",
+          "label": "current",
+          "manifest": "2.6.0\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "latest",
+          "manifest": "1.8.7\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "before",
+          "manifest": "2.5.3\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "zero",
+          "manifest": "2.5.3\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "earlier",
+          "manifest": "1.8.7\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "after",
+          "manifest": "2.5.3\n",
+          "now": 1548289800
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "homepage": "https://www.ruby-lang.org",
+          "releases": [
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/25/ruby-2-6-0-released/",
+              "releaseTimestamp": "2018-12-25T00:00:00.000Z",
+              "version": "2.6.0"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/15/ruby-2-6-0-rc2-released/",
+              "releaseTimestamp": "2018-12-15T00:00:00.000Z",
+              "version": "2.6.0-rc2"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/11/06/ruby-2-6-0-preview3-released/",
+              "releaseTimestamp": "2018-11-06T00:00:00.000Z",
+              "version": "2.6.0-preview3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/10/18/ruby-2-5-3-released/",
+              "releaseTimestamp": "2018-10-18T00:00:00.000Z",
+              "version": "2.5.3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2015/12/16/ruby-2-0-0-p648-released/",
+              "releaseTimestamp": "2015-12-16T00:00:00.000Z",
+              "version": "2.0.0-p648"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2014/11/13/ruby-1-9-3-p551-is-released/",
+              "releaseTimestamp": "2014-11-13T00:00:00.000Z",
+              "version": "1.9.3-p551"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2008/05/31/ruby-1-8-7-has-been-released/",
+              "releaseTimestamp": "2008-05-31T00:00:00.000Z",
+              "version": "1.8.7"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2002/03/01/167-is-released/",
+              "releaseTimestamp": "2002-03-01T00:00:00.000Z",
+              "version": "1.6.7"
+            }
+          ],
+          "sourceUrl": "https://github.com/ruby/ruby"
+        },
+        "lookups": 12,
+        "requests": [
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/"
+        ],
+        "rows": [
+          {
+            "after": "2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "ruby"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "2.5.3\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "2.5.3\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-10-18T00:00:00.000Z",
+                  "value": "2.5.3",
+                  "version": "2.5.3",
+                  "waiting": [
+                    "2.6.0"
+                  ]
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            }
+          },
+          {
+            "after": "2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "ruby"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "ruby-version",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".ruby-version",
+              "packageName": "ruby",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "ruby"
+            }
+          }
+        ],
+        "stable": [
+          "2.6.0",
+          "2.5.3",
+          "1.8.7",
+          "1.6.7"
+        ]
+      }
+    },
+    ".tool-versions": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "2.6.0",
+          "label": "current",
+          "manifest": "ruby 2.6.0\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "latest",
+          "manifest": "ruby 1.8.7\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "before",
+          "manifest": "ruby 2.5.3\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "zero",
+          "manifest": "ruby 2.5.3\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "earlier",
+          "manifest": "ruby 1.8.7\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "after",
+          "manifest": "ruby 2.5.3\n",
+          "now": 1548289800
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "homepage": "https://www.ruby-lang.org",
+          "releases": [
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/25/ruby-2-6-0-released/",
+              "releaseTimestamp": "2018-12-25T00:00:00.000Z",
+              "version": "2.6.0"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/15/ruby-2-6-0-rc2-released/",
+              "releaseTimestamp": "2018-12-15T00:00:00.000Z",
+              "version": "2.6.0-rc2"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/11/06/ruby-2-6-0-preview3-released/",
+              "releaseTimestamp": "2018-11-06T00:00:00.000Z",
+              "version": "2.6.0-preview3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/10/18/ruby-2-5-3-released/",
+              "releaseTimestamp": "2018-10-18T00:00:00.000Z",
+              "version": "2.5.3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2015/12/16/ruby-2-0-0-p648-released/",
+              "releaseTimestamp": "2015-12-16T00:00:00.000Z",
+              "version": "2.0.0-p648"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2014/11/13/ruby-1-9-3-p551-is-released/",
+              "releaseTimestamp": "2014-11-13T00:00:00.000Z",
+              "version": "1.9.3-p551"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2008/05/31/ruby-1-8-7-has-been-released/",
+              "releaseTimestamp": "2008-05-31T00:00:00.000Z",
+              "version": "1.8.7"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2002/03/01/167-is-released/",
+              "releaseTimestamp": "2002-03-01T00:00:00.000Z",
+              "version": "1.6.7"
+            }
+          ],
+          "sourceUrl": "https://github.com/ruby/ruby"
+        },
+        "lookups": 12,
+        "requests": [
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/"
+        ],
+        "rows": [
+          {
+            "after": "ruby 2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby 2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby 2.5.3\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby 2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby 2.5.3\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-10-18T00:00:00.000Z",
+                  "value": "2.5.3",
+                  "version": "2.5.3",
+                  "waiting": [
+                    "2.6.0"
+                  ]
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "ruby 2.6.0\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": null,
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "replace",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "asdf",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": ".tool-versions",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          }
+        ],
+        "stable": [
+          "2.6.0",
+          "2.5.3",
+          "1.8.7",
+          "1.6.7"
+        ]
+      }
+    },
+    "mise.toml": {
+      "cases": [
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "2.6.0",
+          "label": "current",
+          "manifest": "[tools]\nruby = \"2.6.0\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "latest",
+          "manifest": "[tools]\nruby = \"1.8.7\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "before",
+          "manifest": "[tools]\nruby = \"2.5.3\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "minimumReleaseAgeBuffer": "0 seconds",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "zero",
+          "manifest": "[tools]\nruby = \"2.5.3\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "1.8.7",
+          "label": "earlier",
+          "manifest": "[tools]\nruby = \"1.8.7\"\n",
+          "now": 1548289799
+        },
+        {
+          "config": {
+            "minimumReleaseAge": "30 days",
+            "separateMajorMinor": false
+          },
+          "current": "2.5.3",
+          "label": "after",
+          "manifest": "[tools]\nruby = \"2.5.3\"\n",
+          "now": 1548289800
+        }
+      ],
+      "observed": {
+        "catalog": {
+          "homepage": "https://www.ruby-lang.org",
+          "releases": [
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/25/ruby-2-6-0-released/",
+              "releaseTimestamp": "2018-12-25T00:00:00.000Z",
+              "version": "2.6.0"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/12/15/ruby-2-6-0-rc2-released/",
+              "releaseTimestamp": "2018-12-15T00:00:00.000Z",
+              "version": "2.6.0-rc2"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/11/06/ruby-2-6-0-preview3-released/",
+              "releaseTimestamp": "2018-11-06T00:00:00.000Z",
+              "version": "2.6.0-preview3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2018/10/18/ruby-2-5-3-released/",
+              "releaseTimestamp": "2018-10-18T00:00:00.000Z",
+              "version": "2.5.3"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2015/12/16/ruby-2-0-0-p648-released/",
+              "releaseTimestamp": "2015-12-16T00:00:00.000Z",
+              "version": "2.0.0-p648"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2014/11/13/ruby-1-9-3-p551-is-released/",
+              "releaseTimestamp": "2014-11-13T00:00:00.000Z",
+              "version": "1.9.3-p551"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2008/05/31/ruby-1-8-7-has-been-released/",
+              "releaseTimestamp": "2008-05-31T00:00:00.000Z",
+              "version": "1.8.7"
+            },
+            {
+              "changelogUrl": "https://www.ruby-lang.org/en/news/2002/03/01/167-is-released/",
+              "releaseTimestamp": "2002-03-01T00:00:00.000Z",
+              "version": "1.6.7"
+            }
+          ],
+          "sourceUrl": "https://github.com/ruby/ruby"
+        },
+        "lookups": 12,
+        "requests": [
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/",
+          "https://www.ruby-lang.org/en/downloads/releases/"
+        ],
+        "rows": [
+          {
+            "after": "[tools]\nruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            },
+            "label": "current",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "[tools]\nruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "latest",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 0,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": null,
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "[tools]\nruby = \"2.5.3\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "before",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "[tools]\nruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "zero",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2592000000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "0 seconds",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "[tools]\nruby = \"2.5.3\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "1.8.7",
+              "currentSatisfies": true,
+              "currentTimestamp": "2008-05-31T00:00:00.000Z",
+              "currentValue": "1.8.7",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "major",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-10-18T00:00:00.000Z",
+                  "value": "2.5.3",
+                  "version": "2.5.3",
+                  "waiting": [
+                    "2.6.0"
+                  ]
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "earlier",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": true,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            }
+          },
+          {
+            "after": "[tools]\nruby = \"2.6.0\"\n",
+            "first": {
+              "configuredStrategy": "auto",
+              "current": "2.5.3",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-10-18T00:00:00.000Z",
+              "currentValue": "2.5.3",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [
+                {
+                  "digest": null,
+                  "kind": "minor",
+                  "lockOnly": false,
+                  "pending": false,
+                  "published": "2018-12-25T00:00:00.000Z",
+                  "value": "2.6.0",
+                  "version": "2.6.0",
+                  "waiting": []
+                }
+              ],
+              "versioning": "semver"
+            },
+            "label": "after",
+            "replan": {
+              "configuredStrategy": "auto",
+              "current": "2.6.0",
+              "currentSatisfies": true,
+              "currentTimestamp": "2018-12-25T00:00:00.000Z",
+              "currentValue": "2.6.0",
+              "datasource": "ruby-version",
+              "depName": "ruby",
+              "depType": "tools",
+              "effectiveAgeMs": 2593800000,
+              "effectiveStrategy": "update-lockfile",
+              "ignoreDeprecated": true,
+              "ignoreUnstable": true,
+              "manager": "mise",
+              "minimumReleaseAge": "30 days",
+              "minimumReleaseAgeBehaviour": "timestamp-required",
+              "minimumReleaseAgeBuffer": "30 minutes",
+              "packageFile": "mise.toml",
+              "packageName": "ruby-version",
+              "separateMajorMinor": false,
+              "single": true,
+              "updates": [],
+              "versioning": "semver"
+            }
+          }
+        ],
+        "stable": [
+          "2.6.0",
+          "2.5.3",
+          "1.8.7",
+          "1.6.7"
+        ]
+      }
+    }
+  },
+  "registry": "https://www.ruby-lang.org/",
+  "responses": {
+    "https://www.ruby-lang.org/en/downloads/releases/": "<!DOCTYPE html>\n<html>\n  <head>\n    <meta charset=\"utf-8\">\n\n    \n    <title>Ruby Releases</title>\n    \n\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <meta name=\"description\" content=\"\">\n\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"/stylesheets/normalize.css\">\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"/stylesheets/main.css\">\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"/stylesheets/pygments.css\">\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"/stylesheets/mobile.css\">\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"/stylesheets/print.css\">\n    <link href='https://fonts.googleapis.com/css?family=Noto+Sans:400,700,400italic,700italic&amp;subset=latin,cyrillic,greek,vietnamese' rel='stylesheet' type='text/css'>\n    <link rel=\"canonical\" href=\"https://www.ruby-lang.org/en/downloads/releases/\">\n\n    <link rel=\"shortcut icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n    \n    <link href=\"/en/feeds/news.rss\" rel=\"alternate\" title=\"Recent News (RSS)\" type=\"application/rss+xml\">\n\n\n    <script type=\"text/javascript\" src=\"/javascripts/jquery.min.js\"></script>\n    <script type=\"text/javascript\" src=\"/javascripts/page.js\"></script>\n    \n  </head>\n\n  \n\n  <body>\n    <div id=\"header\">\n      <div id=\"header_content\" class=\"container\">\n        <a href=\"/en/\">\n          <h1>Ruby</h1>\n          <h2>A Programmer's Best Friend</h2>\n        </a>\n\n        <div class=\"site-links\">\n          <a href=\"/en/\" class=\"home\">Home</a>\n          \n\n  <a href=\"/en/downloads/\">Downloads</a>\n\n  <a href=\"/en/documentation/\">Documentation</a>\n\n  <a href=\"/en/libraries/\">Libraries</a>\n\n  <a href=\"/en/community/\">Community</a>\n\n  <a href=\"/en/news/\">News</a>\n\n  <a href=\"/en/security/\">Security</a>\n\n  <a href=\"/en/about/\">About Ruby</a>\n\n\n          <a href=\"#\" class=\"menu selected\">Menu</a>\n        </div>\n\n        <div id=\"search-box\">\n          \n<form id=\"search-form\" action=\"https://www.google.com/cse\">\n  <table class=\"fieldset\">\n    <tr>\n      <td>\n        <input class=\"field\" type=\"text\" name=\"q\" size=\"31\" style=\"background: white url(//www.google.com/coop/intl/en/images/google_custom_search_watermark.gif) left no-repeat\" onfocus=\"this.style.background='white'\" onblur=\"if (/^\\s*$/.test(this.value)) this.style.background='white url(//www.google.com/coop/intl/en/images/google_custom_search_watermark.gif) left no-repeat'\"/>\n      </td>\n      <td>\n        <input type=\"hidden\" name=\"cx\" value=\"013598269713424429640:g5orptiw95w\" />\n        <input type=\"hidden\" name=\"ie\" value=\"UTF-8\" />\n        <input class=\"button\" type=\"submit\" name=\"sa\" value=\"Search\" />\n      </td>\n    </tr>\n  </table>\n</form>\n\n        </div>\n      </div>\n    </div>\n\n    <div id=\"page\">\n      \n\n\n      <div id=\"main-wrapper\" class=\"container\">\n        <div id=\"main\">\n          <div id=\"content-wrapper\">\n  \n<h1>Ruby Releases</h1>\n\n\n\n  <div id=\"content\">\n    \n<p class=\"summary\">This page lists individual Ruby releases.</p>\n\n<p>For information about the current maintenance status of the various\nRuby branches see the\n<a href=\"../branches/\">Branches page</a>.</p>\n\n<h3>Ruby releases by version number</h3>\n\n<p>This is a preliminary list of Ruby releases.\nThe shown dates correspond to the publication dates of the\nEnglish versions of release posts and may differ from the\nactual creation dates of the source tarballs.</p>\n\n<table class=\"release-list\">\n<tr>\n<th>Release Version</th>\n<th>Release Date</th>\n<th>Release Notes</th>\n</tr>\n\n\n<tr>\n<td>Ruby 2.6.0</td>\n<td>2018-12-25</td>\n<td><a href=\"/en/news/2018/12/25/ruby-2-6-0-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 2.6.0-rc2</td>\n<td>2018-12-15</td>\n<td><a href=\"/en/news/2018/12/15/ruby-2-6-0-rc2-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 2.6.0-preview3</td>\n<td>2018-11-06</td>\n<td><a href=\"/en/news/2018/11/06/ruby-2-6-0-preview3-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 2.5.3</td>\n<td>2018-10-18</td>\n<td><a href=\"/en/news/2018/10/18/ruby-2-5-3-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 2.0.0-p648</td>\n<td>2015-12-16</td>\n<td><a href=\"/en/news/2015/12/16/ruby-2-0-0-p648-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 1.9.3-p551</td>\n<td>2014-11-13</td>\n<td><a href=\"/en/news/2014/11/13/ruby-1-9-3-p551-is-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 1.8.7</td>\n<td>2008-05-31</td>\n<td><a href=\"/en/news/2008/05/31/ruby-1-8-7-has-been-released/\">more...</a></td>\n</tr>\n<tr>\n<td>Ruby 1.6.7</td>\n<td>2002-03-01</td>\n<td><a href=\"/en/news/2002/03/01/167-is-released/\">more...</a></td>\n</tr>\n</table>\n\n  </div>\n</div>\n<hr class=\"hidden-modern\" />\n\n<div id=\"sidebar-wrapper\">\n  <div id=\"sidebar\">\n    \n\n\n\n\n<div class=\"navigation\">\n  <h3><strong>Get Started</strong>, it's easy!</h3>\n\n  <ul class=\"menu\">\n    <li><a href=\"https://ruby.github.io/TryRuby/\">Try Ruby! (in your browser)</a></li>\n\n    \n    <li><a href=\"/en/documentation/quickstart/\">Ruby in Twenty Minutes</a></li>\n    \n\n    \n    <li><a href=\"/en/documentation/ruby-from-other-languages/\">Ruby from Other Languages</a></li>\n    \n  </ul>\n</div>\n\n\n\n<div class=\"navigation\">\n  <h3><strong>Explore</strong> a new world\u2026</h3>\n  <ul class=\"menu\">\n    \n    <li><a href=\"/en/documentation/\">Documentation</a></li>\n    \n\n    \n\n    \n    <li><a href=\"https://rubybib.org/\">Academic Research</a></li>\n    \n\n    \n    <li><a href=\"/en/libraries/\">Libraries</a></li>\n    \n\n    \n    <li><a href=\"/en/documentation/success-stories/\">Success Stories</a></li>\n    \n  </ul>\n</div>\n\n\n\n<div class=\"navigation\">\n  <h3><strong>Participate</strong> in a friendly and growing community.</h3>\n  <ul>\n    \n    <li><a href=\"/en/community/mailing-lists/\">Mailing Lists</a>: Talk about Ruby with programmers from all around the world.\n</li>\n    \n\n    \n    <li><a href=\"/en/community/user-groups/\">User Groups</a>: Get in contact with Rubyists in your area.\n</li>\n    \n\n    \n    <li><a href=\"/en/community/weblogs/\">Blogs</a>: Read about what\u2019s happening right now in the Ruby community.\n</li>\n    \n\n    \n    <li><a href=\"/en/community/ruby-core/\">Ruby Core</a>: Help polish the rough edges of the latest Ruby.\n</li>\n    \n\n    \n    <li><a href=\"https://bugs.ruby-lang.org/\">Issue Tracking</a>: Report or help solve issues in Ruby.\n</li>\n    \n  </ul>\n</div>\n\n\n\n\n\n\n    <h3>Syndicate</h3>\n    <p><a href=\"/en/feeds/news.rss\">Recent News (RSS)</a></p>\n\n\n  </div>\n</div>\n<hr class=\"hidden-modern\" />\n\n        </div>\n      </div>\n    </div>\n\n    <div class=\"container\">\n      <div id=\"footer\">\n        <div class=\"site-links\">\n          \n\n  <a href=\"/en/downloads/\">Downloads</a>\n\n  <a href=\"/en/documentation/\">Documentation</a>\n\n  <a href=\"/en/libraries/\">Libraries</a>\n\n  <a href=\"/en/community/\">Community</a>\n\n  <a href=\"/en/news/\">News</a>\n\n  <a href=\"/en/security/\">Security</a>\n\n  <a href=\"/en/about/\">About Ruby</a>\n\n\n        </div>\n\n        <p>\n\n  This site in other languages:\n\n<a href=\"/bg/\">\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438</a>,\n<a href=\"/de/\">Deutsch</a>,\n<a href=\"/en/\">English</a>,\n<a href=\"/es/\">Espa\u00f1ol</a>,\n<a href=\"/fr/\">Fran\u00e7ais</a>,\n<a href=\"/id/\">Bahasa Indonesia</a>,\n<a href=\"/it/\">Italiano</a>,\n<a href=\"/ja/\">\u65e5\u672c\u8a9e</a>,\n<a href=\"/ko/\">\ud55c\uad6d\uc5b4</a>,\n<a href=\"/pl/\">polski</a>,\n<a href=\"/pt/\">Portugu\u00eas</a>,\n<a href=\"/ru/\">\u0420\u0443\u0441\u0441\u043a\u0438\u0439</a>,\n<a href=\"/tr/\">T\u00fcrk\u00e7e</a>,\n<a href=\"/vi/\">Ti\u1ebfng Vi\u1ec7t</a>,\n<a href=\"/zh_cn/\">\u7b80\u4f53\u4e2d\u6587</a>,\n<a href=\"/zh_tw/\">\u7e41\u9ad4\u4e2d\u6587</a>.\n</p>\n\n        \n  <p><a href=\"/en/about/website/\">This website</a>\nis proudly maintained by members of the Ruby community.\n</p>\n\n\n      </div>\n    </div>\n\n    <script type=\"text/javascript\">\n\n  var _gaq = _gaq || [];\n  _gaq.push(['_setAccount', 'UA-620926-1']);\n  _gaq.push(['_trackPageview']);\n\n  (function() {\n    var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;\n    ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';\n    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);\n  })();\n\n</script>\n\n  </body>\n</html>"
+  },
+  "restore": false,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "sdk_execution": false,
+  "stage": false,
+  "synthetic_manifests": true,
+  "tool_execution": false
+}

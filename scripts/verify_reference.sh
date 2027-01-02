@@ -164,6 +164,7 @@ compare_stage scripts/dotnet_sdk_index_native.py --reference-root "$work" --bina
 compare_stage scripts/nuget_v3_registration_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/nuget_v3_registration_native.py --owners paket-cake --reference-root "$work" --binary "$binary"
 compare_stage scripts/fvm_linux_native.py --reference-root "$work" --binary "$binary"
+compare_stage scripts/ruby_version_index_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"

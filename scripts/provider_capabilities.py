@@ -266,6 +266,8 @@ def render(root=ROOT):
             manifest += "; [supplied ordinary single script or preload, exact asset key and stable label edit](html-cdnjs.md); SRI, asset existence and live transport held"
         if manager == "cargo":
             manifest += "; [supplied finite sparse index yanked/date and ordinary exact/bare pin selection](crate-sparse.md); resolver/lock not inferred"
+        if manager in ("ruby-version", "asdf", "proto", "mise"):
+            manifest += "; [supplied fixed Ruby release index and four distinct root exact runtime owners](ruby-version-index.md); runtime/transport held"
         if manager == "asdf":
             manifest += "; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md)"
         if manager == "github-actions":
@@ -328,6 +330,8 @@ def render(root=ROOT):
             page += "; [supplied fixed two-response plugin metadata, publication and build date](jenkins-plugins.md); runtime/transport held"
         if source == "puppet-forge":
             page += "; [supplied fixed four-release public page and created_at offset-aware age](puppet-forge.md); transport and broader metadata held"
+        if source == "ruby-version":
+            page += "; [supplied fixed release-list stable day metadata and four root owner modes](ruby-version-index.md); runtime/transport held"
         if source == "rubygems":
             page += "; [supplied fixed day-only V1 versions and compact single gem metadata](rubygems-literal.md); runtime and lock held"
         if source == "packagist":

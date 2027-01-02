@@ -20,7 +20,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | ant | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | apm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | argocd | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| asdf | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
+| asdf | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed Ruby release index and four distinct root exact runtime owners](ruby-version-index.md); runtime/transport held; [one three-tool file, supplied Node/Terraform/Terragrunt release selection, grouped edit/replan](asdf-mixed-releases.md); [all single tools and two-tool subsets](asdf-release-subsets.md) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | azure-pipelines | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | batect | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | batect-wrapper | [Paired wrapper and JAR verification](../tests/batect.rs) | None recorded | None recorded | Unclassified |
@@ -91,7 +91,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | maven-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | meteor | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | npm | None recorded | Unclassified |
 | mint | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| mise | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
+| mise | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed Ruby release index and four distinct root exact runtime owners](ruby-version-index.md); runtime/transport held | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | mix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held | hex | None recorded | Unclassified |
 | nix | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | nodenv | [original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held; [offline Node LTS/day selection and exact literal patch/replan](node-literal-index.md); [three exact original singleton Node ordinary intent cases](original-singleton-nodenv-lifecycle.md), separate from actual artifact; [two exact mixed application/Node intent groups](original-mixed-app-node-lifecycle.md) | node-version | None recorded | No lock edit in this reviewed case |
@@ -110,14 +110,14 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | pixi | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | conda | None recorded | Unclassified |
 | poetry | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied exact root Poetry PyPI single/pair pins and intermediate literal edits](pypi-poetry.md); solver, lock and tool held | pypi | None recorded | Unclassified |
 | pre-commit | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| proto | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
+| proto | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed Ruby release index and four distinct root exact runtime owners](ruby-version-index.md); runtime/transport held | github-releases, golang-version, node-version, npm, python-version, ruby-version, rust | None recorded | Unclassified |
 | pub | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | dart | None recorded | Unclassified |
 | puppet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed Forge page metadata and ordinary Puppetfile stable exact pin edit](puppet-forge.md); tool and lock held | puppet-forge | None recorded | Unclassified |
 | pyenv | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
 | quadlet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | rebar | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held | hex | None recorded | Unclassified |
 | renovate-config | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
-| ruby-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | ruby-version | None recorded | Unclassified |
+| ruby-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied fixed Ruby release index and four distinct root exact runtime owners](ruby-version-index.md); runtime/transport held | ruby-version | None recorded | Unclassified |
 | runtime-version | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | python-version | None recorded | Unclassified |
 | rust-toolchain | [reviewed finite Rust channel preview](rust-toolchain-release-reference.md); host/runtime execution and automatic publication held | rust | None recorded | Unclassified |
 | sbt | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
@@ -218,7 +218,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | python-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, pyenv, runtime-version | None recorded |
 | repology | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | rpm | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| ruby-version | [single-page fixture](../tests/registry_matrix.rs) | asdf, mise, proto, ruby-version | None recorded |
+| ruby-version | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed release-list stable day metadata and four root owner modes](ruby-version-index.md); runtime/transport held | asdf, mise, proto, ruby-version | None recorded |
 | rubygems | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed day-only V1 versions and compact single gem metadata](rubygems-literal.md); runtime and lock held | bundler, gemspec | bundler |
 | rust-version | [reviewed official manifests.txt channel response](rust-toolchain-release-reference.md); actual transport and installation held | None recorded | None recorded |
 | sbt-package | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |

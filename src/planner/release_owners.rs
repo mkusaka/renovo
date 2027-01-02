@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.ruby_version_index.take() {
+            self.bind_ruby_version_index(page, input, deps)?;
+        }
         if let Some(page) = input.fvm_linux.take() {
             self.bind_fvm_linux(page, input, deps)?;
         }

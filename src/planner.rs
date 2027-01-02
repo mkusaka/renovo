@@ -23,6 +23,7 @@ mod packagist_p2;
 mod puppet_forge;
 mod pypi_project;
 mod release_owners;
+mod ruby_version_index;
 mod rubygems_literal;
 #[doc(hidden)]
 pub use node_index::{ObservedNodeEdits, SuppliedNodeIndex};

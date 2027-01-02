@@ -120,6 +120,7 @@ impl ObservedHtml {
             || input.dotnet_sdk_index.is_some()
             || input.nuget_v3_registration.is_some()
             || input.fvm_linux.is_some()
+            || input.ruby_version_index.is_some()
         {
             return None;
         }

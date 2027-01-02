@@ -48,6 +48,8 @@ pub mod pvp_review;
 mod quay_pages;
 mod rubygems_literal;
 pub use rubygems_literal::RubyGemsLiteral;
+mod ruby_version_index;
+pub use ruby_version_index::RubyVersionIndex;
 pub mod rust_toolchain_review;
 pub mod typst_coerced_review;
 use crate::unique_json::{Unique, from_object};
