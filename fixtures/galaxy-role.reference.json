@@ -1,0 +1,994 @@
+{
+  "cases": [
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "1.2.0",
+      "label": "current",
+      "manifest": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+      "name": "yatesr.timezone",
+      "now": 1572315671,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone"
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "minor",
+      "manifest": "roles:\n  - name: yatesr.timezone\n    version: \"1.0.0\"\n",
+      "name": "yatesr.timezone",
+      "now": 1572315671,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "1.1.0",
+      "label": "before",
+      "manifest": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+      "name": "yatesr.timezone",
+      "now": 1572315671,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "1.1.0",
+      "label": "after",
+      "manifest": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+      "name": "yatesr.timezone",
+      "now": 1572315672,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "older",
+      "manifest": "roles:\n  - name: yatesr.timezone\n    version: \"1.0.0\"\n",
+      "name": "yatesr.timezone",
+      "now": 1572315671,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "minimumReleaseAgeBuffer": "0 seconds",
+        "separateMajorMinor": false
+      },
+      "current": "1.1.0",
+      "label": "zero",
+      "manifest": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+      "name": "yatesr.timezone",
+      "now": 1572315671,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone"
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "4.22.0",
+      "label": "upper-current",
+      "manifest": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+      "name": "DataDog.datadog",
+      "now": 1798761600,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog"
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "4.20.0",
+      "label": "upper-minor",
+      "manifest": "roles:\n  - name: DataDog.datadog\n    version: \"4.20.0\"\n",
+      "name": "DataDog.datadog",
+      "now": 1798761600,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "4.20.0",
+      "label": "upper-undated",
+      "manifest": "roles:\n  - name: DataDog.datadog\n    version: \"4.20.0\"\n",
+      "name": "DataDog.datadog",
+      "now": 1798761600,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog"
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "4.23.0",
+      "label": "lower-current",
+      "manifest": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+      "name": "datadog.datadog",
+      "now": 1798761600,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog"
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "4.20.0",
+      "label": "lower-minor",
+      "manifest": "roles:\n  - name: datadog.datadog\n    version: \"4.20.0\"\n",
+      "name": "datadog.datadog",
+      "now": 1798761600,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog"
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "4.20.0",
+      "label": "lower-undated",
+      "manifest": "roles:\n  - name: datadog.datadog\n    version: \"4.20.0\"\n",
+      "name": "datadog.datadog",
+      "now": 1798761600,
+      "url": "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog"
+    }
+  ],
+  "file": "requirements.yml",
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "catalogs": {
+      "DataDog.datadog": {
+        "dependencyUrl": "https://galaxy.ansible.com/DataDog/datadog",
+        "releases": [
+          {
+            "version": "4.22.0"
+          },
+          {
+            "version": "4.21.0"
+          },
+          {
+            "version": "4.20.1"
+          },
+          {
+            "version": "4.20.0"
+          },
+          {
+            "version": "4.19.0"
+          },
+          {
+            "version": "4.18.0"
+          },
+          {
+            "version": "4.17.0"
+          },
+          {
+            "version": "4.16.0"
+          },
+          {
+            "version": "4.15.0"
+          },
+          {
+            "version": "4.14.0"
+          },
+          {
+            "version": "4.13.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/DataDog/ansible-datadog"
+      },
+      "datadog.datadog": {
+        "dependencyUrl": "https://galaxy.ansible.com/datadog/datadog",
+        "releases": [
+          {
+            "version": "4.23.0"
+          },
+          {
+            "version": "4.22.0"
+          },
+          {
+            "version": "4.21.0"
+          },
+          {
+            "version": "4.20.1"
+          },
+          {
+            "version": "4.20.0"
+          },
+          {
+            "version": "4.19.0"
+          },
+          {
+            "version": "4.18.0"
+          },
+          {
+            "version": "4.17.0"
+          },
+          {
+            "version": "4.16.0"
+          },
+          {
+            "version": "4.15.0"
+          },
+          {
+            "version": "4.14.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/datadog/ansible-datadog"
+      },
+      "yatesr.timezone": {
+        "dependencyUrl": "https://galaxy.ansible.com/yatesr/timezone",
+        "releases": [
+          {
+            "releaseTimestamp": "2015-11-17T00:47:51.891Z",
+            "version": "1.0.0"
+          },
+          {
+            "releaseTimestamp": "2017-09-25T00:31:23.862Z",
+            "version": "1.1.0"
+          },
+          {
+            "releaseTimestamp": "2019-10-28T01:51:11.502Z",
+            "version": "1.2.0"
+          }
+        ],
+        "sourceUrl": "https://github.com/yatesr/ansible-timezone"
+      }
+    },
+    "lookups": 24,
+    "requests": [
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=yatesr&name=timezone",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=DataDog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog",
+      "https://galaxy.ansible.com/api/v1/roles/?owner__username=datadog&name=datadog"
+    ],
+    "rows": [
+      {
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "1.2.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-10-28T01:51:11.502Z",
+          "currentValue": "1.2.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        },
+        "label": "current",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "1.2.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-10-28T01:51:11.502Z",
+          "currentValue": "1.2.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2015-11-17T00:47:51.891Z",
+          "currentValue": "1.0.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-10-28T01:51:11.502Z",
+              "value": "1.2.0",
+              "version": "1.2.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "minor",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "1.2.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-10-28T01:51:11.502Z",
+          "currentValue": "1.2.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "1.1.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2017-09-25T00:31:23.862Z",
+          "currentValue": "1.1.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-10-28T01:51:11.502Z",
+              "value": "1.2.0",
+              "version": "1.2.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "before",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "1.1.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2017-09-25T00:31:23.862Z",
+          "currentValue": "1.1.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-10-28T01:51:11.502Z",
+              "value": "1.2.0",
+              "version": "1.2.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "1.1.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2017-09-25T00:31:23.862Z",
+          "currentValue": "1.1.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-10-28T01:51:11.502Z",
+              "value": "1.2.0",
+              "version": "1.2.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "after",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "1.2.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-10-28T01:51:11.502Z",
+          "currentValue": "1.2.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.1.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2015-11-17T00:47:51.891Z",
+          "currentValue": "1.0.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2017-09-25T00:31:23.862Z",
+              "value": "1.1.0",
+              "version": "1.1.0",
+              "waiting": [
+                "1.2.0"
+              ]
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "older",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "1.1.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2017-09-25T00:31:23.862Z",
+          "currentValue": "1.1.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2019-10-28T01:51:11.502Z",
+              "value": "1.2.0",
+              "version": "1.2.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: yatesr.timezone\n    version: \"1.2.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "1.1.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2017-09-25T00:31:23.862Z",
+          "currentValue": "1.1.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2019-10-28T01:51:11.502Z",
+              "value": "1.2.0",
+              "version": "1.2.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "zero",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "1.2.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2019-10-28T01:51:11.502Z",
+          "currentValue": "1.2.0",
+          "datasource": "galaxy",
+          "depName": "yatesr.timezone",
+          "depType": "role",
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "requirements.yml",
+          "packageName": "yatesr.timezone",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "4.22.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.22.0",
+          "datasource": "galaxy",
+          "depName": "DataDog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "DataDog.datadog",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        },
+        "label": "upper-current",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "4.22.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.22.0",
+          "datasource": "galaxy",
+          "depName": "DataDog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "DataDog.datadog",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.22.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "4.20.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.20.0",
+          "datasource": "galaxy",
+          "depName": "DataDog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "DataDog.datadog",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": null,
+              "value": "4.22.0",
+              "version": "4.22.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "upper-minor",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "4.22.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.22.0",
+          "datasource": "galaxy",
+          "depName": "DataDog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "DataDog.datadog",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: DataDog.datadog\n    version: \"4.20.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "4.20.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.20.0",
+          "datasource": "galaxy",
+          "depName": "DataDog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "DataDog.datadog",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": null,
+              "value": "4.22.0",
+              "version": "4.22.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "upper-undated",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "4.20.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.20.0",
+          "datasource": "galaxy",
+          "depName": "DataDog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "DataDog.datadog",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": null,
+              "value": "4.22.0",
+              "version": "4.22.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "4.23.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.23.0",
+          "datasource": "galaxy",
+          "depName": "datadog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "datadog.datadog",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        },
+        "label": "lower-current",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "4.23.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.23.0",
+          "datasource": "galaxy",
+          "depName": "datadog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "datadog.datadog",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.23.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "4.20.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.20.0",
+          "datasource": "galaxy",
+          "depName": "datadog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "datadog.datadog",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": false,
+              "published": null,
+              "value": "4.23.0",
+              "version": "4.23.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "lower-minor",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "4.23.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.23.0",
+          "datasource": "galaxy",
+          "depName": "datadog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "datadog.datadog",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "pep440"
+        }
+      },
+      {
+        "after": "roles:\n  - name: datadog.datadog\n    version: \"4.20.0\"\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "current": "4.20.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.20.0",
+          "datasource": "galaxy",
+          "depName": "datadog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "datadog.datadog",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": null,
+              "value": "4.23.0",
+              "version": "4.23.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        },
+        "label": "lower-undated",
+        "replan": {
+          "configuredStrategy": "auto",
+          "current": "4.20.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "4.20.0",
+          "datasource": "galaxy",
+          "depName": "datadog.datadog",
+          "depType": "role",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "ignoreUnstable": true,
+          "manager": "ansible-galaxy",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "requirements.yml",
+          "packageName": "datadog.datadog",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "kind": "minor",
+              "lockOnly": false,
+              "pending": true,
+              "published": null,
+              "value": "4.23.0",
+              "version": "4.23.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "pep440"
+        }
+      }
+    ]
+  },
+  "project_code": false,
+  "registry": "https://galaxy.ansible.com/",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "tool_execution": false,
+  "upstream_body_sha256": {
+    "datadog": "d2628506734b27151e658e2edb07d58e4b2f1d489b81092c0af3eb87f6bf055f",
+    "timezone": "a5c621d490dfd56fa67c1f6376b0ae8fd7204de491ae3721d18173f4794a221d"
+  }
+}
