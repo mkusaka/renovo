@@ -49,3 +49,25 @@ branch, reviewed stage/recovery and unchanged generic guards. Independent
 actual candidate SDK freeze and SDK-free replay both Git formats, existing
 old modes and ordinary incomplete fixture controls. Tests/format/AST prepared,
 actual native and predecessor regressions pending allocated slot.
+
+Actual official stable locked-offline native gate c81e725d: selected MVS
+lib14/14 (660 unrelated lib tests unselected), existing six Go integration
+suites32/32 zero skip, strict lib/bin Clippy and debug build all PASS first
+attempt. Independent exact candidate actual fixed SDK frozen2 + explicit
+SDK-free fixed capture2 both Git formats PASS, changed only `go.mod`, `go.sum`,
+all exact source checksum/history, reversed supplied receipt order, eight
+ordinary scope controls, unrelated committed and dirty/staged worktree bytes,
+HEAD/index unchanged, local retry, two reviewed stages, withdrawal and exact
+reviewed restoration. All existing one-level, multilevel and grouped modes
+replayed actual/fixed across both object formats (12 prior transactions) on
+same binary and passed, no old authority change. No package runtime execution.
+Raw actual/fixed SHA1 `4e28240e4373cf5b04ff899a8ce20ff1d7306774976ae616485504212efef7ad`
+/ `4b5a9b5fb311a23bebe2c31c15dc6f90f343f0fac77ae956a9281f86ec7eb2b8`;
+SHA256 `ed16a60be5f9e9e512535a3cde19c29832a4aa20a3d20a67e2dd5d31784d866a`
+/ `e1837163f81dd4a0f670d0fcd6a471611fd8d62e8d5d908ba3ae8c36ff1718d4`.
+Binary `7cb8381375f48c8de24bf8fc6e922f4f40acb8ba4d590f44f95e3d9daabed236`,
+new deterministic gzip14,793,927 bytes SHA256
+`dc7792358a1133b1e17e753d2118b182332772d9d554c759129837366f12ef9f`,
+restoration SHA/cmp and archive digest after own generated compiler cleanup
+744.4 MiB exact. Bounded actual normal finite leaf fanout only; no arbitrary
+Go solver claim, no external registry/network or remote action.
