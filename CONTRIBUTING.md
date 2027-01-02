@@ -17,6 +17,14 @@ target/debug/renovo plan < fixtures/mixed.json
 target/debug/renovo patch weekly < fixtures/mixed.json
 ```
 
+For an ordinary offline contributor replay in a fixed recovery
+environment where only the official Rust toolchain is present, run the
+same locked ordinary test targets with standard Cargo and report that
+runner explicitly. This is not a substitute for the final required
+nextest, independent proof, or release-gate evidence. The built preview's
+documented normal contributor path can be checked outside the checkout
+with [the ordinary distribution walkthrough](docs/distribution-onboarding.md).
+
 Expect the `weekly` group to contain separate Bundler and npm jobs in
 `api` and `web`. The patch prints both replacement files. The sample
 gem becomes 2.1.0 and the npm package becomes 1.1.0. Neither command

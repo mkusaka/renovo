@@ -4073,3 +4073,20 @@ restored cmp, both current/previous binary hashes remained unchanged.
 initial failures. [Seven-condition checkpoint](final-seven-conditions.md)
 remains incomplete. Next separate source-only root comparison includes
 four unrelated root manifest controls.
+
+
+## Current-main ordinary distribution/maintenance checkpoint
+
+Independent existing preview packaging/verifier and new positive-only
+contributor comparators passed on the current-main 6671e395 exact
+source, subsequent main 2c62a970 docs only. Two path-remapped local
+package outputs byte-identical, archive SHA6b974aba…, independently
+verified seven built/unpacked walkthrough commands, normal versioned
+two-provider contract, pinned upstream inventory 4865/4869 &12 routes,
+disposable revert and provider inventory PASS. See
+[distribution onboarding](distribution-onboarding.md) for all full
+hashes, 16-member log archive and remaining gates. This advances
+AC-02/06/12/17 ordinary evidence only; final exact main, cross-target/
+host reproduction and required real operational gates remain pending.
+No external publication, signature, permissions changes, stopped or
+negative security tests.

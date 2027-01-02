@@ -1,0 +1,159 @@
+{
+  "archive_sha256": "6a28da866cf165072e190f4508eac3ed409b775278dce7d7487b252634fd3696",
+  "contract_positive": {
+    "empty_replan": 1,
+    "exact_patch_files": 2,
+    "external_operations": 0,
+    "external_registry": false,
+    "independent_peers": 2,
+    "negative_or_security_checks_run": false,
+    "normal_release_frame_peers": 2,
+    "plan_sha256": "f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18",
+    "repeat_plan_bytes": 3,
+    "schema": 1,
+    "serialized_updates": 2
+  },
+  "later_docs_only_main": "2c62a9709d67584c7d0698df07b5515da2219fe2f28e652cc68cdfe440d89e70",
+  "local_exact_commit": "381e2a4fc09c0629d89d375e66270110f2d33d6bafa849a7cec2dea825f7e7b8",
+  "members": {
+    "archive-check.log": {
+      "sha256": "ed429efed29abece7722602b4cb21d700444a4044369e9b2d587322475c29559",
+      "size": 18
+    },
+    "build-flags.log": {
+      "sha256": "66f968505a6460c487e79caa3a375f35cbdf23b40e9273f11f968369f3383b1a",
+      "size": 388
+    },
+    "comparator-sha256.log": {
+      "sha256": "405a5fd80d2f00079b3dce317a12c09516a189fee59f528499762e4aaf49c14b",
+      "size": 205
+    },
+    "compiler.log": {
+      "sha256": "f06a868c0eae5ce6aa7bbf188b7d23f994f19aa4e2fdc9cf05746e7a0ff42b3d",
+      "size": 152
+    },
+    "dist-SHA256SUMS": {
+      "sha256": "9ff6607d8311e76e2c85166f4c1c97d2f32419bd29b50854b00e317b98e46def",
+      "size": 80
+    },
+    "fixed-upstream.json": {
+      "sha256": "ea74f4388ba79671a6a6638d870d2589c698bb7aef0d57bb7c27bcd466b33cda",
+      "size": 389
+    },
+    "onboarding.json": {
+      "sha256": "700a7738ec36563f65aeb43def1c150c92b6ff5a05783b1509a1471b483a6304",
+      "size": 1301
+    },
+    "package-repeat.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "package-upstream-terminal": {
+      "sha256": "e7d88aca85b8b27a0f7be57045048b7bd2ed1c76a94455b75a9ea6b9c2c928b3",
+      "size": 22
+    },
+    "package.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "positive-contract.json": {
+      "sha256": "c0f09c0757a216f8dc04d7aabee0b0a8c39387e03aeb518129d30a4bb437968a",
+      "size": 342
+    },
+    "preview-build.log": {
+      "sha256": "5911ce766f342b8eb33fb7746db2d57e2133c1cf343e4b739f1d05a1696113d1",
+      "size": 2983
+    },
+    "provider-inventory.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "terminal": {
+      "sha256": "c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431",
+      "size": 5
+    },
+    "verify-preview-repeat.json": {
+      "sha256": "20dfd28ee242b692989ffe78ed97bd4e1a8d703ecdc4d0146f53a0b4cbd2cdcc",
+      "size": 286
+    },
+    "verify-preview.json": {
+      "sha256": "20dfd28ee242b692989ffe78ed97bd4e1a8d703ecdc4d0146f53a0b4cbd2cdcc",
+      "size": 286
+    }
+  },
+  "onboarding": {
+    "entries": [
+      "renovo",
+      "LICENSE",
+      "README.md",
+      "bom.cdx.json"
+    ],
+    "external_operations": 0,
+    "fixture_sha256": "425a310b0cc3e5d9c941d63aea719250d6bb373cd6d65d6fe8c7f7a46ebab078",
+    "outside_checkout": true,
+    "preview_receipt": {
+      "arch": "x86_64",
+      "archive_sha256": "6b974aba2177fc9f96df32d9a76536ff854f3bd1fc17e5c51218a91777b74dd8",
+      "binary_sha256": "c0f68d006a450cb5db151a57e022f23a27984a241d7240216ee464673b6334d4",
+      "sbom_sha256": "1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40",
+      "schema": 1
+    },
+    "schema": 1,
+    "source_unchanged": true,
+    "walkthrough": {
+      "extract": {
+        "bytes": 273,
+        "sha256": "6c845a81d60da249ec5f824b36ea6ef4725cd9e087074f032293ab15d18a7201"
+      },
+      "fresh_extract": {
+        "bytes": 273,
+        "sha256": "22291e9bd72c43467ebc7e062e647113c4541a19f9e5532f0f1bf79a24f9986e"
+      },
+      "fresh_plan": {
+        "bytes": 72,
+        "sha256": "d5615c92e8fc56e2eafce5ee5d6f6463e6d06466e646458973589145fd3a1466"
+      },
+      "help": {
+        "bytes": 13136,
+        "sha256": "221197933c491e336b181fc4e97c8432d6b34b4f295a12f960ff4009cb633945"
+      },
+      "patch": {
+        "bytes": 114,
+        "sha256": "d4129a315add5748d36c4d6d7f0d5689614ee09ce916479d6c5edd084f5550a4"
+      },
+      "plan": {
+        "bytes": 1019,
+        "sha256": "f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18"
+      },
+      "version": {
+        "bytes": 13,
+        "sha256": "33890d0431da86c2b317e5a1c712135192feb45e3b18f6ccafc8c8fcb8495435"
+      }
+    }
+  },
+  "package": {
+    "arch": "x86_64",
+    "archive_sha256": "6b974aba2177fc9f96df32d9a76536ff854f3bd1fc17e5c51218a91777b74dd8",
+    "binary_sha256": "c0f68d006a450cb5db151a57e022f23a27984a241d7240216ee464673b6334d4",
+    "sbom_sha256": "1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40",
+    "schema": 1
+  },
+  "remote_main": "6671e3955f02a06a652ed5143cbd8ae543544b9acb73dcc95fd28237b3cc2ac9",
+  "schema": 1,
+  "source_tree": "d5f2de5cedc099485f2181a92c0bf1369348ec01620ac91958067eee3765d0c8",
+  "tree": "55ee2dc1a8c4df87e8449dd6f3c9148d44b62202014afdc5fe603a6c19efbfb6",
+  "upstream_fixed": {
+    "actual_pin_changed": false,
+    "affected_routes": 12,
+    "baseline": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+    "baseline_paths": 4865,
+    "candidate": "7415feefa29e4967ae73567ed702203db69d6aaf",
+    "candidate_paths": 4869,
+    "changed_module_or_shared_roots": 10,
+    "changed_reviewed_modules": 8,
+    "disposable_pin_inventory_revert": true,
+    "executed_upstream": false,
+    "reference_inputs": 3,
+    "schema": 1
+  }
+}

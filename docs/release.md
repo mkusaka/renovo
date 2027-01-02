@@ -1016,3 +1016,9 @@ log supplied an excerpt. Independently check that provenance and the
 artifact history, especially after a rerun. No artifact is downloaded,
 signed, installed or published by this command. A current main review,
 shadow validation and deployment approval remain separate.
+
+
+For the positive-only fixed contributor and packaged walkthrough, see
+[ordinary offline distribution and contributor walkthrough](distribution-onboarding.md).
+This is additive evidence and does not replace required target/build,
+provenance, recovery or approval gates.
