@@ -4024,3 +4024,52 @@ binary digests unchanged. [Evidence archive](ordinary-reference-evidence/next-63
 183 raw members each independently byte-rechecked. Seven final conditions
 remain incomplete; see [checkpoint](final-seven-conditions.md). No stopped
 investigation was restarted.
+
+
+## 2027-01-02 next four-lane ordinary checkpoint
+
+Remote main nonforced updates 24–28:
+`47e129d6` complete161 evidence, `be964af6` Go terminal add,
+`d7e35ffb` NuGet V3 fixed registration, `0e7b125c` JSONata terminal index,
+`6671e395` nested Home Assistant exact PyPI. Remote compares all 0/0
+after update. CI391 and CI393 terminal success; CI388 and CI395
+long queued at the verified normal updates, CI392 cancelled at an
+unchanged held step. Hosted uncompleted checks not counted passed.
+No CI workflow, permission, Cargo dependency or acceptance threshold
+changed, no stopped scope retried.
+
+- E Go terminal addition: source actual old2→new3 indirect rows,
+  6 receipts, checksum8→12; native19+32 Rust/strict/debug and four
+  actual/fixed both formats plus prior32 PASS.
+- Perf NuGet V3 ordinary unlocked project/tool: source12, eight edits,
+  24 lookups, 96 mocked reads; 32/32 Rust, strict/debug, native32
+  CLI and prior label34/inventory1/SDK49 pairs PASS. SDK/restore/lock
+  held.
+- C JSONata terminal canonical index: source9 (5 ordinary, two empty,
+  two held), four edits, ten mocked lookups; 40/40 Rust and strict/debug,
+  independent nine CLI comparisons PASS.
+- A nested Home Assistant one canonical integration manifest:
+  independently source10/15 owners/30 lookups/8 manifests11 edits,
+  native34 compact+34 full, legacy60/inventory6 PASS. Initial root
+  manifest source had the same ordinary updates but native dispatch
+  does not support root; its separate raw source fixture and actual
+  failure are preserved. AC-05/10 root file-pattern parity remains
+  a distinct unimplemented backlog item, exact nested support is not
+  root evidence. Also retained initial borrowed-string compile error;
+  corrected type-only then separately re-observed nested scope.
+
+Corrected assembled exact candidate `f5d254c4aff415659e168c10e4e109ab7805bea8f34adcb41359dad836213da3`,
+production tree `d5f2de5cedc099485f2181a92c0bf1369348ec01620ac91958067eee3765d0c8`.
+Fresh targeted83/83+Go19/19, strict all-target/all-feature Clippy2m37,
+fmt, docs, capability check and release9m32 PASS; independent complete
+169/169 ordinary stages terminal PASS. Binary SHA
+e4a9bc17478345b0afe127ad7b1a0467b8d927c68c753394a33313a4c0a3fa1b,
+gzip f8eb434e29538d0c8a548c7bba961ef8441471637be3e5c85362b30374b5a5cc,
+restored cmp, both current/previous binary hashes remained unchanged.
+[Archive](ordinary-reference-evidence/next-f5d254c4-full-ordinary-logs.tar.gz)
+129487 bytes SHA 339cfc374a5ef6847934b72a97ddc4a4e60295a266774da1036d72666f3fac06,
+[manifest](ordinary-reference-evidence/next-f5d254c4-full-ordinary-logs.json)
+196 raw members each independently byte-rechecked, including the two
+initial failures. [Seven-condition checkpoint](final-seven-conditions.md)
+remains incomplete. Next separate source-only root comparison includes
+four unrelated root manifest controls.

@@ -28,7 +28,7 @@ files and 11 exact literal changes. New fixed fixture SHA256
 11b3ecf2807e3c9cd4c6bf1e6bf95b775658a9aab60f2085a0f7c428a882d422.
 Native narrow support will be a single existing custom_components/
 component/manifest.json with exact canonical domain/name/requirements
-and no other scope. Native tests pending. Both earlier native compile
+and no other scope. Native verified below. Both earlier native compile
 and unsupported-path logs retained; these are not success evidence.
 
 Fresh corrected assembled ordinary Rust target83/83 (including
@@ -39,5 +39,4 @@ release9m32, binary e4a9bc17478345b0afe127ad7b1a0467b8d927c68c753394a33313a4c0a3
 gzip f8eb434e29538d0c8a548c7bba961ef8441471637be3e5c85362b30374b5a5cc
 restored cmp exact. Independent nested native 34 compact +34 full,
 60 legacy label and six inventory commands PASS. Raw SHA efaebfa75258ef8a8d86d17593ee5c7d22f86c92b42a8202d8c3b817bd84b492.
-Root still unimplemented, separately preserved. Complete169 assembled
-ordinary replay running, not counted passed.
+Root still unimplemented, separately preserved. Complete169 assembled ordinary replay subsequently passed; see progress and raw evidence.
