@@ -295,3 +295,47 @@ Pure production branch-membership gate for the independent proof lane:
 The prior bucket-selection pure source hash remains unchanged. The new
 internal enum names preserve all previous serialized `ordinary_*` scope
 names and the existing patch-only group fingerprint format.
+
+## Ordinary Rust regression: finite catalogs on the original roots
+
+The integration suite exercises `inspect-best-practices-composite` using
+the existing [original profiles](../tests/support/original_complete_tree_cases.json)
+and [locked inventory and source URLs](../tests/support/original_joint_source_cases.json).
+The higher versions and publication times are synthetic, from the five
+patch and five mixed cases defined in the [source oracle](../scripts/best_practices_composite_oracle.py).
+These tests do not run the source worker, verify the live registry,
+generate lockfiles or authorize operations.
+
+Each row combines five scenarios per root (ten calls per row, 40 overall):
+
+| Scope | Advancing candidates | Selected members | Groups |
+| --- | ---: | ---: | ---: |
+| Patch (default) | 40 | 14 | 8 |
+| Shared non-major | 60 | 16 | 8 |
+| Major | 60 | 16 | 16 |
+| Separate buckets | 60 | 32 | 24 |
+
+Each inspection also checks all 14 ESLint or five Pi ordinary locked
+declarations, including Pi ranges whose floors differ from the lock.
+Cases distinguish the age boundary, missing release times, one pending
+member, and independent major/non-major winners. They check candidate
+identity, ordered members, next values, branch slugs and display labels,
+commit table cells, options and merge intent. The patch singleton remains
+incomplete; the major oxlint singleton retains its branch slug but no
+display label. No review grants execution authority.
+
+```sh
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features --test original_composite --no-fail-fast --test-threads 2
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+Test-only revision `a7f5703b5f079cbe66ef8b168bcb9a4343bd2bd2d4d6da4aaa76a4150f1a05e8`
+shares production tree `6fcc73b2cf080918a47265c1f46da35e0277c6fabf0edd2e7deb628d1b3b2df1`
+with `701b64646c94eff74b2f551629717be70f5088358e6622c297ddf7206663c162`.
+2027-01-01T23:59:43Z to 2027-01-02T00:06:32Z on rustc 1.101.0 (4fe83d837 2026-12-22):
+formatting passed, all eight tests passed (zero skipped), strict all-target
+Clippy passed. This targeted run does not measure aggregate coverage.
+
+- Input hash list SHA-256: `06fbe022dbbbf6aff96182a769b21d6618f7db01021e60ded5979360e6b966fc`.
+- Nextest log SHA-256: `bc5273a9c100b97b5d8b874df7f505e95c13d41d46b9c850714833839d24cf09`.
+- Clippy log SHA-256: `da50813c0622afc132a0686d3209cfc415d8ef78acc8409e97195dceef68e3f0`.
