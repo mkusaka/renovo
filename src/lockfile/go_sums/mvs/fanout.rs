@@ -149,11 +149,14 @@ fn selection(
     catalog: &Catalog,
     updated: &str,
     terminal_add: bool,
+    retained_explicit_leaf: Option<&str>,
 ) -> Result<Selection, &'static str> {
     if !(2..=3).contains(&root.direct.pins.len())
         || (root.indirect.len() != root.direct.pins.len()
             && !(terminal_add && root.direct.pins.len() == 2 && root.indirect.len() == 3))
         || !root.direct.pins.contains_key(updated)
+        || (retained_explicit_leaf.is_some()
+            && (root.direct.pins.len() != 2 || root.indirect.len() != 2))
     {
         return Err(BAD);
     }
@@ -169,7 +172,7 @@ fn selection(
         // direct owner shares one distinct leaf. No recursive graph paths.
         if r.dependencies.len()
             != if name == updated {
-                root.indirect.len()
+                root.indirect.len() - usize::from(retained_explicit_leaf.is_some())
             } else {
                 1
             }
@@ -178,6 +181,7 @@ fn selection(
         }
         for (path, minimum) in &r.dependencies {
             if !root.indirect.contains_key(path)
+                || retained_explicit_leaf == Some(path.as_str())
                 || (name != updated && !shared.insert(path.clone()))
             {
                 return Err(BAD);
@@ -192,6 +196,18 @@ fn selection(
                 maxima.insert(path.clone(), (precedence, minimum.clone()));
             }
         }
+    }
+    // Default Go retains an already explicit terminal requirement after
+    // the selected owner stops importing it. This exact old root version
+    // and reviewed terminal receipt still participate in its selected set.
+    if let Some(path) = retained_explicit_leaf {
+        let version = root.indirect.get(path).ok_or(BAD)?;
+        let key = (path.to_owned(), version.clone());
+        if !catalog.get(&key).ok_or(BAD)?.dependencies.is_empty() || maxima.contains_key(path) {
+            return Err(BAD);
+        }
+        minima.insert(key);
+        maxima.insert(path.to_owned(), (stable(path, version)?, version.clone()));
     }
     if maxima.len() != root.indirect.len() || shared.len() != root.direct.pins.len() - 1 {
         return Err(BAD);
@@ -269,7 +285,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if after_terminal_add && old_sum.lines().count() != 12 {
         return Err(BAD);
     }
-    let old = selection(&root, &catalog, &dep.name, after_terminal_add)?;
+    let old = selection(&root, &catalog, &dep.name, after_terminal_add, None)?;
     if old.versions != root.indirect {
         return Err(BAD);
     }
@@ -346,11 +362,41 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     } else {
         false
     };
+    // The separately observed default requirement removal leaves the old
+    // explicit indirect root and its selected/checksum rows untouched. Only
+    // one formerly independent old edge may disappear, and the remaining
+    // requirement must retain its exact value. No tidy or root removal.
+    let retained_explicit_leaf = if root.direct.pins.len() == 2
+        && root.indirect.len() == 2
+        && receipt.dependencies.len() == 1
+    {
+        if old_sum.lines().count() != 8
+            || previous_owner.dependencies.len() != 2
+            || receipt
+                .dependencies
+                .iter()
+                .any(|(path, minimum)| previous_owner.dependencies.get(path) != Some(minimum))
+        {
+            return Err(BAD);
+        }
+        let mut dropped = previous_owner
+            .dependencies
+            .keys()
+            .filter(|path| !receipt.dependencies.contains_key(*path));
+        let path = dropped.next().ok_or(BAD)?;
+        if dropped.next().is_some() {
+            return Err(BAD);
+        }
+        Some(path.as_str())
+    } else {
+        None
+    };
     let new = selection(
         &root,
         &catalog,
         &dep.name,
         terminal_add || after_terminal_add,
+        retained_explicit_leaf,
     )?;
     let mut raised = 0usize;
     for (module, version) in &old.versions {
@@ -374,7 +420,9 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
                 return Err(BAD);
             }
             raised += 1;
-        } else if previous_owner.dependencies.get(module) != receipt.dependencies.get(module) {
+        } else if retained_explicit_leaf != Some(module.as_str())
+            && previous_owner.dependencies.get(module) != receipt.dependencies.get(module)
+        {
             // The observed unchanged leaf retains the selected owner's exact
             // original minimum as well as its resolution and digest rows.
             return Err(BAD);
@@ -383,6 +431,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if raised > root.indirect.len()
         || (terminal_add && raised != 0)
         || (after_terminal_add && raised != 1)
+        || (retained_explicit_leaf.is_some() && raised != 0)
     {
         return Err(BAD);
     }
@@ -393,6 +442,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     if selected.len() != old.selected.len() + added
         || all.len() != catalog.len()
         || (after_terminal_add && all.len() != 7)
+        || (retained_explicit_leaf.is_some() && all.len() != 5)
         || !(selected.len()..=selected.len() + root.direct.pins.len() - 1).contains(&all.len())
     {
         return Err(BAD);
@@ -708,5 +758,31 @@ mod tests {
             verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
             expected
         );
+    }
+
+    #[test]
+    fn actual_default_removal_keeps_explicit_old_terminal_root_and_checksum_history() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-remove-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(40);
+        let mut req = request(&data, &base);
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 5);
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|row| row["module"] != "example.invalid/other");
+        assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
     }
 }
