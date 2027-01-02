@@ -154,6 +154,7 @@ compare_stage scripts/maven_literal_native.py --reference-root "$work" --binary 
 compare_stage scripts/packagist_p2_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/rubygems_literal_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/puppet_forge_native.py --reference-root "$work" --binary "$binary"
+compare_stage scripts/jenkins_plugins_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"

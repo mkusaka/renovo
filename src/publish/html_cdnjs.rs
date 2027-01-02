@@ -116,6 +116,7 @@ impl ObservedHtml {
             || input.packagist_p2.is_some()
             || input.rubygems_literal.is_some()
             || input.puppet_forge.is_some()
+            || input.jenkins_plugins.is_some()
         {
             return None;
         }

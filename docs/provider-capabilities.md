@@ -80,7 +80,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | homeassistant-manifest | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pypi | None recorded | Unclassified |
 | homebrew | [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs) | None recorded | None recorded | Unclassified |
 | html | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied ordinary single script or preload, exact asset key and stable label edit](html-cdnjs.md); SRI, asset existence and live transport held | npm | None recorded | Unclassified |
-| jenkins | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | jenkins-plugins | None recorded | Unclassified |
+| jenkins | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied ordinary single exact plugin and dated stable metadata](jenkins-plugins.md); runtime/core/transport held | jenkins-plugins | None recorded | Unclassified |
 | jsonnet-bundler | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | github-tags | None recorded | Unclassified |
 | julia | [verified exact General project preview](julia-identity-reference.md); legacy generic fixture is not full identity parity | julia, julia-general-metadata | None recorded | [reviewed default General exact preview; ordinary default lock/workspace holds; no Pkg solver](julia-identity-reference.md) |
 | kotlin-script | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
@@ -200,7 +200,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | hex | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held | gleam, mix, rebar | None recorded |
 | hexpm-bob | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | java-version | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| jenkins-plugins | [single-page fixture](../tests/registry_matrix.rs) | jenkins | None recorded |
+| jenkins-plugins | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed two-response plugin metadata, publication and build date](jenkins-plugins.md); runtime/transport held | jenkins | None recorded |
 | jsr | [single-page fixture](../tests/registry_matrix.rs) | deno | None recorded |
 | julia | [paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate | julia | None recorded |
 | julia-general-metadata | [paired General metadata review](julia-identity-reference.md); legacy single-page inventory separate | julia | None recorded |

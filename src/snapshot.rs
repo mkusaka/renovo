@@ -68,6 +68,8 @@ pub struct Input {
     #[serde(default)]
     pub puppet_forge: Option<crate::registry::PuppetForge>,
     #[serde(default)]
+    pub jenkins_plugins: Option<crate::registry::JenkinsPlugins>,
+    #[serde(default)]
     pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,

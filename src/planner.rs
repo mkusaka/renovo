@@ -12,6 +12,7 @@ mod galaxy_role;
 mod github_release;
 mod helm_index;
 mod hex_public;
+mod jenkins_plugins;
 mod maven_literal;
 mod node_index;
 mod npm_packument;

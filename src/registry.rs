@@ -24,6 +24,8 @@ pub use hex_public::HexPublic;
 mod html_cdnjs;
 pub use html_cdnjs::HtmlCdnjs;
 mod identity;
+mod jenkins_plugins;
+pub use jenkins_plugins::JenkinsPlugins;
 pub mod julia_review;
 pub mod maven_review;
 mod metadata;
