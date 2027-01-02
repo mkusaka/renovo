@@ -1,0 +1,276 @@
+{
+  "external_operations": 0,
+  "instants": [
+    1798761600
+  ],
+  "schema": 1,
+  "source_profiles": {
+    "eslint-plugin-with-tsc-error": {
+      "branches": [
+        {
+          "automerge": false,
+          "branch": "renovate/lock-file-maintenance",
+          "concurrent": 0,
+          "dashboard_approval": false,
+          "enabled": null,
+          "group": null,
+          "hourly": 0,
+          "min_age": "7days",
+          "min_age_package_manager": "3 days",
+          "min_age_package_manager_sync": false,
+          "options": [
+            "yarnDedupeHighest"
+          ],
+          "passed_manager_age_ms": null,
+          "platform": true,
+          "pr_approval": false,
+          "recreate_when": "always",
+          "schedule": [
+            "* 0-3 * * 1"
+          ],
+          "scheduled": [
+            false
+          ],
+          "slug": null,
+          "timezone": "UTC",
+          "type": "pr",
+          "update_not_scheduled": true,
+          "upgrades": 1
+        }
+      ],
+      "flat": [
+        {
+          "automerge": false,
+          "branch": "renovate/lock-file-maintenance",
+          "concurrent": 0,
+          "dashboard_approval": false,
+          "datasource": null,
+          "dep_name": null,
+          "enabled": null,
+          "group": null,
+          "hourly": 0,
+          "maintenance": true,
+          "manager": "npm",
+          "manager_data_locks": {
+            "yarnLock": "yarn.lock"
+          },
+          "min_age": "7days",
+          "min_age_package_manager": "3 days",
+          "min_age_package_manager_sync": false,
+          "new_value": null,
+          "new_version": null,
+          "options": [
+            "yarnDedupeHighest"
+          ],
+          "package_file": "package.json",
+          "platform": true,
+          "pr_approval": null,
+          "recreate_when": "always",
+          "schedule": [
+            "* 0-3 * * 1"
+          ],
+          "slug": null,
+          "timezone": "UTC",
+          "type": "pr",
+          "update_not_scheduled": true
+        }
+      ],
+      "id": "eslint-plugin-with-tsc-error",
+      "root_enabled": true,
+      "root_schedule": [
+        "* 0-3 * * 1"
+      ],
+      "trace": {
+        "catalog_count": 793,
+        "catalog_sha256": "f2fecc2b3601c8bd9bfd5e1f73036742fe2448d4644be8bf5a7abb797c65daa2",
+        "first": [],
+        "known_no_match": {
+          "distinct_lockfile_update": 1,
+          "missing_identity": 788,
+          "other_literal_manager": 4,
+          "unresolved": []
+        },
+        "second": []
+      }
+    },
+    "pi-speed-mode": {
+      "branches": [
+        {
+          "automerge": true,
+          "branch": "renovate/lock-file-maintenance",
+          "concurrent": 10,
+          "dashboard_approval": false,
+          "enabled": null,
+          "group": null,
+          "hourly": 2,
+          "min_age": "7 days",
+          "min_age_package_manager": "3 days",
+          "min_age_package_manager_sync": false,
+          "options": [],
+          "passed_manager_age_ms": null,
+          "platform": false,
+          "pr_approval": false,
+          "recreate_when": "always",
+          "schedule": [
+            "* 0-3 * * 1"
+          ],
+          "scheduled": [
+            false
+          ],
+          "slug": null,
+          "timezone": "UTC",
+          "type": "pr",
+          "update_not_scheduled": true,
+          "upgrades": 1
+        }
+      ],
+      "flat": [
+        {
+          "automerge": true,
+          "branch": "renovate/lock-file-maintenance",
+          "concurrent": 10,
+          "dashboard_approval": false,
+          "datasource": null,
+          "dep_name": null,
+          "enabled": null,
+          "group": null,
+          "hourly": 2,
+          "maintenance": true,
+          "manager": "npm",
+          "manager_data_locks": {
+            "pnpmLockFile": "pnpm-lock.yaml"
+          },
+          "min_age": "7 days",
+          "min_age_package_manager": "3 days",
+          "min_age_package_manager_sync": false,
+          "new_value": null,
+          "new_version": null,
+          "options": [],
+          "package_file": "package.json",
+          "platform": false,
+          "pr_approval": null,
+          "recreate_when": "always",
+          "schedule": [
+            "* 0-3 * * 1"
+          ],
+          "slug": null,
+          "timezone": "UTC",
+          "type": "pr",
+          "update_not_scheduled": true
+        }
+      ],
+      "id": "pi-speed-mode",
+      "root_enabled": true,
+      "root_schedule": [
+        "* 0-3 * * 1"
+      ],
+      "trace": {
+        "catalog_count": 796,
+        "catalog_sha256": "100a31d17da03eedd653785bb89e504c3b02375c1358403d0ff0415aa292e0f9",
+        "first": [],
+        "known_no_match": {
+          "distinct_lockfile_update": 1,
+          "missing_identity": 789,
+          "other_literal_manager": 6,
+          "unresolved": []
+        },
+        "second": []
+      }
+    }
+  },
+  "source_roster": [
+    {
+      "lock_owner": "yarn.lock",
+      "now": 1798761600,
+      "project": "eslint-plugin-with-tsc-error",
+      "scenario": "common_currents",
+      "source_automerge": false,
+      "source_automerge_type": "pr",
+      "source_branch": "renovate/lock-file-maintenance",
+      "source_member_files": [
+        "package.json"
+      ],
+      "source_observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+      "source_pending": false,
+      "source_platform_automerge": true
+    },
+    {
+      "lock_owner": "yarn.lock",
+      "now": 1798761600,
+      "project": "eslint-plugin-with-tsc-error",
+      "scenario": "all_ready",
+      "source_automerge": false,
+      "source_automerge_type": "pr",
+      "source_branch": "renovate/lock-file-maintenance",
+      "source_member_files": [
+        "package.json"
+      ],
+      "source_observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+      "source_pending": false,
+      "source_platform_automerge": true
+    },
+    {
+      "lock_owner": "yarn.lock",
+      "now": 1798761600,
+      "project": "eslint-plugin-with-tsc-error",
+      "scenario": "mixed_age",
+      "source_automerge": false,
+      "source_automerge_type": "pr",
+      "source_branch": "renovate/lock-file-maintenance",
+      "source_member_files": [
+        "package.json"
+      ],
+      "source_observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+      "source_pending": false,
+      "source_platform_automerge": true
+    },
+    {
+      "lock_owner": "pnpm-lock.yaml",
+      "now": 1798761600,
+      "project": "pi-speed-mode",
+      "scenario": "common_currents",
+      "source_automerge": true,
+      "source_automerge_type": "pr",
+      "source_branch": "renovate/lock-file-maintenance",
+      "source_member_files": [
+        "pnpm-workspace.yaml",
+        "package.json"
+      ],
+      "source_observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+      "source_pending": false,
+      "source_platform_automerge": false
+    },
+    {
+      "lock_owner": "pnpm-lock.yaml",
+      "now": 1798761600,
+      "project": "pi-speed-mode",
+      "scenario": "all_ready",
+      "source_automerge": true,
+      "source_automerge_type": "pr",
+      "source_branch": "renovate/lock-file-maintenance",
+      "source_member_files": [
+        "pnpm-workspace.yaml",
+        "package.json"
+      ],
+      "source_observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+      "source_pending": false,
+      "source_platform_automerge": false
+    },
+    {
+      "lock_owner": "pnpm-lock.yaml",
+      "now": 1798761600,
+      "project": "pi-speed-mode",
+      "scenario": "mixed_age",
+      "source_automerge": true,
+      "source_automerge_type": "pr",
+      "source_branch": "renovate/lock-file-maintenance",
+      "source_member_files": [
+        "pnpm-workspace.yaml",
+        "package.json"
+      ],
+      "source_observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+      "source_pending": false,
+      "source_platform_automerge": false
+    }
+  ]
+}

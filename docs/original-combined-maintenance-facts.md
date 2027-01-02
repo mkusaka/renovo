@@ -1,6 +1,6 @@
 # Same-candidate ordinary held maintenance source facts
 
-Source-only draft. Existing complete-tree candidate and ordinary typed
+Fixed pure source helper comparison passed; native pending. Existing complete-tree candidate and ordinary typed
 lifecycle observations cover six scenarios, 69 ordinary Groups/155
 retained occurrences, and ten held source groups/13 occurrences. The
 maintenance branch is one held source group in each scenario (six total,
@@ -29,4 +29,10 @@ candidate observation time, with the separately actual measured six
 complete-tree maintenance branch rosters. Six native ordinary lifecycle
 snapshots compare the new facts against the pure standalone maintenance
 inspector, its independent source facts, and the old output after
-removing only the additive field. All native and source actual pending.
+removing only the additive field. Actual fixed pure source comparison passed for both original raw
+profiles at the exact six shared candidate observation clocks, with all
+six fixed source maintenance branch rosters/nine member occurrences
+bound and source schedule outside-window in both profiles (exit 0,
+external 0). Actual source reference SHA256
+f4c692e79a725d37efe42f413319ba72487131d9c415ffb45913f4851bfcc600.
+Native actual pending.
