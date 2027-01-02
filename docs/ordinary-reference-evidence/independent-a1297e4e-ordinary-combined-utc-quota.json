@@ -1,0 +1,1 @@
+{"expected_decisions": {"update": 10, "unchanged": 30, "create": 121, "hold_checks": 95, "hold_quota": 254}, "source": {"capacity_cases": 6, "capacity_rows": 112, "utc_cases": 10}, "native": {"create": 121, "unchanged": 30, "update": 10, "snapshots": 30, "hold_checks": 95, "hold_quota": 254, "branch_limited": 128, "existing_branch_create": 10}, "external_operations": 0}
