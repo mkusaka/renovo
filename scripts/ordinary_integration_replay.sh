@@ -125,6 +125,8 @@ run dotnet-sdk-index-source scripts/dotnet_sdk_index_source.py --reference-root 
 run dotnet-sdk-index scripts/dotnet_sdk_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run nuget-v3-registration-source scripts/nuget_v3_registration_source.py --reference-root "$reference" --node "$node" --verify fixtures/nuget-v3-registration.reference.json
 run nuget-v3-registration scripts/nuget_v3_registration_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run fvm-linux-source scripts/fvm_linux_source.py --reference-root "$reference" --node "$node" --verify fixtures/fvm-linux.reference.json
+run fvm-linux scripts/fvm_linux_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run custom-regex-combination-source scripts/custom_regex_combination_source_oracle.py --reference-root "$reference" --verify fixtures/custom-regex-combination.reference.json
 run custom-regex-combination scripts/custom_regex_combination_native_oracle.py --binary "$binary"
 run custom-jsonata-index-source scripts/custom_jsonata_index_source_oracle.py --reference-root "$reference" --verify fixtures/custom-jsonata-index.reference.json

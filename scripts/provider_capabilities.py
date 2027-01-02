@@ -224,6 +224,8 @@ def render(root=ROOT):
             manifest = "[original Pi .node-version minor and exact one-file local lifecycle](original-pi-node24-update.md); interpreter and publication held"
         if manager in ("pip_requirements", "pep621", "pipenv"):
             manifest += "; [supplied PyPI project JSON for one exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins, grouped patch and intermediate replan](pypi-project-multiple.md)"
+        if manager == "fvm":
+            manifest += "; [supplied single exact Flutter stable Linux index, age and same-label channel](fvm-linux.md); SDK/runtime/transport held"
         if manager == "nuget":
             manifest += "; [supplied fixed V3 registration ordinary unlocked project/tool owner](nuget-v3-registration.md); SDK/restore/lock held"
         if manager == "dotnet-sdk":
@@ -312,6 +314,8 @@ def render(root=ROOT):
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":
             page += "; [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held"
+        if source == "flutter-version":
+            page += "; [supplied stable Linux release metadata and fractional date boundary](fvm-linux.md); SDK/runtime/transport held"
         if source == "nuget":
             page += "; [supplied fixed NuGet V3 registration, listed/version/date evidence](nuget-v3-registration.md); SDK/restore/transport held"
         if source == "dotnet-version":

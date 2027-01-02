@@ -59,7 +59,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | elm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | elm-package, github-tags | None recorded | Unclassified |
 | fleet | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
 | flux | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | helm | None recorded | Unclassified |
-| fvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | flutter-version | None recorded | Unclassified |
+| fvm | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied single exact Flutter stable Linux index, age and same-label channel](fvm-linux.md); SDK/runtime/transport held | flutter-version | None recorded | Unclassified |
 | gemspec | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | rubygems | None recorded | Unclassified |
 | git-submodules | [One approved existing Gitlink](../tests/git.rs) | None recorded | None recorded | Unclassified |
 | github-actions | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied setup-node/go/python builds, stability, age, edit/replan](actions-runtime-pages.md); exact runtime pins, tag separate; [ten exact ordinary pure Action group intents](original-pure-actions-lifecycle.md), separate tag/digest occurrence identity, no execution; [three exact original mixed npm/Action pin group intents](original-mixed-pin-lifecycle.md), synthetic observations separate from local artifact | docker, github-runners, github-tags | None recorded | Unclassified |
@@ -173,7 +173,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | dotnet-version | [single-page fixture](../tests/registry_matrix.rs); [supplied fixed release index and four channel SDK pages](dotnet-sdk-index.md); runtime/preview/transport held | dotnet-sdk | None recorded |
 | elm-package | [single-page fixture](../tests/registry_matrix.rs) | elm | None recorded |
 | endoflife-date | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
-| flutter-version | [single-page fixture](../tests/registry_matrix.rs) | fvm | None recorded |
+| flutter-version | [single-page fixture](../tests/registry_matrix.rs); [supplied stable Linux release metadata and fractional date boundary](fvm-linux.md); SDK/runtime/transport held | fvm | None recorded |
 | forgejo-releases | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | forgejo-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | galaxy | [single-page fixture](../tests/registry_matrix.rs); [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held | ansible-galaxy | None recorded |

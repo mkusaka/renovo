@@ -119,6 +119,7 @@ impl ObservedHtml {
             || input.jenkins_plugins.is_some()
             || input.dotnet_sdk_index.is_some()
             || input.nuget_v3_registration.is_some()
+            || input.fvm_linux.is_some()
         {
             return None;
         }

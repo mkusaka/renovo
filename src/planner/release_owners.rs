@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.fvm_linux.take() {
+            self.bind_fvm_linux(page, input, deps)?;
+        }
         if let Some(page) = input.nuget_v3_registration.take() {
             self.bind_nuget_v3_registration(page, input, deps)?;
         }

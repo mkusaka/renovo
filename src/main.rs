@@ -1964,6 +1964,9 @@ fn run() -> Result<(), String> {
         if input.nuget_v3_registration.is_some() {
             return Err("NuGet V3 metadata requires offline plan or patch".into());
         }
+        if input.fvm_linux.is_some() {
+            return Err("Flutter Linux metadata requires offline plan or patch".into());
+        }
         if input.galaxy_role.is_some() {
             return Err("Galaxy roles require offline plan or patch".into());
         }
@@ -2179,6 +2182,9 @@ fn run() -> Result<(), String> {
     if input.nuget_v3_registration.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("NuGet V3 metadata requires offline plan or patch".into());
     }
+    if input.fvm_linux.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("Flutter Linux metadata requires offline plan or patch".into());
+    }
     if input.galaxy_role.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("Galaxy roles require offline plan or patch".into());
     }
@@ -2230,6 +2236,7 @@ fn run() -> Result<(), String> {
         || input.jenkins_plugins.is_some()
         || input.dotnet_sdk_index.is_some()
         || input.nuget_v3_registration.is_some()
+        || input.fvm_linux.is_some()
     {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }
