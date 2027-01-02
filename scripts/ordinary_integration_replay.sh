@@ -69,6 +69,9 @@ run combined-utc-quota scripts/original_combined_utc_quota_oracle.py --reference
 run combined-maintenance-source scripts/original_combined_maintenance_facts_oracle.py --reference-root "$reference" --source-output "$scratch/maintenance-combined.reference.json"
 cmp "$scratch/maintenance-combined.reference.json" "$fixtures/maintenance-combined.reference.json"
 run combined-maintenance scripts/original_combined_maintenance_facts_oracle.py --reference-root "$reference" --source-reference "$fixtures/maintenance-combined.reference.json" --binary "$binary"
+run held-literal-source scripts/original_combined_held_literal_facts_oracle.py --reference-root "$reference" --source-output "$scratch/held-literal-combined.reference.json"
+cmp "$scratch/held-literal-combined.reference.json" "$fixtures/held-literal-combined.reference.json"
+run held-literal scripts/original_combined_held_literal_facts_oracle.py --reference-root "$reference" --source-reference "$fixtures/held-literal-combined.reference.json" --binary "$binary"
 run github-release scripts/github_release_literal_native.py --binary "$binary" --legacy-binary "$previous"
 run node-literal-index scripts/node_literal_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run actions-runtime-source scripts/actions_runtime_pages_source.py --reference-root "$reference" --node "$node" --verify fixtures/actions-runtime-pages.reference.json
