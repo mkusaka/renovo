@@ -1,0 +1,1212 @@
+{
+  "archive_sha256": {
+    "3.1": "bc85bdd7303bfcf9d5705823e10fa96302f5af517499fbbd28c7df4dd99a455a",
+    "5.0": "83915d10de50152f9993d668d19f1779b8aa1d8d2d94ca7563f862c14aa15d37",
+    "6.0": "3a493fe575c06be88f9200160e2012d610cfe808e9745c611921e9880ad57a60",
+    "7.0": "998eb2790b3c2ea91db0aea09bc2b4885b75240dd46e28252fb0a5be5ada7a6d",
+    "index": "de517eef936a46cc5e2b8dcef87e775420da48fb1f2ea3354f0870300b62da9b"
+  },
+  "artifact_download": false,
+  "cases": [
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "6.0.401",
+      "label": "current",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115399
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "3.1.101",
+      "label": "cross",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"3.1.101\"\n  }\n}\n",
+      "now": 1663115399
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "6.0.109",
+      "label": "feature",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"6.0.109\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115399
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "6.0.101",
+      "label": "before",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"6.0.101\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115399
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "6.0.101",
+      "label": "after",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"6.0.101\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115401
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "minimumReleaseAgeBuffer": "0 seconds",
+        "separateMajorMinor": false
+      },
+      "current": "6.0.101",
+      "label": "zero",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"6.0.101\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115399
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "5.0.408",
+      "label": "earlier",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"5.0.408\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115399
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "6.0.304",
+      "label": "shared-date",
+      "manifest": "{\n  \"sdk\": {\n    \"version\": \"6.0.304\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+      "now": 1663115399
+    }
+  ],
+  "file": "global.json",
+  "live_registry": false,
+  "lock_worker": false,
+  "network_discovery": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "catalog": {
+      "releases": [
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/7.0/preview/7.0.0-rc.1.md",
+          "releaseTimestamp": "2022-09-14T00:00:00.000Z",
+          "version": "7.0.100-rc.1.22431.12"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/7.0/preview/7.0.0-preview.1.md",
+          "releaseTimestamp": "2022-02-17T00:00:00.000Z",
+          "version": "7.0.100-preview.1.22110.4"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.9/6.0.9.md",
+          "releaseTimestamp": "2022-09-13T00:00:00.000Z",
+          "version": "6.0.401"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.9/6.0.9.md",
+          "releaseTimestamp": "2022-09-13T00:00:00.000Z",
+          "version": "6.0.304"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.9/6.0.9.md",
+          "releaseTimestamp": "2022-09-13T00:00:00.000Z",
+          "version": "6.0.109"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.1/6.0.1.md",
+          "releaseTimestamp": "2021-12-14T00:00:00.000Z",
+          "version": "6.0.101"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.0/6.0.0.md",
+          "releaseTimestamp": "2021-11-08T00:00:00.000Z",
+          "version": "6.0.100"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/preview/6.0.0-rc.1.md",
+          "releaseTimestamp": "2021-09-14T00:00:00.000Z",
+          "version": "6.0.100-rc.1.21463.6"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/6.0/preview/6.0.0-preview.1.md",
+          "releaseTimestamp": "2021-02-17T00:00:00.000Z",
+          "version": "6.0.100-preview.1.21103.13"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/5.0/5.0.17/5.0.17.md",
+          "releaseTimestamp": "2022-05-10T00:00:00.000Z",
+          "version": "5.0.408"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/5.0/5.0.1/5.0.1.md",
+          "releaseTimestamp": "2020-12-08T00:00:00.000Z",
+          "version": "5.0.101"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/5.0/5.0.0/5.0.0.md",
+          "releaseTimestamp": "2020-11-10T00:00:00.000Z",
+          "version": "5.0.100"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/5.0/preview/5.0.0-rc.1.md",
+          "releaseTimestamp": "2020-09-14T00:00:00.000Z",
+          "version": "5.0.100-rc.1.20452.10"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/5.0/preview/5.0.0-preview.8.md",
+          "releaseTimestamp": "2020-08-25T00:00:00.000Z",
+          "version": "5.0.100-preview.8.20417.9"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/5.0/preview/5.0.0-preview.1.md",
+          "releaseTimestamp": "2020-03-16T00:00:00.000Z",
+          "version": "5.0.100-preview.1.20155.7"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/3.1/3.1.29/3.1.29.md",
+          "releaseTimestamp": "2022-09-13T00:00:00.000Z",
+          "version": "3.1.423"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/3.1/3.1.1/3.1.1.md",
+          "releaseTimestamp": "2020-01-14T00:00:00.000Z",
+          "version": "3.1.101"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/3.1/3.1.0/3.1.0.md",
+          "releaseTimestamp": "2019-12-03T00:00:00.000Z",
+          "version": "3.1.100"
+        },
+        {
+          "changelogUrl": "https://github.com/dotnet/core/blob/main/release-notes/3.1/preview/3.1.0-preview1.md",
+          "releaseTimestamp": "2019-10-15T00:00:00.000Z",
+          "version": "3.1.100-preview1-014459"
+        }
+      ],
+      "sourceUrl": "https://github.com/dotnet/sdk"
+    },
+    "lookups": 16,
+    "requests": [
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+      "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json"
+    ],
+    "rows": [
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        },
+        "label": "current",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "3.1.101",
+          "current": "3.1.101",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-14T00:00:00.000Z",
+          "currentValue": "3.1.101",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "cross",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.109",
+          "current": "6.0.109",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.109",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "feature",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.101\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.101",
+          "current": "6.0.101",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-12-14T00:00:00.000Z",
+          "currentValue": "6.0.101",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "before",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.101",
+          "current": "6.0.101",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-12-14T00:00:00.000Z",
+          "currentValue": "6.0.101",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.101",
+          "current": "6.0.101",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-12-14T00:00:00.000Z",
+          "currentValue": "6.0.101",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "after",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.101",
+          "current": "6.0.101",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-12-14T00:00:00.000Z",
+          "currentValue": "6.0.101",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "zero",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.101\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "5.0.408",
+          "current": "5.0.408",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-05-10T00:00:00.000Z",
+          "currentValue": "5.0.408",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2021-12-14T00:00:00.000Z",
+              "value": "6.0.101",
+              "version": "6.0.101",
+              "waiting": [
+                "6.0.109",
+                "6.0.304",
+                "6.0.401"
+              ]
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "earlier",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.101",
+          "current": "6.0.101",
+          "currentSatisfies": true,
+          "currentTimestamp": "2021-12-14T00:00:00.000Z",
+          "currentValue": "6.0.101",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        }
+      },
+      {
+        "after": "{\n  \"sdk\": {\n    \"version\": \"6.0.401\",\n    \"rollForward\": \"minor\"\n  }\n}\n",
+        "first": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.304",
+          "current": "6.0.304",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.304",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2022-09-13T00:00:00.000Z",
+              "value": "6.0.401",
+              "version": "6.0.401",
+              "waiting": []
+            }
+          ],
+          "versioning": "semver-coerced"
+        },
+        "label": "shared-date",
+        "replan": {
+          "configuredStrategy": "bump",
+          "constraint": "6.0.401",
+          "current": "6.0.401",
+          "currentSatisfies": true,
+          "currentTimestamp": "2022-09-13T00:00:00.000Z",
+          "currentValue": "6.0.401",
+          "datasource": "dotnet-version",
+          "depName": "dotnet-sdk",
+          "depType": "dotnet-sdk",
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "bump",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "nuget",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "global.json",
+          "packageName": "dotnet-sdk",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "semver-coerced"
+        }
+      }
+    ],
+    "stable": [
+      "6.0.401",
+      "6.0.304",
+      "6.0.109",
+      "6.0.101",
+      "6.0.100",
+      "5.0.408",
+      "5.0.101",
+      "5.0.100",
+      "3.1.423",
+      "3.1.101",
+      "3.1.100"
+    ]
+  },
+  "package_name": "dotnet-sdk",
+  "project_code": false,
+  "registry": "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+  "responses": {
+    "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json": {
+      "channel-version": "3.1",
+      "latest-release": "3.1.29",
+      "latest-release-date": "2022-09-13",
+      "latest-runtime": "3.1.29",
+      "latest-sdk": "3.1.423",
+      "releases": [
+        {
+          "release-date": "2022-09-13",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/3.1/3.1.29/3.1.29.md",
+          "release-version": "3.1.29",
+          "runtime": {
+            "version": "3.1.29",
+            "version-display": "3.1.29"
+          },
+          "sdks": [
+            {
+              "version": "3.1.423",
+              "version-display": "3.1.423"
+            }
+          ],
+          "security": true
+        },
+        {
+          "release-date": "2020-01-14",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/3.1/3.1.1/3.1.1.md",
+          "release-version": "3.1.1",
+          "runtime": {
+            "version": "3.1.1",
+            "version-display": "3.1.1"
+          },
+          "sdks": [
+            {
+              "version": "3.1.101",
+              "version-display": "3.1.101"
+            }
+          ],
+          "security": true
+        },
+        {
+          "release-date": "2019-12-03",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/3.1/3.1.0/3.1.0.md",
+          "release-version": "3.1.0",
+          "runtime": {
+            "version": "3.1.0",
+            "version-display": "3.1.0"
+          },
+          "sdks": [
+            {
+              "version": "3.1.100",
+              "version-display": "3.1.100"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2019-10-15",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/3.1/preview/3.1.0-preview1.md",
+          "release-version": "3.1.0-preview1",
+          "runtime": {
+            "version": "3.1.0-preview1.19506.1",
+            "version-display": "3.1.0-preview1"
+          },
+          "sdks": [
+            {
+              "version": "3.1.100-preview1-014459",
+              "version-display": "3.1.100-preview1"
+            }
+          ],
+          "security": false
+        }
+      ],
+      "support-phase": "maintenance"
+    },
+    "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json": {
+      "channel-version": "5.0",
+      "latest-release": "5.0.17",
+      "latest-release-date": "2022-05-10",
+      "latest-runtime": "5.0.17",
+      "latest-sdk": "5.0.408",
+      "releases": [
+        {
+          "release-date": "2022-05-10",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/5.0/5.0.17/5.0.17.md",
+          "release-version": "5.0.17",
+          "runtime": {
+            "version": "5.0.17",
+            "version-display": "5.0.17"
+          },
+          "sdks": [
+            {
+              "version": "5.0.408",
+              "version-display": "5.0.408"
+            }
+          ],
+          "security": true
+        },
+        {
+          "release-date": "2020-12-08",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/5.0/5.0.1/5.0.1.md",
+          "release-version": "5.0.1",
+          "runtime": {
+            "version": "5.0.1",
+            "version-display": "5.0.1"
+          },
+          "sdks": [
+            {
+              "version": "5.0.101",
+              "version-display": "5.0.101"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2020-11-10",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/5.0/5.0.0/5.0.0.md",
+          "release-version": "5.0.0",
+          "runtime": {
+            "version": "5.0.0",
+            "version-display": "5.0.0"
+          },
+          "sdks": [
+            {
+              "version": "5.0.100",
+              "version-display": "5.0.100"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2020-09-14",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/5.0/preview/5.0.0-rc.1.md",
+          "release-version": "5.0.0-rc.1",
+          "runtime": {
+            "version": "5.0.0-rc.1.20451.14",
+            "version-display": "5.0.0-rc.1"
+          },
+          "sdks": [
+            {
+              "version": "5.0.100-rc.1.20452.10",
+              "version-display": "5.0.100-rc.1"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2020-08-25",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/5.0/preview/5.0.0-preview.8.md",
+          "release-version": "5.0.0-preview.8",
+          "runtime": {
+            "version": "5.0.0-preview.8.20407.11",
+            "version-display": "5.0.0-preview.8"
+          },
+          "sdks": [
+            {
+              "version": "5.0.100-preview.8.20417.9",
+              "version-display": "5.0.100-preview.8"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2020-03-16",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/5.0/preview/5.0.0-preview.1.md",
+          "release-version": "5.0.0-preview.1",
+          "runtime": {
+            "version": "5.0.0-preview.1.20120.5",
+            "version-display": "5.0.0-preview.1"
+          },
+          "sdks": [
+            {
+              "version": "5.0.100-preview.1.20155.7",
+              "version-display": "5.0.100-preview.1"
+            }
+          ],
+          "security": false
+        }
+      ],
+      "support-phase": "eol"
+    },
+    "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json": {
+      "channel-version": "6.0",
+      "latest-release": "6.0.9",
+      "latest-release-date": "2022-09-13",
+      "latest-runtime": "6.0.9",
+      "latest-sdk": "6.0.401",
+      "releases": [
+        {
+          "release-date": "2022-09-13",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.9/6.0.9.md",
+          "release-version": "6.0.9",
+          "runtime": {
+            "version": "6.0.9",
+            "version-display": "6.0.9"
+          },
+          "sdks": [
+            {
+              "version": "6.0.401",
+              "version-display": "6.0.401"
+            },
+            {
+              "version": "6.0.304",
+              "version-display": "6.0.304"
+            },
+            {
+              "version": "6.0.109",
+              "version-display": "6.0.109"
+            }
+          ],
+          "security": true
+        },
+        {
+          "release-date": "2021-12-14",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.1/6.0.1.md",
+          "release-version": "6.0.1",
+          "runtime": {
+            "version": "6.0.1",
+            "version-display": "6.0.1"
+          },
+          "sdks": [
+            {
+              "version": "6.0.101",
+              "version-display": "6.0.101"
+            }
+          ],
+          "security": true
+        },
+        {
+          "release-date": "2021-11-08",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/6.0/6.0.0/6.0.0.md",
+          "release-version": "6.0.0",
+          "runtime": {
+            "version": "6.0.0",
+            "version-display": "6.0.0"
+          },
+          "sdks": [
+            {
+              "version": "6.0.100",
+              "version-display": "6.0.100"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2021-09-14",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/6.0/preview/6.0.0-rc.1.md",
+          "release-version": "6.0.0-rc.1",
+          "runtime": {
+            "version": "6.0.0-rc.1.21451.13",
+            "version-display": "6.0.0-rc.1"
+          },
+          "sdks": [
+            {
+              "version": "6.0.100-rc.1.21463.6",
+              "version-display": "6.0.100-rc.1"
+            }
+          ],
+          "security": false
+        },
+        {
+          "release-date": "2021-02-17",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/6.0/preview/6.0.0-preview.1.md",
+          "release-version": "6.0.0-preview.1",
+          "runtime": {
+            "version": "6.0.0-preview.1.21102.12",
+            "version-display": "6.0.0-preview.1"
+          },
+          "sdks": [
+            {
+              "version": "6.0.100-preview.1.21103.13",
+              "version-display": "6.0.100-preview.1"
+            }
+          ],
+          "security": false
+        }
+      ],
+      "support-phase": "lts"
+    },
+    "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json": {
+      "channel-version": "7.0",
+      "latest-release": "7.0.0-rc.1",
+      "latest-release-date": "2022-09-14",
+      "latest-runtime": "7.0.0-rc.1.22426.10",
+      "latest-sdk": "7.0.100-rc.1.22431.12",
+      "releases": [
+        {
+          "release-date": "2022-09-14",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/7.0/preview/7.0.0-rc.1.md",
+          "release-version": "7.0.0-rc.1",
+          "runtime": {
+            "version": "7.0.0-rc.1.22426.10",
+            "version-display": "7.0.0-rc.1"
+          },
+          "sdks": [
+            {
+              "version": "7.0.100-rc.1.22431.12",
+              "version-display": "7.0.100-rc.1"
+            }
+          ],
+          "security": true
+        },
+        {
+          "release-date": "2022-02-17",
+          "release-notes": "https://github.com/dotnet/core/blob/main/release-notes/7.0/preview/7.0.0-preview.1.md",
+          "release-version": "7.0.0-preview.1",
+          "runtime": {
+            "version": "7.0.0-preview.1.22076.8",
+            "version-display": "7.0.0-preview.1"
+          },
+          "sdks": [
+            {
+              "version": "7.0.100-preview.1.22110.4",
+              "version-display": "7.0.100-preview.1"
+            }
+          ],
+          "security": false
+        }
+      ],
+      "support-phase": "rc"
+    },
+    "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json": {
+      "releases-index": [
+        {
+          "channel-version": "7.0",
+          "eol-date": null,
+          "latest-release": "7.0.0-rc.1",
+          "latest-release-date": "2022-09-14",
+          "latest-runtime": "7.0.0-rc.1",
+          "latest-sdk": "7.0.100-rc.1.22431.12",
+          "product": ".NET",
+          "releases.json": "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/7.0/releases.json",
+          "security": true,
+          "support-phase": "rc"
+        },
+        {
+          "channel-version": "6.0",
+          "eol-date": "2024-11-12",
+          "latest-release": "6.0.9",
+          "latest-release-date": "2022-09-13",
+          "latest-runtime": "6.0.9",
+          "latest-sdk": "6.0.401",
+          "product": ".NET",
+          "releases.json": "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json",
+          "security": true,
+          "support-phase": "lts"
+        },
+        {
+          "channel-version": "5.0",
+          "eol-date": "2022-05-10",
+          "latest-release": "5.0.17",
+          "latest-release-date": "2022-05-10",
+          "latest-runtime": "5.0.17",
+          "latest-sdk": "5.0.408",
+          "product": ".NET",
+          "releases.json": "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/5.0/releases.json",
+          "security": true,
+          "support-phase": "eol"
+        },
+        {
+          "channel-version": "3.1",
+          "eol-date": "2022-12-13",
+          "latest-release": "3.1.29",
+          "latest-release-date": "2022-09-13",
+          "latest-runtime": "3.1.29",
+          "latest-sdk": "3.1.423",
+          "product": ".NET Core",
+          "releases.json": "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/3.1/releases.json",
+          "security": true,
+          "support-phase": "maintenance"
+        }
+      ]
+    }
+  },
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "sdk_execution": false,
+  "stage": false,
+  "synthetic_manifests": true,
+  "tool_execution": false
+}
