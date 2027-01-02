@@ -232,6 +232,8 @@ def render(root=ROOT):
             manifest += "; [supplied fixed public Hex metadata and exact ordinary equality edits](hex-public.md); tool/lock held"
         if manager == "ansible-galaxy":
             manifest += "; [supplied public V1 single-role metadata, exact stable triples, case-bound created age and offline literal edit/replan](galaxy-role.md); collections and live runtime held"
+        if manager == "composer":
+            manifest += "; [supplied finite P2 stable exact require/require-dev declarations, archived times and literal patch/replan](packagist-p2.md); PHP/Composer runtime and lock held"
         if manager == "maven":
             manifest += "; [supplied canonical root direct coordinate and complete finite POM dates, ordinary literal patch/replan](maven-literal.md); solver and lock held"
         if manager == "helmv3":
@@ -257,7 +259,7 @@ def render(root=ROOT):
             evidence, contract = LOCK[manager]
             lock = f"[{contract}]({evidence})"
         if manager == "gomod":
-            lock += "; [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md)"
+            lock += "; [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md); [single direct update with independent and shared terminal indirect fanout](go-mvs-fanout-candidate.md)"
         if manager == "cargo":
             lock += "; [two exact direct parents and shared-child grouped local lifecycle](cargo-grouped-candidate.md); [ordinary two-parent shared-child caret overlap](cargo-overlap-candidate.md); [ordinary incompatible major child split with qualified edges](cargo-split-candidate.md)"
         lines.append(f"| {manager} | {manifest} | {names(by_manager[manager])} | "
@@ -292,6 +294,10 @@ def render(root=ROOT):
             page += "; [supplied fixed public Hex release metadata and ordinary age selection](hex-public.md); live transport and lock held"
         if source == "galaxy":
             page += "; [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held"
+        if source == "packagist":
+            page += "; [supplied finite P2 pages, explicit stable labels and time, ordinary literal patch/replan](packagist-p2.md); platform, transport and other minified metadata held"
+        if source == "galaxy-collection":
+            page += "; [fixed observed nonterminal V3 page plus three details, source-only](galaxy-collection-page.md); complete catalog admission held"
         if source == "maven":
             page += "; [supplied exact coordinate metadata and POM outcomes with ordinary literal edit](maven-literal.md); review, transport and solver remain separate"
         if source == "helm":

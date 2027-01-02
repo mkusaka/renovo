@@ -41,7 +41,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | circleci | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker, orb | None recorded | Unclassified |
 | cloudbuild | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | docker | None recorded | Unclassified |
 | cocoapods | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | pod | None recorded | Unclassified |
-| composer | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | packagist | None recorded | Unclassified |
+| composer | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs); [supplied finite P2 stable exact require/require-dev declarations, archived times and literal patch/replan](packagist-p2.md); PHP/Composer runtime and lock held | packagist | None recorded | Unclassified |
 | conan | [reviewed literal Conan recipe/identity preview](conan-identity-reference.md); ordinary solver and general ranges held | conan | None recorded | Unclassified |
 | copier | [Complete reviewed text snapshots](../tests/copier.rs) | None recorded | None recorded | Unclassified |
 | cpanfile | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | cpan | None recorded | Unclassified |
@@ -67,7 +67,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | gitlabci-include | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gitlab-tags | None recorded | Unclassified |
 | glasskube | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | glasskube-packages | None recorded | Unclassified |
 | gleam | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | hex | None recorded | Unclassified |
-| gomod | [literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held | go, golang-version | go, golang-version | [verified Go leaf and finite one/two-indirect ordinary minimum-version selection checksum history, exact local branch and receipt-bound recovery and stage observation; broader graphs, generic stage/restore and workspace held](go-mvs-multilevel-candidate.md); [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md) |
+| gomod | [literal fixture and reviewed finite Go language directive](go-directive-reference.md); toolchain/runtime and automatic language-floor changes held | go, golang-version | go, golang-version | [verified Go leaf and finite one/two-indirect ordinary minimum-version selection checksum history, exact local branch and receipt-bound recovery and stage observation; broader graphs, generic stage/restore and workspace held](go-mvs-multilevel-candidate.md); [grouped two selected direct modules sharing a selected indirect minimum and exact checksum history](go-mvs-grouped-candidate.md); [single direct update with independent and shared terminal indirect fanout](go-mvs-fanout-candidate.md) |
 | gradle | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | maven | None recorded | Unclassified |
 | gradle-wrapper | [literal fixture, plan/edit/replan](../tests/provider_matrix.rs) | gradle-version | None recorded | Unclassified |
 | haskell-cabal | [reviewed Cabal PVP range widening](pvp-cabal-reference.md); legacy exact fixture is not source parity | hackage | None recorded | [reviewed single Cabal range widening; project/freeze companion holds; no solver](pvp-cabal-reference.md) |
@@ -177,7 +177,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | forgejo-releases | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | forgejo-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | galaxy | [single-page fixture](../tests/registry_matrix.rs); [supplied finite V1 role page, exact owner case and created age](galaxy-role.md); other page/collection and transport held | ansible-galaxy | None recorded |
-| galaxy-collection | [single-page fixture](../tests/registry_matrix.rs) | ansible-galaxy | None recorded |
+| galaxy-collection | [single-page fixture](../tests/registry_matrix.rs); [fixed observed nonterminal V3 page plus three details, source-only](galaxy-collection-page.md); complete catalog admission held | ansible-galaxy | None recorded |
 | git-refs | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | git-tags | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
 | gitea-releases | [single-page fixture](../tests/registry_matrix.rs) | None recorded | None recorded |
@@ -211,7 +211,7 @@ A missing entry is unclassified, not permission to publish or a claim of absence
 | npm | [single-page fixture](../tests/registry_matrix.rs); [supplied packument latest, deprecation and upload metadata, complete owner coverage and intermediate patches, one through six measured; separate scoped exact-name evidence and finite ordinary caret/tilde source selection; optional owner and inert manifest metadata; independent multi-file owner-specific selection; root exact npm alias identities](npm-packument.md); general/live/lock held | asdf, bun, bun-version, cdnurl, deno, html, meteor, mise, npm, proto | bun, npm |
 | nuget | [single-page fixture](../tests/registry_matrix.rs) | cake, dotnet-tools, nuget, paket | None recorded |
 | orb | [single-page fixture](../tests/registry_matrix.rs) | circleci | None recorded |
-| packagist | [single-page fixture](../tests/registry_matrix.rs) | composer | None recorded |
+| packagist | [single-page fixture](../tests/registry_matrix.rs); [supplied finite P2 pages, explicit stable labels and time, ordinary literal patch/replan](packagist-p2.md); platform, transport and other minified metadata held | composer | None recorded |
 | pod | [single-page fixture](../tests/registry_matrix.rs) | cocoapods | None recorded |
 | puppet-forge | [single-page fixture](../tests/registry_matrix.rs) | puppet | None recorded |
 | pypi | [single-page fixture](../tests/registry_matrix.rs); [supplied project JSON exact pin, earliest upload and conditional yanking](pypi-project.md); [paired direct pins](pypi-project-multiple.md); transport and general versions held | homeassistant-manifest, pep621, pep723, pip-compile, pip_requirements, pip_setup, pipenv, poetry, setup-cfg | None recorded |

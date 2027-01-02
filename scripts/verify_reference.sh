@@ -150,6 +150,7 @@ compare_stage scripts/helm_index_native.py --reference-root "$work" --binary "$b
 compare_stage scripts/hex_public_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/galaxy_role_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/maven_literal_native.py --reference-root "$work" --binary "$binary"
+compare_stage scripts/packagist_p2_native.py --reference-root "$work" --binary "$binary"
 compare_stage scripts/coordinate_width_oracle.py "$work" --binary "$binary"
 compare_stage scripts/literal_manager_profiles_oracle.py "$work" --binary "$binary"
 compare_stage scripts/elm_manifest_oracle.py "$work" --binary "$binary"
@@ -269,6 +270,8 @@ compare_stage scripts/go_mvs_multilevel_native_candidate.py --binary "$binary" -
 compare_stage scripts/go_mvs_multilevel_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/go_mvs_grouped_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/go_mvs_grouped_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
+compare_stage scripts/go_mvs_fanout_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha256 --fixed-capture-only
 compare_stage scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format sha1 --fixed-capture-only --topology

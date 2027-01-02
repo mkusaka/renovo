@@ -100,6 +100,9 @@ run galaxy-role-source scripts/galaxy_role_source.py --reference-root "$referenc
 run galaxy-role scripts/galaxy_role_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run maven-literal-source scripts/maven_literal_source.py --reference-root "$reference" --node "$node" --verify fixtures/maven-literal.reference.json
 run maven-literal scripts/maven_literal_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
+run galaxy-collection-page-source scripts/galaxy_collection_page_source.py --reference-root "$reference" --node "$node" --verify fixtures/galaxy-collection-page.reference.json
+run packagist-p2-source scripts/packagist_p2_source.py --reference-root "$reference" --node "$node" --verify fixtures/packagist-p2.reference.json
+run packagist-p2 scripts/packagist_p2_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 for format in sha1 sha256; do
  run "cpm-$format" scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format "$format"
  for scope in shared roster project_graph project_chain project_fanout repository; do
@@ -114,6 +117,7 @@ for format in sha1 sha256; do
  run "go-mvs-$format" scripts/go_mvs_ordinary_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  run "go-mvs-multilevel-$format" scripts/go_mvs_multilevel_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  run "go-mvs-grouped-$format" scripts/go_mvs_grouped_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
+ run "go-mvs-fanout-$format" scripts/go_mvs_fanout_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  run "cargo-transitive-$format" scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  for scope in topology grouped overlap split; do
   run "cargo-$scope-$format" scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only "--$scope"
