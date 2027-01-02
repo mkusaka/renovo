@@ -1,7 +1,7 @@
 //! Separate finite grouped direct ordinary Go MVS transaction.
 use super::{
-    Files, Input, ModuleKey, Root, Sums, catalog, inspect, project_file, providers, selection,
-    stable, sum_file, unique_json,
+    Files, Input, Root, Sums, catalog, inspect, project_file, providers, selection, stable,
+    sum_file, unique_json,
 };
 use std::collections::BTreeSet;
 const BAD: &str = "invalid or unsupported Go grouped MVS checksum transaction";
