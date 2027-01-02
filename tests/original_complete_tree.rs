@@ -4123,3 +4123,121 @@ fn frozen_original_combined_ordinary_current_and_previous_memberships() {
     }
     assert_eq!(totals, (12, 10, 11));
 }
+
+#[test]
+fn frozen_original_common_source_groups_expand_under_ordinary_quota() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let heads: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let mut totals = (0, 0, 0, 0, 0);
+    for project in [ESLINT, PI] {
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let prior = array(&cases)
+            .iter()
+            .find(|r| r["project"] == project && r["scenario"] == "common_currents")
+            .unwrap();
+        let head = &heads["heads"][project];
+        let open:Vec<_>=array(&prior["roster"]).iter().enumerate().map(|(i,r)|json!({"number":i+1,"group":r["group"],"head":head,"bot_owned":true,"manually_edited":false})).collect();
+        for scenario in ["all_ready", "mixed_age"] {
+            let current = array(&cases)
+                .iter()
+                .find(|r| r["project"] == project && r["scenario"] == scenario)
+                .unwrap();
+            let point = array(&scope["scenarios"])
+                .iter()
+                .find(|p| p["scenario"] == scenario)
+                .unwrap();
+            let desired: Vec<_> = array(&current["roster"])
+                .iter()
+                .map(|r| r["group"].clone())
+                .collect();
+            let mut req = app_internal_snapshot(project, scope, point, &desired, json!(open));
+            req.as_object_mut().unwrap().remove("pr_creation_order");
+            req["created_last_hour"] = json!(0);
+            for flag in [
+                "include_original_singleton_nodenv",
+                "include_original_pure_actions",
+                "include_original_mixed_pin",
+                "include_original_package_manager",
+                "include_original_regex_ordinary",
+                "include_original_mixed_app_node",
+                "include_original_remaining_ordinary",
+            ] {
+                req["source_internal_checks"][flag] = json!(true);
+            }
+            let branches:Vec<_>=array(&current["source_roster_order"]).iter().map(|n|json!({"source_branch":n,"exists":open.iter().any(|pr|pr["group"]["name"]==*n)})).collect();
+            req["source_branch_capacity"] = json!({"base":scope["local_base"],"source_observation_sha256":current["source_observation_sha256"],
+                "complete":true,"ordinary_dashboard_request_absent":true,"branches":branches});
+            let got = serde_json::to_value(
+                lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(got["dashboard_update"], Value::Null);
+            assert_eq!(
+                got["source_internal_checks_summary"]["unrepresented_source_branches"],
+                current["unsupported"]
+            );
+            assert_eq!(
+                got["source_branch_capacity_summary"]["observed_existing_branches"],
+                open.len()
+            );
+            let mut available = if project == PI { 2 } else { desired.len() };
+            let mut reserved = 0;
+            for n in array(&current["known_order"]) {
+                let row = array(&current["roster"])
+                    .iter()
+                    .find(|r| r["name"] == *n)
+                    .unwrap();
+                let item = array(&got["decisions"])
+                    .iter()
+                    .find(|r| r["group"] == *n)
+                    .unwrap();
+                let prior_pr = open.iter().find(|pr| pr["group"]["name"] == *n);
+                let action = if row["pending"] == true {
+                    totals.0 += 1;
+                    "hold_checks"
+                } else if let Some(pr) = prior_pr {
+                    assert_eq!(item["number"], pr["number"]);
+                    if row["group"] == pr["group"] {
+                        totals.1 += 1;
+                        "unchanged"
+                    } else {
+                        totals.2 += 1;
+                        "update"
+                    }
+                } else if available > 0 {
+                    available -= 1;
+                    totals.3 += 1;
+                    "create"
+                } else {
+                    totals.4 += 1;
+                    "hold_quota"
+                };
+                assert_eq!(item["action"], action);
+                if prior_pr.is_none() {
+                    assert_eq!(item["source_branch_capacity"]["status"], "opening_fits");
+                    assert_eq!(item["source_branch_capacity"]["reserved_before"], reserved);
+                    assert_eq!(
+                        item["source_branch_capacity"]["new_branch_reserved"],
+                        action == "create"
+                    );
+                    if action == "create" {
+                        reserved += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                got["source_branch_capacity_summary"]["reserved_new_branch_intents"],
+                reserved
+            );
+        }
+    }
+    assert_eq!(totals, (12, 4, 2, 25, 23));
+}
