@@ -4377,3 +4377,101 @@ fn frozen_original_pi_expanded_ordinary_utc_hour_and_branch_capacity_composition
     }
     assert_eq!(totals, (28, 8, 104, 4, 2, 48));
 }
+
+#[test]
+fn frozen_original_combined_source_maintenance_facts_retains_worker_hold() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let mut totals = (0, 0, 0);
+    for c in array(&cases) {
+        let project = text(&c["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == c["scenario"])
+            .unwrap();
+        let desired: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let mut req = app_internal_snapshot(project, scope, point, &desired, json!([]));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        let before =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        req["source_internal_checks"]["include_original_maintenance_facts"] = json!(true);
+        let mut got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let summary = got["source_internal_checks_summary"]
+            .as_object_mut()
+            .unwrap();
+        let m = summary.remove("source_maintenance").unwrap();
+        assert_eq!(got, before);
+        assert_eq!(m["status"], "reviewed_source_maintenance_facts");
+        assert_eq!(m["represented_as_ordinary_group"], false);
+        assert_eq!(m["maintenance_worker_verified"], false);
+        assert_eq!(m["local_artifact_equivalent"], false);
+        assert_eq!(m["executable"], false);
+        let facts = &m["facts"];
+        assert_eq!(
+            facts["source_observation_sha256"],
+            c["source_observation_sha256"]
+        );
+        assert_eq!(facts["source_branch"], "renovate/lock-file-maintenance");
+        assert_eq!(facts["source_pending"], false);
+        let expected = if project == PI {
+            json!(["pnpm-workspace.yaml", "package.json"])
+        } else {
+            json!(["package.json"])
+        };
+        assert_eq!(facts["source_member_files"], expected);
+        assert_eq!(
+            facts["lock_owner"],
+            if project == PI {
+                "pnpm-lock.yaml"
+            } else {
+                "yarn.lock"
+            }
+        );
+        assert_eq!(facts["lock_owner_count"], 1);
+        let policy = &facts["source_policy_review"];
+        assert_eq!(policy["finite_maintenance_policy_complete"], true);
+        assert_eq!(policy["source_proposal"], true);
+        assert_eq!(policy["artifact_complete"], false);
+        assert_eq!(policy["executable"], false);
+        assert_eq!(
+            policy["proposal"]["source_schedule"],
+            json!(["* 0-3 * * 1"])
+        );
+        assert_eq!(policy["proposal"]["schedule_window"], "outside_window");
+        assert_eq!(policy["proposal"]["source_recreate_when"], "always");
+        assert_eq!(policy["proposal"]["source_automerge"], project == PI);
+        assert_eq!(
+            got["source_internal_checks_summary"]["unrepresented_source_branches"],
+            c["unsupported"]
+        );
+        totals.0 += 1;
+        totals.1 += array(&expected).len();
+        totals.2 += desired.len();
+    }
+    assert_eq!(totals, (6, 9, 69));
+}

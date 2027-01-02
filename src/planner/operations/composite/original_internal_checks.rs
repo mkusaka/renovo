@@ -9,6 +9,7 @@ use super::{
 use crate::planner::operations::candidates::MergeFlags;
 use crate::{Dependency, Group, Update};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -53,6 +54,47 @@ fn node_points() -> Result<&'static [NodePoint], &'static str> {
         })
         .as_deref()
         .map_err(|e| *e)
+}
+
+/// Same-candidate source maintenance facts, never a dependency Group or
+/// an actual maintenance artifact/worker result.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct MaintenanceSummary {
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    facts: Option<MaintenanceFacts>,
+    represented_as_ordinary_group: bool,
+    maintenance_worker_verified: bool,
+    local_artifact_equivalent: bool,
+    executable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct MaintenanceFacts {
+    source_observation_sha256: String,
+    source_branch: String,
+    source_member_files: Vec<String>,
+    source_pending: bool,
+    lock_owner: String,
+    lock_owner_count: usize,
+    source_policy_review: Value,
+}
+
+impl MaintenanceSummary {
+    fn new(facts: Option<MaintenanceFacts>) -> Self {
+        Self {
+            status: if facts.is_some() {
+                "reviewed_source_maintenance_facts"
+            } else {
+                "source_maintenance_scope_unavailable"
+            },
+            facts,
+            represented_as_ordinary_group: false,
+            maintenance_worker_verified: false,
+            local_artifact_equivalent: false,
+            executable: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -258,6 +300,8 @@ pub struct Summary {
     pub(crate) source_mixed_app_node: Option<MixedAppNodeSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_remaining_ordinary: Option<RemainingOrdinarySummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_maintenance: Option<MaintenanceSummary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -369,6 +413,7 @@ impl Reviewed {
                 source_regex_ordinary: None,
                 source_mixed_app_node: None,
                 source_remaining_ordinary: None,
+                source_maintenance: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -457,6 +502,78 @@ pub(crate) struct Extensions {
     pub(crate) regex_ordinary: bool,
     pub(crate) mixed_app_node: bool,
     pub(crate) remaining_ordinary: bool,
+    pub(crate) maintenance_facts: bool,
+}
+
+fn maintenance_summary(
+    source: &complete_tree_candidate::Report,
+    project: &str,
+    policy: Value,
+) -> Result<MaintenanceFacts, &'static str> {
+    const MAINTENANCE: &str = "renovate/lock-file-maintenance";
+    let mut matches = source
+        .branches
+        .iter()
+        .filter(|branch| branch.name == MAINTENANCE);
+    let branch = matches
+        .next()
+        .ok_or("source_maintenance_scope_unavailable")?;
+    if matches.next().is_some()
+        || !branch.finite_membership_complete
+        || branch.source_pending()
+        || policy["basis"] != json!(source.basis)
+        || policy["finite_maintenance_policy_complete"] != true
+        || policy["source_proposal"] != true
+        || policy["artifact_complete"] != false
+        || policy["executable"] != false
+        || policy["proposal"]["branch_name"] != MAINTENANCE
+        || policy["proposal"]["lock_path"] != source.basis.lock_path
+    {
+        return Err("source_maintenance_scope_unavailable");
+    }
+    let members = branch
+        .member_indices
+        .iter()
+        .map(|index| {
+            source
+                .flattened
+                .get(*index)
+                .ok_or("source_maintenance_scope_unavailable")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let expected = match project {
+        "eslint-plugin-with-tsc-error" => vec!["package.json"],
+        "pi-speed-mode" => vec!["pnpm-workspace.yaml", "package.json"],
+        _ => return Err("source_maintenance_scope_unavailable"),
+    };
+    if members.iter().map(|row| row.file.as_str()).ne(expected)
+        || members.iter().any(|row| {
+            row.kind != "lockFileMaintenance"
+                || row.manager != "npm"
+                || row.source_branch_name != MAINTENANCE
+                || row.name.is_some()
+                || row.datasource.is_some()
+                || row.current_value.is_some()
+                || row.value.is_some()
+                || row.release.is_some()
+                || row.pending
+                || row.executable
+                || policy["proposal"]["source_automerge"] != row.source_automerge
+                || policy["proposal"]["source_platform_automerge"] != row.source_platform_automerge
+                || policy["proposal"]["source_automerge_type"] != json!(row.source_automerge_type)
+        })
+    {
+        return Err("source_maintenance_scope_unavailable");
+    }
+    Ok(MaintenanceFacts {
+        source_observation_sha256: source.observation_sha256.clone(),
+        source_branch: MAINTENANCE.into(),
+        source_member_files: members.iter().map(|row| row.file.clone()).collect(),
+        source_pending: false,
+        lock_owner: source.basis.lock_path.clone(),
+        lock_owner_count: 1,
+        source_policy_review: policy,
+    })
 }
 
 fn check(
@@ -468,6 +585,14 @@ fn check(
 ) -> Result<Reviewed, &'static str> {
     // One ordinary candidate computation for the whole lifecycle snapshot,
     // not one repeated parse/lookup per branch or group.
+    let maintenance_policy = if extensions.maintenance_facts {
+        request
+            .whole_lifecycle_context()
+            .ok()
+            .and_then(|(_, policy)| serde_json::to_value(policy).ok())
+    } else {
+        None
+    };
     let report =
         complete_tree_candidate::inspect(request).map_err(|_| "source_candidate_unverified")?;
     if !report.finite_complete_tree_source_candidate_complete
@@ -878,6 +1003,12 @@ fn check(
     {
         return Err("source_candidate_group_unverified");
     }
+    let source_maintenance = extensions.maintenance_facts.then(|| {
+        MaintenanceSummary::new(
+            maintenance_policy
+                .and_then(|policy| maintenance_summary(&report, &scope.project, policy).ok()),
+        )
+    });
     Ok(Reviewed {
         summary: Summary {
             status: "reviewed_finite_ordinary",
@@ -934,6 +1065,7 @@ fn check(
                     actual_workflow_verified: false,
                 },
             ),
+            source_maintenance,
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()
