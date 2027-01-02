@@ -4241,3 +4241,139 @@ fn frozen_original_common_source_groups_expand_under_ordinary_quota() {
     }
     assert_eq!(totals, (12, 4, 2, 25, 23));
 }
+
+#[test]
+fn frozen_original_pi_expanded_ordinary_utc_hour_and_branch_capacity_composition() {
+    use renovo::reconcile::lifecycle;
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let heads: Value = serde_json::from_str(REBASE_RAW).unwrap();
+    let scope = array(&app["scopes"])
+        .iter()
+        .find(|s| s["project"] == PI)
+        .unwrap();
+    let prior = array(&cases)
+        .iter()
+        .find(|r| r["project"] == PI && r["scenario"] == "common_currents")
+        .unwrap();
+    let open:Vec<_>=array(&prior["roster"]).iter().enumerate().map(|(i,r)|json!({"number":i+1,"group":r["group"],"head":heads["heads"][PI],"bot_owned":true,"manually_edited":false})).collect();
+    let start = 1_704_067_200_u64;
+    let now = start + 1800;
+    let mut totals = (0, 0, 0, 0, 0, 0);
+    for scenario in ["all_ready", "mixed_age"] {
+        let current = array(&cases)
+            .iter()
+            .find(|r| r["project"] == PI && r["scenario"] == scenario)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == scenario)
+            .unwrap();
+        let desired: Vec<_> = array(&current["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        for name in ["before_limit_10", "at_limit_10"] {
+            let ledger = array(&current["ledgers"])
+                .iter()
+                .find(|r| r["name"] == name)
+                .unwrap();
+            let existing = array(&ledger["existing"]);
+            for (events, count) in [
+                (vec![start - 1, start, start + 1], 1),
+                (vec![start + 1, now], 2),
+            ] {
+                let mut req = app_internal_snapshot(PI, scope, point, &desired, json!(open));
+                req.as_object_mut().unwrap().remove("pr_creation_order");
+                req.as_object_mut().unwrap().remove("created_last_hour");
+                req["source_utc_hour_observation"] = json!({"now":now,"created_prs":events});
+                for flag in [
+                    "include_original_singleton_nodenv",
+                    "include_original_pure_actions",
+                    "include_original_mixed_pin",
+                    "include_original_package_manager",
+                    "include_original_regex_ordinary",
+                    "include_original_mixed_app_node",
+                    "include_original_remaining_ordinary",
+                ] {
+                    req["source_internal_checks"][flag] = json!(true);
+                }
+                let branches: Vec<_> = array(&current["source_roster_order"])
+                    .iter()
+                    .map(|n| json!({"source_branch":n,"exists":existing.contains(n)}))
+                    .collect();
+                req["source_branch_capacity"] = json!({"base":scope["local_base"],"source_observation_sha256":current["source_observation_sha256"],
+                    "complete":true,"ordinary_dashboard_request_absent":true,"branches":branches});
+                let got = serde_json::to_value(
+                    lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(
+                    got["source_utc_hour_usage"],
+                    json!({"now":now,"hour_start":start,"created_this_hour":count})
+                );
+                assert_eq!(got["dashboard_update"], Value::Null);
+                let mut available = 2 - count;
+                let mut reserved = 0;
+                for n in array(&current["known_order"]) {
+                    let row = array(&current["roster"])
+                        .iter()
+                        .find(|r| r["name"] == *n)
+                        .unwrap();
+                    let item = array(&got["decisions"])
+                        .iter()
+                        .find(|r| r["group"] == *n)
+                        .unwrap();
+                    let present = existing.contains(n);
+                    let old = open.iter().any(|r| r["group"]["name"] == *n);
+                    let status = if present {
+                        "existing_branch"
+                    } else if existing.len() + reserved >= 10 {
+                        "branch_limit_reached"
+                    } else {
+                        "opening_fits"
+                    };
+                    let action = if row["pending"] == true {
+                        totals.0 += 1;
+                        "hold_checks"
+                    } else if old {
+                        totals.1 += 1;
+                        "unchanged"
+                    } else if available == 0 || status == "branch_limit_reached" {
+                        totals.2 += 1;
+                        "hold_quota"
+                    } else {
+                        available -= 1;
+                        totals.3 += 1;
+                        if present {
+                            totals.4 += 1;
+                        }
+                        "create"
+                    };
+                    assert_eq!(item["action"], action);
+                    if !old {
+                        let cap = &item["source_branch_capacity"];
+                        assert_eq!(cap["status"], status);
+                        assert_eq!(cap["reserved_before"], reserved);
+                        let take = action == "create" && !present;
+                        assert_eq!(cap["new_branch_reserved"], take);
+                        if take {
+                            reserved += 1;
+                        }
+                        if status == "branch_limit_reached" {
+                            totals.5 += 1;
+                        }
+                    }
+                }
+                assert_eq!(
+                    got["source_branch_capacity_summary"]["reserved_new_branch_intents"],
+                    reserved
+                );
+            }
+        }
+    }
+    assert_eq!(totals, (28, 8, 104, 4, 2, 48));
+}
