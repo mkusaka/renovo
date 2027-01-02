@@ -7,7 +7,7 @@ mixed layouts; 15 exact owners, 30 mocked lookups, eight changed
 files and 11 exact literal edits, fresh source scans.
 Raw SHA256 cddaee1fa7f1532b96addfb5cdc1ecd42aa64a3d432b9b5871376194e63ddde2.
 No documentation URL lookup, Home Assistant or Python execution, live
-registry, lock or worker. Native comparison pending. The earlier
+registry, lock or worker. Native comparison completed below. The earlier
 canonical root/nested fixed profiles are retained separately.
 
 Production source tree 99237543383b36220656e3475073fd07f15ee68f94267d1d048a85aa66d03b78
@@ -24,4 +24,4 @@ partially extracted. Prior canonical root/nested cases retained.
 Only observed fields and types, plain exact owner strings, whole
 duplicate-free object, unchanged literal spans; other metadata,
 requirements grammar, transport/runtime remain outside this profile.
-Complete185 ordinary replay running.
+Complete185 ordinary replay terminal PASS; normal hosted CI423 terminal success, main de415e7b independently rechecked.

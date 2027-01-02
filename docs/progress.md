@@ -4141,3 +4141,35 @@ binary and both archives unchanged, no actual installation, external
 publication or failure replay. Existing [distribution onboarding](distribution-onboarding.md)
 includes exact proof and remaining scope. All seven final requirements
 remain incomplete; see [checkpoint](final-seven-conditions.md).
+
+## Ordinary four-lane assembled185 checkpoint
+- E default Go removed requirement still retains explicit old indirect;
+  source8→10 checksums/5 receipts, native21+32 strict, actual/fixed4+prior40.
+- Perf Paket/Cake source12/24 lookup/8 edits; native35/35 strict, 32 CLI,
+  legacy flat34/inventory1/old Cake hold6/project-tools67 actual equality.
+- C explicit GitLab coerced numeric levels source8/6 edits/1 alias held,
+  native8 strict and independent8 plus legacy warning/patch hold checks.
+- A source-backed Home Assistant root/nested layout and inert metadata:
+  ten cases/15 owners/30 mocked lookups/11 edits, independent compact34
+  and full34, prior inventory6 all PASS.
+
+Exact assembled `504bc30ac6ea30234df2cae8e9c4308ccd9addd00e5d41ac2856318da620e494`,
+source `99237543383b36220656e3475073fd07f15ee68f94267d1d048a85aa66d03b78`,
+fresh targeted100 + Go21/strict Clippy3m16/fmt/docs/capabilities PASS.
+Remapped release10m43; current binary d4b5cbc939a671e06d80e3cfefcbada6a72e3271f5929bcb87cbde02bd4de5a1,
+preview archive9aed853ea9afa199b8708d527c3f0db3a5e6d2c1ff582e74d212c360db1415fd,
+complete185 ordinary comparison terminal PASS, current/prior binary
+digests unchanged. [Archive](ordinary-reference-evidence/next-504bc30a-full-ordinary-logs.tar.gz)
+129635 bytes SHA bfa99b7dd672a2ff866be1c1a1dc2d2e90ef2dbf76d468e79a7b7284478633d7,
+[manifest](ordinary-reference-evidence/next-504bc30a-full-ordinary-logs.json),
+210 members byte compared. Remote FF #41 main de415e7b after CI423 success
+and exact main compare 0/0. CI416/417/419/420 cancelled unchanged held
+steps; exact local changed scope passed, not those hosted checks. Existing
+Reference151 compare and unchanged sandbox ledger test failed; coverage
+not updated (667 passed/1 failed/13 ignored). No stopped investigation
+repeated; prior historical coverage remains distinct.
+
+Condition6 [independent same-host fresh rebuild](condition6-independent-local-rebuild.md)
+verified same exact 751b3928 revision in distinct clone/target and matched
+binary/archive/manifest/receipt byte-for-byte. This is not cross-host,
+ARM64, actual deployment or approval. All seven final conditions open.
