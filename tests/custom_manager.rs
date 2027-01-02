@@ -272,3 +272,114 @@ fn substitution_cannot_hide_an_unrelated_custom_match() -> Result<(), String> {
     assert!(custom::edit(text, &update, config).is_err());
     Ok(())
 }
+
+#[test]
+fn fixed_source_combination_regex_ordinary_lifecycle() -> Result<(), String> {
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    let raw = include_str!("../fixtures/custom-regex-combination.reference.json");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(raw.as_bytes())),
+        "3663f9bf740893259fbd1a7c2ea2c4f824d15fd24f34bb7c12ab8800a8751811"
+    );
+    let source: Value = serde_json::from_str(raw).unwrap();
+    let text = |v: &Value| v.as_str().expect("fixed text").to_owned();
+    let inputs = source["inputs"].as_array().unwrap();
+    let outputs = source["source"]["rows"].as_array().unwrap();
+    assert_eq!(inputs.len(), outputs.len());
+    let mut stats = (0, 0, 0);
+    for (c, row) in inputs.iter().zip(outputs) {
+        assert_eq!(c["label"], row["label"]);
+        let config =
+            json!({"customManagers":[c["manager"].clone()],"enabledManagers":["custom.regex"]})
+                .to_string();
+        let manager = CustomManagers::parse(&config)?;
+        let file = text(&c["file"]);
+        let content = text(&c["content"]);
+        if row["held"] == true {
+            assert!(manager.extract(&file, &content).is_err());
+            stats.2 += 1;
+            continue;
+        }
+        let check = |deps: &[renovo::Dependency], obs: &Value| {
+            assert_eq!(deps.len(), 1);
+            let d = &deps[0];
+            assert_eq!(d.manager, "custom.regex");
+            assert_eq!(d.file, file);
+            assert_eq!(d.name, text(&obs["name"]));
+            assert_eq!(d.datasource, text(&obs["datasource"]));
+            assert_eq!(d.current, text(&obs["current"]));
+        };
+        let deps = manager.extract(&file, &content)?;
+        check(&deps, &row["first"]);
+        let key = format!("{}:{}", text(&c["datasource"]), text(&c["package"]));
+        let current = text(&c["current"]);
+        let target = text(&c["target"]);
+        let releases = BTreeMap::from([(
+            key,
+            if current == target {
+                vec![current]
+            } else {
+                vec![current, target]
+            },
+        )]);
+        let plan = planner::plan(&config, &deps, &releases)?;
+        let updates: Vec<_> = plan.iter().flat_map(|g| &g.updates).collect();
+        let expected: Vec<_> = row["first"]["updates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|u| {
+                u["pending"] == false
+                    && u["lockOnly"] == false
+                    && u["value"] != row["first"]["current"]
+            })
+            .collect();
+        assert_eq!(updates.len(), expected.len());
+        let expected_after = text(&row["after"]);
+        if let [update] = updates.as_slice() {
+            assert_eq!(update.dep, deps[0]);
+            assert_eq!(update.next, text(&expected[0]["value"]));
+            assert_eq!(manager.edit(&content, update)?, expected_after);
+            stats.1 += 1;
+        } else {
+            assert_eq!(content, expected_after);
+        }
+        let fresh = manager.extract(&file, &expected_after)?;
+        check(&fresh, &row["fresh"]);
+        assert!(planner::plan(&config, &fresh, &releases)?.is_empty());
+        stats.0 += 1;
+    }
+    assert_eq!(stats, (6, 5, 1));
+    Ok(())
+}
+
+#[test]
+fn combination_ordinary_requires_unique_complete_separate_matches() -> Result<(), String> {
+    let config = r#"{customManagers:[{customType:'regex',managerFilePatterns:['*.env'],matchStringsStrategy:'combination',
+        datasourceTemplate:'npm',matchStrings:['NAME=(?<depName>[a-z]+)','VERSION=(?<currentValue>[0-9.]+)']}]}"#;
+    let manager = CustomManagers::parse(config)?;
+    assert!(
+        manager
+            .extract("other.txt", "NAME=tool\nVERSION=1.2.3")?
+            .is_empty()
+    );
+    assert!(manager.extract("tools.env", "COMMENT=ordinary")?.is_empty());
+    assert!(manager.extract("tools.env", "NAME=tool").is_err());
+    assert!(
+        manager
+            .extract("tools.env", "NAME=tool\nVERSION=1.2.3\nVERSION=1.2.4")
+            .is_err()
+    );
+    let overlapping = config.replace(
+        "NAME=(?<depName>[a-z]+)",
+        "NAME=(?<depName>[a-z]+) VERSION=[0-9.]+",
+    );
+    assert!(custom::extract("tools.env", "NAME=tool VERSION=1.2.3", &overlapping).is_err());
+    let duplicate = config.replace(
+        "'VERSION=(?<currentValue>[0-9.]+)'",
+        "'VERSION=(?<currentValue>[0-9.]+)','OTHER=(?<currentValue>[0-9.]+)'",
+    );
+    assert!(CustomManagers::parse(&duplicate).is_err());
+    Ok(())
+}

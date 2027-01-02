@@ -242,6 +242,7 @@ compare_stage scripts/dashboard_oracle.py "$work" --binary "$binary"
 compare_stage scripts/group_merge_oracle.py "$work" --binary "$binary"
 compare_stage scripts/npm_replacement_preview_oracle.py "$work" --binary "$binary"
 compare_stage scripts/recursive_oracle.py "$work" --binary "$binary"
+compare_stage scripts/custom_regex_combination_native_oracle.py --binary "$binary"
 compare_stage scripts/matcher_oracle.py "$work" --binary "$binary"
 compare_stage scripts/pip_hash_oracle.py --root "$work" --binary "$binary" --reviewed-local
 compare_stage scripts/pip_hash_set_oracle.py --root "$work" --binary "$binary" --branch --stage-check --restore

@@ -10,7 +10,10 @@ pub(crate) use biome::EXPRESSION as BIOME_EXPRESSION;
 use regex::{Captures, Regex, RegexBuilder};
 use semver::Version;
 use serde::{Deserialize, Deserializer, de::Error};
-use std::{collections::BTreeMap, ops::Range};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+};
 
 pub const MANAGER: &str = "custom.regex";
 pub const JSON_MANAGER: &str = "custom.jsonata";
@@ -76,7 +79,11 @@ impl<'de> Deserialize<'de> for CustomManagers {
                     spec.file_format.as_deref(),
                     spec.match_strings_strategy.as_deref()
                 ),
-                ("regex", None, None | Some("any" | "recursive")) | ("jsonata", Some("json"), None)
+                (
+                    "regex",
+                    None,
+                    None | Some("any" | "recursive" | "combination")
+                ) | ("jsonata", Some("json"), None)
             ) || !spec.valid_versioning()
                 || spec.match_strings.is_empty()
                 || spec.match_strings.len() > remaining
@@ -85,6 +92,12 @@ impl<'de> Deserialize<'de> for CustomManagers {
             }
             remaining -= spec.match_strings.len();
             let recursive = spec.match_strings_strategy.as_deref() == Some("recursive");
+            let combination = spec.match_strings_strategy.as_deref() == Some("combination");
+            if combination && !(2..=8).contains(&spec.match_strings.len()) {
+                return Err(D::Error::custom(
+                    "expected two to eight combination patterns",
+                ));
+            }
             if recursive && !(2..=8).contains(&spec.match_strings.len()) {
                 return Err(D::Error::custom("expected two to eight recursive patterns"));
             }
@@ -107,6 +120,10 @@ impl<'de> Deserialize<'de> for CustomManagers {
                     .size_limit(512 * 1024)
                     .build()
                     .map_err(|_| D::Error::custom("invalid custom regular expression"))?;
+                if combination {
+                    patterns.push(re);
+                    continue;
+                }
                 let earlier = |key: &str| {
                     recursive
                         && patterns
@@ -152,6 +169,9 @@ impl<'de> Deserialize<'de> for CustomManagers {
                 }
                 patterns.push(re);
             }
+            if combination {
+                validate_combination(&spec, &patterns).map_err(D::Error::custom)?;
+            }
             managers.push(Manager {
                 spec,
                 matcher: if projections.is_empty() {
@@ -171,6 +191,50 @@ impl<'de> Deserialize<'de> for CustomManagers {
         }
         Ok(Self(managers))
     }
+}
+
+// Combination is supported only for a single finite declaration with
+// independent named metadata fields and one separate version expression.
+// Unlike upstream last-wins merge, duplicate definitions stay ambiguous.
+fn validate_combination(spec: &Spec, patterns: &[Regex]) -> Result<(), String> {
+    let mut names = BTreeSet::new();
+    for pattern in patterns {
+        let captures: Vec<_> = pattern.capture_names().flatten().collect();
+        if captures.is_empty() || captures.contains(&"currentValue") && captures.len() != 1 {
+            return Err("expected independent combination captures".into());
+        }
+        for name in captures {
+            if matches!(
+                name,
+                "currentDigest" | "registryUrl" | "extractVersion" | "versioning"
+            ) || !names.insert(name)
+            {
+                return Err("ambiguous or unsupported combination capture".into());
+            }
+        }
+    }
+    let has = |name: &str| names.contains(name);
+    if !has("currentValue")
+        || spec.datasource_template.is_none() && !has("datasource")
+        || spec.dep_name_template.is_none()
+            && spec.package_name_template.is_none()
+            && !has("depName")
+            && !has("packageName")
+        || spec.docker() && has("datasource")
+    {
+        return Err("missing or unsupported combination capture".into());
+    }
+    for template in [
+        &spec.datasource_template,
+        &spec.dep_name_template,
+        &spec.package_name_template,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        template_value(template, |key| has(key).then_some("x"))?;
+    }
+    Ok(())
 }
 
 fn template_value<'a>(
@@ -271,6 +335,62 @@ fn regex_hit(
     )?);
 
     Ok(())
+}
+
+fn combination_hits(
+    spec: &Spec,
+    file: &str,
+    patterns: &[Regex],
+    content: &str,
+    hits: &mut Vec<Hit>,
+) -> Result<(), String> {
+    let mut stack = Vec::with_capacity(patterns.len());
+    let mut spans = Vec::with_capacity(patterns.len());
+    for pattern in patterns {
+        let mut matches = pattern.captures_iter(content);
+        let Some(captures) = matches.next() else {
+            continue;
+        };
+        let whole = captures.get(0).ok_or("missing combination match")?;
+        if whole.is_empty() || matches.next().is_some() {
+            return Err("ambiguous combination match".into());
+        }
+        spans.push(whole.start()..whole.end());
+        stack.push(captures);
+    }
+    if stack.is_empty() {
+        return Ok(());
+    }
+    if stack.len() != patterns.len() {
+        return Err("incomplete combination match".into());
+    }
+    spans.sort_by_key(|span| span.start);
+    if spans.windows(2).any(|pair| pair[0].end > pair[1].start) {
+        return Err("overlapping combination matches".into());
+    }
+    // Unique definitions make this order-independent. The existing shared
+    // literal hit function uses the last capture for its exact version span.
+    let index = stack
+        .iter()
+        .position(|c| c.name("currentValue").is_some())
+        .ok_or("missing combination version")?;
+    let version_capture = stack.remove(index);
+    let version = version_capture
+        .name("currentValue")
+        .ok_or("missing combination version")?;
+    let whole = version_capture.get(0).ok_or("missing combination match")?;
+    let literal = version.as_str();
+    let first_char = literal.chars().next().ok_or("empty combination version")?;
+    let relative = version.start() - whole.start();
+    // Even overlapping occurrences of a literal are ambiguous; the source
+    // replacement string must identify the captured version exactly once.
+    if whole.as_str().find(literal) != Some(relative)
+        || whole.as_str()[relative + first_char.len_utf8()..].contains(literal)
+    {
+        return Err("ambiguous combination version literal".into());
+    }
+    stack.push(version_capture);
+    regex_hit(spec, file, &stack, 0, hits)
 }
 
 struct Recursive<'s, 'a> {
@@ -480,6 +600,11 @@ impl CustomManagers {
                     for projection in projections {
                         projection.collect(root, content, file, &mut hits)?;
                     }
+                }
+                Matcher::Patterns(patterns)
+                    if spec.match_strings_strategy.as_deref() == Some("combination") =>
+                {
+                    combination_hits(spec, file, patterns, content, &mut hits)?;
                 }
                 Matcher::Patterns(patterns)
                     if spec.match_strings_strategy.as_deref() == Some("recursive") =>

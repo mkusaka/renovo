@@ -788,8 +788,14 @@ A single active regex manager with one
 expression declaring `depName` and no name or datasource templates can update
 repeated identical pins on separate lines in one edit. The replacement for
 repeated pins is limited to 512 bytes. An existing identical target, overlapping
-captures, same-line duplicates and other ambiguous edits are held. Combination
-strategies, registry URL overrides and digest replacement are unsupported.
+captures, same-line duplicates and other ambiguous edits are held. The
+`combination` strategy supports a narrow ordinary split declaration: two to
+eight expressions, exactly one disjoint nonempty match per expression, unique
+named captures, and a separate expression with one unambiguous `currentValue`
+capture. Existing literal/named name and datasource templates and paired
+literal Docker versioning still apply. Partial, overlapping, duplicate and
+last-wins combination matches are held. Registry URL overrides, digest
+replacement and general combination ambiguity remain unsupported.
 Bounds per configuration are 32 managers and 64 expressions, with up to 4,096
 matches per file.
 

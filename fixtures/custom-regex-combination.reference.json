@@ -1,0 +1,375 @@
+{
+  "actual_registry_verified": false,
+  "changed": 5,
+  "external_operations": 0,
+  "fixed_now": 1727740800,
+  "fixture_sha256": "86333cce3383d467dcaac80d73a86fdccd6bb007810f6aaf9304e37a7807e5b4",
+  "held": 1,
+  "inputs": [
+    {
+      "ambiguous": false,
+      "content": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.0\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "current": "v2.21.0",
+      "datasource": "docker",
+      "expected_after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.1\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "file": "ansible.yml",
+      "label": "upstream-ansible-direct",
+      "manager": {
+        "customType": "regex",
+        "datasourceTemplate": "docker",
+        "managerFilePatterns": [
+          "ansible.yml"
+        ],
+        "matchStrings": [
+          "prometheus_image:\\s*\"(?<depName>.*)\"\\s*//",
+          "prometheus_version:\\s*\"(?<currentValue>.*)\"\\s*//"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "docker"
+      },
+      "marker": "prometheus_version: \"v2.21.0\" //",
+      "package": "prom/prometheus",
+      "target": "v2.21.1"
+    },
+    {
+      "ambiguous": false,
+      "content": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.0\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "current": "v2.21.0",
+      "datasource": "docker",
+      "expected_after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.1\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "file": "ansible.yml",
+      "label": "upstream-ansible-version-first",
+      "manager": {
+        "customType": "regex",
+        "datasourceTemplate": "docker",
+        "managerFilePatterns": [
+          "ansible.yml"
+        ],
+        "matchStrings": [
+          "prometheus_version:\\s*\"(?<currentValue>.*)\"\\s*//",
+          "prometheus_image:\\s*\"(?<depName>.*)\"\\s*//"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "docker"
+      },
+      "marker": "prometheus_version: \"v2.21.0\" //",
+      "package": "prom/prometheus",
+      "target": "v2.21.1"
+    },
+    {
+      "ambiguous": false,
+      "content": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.0\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "current": "v2.21.0",
+      "datasource": "docker",
+      "expected_after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.1\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "file": "ansible.yml",
+      "label": "upstream-ansible-name-template",
+      "manager": {
+        "customType": "regex",
+        "datasourceTemplate": "docker",
+        "depNameTemplate": "{{{ registry }}}/{{{ repository }}}",
+        "managerFilePatterns": [
+          "ansible.yml"
+        ],
+        "matchStrings": [
+          "prometheus_registry:\\s*\"(?<registry>.*)\"\\s*//",
+          "prometheus_repository:\\s*\"(?<repository>.*)\"\\s*//",
+          "prometheus_version:\\s*\"(?<currentValue>.*)\"\\s*//"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "docker"
+      },
+      "marker": "prometheus_version: \"v2.21.0\" //",
+      "package": "docker.io/prom/prometheus",
+      "target": "v2.21.1"
+    },
+    {
+      "ambiguous": false,
+      "content": "header 1.2.3\r\nSOURCE=npm\r\nNAME=tool\r\nVERSION=1.2.3\r\nfooter\r\n",
+      "current": "1.2.3",
+      "datasource": "npm",
+      "expected_after": "header 1.2.3\r\nSOURCE=npm\r\nNAME=tool\r\nVERSION=1.2.4\r\nfooter\r\n",
+      "file": "tools.env",
+      "label": "ordinary-npm-three-captures",
+      "manager": {
+        "customType": "regex",
+        "managerFilePatterns": [
+          "tools.env"
+        ],
+        "matchStrings": [
+          "SOURCE=(?<datasource>[a-z]+)",
+          "NAME=(?<depName>[a-z]+)",
+          "VERSION=(?<currentValue>[0-9.]+)"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "semver"
+      },
+      "marker": "VERSION=1.2.3",
+      "package": "tool",
+      "target": "1.2.4"
+    },
+    {
+      "ambiguous": false,
+      "content": "VERSION=1.2.3\nSCOPE=demo\nNAME=tool\n# Other literal 1.2.3\n",
+      "current": "1.2.3",
+      "datasource": "npm",
+      "expected_after": "VERSION=1.2.4\nSCOPE=demo\nNAME=tool\n# Other literal 1.2.3\n",
+      "file": "tools.env",
+      "label": "ordinary-npm-template-version-first",
+      "manager": {
+        "customType": "regex",
+        "datasourceTemplate": "npm",
+        "depNameTemplate": "@{{scope}}/{{{ tool }}}",
+        "managerFilePatterns": [
+          "tools.env"
+        ],
+        "matchStrings": [
+          "VERSION=(?<currentValue>[0-9.]+)",
+          "SCOPE=(?<scope>[a-z]+)",
+          "NAME=(?<tool>[a-z]+)"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "semver"
+      },
+      "marker": "VERSION=1.2.3",
+      "package": "@demo/tool",
+      "target": "1.2.4"
+    },
+    {
+      "ambiguous": false,
+      "content": "PACKAGE=tool\nVERSION=1.2.4\n",
+      "current": "1.2.4",
+      "datasource": "npm",
+      "expected_after": "PACKAGE=tool\nVERSION=1.2.4\n",
+      "file": "tools.env",
+      "label": "ordinary-current-head",
+      "manager": {
+        "customType": "regex",
+        "datasourceTemplate": "npm",
+        "managerFilePatterns": [
+          "tools.env"
+        ],
+        "matchStrings": [
+          "PACKAGE=(?<packageName>[a-z]+)",
+          "VERSION=(?<currentValue>[0-9.]+)"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "semver"
+      },
+      "marker": "VERSION=1.2.4",
+      "package": "tool",
+      "target": "1.2.4"
+    },
+    {
+      "ambiguous": true,
+      "content": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.0\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "current": "0.12.0",
+      "datasource": "docker",
+      "expected_after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.0\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+      "file": "ansible.yml",
+      "label": "source-last-wins-held",
+      "manager": {
+        "customType": "regex",
+        "datasourceTemplate": "docker",
+        "managerFilePatterns": [
+          "ansible.yml"
+        ],
+        "matchStrings": [
+          ".*_image:\\s*\"(?<depName>.*)\"\\s*//",
+          ".*_version:\\s*\"(?<currentValue>.*)\"\\s*//"
+        ],
+        "matchStringsStrategy": "combination",
+        "versioningTemplate": "docker"
+      },
+      "marker": "someother_version: \"0.12.0\" //",
+      "package": "prom/prometheus",
+      "target": "0.12.0"
+    }
+  ],
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "source": {
+    "callCount": 12,
+    "digestCalls": 0,
+    "rows": [
+      {
+        "after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.1\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+        "first": {
+          "current": "v2.21.0",
+          "datasource": "docker",
+          "lookupCurrent": "v2.21.0",
+          "name": "prom/prometheus",
+          "replaceString": "prometheus_version: \"v2.21.0\" //",
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "v2.21.1",
+              "version": "v2.21.1"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "v2.21.1",
+          "datasource": "docker",
+          "lookupCurrent": "v2.21.1",
+          "name": "prom/prometheus",
+          "replaceString": "prometheus_version: \"v2.21.1\" //",
+          "updates": []
+        },
+        "held": false,
+        "label": "upstream-ansible-direct"
+      },
+      {
+        "after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.1\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+        "first": {
+          "current": "v2.21.0",
+          "datasource": "docker",
+          "lookupCurrent": "v2.21.0",
+          "name": "prom/prometheus",
+          "replaceString": "prometheus_version: \"v2.21.0\" //",
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "v2.21.1",
+              "version": "v2.21.1"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "v2.21.1",
+          "datasource": "docker",
+          "lookupCurrent": "v2.21.1",
+          "name": "prom/prometheus",
+          "replaceString": "prometheus_version: \"v2.21.1\" //",
+          "updates": []
+        },
+        "held": false,
+        "label": "upstream-ansible-version-first"
+      },
+      {
+        "after": "prometheus_image: \"prom/prometheus\"  // depName gets initially set\n\nprometheus_registry: \"docker.io\"  // depName gets initially set\nprometheus_repository: \"prom/prometheus\"  // depName gets initially set\nprometheus_version: \"v2.21.1\" // currentValue get set\n\nsomeother_version: \"0.12.0\" // overwrites currentValue as later values take precedence.\n",
+        "first": {
+          "current": "v2.21.0",
+          "datasource": "docker",
+          "lookupCurrent": "v2.21.0",
+          "name": "docker.io/prom/prometheus",
+          "replaceString": "prometheus_version: \"v2.21.0\" //",
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "v2.21.1",
+              "version": "v2.21.1"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "v2.21.1",
+          "datasource": "docker",
+          "lookupCurrent": "v2.21.1",
+          "name": "docker.io/prom/prometheus",
+          "replaceString": "prometheus_version: \"v2.21.1\" //",
+          "updates": []
+        },
+        "held": false,
+        "label": "upstream-ansible-name-template"
+      },
+      {
+        "after": "header 1.2.3\r\nSOURCE=npm\r\nNAME=tool\r\nVERSION=1.2.4\r\nfooter\r\n",
+        "first": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "tool",
+          "replaceString": "VERSION=1.2.3",
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "tool",
+          "replaceString": "VERSION=1.2.4",
+          "updates": []
+        },
+        "held": false,
+        "label": "ordinary-npm-three-captures"
+      },
+      {
+        "after": "VERSION=1.2.4\nSCOPE=demo\nNAME=tool\n# Other literal 1.2.3\n",
+        "first": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "@demo/tool",
+          "replaceString": "VERSION=1.2.3",
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "@demo/tool",
+          "replaceString": "VERSION=1.2.4",
+          "updates": []
+        },
+        "held": false,
+        "label": "ordinary-npm-template-version-first"
+      },
+      {
+        "after": "PACKAGE=tool\nVERSION=1.2.4\n",
+        "first": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "tool",
+          "replaceString": "VERSION=1.2.4",
+          "updates": []
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "tool",
+          "replaceString": "VERSION=1.2.4",
+          "updates": []
+        },
+        "held": false,
+        "label": "ordinary-current-head"
+      },
+      {
+        "held": true,
+        "label": "source-last-wins-held",
+        "sourceExtraction": {
+          "current": "0.12.0",
+          "datasource": "docker",
+          "name": "prom/prometheus",
+          "replaceString": "someother_version: \"0.12.0\" //"
+        }
+      }
+    ]
+  },
+  "spec_sha256": "e84dfe3417bba903ba00d477a110f51a7389b4f4057cf8263695c18b1da9a148",
+  "synthetic_releases": true
+}
