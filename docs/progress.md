@@ -3959,3 +3959,20 @@ strict fmt/lint/doc and release10m10 pass. Independent new 34 compact/34 full,
 Full 153-stage next ordinary replay is currently running, not a terminal
 pass in this checkpoint. The initial wrong fixture-path regression failure
 is retained separately, no expected output or production change in correction.
+
+The next corrected exact combined ordinary candidate
+`883c5c63500dbfbf257ab44277eeab34c9ce887cc0d2901ea7d04868e2af8d0f`,
+production tree `857239f4a2e94a0a1da7e4207be09b34867778f4268fa8222a59adb53b342b91`,
+subsequently passed the complete **153** ordinary source/native comparison
+stages in one uninterrupted run, terminal exit0. Release
+6ede7ec850ace48e4fac1cd25b7b1e388bc1db0aa608b9f93d2c76e37d2c39bb,
+gzip f8a19f4d9de113c4ff0cc82379a468ede85c18809b87b9f224db18490a758620,
+and previous binary eb6b52ee… retained unchanged through the replay.
+[Archive](ordinary-reference-evidence/next-883c5c63-full-ordinary-logs.tar.gz)
+84,893 bytes, SHA256
+`7d1615c913e24b793973d3da24a1ccb734908beead4d13eac657482ccf09e2d0`,
+[manifest](ordinary-reference-evidence/next-883c5c63-full-ordinary-logs.json)
+covers164 individually verified raw log members including the initial
+fixture-path test failure and corrected targeted30, actual release and all
+153 whole ordinary stages. This is integrated ordinary evidence,
+not final P0–P17 acceptance. No stopped investigation was retried.

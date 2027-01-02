@@ -36,4 +36,5 @@ independent restoration cmp. Independent native comparison: 34 compact +34
 full source commands, 60 earlier label-only commands,6 inventory commands,
 all ten initial/intermediate/fresh literal cases exactly,4 observed source
 pending (no reporting claim). The complete new 153-stage ordinary replay
-is still running and is not counted as passed here.
+subsequently passed from first stage to terminal exit0 with unchanged binary
+and previous baseline digests.
