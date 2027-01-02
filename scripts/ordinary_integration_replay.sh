@@ -135,6 +135,7 @@ for format in sha1 sha256; do
  run "go-mvs-fanout-successive-$format" scripts/go_mvs_fanout_successive_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  run "go-mvs-fanout-selective-$format" scripts/go_mvs_fanout_selective_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  run "go-mvs-fanout-direct-only-$format" scripts/go_mvs_fanout_direct_only_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
+ run "go-mvs-fanout-three-$format" scripts/go_mvs_fanout_three_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  run "cargo-transitive-$format" scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only
  for scope in topology grouped overlap split; do
   run "cargo-$scope-$format" scripts/cargo_transitive_native_candidate.py --binary "$binary" --object-format "$format" --fixed-capture-only "--$scope"

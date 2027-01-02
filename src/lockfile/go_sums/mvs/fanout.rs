@@ -1,7 +1,6 @@
-//! Separate finite two independent indirect leaf fanout ordinary Go MVS transaction.
-use super::multilevel::Root;
+//! Separate finite two/three independent indirect leaf fanout ordinary Go MVS transaction.
 use super::{
-    Catalog, Files, Input, Inventory, ModuleKey, Receipt, Sums, inspect, language,
+    Catalog, Files, Input, Inventory, ModuleKey, Project, Receipt, Sums, inspect, language,
     metadata as single_metadata, module, project_file, providers, review_inventory, stable,
     sum_file, unique_json,
 };
@@ -9,8 +8,57 @@ use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
 const BAD: &str = "invalid or unsupported Go fanout MVS checksum transaction";
 
+struct Root {
+    direct: Project,
+    indirect: BTreeMap<String, String>,
+}
+impl Root {
+    fn parse(source: &str) -> Result<Self, &'static str> {
+        let (prefix, tail) = source.rsplit_once("\nrequire (\n").ok_or(BAD)?;
+        let direct = Project::parse(prefix)?;
+        if !(2..=3).contains(&direct.pins.len()) {
+            return Err(BAD);
+        }
+        let tail = tail.strip_suffix(")\n").ok_or(BAD)?;
+        let mut indirect = BTreeMap::new();
+        for line in tail.lines() {
+            let raw = line
+                .strip_prefix('\t')
+                .and_then(|v| v.strip_suffix(" // indirect"))
+                .ok_or(BAD)?;
+            let (path, version) = raw.split_once(' ').ok_or(BAD)?;
+            if !module(path)
+                || path == direct.module
+                || direct.pins.contains_key(path)
+                || indirect
+                    .insert(path.to_owned(), version.to_owned())
+                    .is_some()
+            {
+                return Err(BAD);
+            }
+            stable(path, version)?;
+        }
+        if indirect.len() != direct.pins.len() {
+            return Err(BAD);
+        }
+        let root = Self { direct, indirect };
+        if root.render() != source {
+            return Err(BAD);
+        }
+        Ok(root)
+    }
+    fn render(&self) -> String {
+        let mut text = self.direct.render();
+        text.push_str("\nrequire (\n");
+        for (module, version) in &self.indirect {
+            text.push_str(&format!("\t{module} {version} // indirect\n"));
+        }
+        text.push_str(")\n");
+        text
+    }
+}
 // Preserve the predecessor's exact standalone descriptor grammar. Only this
-// sealed mode additionally recognizes a sorted two-row require block.
+// sealed mode additionally recognizes a sorted two- or three-row require block.
 fn metadata(
     source: &[u8],
     name: &str,
@@ -47,7 +95,7 @@ fn metadata(
         }
         stable(path, pin)?;
     }
-    if result.len() != 2 {
+    if !(2..=3).contains(&result.len()) {
         return Err(BAD);
     }
     let rendered = result
@@ -97,23 +145,35 @@ struct Selection {
     minima: BTreeSet<ModuleKey>,
 }
 fn selection(root: &Root, catalog: &Catalog, updated: &str) -> Result<Selection, &'static str> {
-    if root.direct.pins.len() != 2 || !root.direct.pins.contains_key(updated) {
+    if !(2..=3).contains(&root.direct.pins.len())
+        || root.indirect.len() != root.direct.pins.len()
+        || !root.direct.pins.contains_key(updated)
+    {
         return Err(BAD);
     }
     let mut selected = BTreeSet::new();
     let mut minima = BTreeSet::new();
     let mut maxima: BTreeMap<String, (Version, String)> = BTreeMap::new();
+    let mut shared = BTreeSet::new();
     for (name, version) in &root.direct.pins {
         let key = (name.clone(), version.clone());
         let r = catalog.get(&key).ok_or(BAD)?;
         selected.insert(key);
-        // One updated owner has both leaf dependencies, the untouched owner
-        // shares exactly one of them. No serial chain or extra graph paths.
-        if r.dependencies.len() != if name == updated { 2 } else { 1 } {
+        // The updated owner covers every independent leaf; each untouched
+        // direct owner shares one distinct leaf. No recursive graph paths.
+        if r.dependencies.len()
+            != if name == updated {
+                root.indirect.len()
+            } else {
+                1
+            }
+        {
             return Err(BAD);
         }
         for (path, minimum) in &r.dependencies {
-            if !root.indirect.contains_key(path) {
+            if !root.indirect.contains_key(path)
+                || (name != updated && !shared.insert(path.clone()))
+            {
                 return Err(BAD);
             }
             let key = (path.clone(), minimum.clone());
@@ -127,7 +187,7 @@ fn selection(root: &Root, catalog: &Catalog, updated: &str) -> Result<Selection,
             }
         }
     }
-    if maxima.len() != 2 {
+    if maxima.len() != root.indirect.len() || shared.len() != root.direct.pins.len() - 1 {
         return Err(BAD);
     }
     let versions: BTreeMap<_, _> = maxima
@@ -253,16 +313,16 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
             return Err(BAD);
         }
     }
-    if raised > 2 {
+    if raised > root.indirect.len() {
         return Err(BAD);
     }
     let added = 1 + raised; // one direct owner plus the actually raised leaves
     let selected: BTreeSet<_> = old.selected.union(&new.selected).cloned().collect();
     let minima: BTreeSet<_> = old.minima.union(&new.minima).cloned().collect();
     let all: BTreeSet<_> = selected.union(&minima).cloned().collect();
-    if selected.len() != 4 + added
+    if selected.len() != old.selected.len() + added
         || all.len() != catalog.len()
-        || !(selected.len()..=selected.len() + 1).contains(&all.len())
+        || !(selected.len()..=selected.len() + root.direct.pins.len() - 1).contains(&all.len())
     {
         return Err(BAD);
     }
@@ -497,5 +557,31 @@ mod tests {
             verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
             expected
         );
+    }
+
+    #[test]
+    fn actual_three_leaf_fanout_keeps_two_retained_direct_owners_and_all_history() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-three-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(40);
+        let mut req = request(&data, &base);
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 10);
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|r| r["module"] != "example.invalid/alpha");
+        assert!(verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).is_err());
     }
 }
