@@ -84,7 +84,7 @@ fn rejects_query_language_outside_subset() {
     for config in [
         CONFIG.replace("fileFormat:'json'", "fileFormat:'yaml'"),
         CONFIG.replace("tools.packages.", "$eval(tools)."),
-        CONFIG.replace("tools.packages.", "tools.packages[0]."),
+        CONFIG.replace("tools.packages.", "tools.packages[0].pins."),
         CONFIG.replace("tools.packages.", "*."),
         CONFIG.replace("pin.version", "$string(pin.version)"),
         CONFIG.replace("pin.version", "\"1.0.0\""),

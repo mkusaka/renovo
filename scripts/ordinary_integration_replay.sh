@@ -125,6 +125,8 @@ run nuget-v3-registration-source scripts/nuget_v3_registration_source.py --refer
 run nuget-v3-registration scripts/nuget_v3_registration_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run custom-regex-combination-source scripts/custom_regex_combination_source_oracle.py --reference-root "$reference" --verify fixtures/custom-regex-combination.reference.json
 run custom-regex-combination scripts/custom_regex_combination_native_oracle.py --binary "$binary"
+run custom-jsonata-index-source scripts/custom_jsonata_index_source_oracle.py --reference-root "$reference" --verify fixtures/custom-jsonata-index.reference.json
+run custom-jsonata-index scripts/custom_jsonata_index_native_oracle.py --binary "$binary"
 for format in sha1 sha256; do
  run "cpm-$format" scripts/nuget_cpm_native_candidate.py --binary "$binary" --object-format "$format"
  for scope in shared roster project_graph project_chain project_fanout repository; do

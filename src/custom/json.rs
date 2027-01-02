@@ -150,6 +150,7 @@ impl Field {
 struct Selector {
     path: Path,
     filter: Option<Box<Filter>>,
+    index: Option<usize>,
 }
 
 struct Filter {
@@ -210,17 +211,36 @@ impl Selector {
             return Ok(Self {
                 path: Path(Vec::new()),
                 filter: None,
+                index: None,
             });
         }
-        let (path, filter) = if let Some((path, tail)) = raw.split_once('[') {
+        let (path, filter, index) = if let Some((path, tail)) = raw.split_once('[') {
             let condition = tail.strip_suffix(']').ok_or("invalid JSON filter")?;
-            (path, Some(Box::new(Filter::compile(condition)?)))
+            if !condition.is_empty() && condition.bytes().all(|b| b.is_ascii_digit()) {
+                if condition.len() > 4 || (condition.len() > 1 && condition.starts_with('0')) {
+                    return Err("unsupported JSON index".into());
+                }
+                let index = condition
+                    .parse::<usize>()
+                    .map_err(|_| "invalid JSON index")?;
+                if index > 4095 {
+                    return Err("unsupported JSON index".into());
+                }
+                (path, None, Some(index))
+            } else {
+                (path, Some(Box::new(Filter::compile(condition)?)), None)
+            }
         } else {
-            (raw, None)
+            (raw, None, None)
         };
         Ok(Self {
-            path: Path::new(path.strip_prefix("$.").unwrap_or(path))?,
+            path: if path == "$" && index.is_some() {
+                Path(Vec::new())
+            } else {
+                Path::new(path.strip_prefix("$.").unwrap_or(path))?
+            },
             filter,
+            index,
         })
     }
 
@@ -378,6 +398,30 @@ impl Projection {
         file: &str,
         hits: &mut Vec<Hit>,
     ) -> Result<(), String> {
+        if let Some(index) = self.selector.index {
+            // Unlike unindexed JSONata paths, this finite subset cannot map
+            // a positional selector over intermediate arrays or scalars.
+            let mut value = root;
+            for key in &self.selector.path.0 {
+                let Node::Object(fields) = value else {
+                    return Err("expected object in indexed JSON path".into());
+                };
+                let Some(next) = fields.get(key) else {
+                    return Ok(());
+                };
+                value = next;
+            }
+            let Node::Array(rows) = value else {
+                return Err("expected terminal JSON array".into());
+            };
+            let Some(row) = rows.get(index) else {
+                return Ok(());
+            };
+            if !matches!(row, Node::Object(_)) {
+                return Err("expected indexed JSON object".into());
+            }
+            return self.visit(row, &[], content, file, hits);
+        }
         self.visit(root, &self.selector.path.0, content, file, hits)
     }
 

@@ -34,8 +34,13 @@ key, including spaces, dots, hyphens, slashes, `@` and initial digits.
 For example, `` $.`@team/tools`.`v.1` `` selects the exact key `v.1`
 inside `@team/tools`. The same syntax works inside a projection.
 Unquoted keywords (`true`, `false`, `null`, `and`, `or`, `in`), escapes,
-indexes, wildcards and function calls are rejected. Renovo
+arbitrary indexes, wildcards and function calls are rejected. Renovo
 never evaluates a JSONata program.
+
+A single terminal array index (`$[0]` or `tools.pins[1]`) selects a single
+object. The index is canonical decimal 0 through 4095. Before that index,
+all path steps must traverse literal object keys only; intermediate arrays and
+terminal nonarrays are held. A missing path or out-of-range index is empty.
 
 Each selected object must supply one name (`depName` or `packageName`),
 a `datasource` and an unescaped `currentValue` string containing a literal

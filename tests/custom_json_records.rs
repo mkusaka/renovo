@@ -206,7 +206,10 @@ fn direct_selector_remains_a_bounded_path() {
         "$.",
         "$eval(tools)",
         "tools.*",
-        "tools[0]",
+        "tools[0][1]",
+        "tools[01]",
+        "tools[-1]",
+        "tools[4096]",
         "tools[currentValue='1.0.0']",
         "tools[a.b='x']",
         "tools[a='x'].pins",
@@ -224,7 +227,7 @@ fn direct_selector_remains_a_bounded_path() {
         "tools.``",
         "tools.`open",
         "tools.`pins`extra",
-        "tools.`pins`[0]",
+        "tools.`pins`[0].other",
         "tools.`pins`.`a+b`",
         "tools.`a``b`",
         "tools.`$eval(name)`",
@@ -485,6 +488,81 @@ fn terminal_inequality_distinguishes_empty_strings_from_missing_fields() -> Resu
             CustomManagers::parse(&config(selector, json!({}))).is_err(),
             "{selector}"
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn terminal_index_source_cases_keep_exact_position_and_fresh_plan() -> Result<(), String> {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/custom-jsonata-index.reference.json"
+    ))
+    .map_err(|e| e.to_string())?;
+    let inputs = fixture["inputs"]
+        .as_array()
+        .ok_or("missing fixture inputs")?;
+    let observations = fixture["source"]["rows"].as_array().ok_or("missing rows")?;
+    assert_eq!(inputs.len(), 9);
+    assert_eq!(observations.len(), 9);
+    for (input, observation) in inputs.iter().zip(observations) {
+        assert_eq!(input["label"], observation["label"]);
+        let cfg = json!({"customManagers":[input["manager"]],"enabledManagers":["custom.jsonata"]})
+            .to_string();
+        let manager = CustomManagers::parse(&cfg)?;
+        let content = input["content"].as_str().ok_or("missing content")?;
+        let file = input["file"].as_str().ok_or("missing file")?;
+        let deps = manager.extract(file, content);
+        match input["category"].as_str() {
+            Some("held") => assert!(deps.is_err()),
+            Some("empty") => assert!(deps?.is_empty()),
+            Some("ordinary") => {
+                let deps = deps?;
+                assert_eq!(deps.len(), 1);
+                let dep = &deps[0];
+                assert_eq!(
+                    dep.name,
+                    observation["first"]["name"]
+                        .as_str()
+                        .ok_or("missing name")?
+                );
+                assert_eq!(
+                    dep.current,
+                    observation["first"]["current"]
+                        .as_str()
+                        .ok_or("missing current")?
+                );
+                assert_eq!(dep.datasource, "npm");
+                let current = input["current"].as_str().ok_or("missing current")?;
+                let target = input["target"].as_str().ok_or("missing target")?;
+                let releases = BTreeMap::from([(
+                    format!("npm:{}", dep.name),
+                    if current == target {
+                        vec![current.to_owned()]
+                    } else {
+                        vec![current.to_owned(), target.to_owned()]
+                    },
+                )]);
+                let plans = planner::plan(&cfg, &deps, &releases)?;
+                let after = observation["after"].as_str().ok_or("missing after")?;
+                if current == target {
+                    assert!(plans.is_empty());
+                    assert_eq!(content, after);
+                } else {
+                    assert_eq!(plans.len(), 1);
+                    let files = BTreeMap::from([(file.to_owned(), content.to_owned())]);
+                    assert_eq!(
+                        publish::reconstruct_with(&plans[0], &files, &manager)?[file],
+                        after
+                    );
+                }
+                let fresh = manager.extract(file, after)?;
+                assert_eq!(fresh.len(), 1);
+                assert_eq!(fresh[0].name, dep.name);
+                assert_eq!(fresh[0].current, target);
+                assert!(planner::plan(&cfg, &fresh, &releases)?.is_empty());
+            }
+            _ => return Err("unknown fixture category".into()),
+        }
     }
     Ok(())
 }

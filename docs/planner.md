@@ -1751,7 +1751,12 @@ For this example, a release of `npm:widget` can change only the nested
 - A [literal equality filter](jsonata-records.md#filtering-a-mixed-catalog)
   such as `tools.packages[kind="npm"]` can restrict the last selector step
   before reading the projected fields.
-- No functions, other predicates, computed fields, wildcards, indexes, YAML, TOML,
+- A single terminal array index, such as `$[0]` or `tools.packages[1]`,
+  selects one object directly or before an object projection. Indices are
+  canonical decimal 0 through 4095. All preceding path steps must be objects,
+  not intermediate arrays. Missing paths and out-of-range indices yield no
+  dependency; terminal nonarrays and nonobject selected entries fail.
+- No functions, other predicates, computed fields, wildcards, other indexes, YAML, TOML,
   digest edits or arbitrary JSONata evaluation are supported.
 
 ## Preset coverage and rejection
