@@ -133,6 +133,9 @@ impl PreparedPlan {
         input: &mut Input,
         deps: &[Dependency],
     ) -> Result<(Self, Option<ObservedNodeEdits>), &'static str> {
+        if let Some(page) = input.packagist_p2.take() {
+            self.bind_packagist_p2(page, input, deps)?;
+        }
         if input.maven_literal.is_some() && input.galaxy_role.is_some() {
             return Err("cannot combine supplied Maven and Galaxy observations");
         }

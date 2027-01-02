@@ -113,6 +113,7 @@ impl ObservedHtml {
             || input.hex_public.is_some()
             || input.maven_literal.is_some()
             || input.galaxy_role.is_some()
+            || input.packagist_p2.is_some()
         {
             return None;
         }

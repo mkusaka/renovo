@@ -15,6 +15,7 @@ mod hex_public;
 mod maven_literal;
 mod node_index;
 mod npm_packument;
+mod packagist_p2;
 mod pypi_project;
 mod release_owners;
 #[doc(hidden)]

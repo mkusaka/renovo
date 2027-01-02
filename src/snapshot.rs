@@ -62,6 +62,8 @@ pub struct Input {
     #[serde(default)]
     pub galaxy_role: Option<crate::registry::GalaxyRole>,
     #[serde(default)]
+    pub packagist_p2: Option<crate::registry::PackagistP2>,
+    #[serde(default)]
     pub html_cdnjs: Option<crate::registry::HtmlCdnjs>,
     #[serde(default, deserialize_with = "optional_map")]
     pub sources: Option<BTreeMap<String, Option<String>>>,

@@ -1946,6 +1946,9 @@ fn run() -> Result<(), String> {
         if input.hex_public.is_some() {
             return Err("public Hex metadata requires offline plan or patch".into());
         }
+        if input.packagist_p2.is_some() {
+            return Err("Packagist P2 requires offline plan or patch".into());
+        }
         if input.galaxy_role.is_some() {
             return Err("Galaxy roles require offline plan or patch".into());
         }
@@ -2143,6 +2146,9 @@ fn run() -> Result<(), String> {
     if input.hex_public.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("public Hex metadata requires offline plan or patch".into());
     }
+    if input.packagist_p2.is_some() && !matches!(command, Some("plan" | "patch")) {
+        return Err("Packagist P2 requires offline plan or patch".into());
+    }
     if input.galaxy_role.is_some() && !matches!(command, Some("plan" | "patch")) {
         return Err("Galaxy roles require offline plan or patch".into());
     }
@@ -2188,6 +2194,7 @@ fn run() -> Result<(), String> {
         || input.hex_public.is_some()
         || input.maven_literal.is_some()
         || input.galaxy_role.is_some()
+        || input.packagist_p2.is_some()
     {
         (policy, node_edits) = policy.with_supplied_releases(&mut input, &deps)?;
     }
