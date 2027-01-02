@@ -140,7 +140,7 @@ for(const c of cases){
  if(fresh.ready.length)throw Error('Maven replan still ready '+c.label);
  rows.push({label:c.label,first:first.row,after,fresh:fresh.row});
 }
-console.log(JSON.stringify(rows));
+console.log(JSON.stringify({rows}));
 """
 
 
@@ -188,7 +188,7 @@ def capture(root, node):
             capture_output=True, timeout=120)
     if result.returncode:
         raise ValueError(result.stderr.decode(errors="replace")[-4000:])
-    rows = load(result.stdout)
+    rows = load(result.stdout)["rows"]
     try:
         verify_rows(inputs, rows)
     except (ValueError, KeyError, TypeError) as exc:
