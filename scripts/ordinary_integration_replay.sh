@@ -64,6 +64,7 @@ run dashboard-categories-source scripts/original_dashboard_categories_oracle.py 
 cmp "$scratch/dashboard-categories.reference.json" "$fixtures/dashboard-categories.reference.json"
 run dashboard-categories scripts/original_dashboard_categories_oracle.py --reference-root "$reference" --source-reference "$fixtures/dashboard-categories.reference.json" --binary "$binary"
 run combined-membership-transition scripts/original_combined_membership_transition_oracle.py --reference-root "$reference" --source-reference --binary "$binary"
+run common-transition-quota scripts/original_common_transition_quota_oracle.py --reference-root "$reference" --source-reference --binary "$binary"
 run github-release scripts/github_release_literal_native.py --binary "$binary" --legacy-binary "$previous"
 run node-literal-index scripts/node_literal_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run actions-runtime-source scripts/actions_runtime_pages_source.py --reference-root "$reference" --node "$node" --verify fixtures/actions-runtime-pages.reference.json
