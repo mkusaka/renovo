@@ -77,3 +77,47 @@ CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
   --no-fail-fast --test-threads 2
 CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
 ```
+
+## Standalone npm literal and dev pin reviews
+
+These tests distinguish an original range floor from an installed lock,
+a lookup current and the release chosen for an ordinary update. A
+successful read-only preview does not approve or apply an edit.
+
+- [Literal replacement](../tests/original_literal_replacement.rs): the two
+  frozen rule arrays independently reproduce the same ordered 136-rule
+  catalog. The [original roots](../scripts/public_replacements_oracle.py)
+  have 19 stable declaration floors with no replacement. These exclude
+  wildcard peers and the package-manager entry. Separately, the
+  [14 synthetic manifests](../scripts/npm_replacement_preview_oracle.py)
+  check matched rule indices and decisions, seven exact candidate byte
+  comparisons (including CRLF and alias output) and seven holds with
+  no candidate. Only the original config text is tested here, not a
+  second migration pass or the full synthetic selector matrix.
+- [Raw dev pin](../tests/original_raw_pin.rs): the two unchanged root
+  profiles use the [six fixed finite cases](../scripts/raw_pin_stage_oracle.py).
+  The five dev ranges yield 29 observations, not 30: no advancing
+  release can satisfy `^0.0.47`. Seven lookup currents differ from the
+  installed lock. All 53 age decisions and 38 intermediate ordinary
+  updates were checked. Three unchanged declarations drop out; of the
+  35 survivors, five literal floors differ from the selected release.
+
+The 42 local CLI inspections use fixed data. No registry, package manager,
+source worker, file edit, branch operation or live release check is involved.
+
+```sh
+CARGO_BUILD_JOBS=1 cargo nextest run --locked --offline --all-features \
+  --test original_literal_replacement --test original_raw_pin --no-fail-fast --test-threads 2
+CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+```
+
+Test-only revision `bde97bea3fd58a67148ae1527a9886c8a6933f3e3373abb4fb7d8420378faea9`
+shares production tree `6fcc73b2cf080918a47265c1f46da35e0277c6fabf0edd2e7deb628d1b3b2df1`
+with `d67cc219dab3066e3e636996a9fd39776066697445579b20822baefd98458df2`.
+2027-01-02T00:40:51Z to 2027-01-02T00:46:38Z on rustc 1.101.0 (4fe83d837 2026-12-22):
+formatting passed, all five tests passed (zero skipped), strict all-target
+Clippy passed. This targeted run does not measure aggregate coverage.
+
+- Input hash list SHA-256: `57dbe26383c568af0fec37d9a99f9334b799864a74b6adad015ca8ed15b412fd`.
+- Nextest log SHA-256: `89a94f07a39960bc3fbdaf7e78b92dad88d814ac950a037bc9163c54183cbf90`.
+- Clippy log SHA-256: `670bd1fcc1e777a0b0d9d87611baa1681c0be0b5d9075bb17d9c06036cac2fe7`.
