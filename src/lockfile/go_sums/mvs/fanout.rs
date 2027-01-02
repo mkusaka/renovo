@@ -253,7 +253,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
             return Err(BAD);
         }
     }
-    if !(1..=2).contains(&raised) {
+    if raised > 2 {
         return Err(BAD);
     }
     let added = 1 + raised; // one direct owner plus the actually raised leaves
@@ -281,7 +281,7 @@ fn checked_inner(input: &[u8], name: &str, base: &str) -> Result<Proposal, &'sta
     // Only genuinely new selected tuples append rows. Previously observed
     // unrelated historical rows are kept by Sums; no prior checksum is
     // rewritten or removed. The observed selective transition appends two,
-    // initial and successive full fanout append three.
+    // initial and successive full fanout append three; direct-only appends one.
     for key in new.selected.difference(&old.selected) {
         if sums.get(&key.0, &key.1, false)?.is_some() || sums.get(&key.0, &key.1, true)?.is_some() {
             return Err(BAD);
@@ -467,6 +467,27 @@ mod tests {
         let mut req = request(&data, &base);
         let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
         assert_eq!(req["trusted"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+        req["trusted"].as_array_mut().unwrap().reverse();
+        assert_eq!(
+            verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
+            expected
+        );
+    }
+
+    #[test]
+    fn actual_direct_only_fanout_keeps_both_unchanged_leaves_and_checksum_history() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/go-mvs-fanout-direct-only-sdk-1.27.5.reference.json"
+        ))
+        .unwrap();
+        let base = "a".repeat(64);
+        let mut req = request(&data, &base);
+        let expected = json!({"go.mod":data["new"]["mod"],"go.sum":data["new"]["sums"]});
+        assert_eq!(req["trusted"].as_array().unwrap().len(), 5);
         assert_eq!(
             verify(&serde_json::to_vec(&req).unwrap(), "fanout", &base).unwrap(),
             expected
