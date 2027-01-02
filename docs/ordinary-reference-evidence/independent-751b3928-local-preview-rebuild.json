@@ -1,0 +1,64 @@
+{
+  "archive_sha256": "1ada59e43a41c9f7338731a17b064dc3d68c7fbc497db6470253136c747dd025",
+  "exact_local_revision": "751b392818a206cbbf3deb6f70434d6eead1e39c370d87c46c54b5a811210fd0",
+  "members": {
+    "binary-sha256.log": {
+      "sha256": "7135c9977ef2f0130128667be7664c91b27ce3df39b73b0293f9bc8c0787a74a",
+      "size": 547
+    },
+    "build-flags.log": {
+      "sha256": "53baed1b92337e19c293e1c83367c61496a8a33c84f2ffed6755e1e628ebf63d",
+      "size": 544
+    },
+    "cleanup.log": {
+      "sha256": "8e318e06057ad722ccbfe1bbc904d57ce7b482c92a34882b8627a317ae72a516",
+      "size": 40
+    },
+    "clone.log": {
+      "sha256": "ceddc3d16b2c915a4ecd4b94bfa8520fd20e0a036585906549a3c992ca738853",
+      "size": 111
+    },
+    "dist-SHA256SUMS": {
+      "sha256": "42abda8d730d05736e2faf616be9c90ea9120e54abe606ba28ba82f46e7c2385",
+      "size": 80
+    },
+    "package-sha256.log": {
+      "sha256": "d06925102d783a89155c03a784233728f315fe0c42fc5ef3bd4d244b5c6646b9",
+      "size": 645
+    },
+    "package.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "release.log": {
+      "sha256": "69ed48dec708e2d6206b6ed716df001226e2141fe2a207140b6618519a9d9f7c",
+      "size": 2988
+    },
+    "revision-tree.txt": {
+      "sha256": "9d744756f8ab26575480f4db2f4deb6a727f312e1afd46be12a5c36c86e3e52b",
+      "size": 130
+    },
+    "target-path.txt": {
+      "sha256": "407b4ef960483a74bc26a0788182fef98afccb64fbe9e7acb82d5aaf9c2a8fbb",
+      "size": 46
+    },
+    "terminal": {
+      "sha256": "a9033e0066187c5984b443b3975e5953912c9e2701b7b2afa1706cb4fde36030",
+      "size": 69
+    },
+    "verify-preview.json": {
+      "sha256": "832deb130b1850bb39c18f0a46d005d29a10e28b48f15e029ba40d4fe50861a0",
+      "size": 286
+    }
+  },
+  "receipt": {
+    "arch": "x86_64",
+    "archive_sha256": "4db670817648ba4dafdfb4688583b8459c08ae3dda46920d34d13b6c26cf6afc",
+    "binary_sha256": "c1c55b146046879700943dbeb042d6f2291786bb730fa08e849efb4ca640e601",
+    "sbom_sha256": "1d59528f55fa3a8ed830277b91ed6a30ae9b14df1e4890f1959fdbf355fe5a40",
+    "schema": 1
+  },
+  "same_host_independent_clone": true,
+  "schema": 1,
+  "tree": "209a598e3b59676417ae2c11ff47cf1789711c59c19c802181d55a0d35a4fe22"
+}
