@@ -2,6 +2,7 @@
 use super::leaf::{
     Inventory, Project, Sums, language, project_file, review_inventory, stable, sum_file,
 };
+pub mod fanout;
 pub mod grouped;
 pub mod multilevel;
 

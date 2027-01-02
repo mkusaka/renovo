@@ -112,6 +112,7 @@ Preview and verification
   stage-check-go-mvs-sums GROUP BASE TREE COMMIT
   stage-check-go-mvs-multilevel-sums GROUP BASE TREE COMMIT
   stage-check-go-mvs-grouped-sums GROUP BASE TREE COMMIT
+  stage-check-go-mvs-fanout-sums GROUP BASE TREE COMMIT
   stage-check-nuget-cpm GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-shared GROUP BASE TREE COMMIT
   stage-check-nuget-cpm-roster GROUP BASE TREE COMMIT
@@ -142,10 +143,12 @@ Preview and verification
   verify-go-mvs-sums GROUP BASE_SHA
   verify-go-mvs-multilevel-sums GROUP BASE_SHA
   verify-go-mvs-grouped-sums GROUP BASE_SHA
+  verify-go-mvs-fanout-sums GROUP BASE_SHA
   branch-go-leaf-sums GROUP BASE_SHA
   branch-go-mvs-sums GROUP BASE_SHA
   branch-go-mvs-multilevel-sums GROUP BASE_SHA
   branch-go-mvs-grouped-sums GROUP BASE_SHA
+  branch-go-mvs-fanout-sums GROUP BASE_SHA
   verify-gradle GROUP BASE_SHA
   verify-homebrew GROUP BASE_SHA
   verify-homebrew-platforms GROUP BASE_SHA
@@ -289,6 +292,7 @@ Local Git writes
   restore-go-mvs-sums GROUP BASE_SHA TREE COMMIT
   restore-go-mvs-multilevel-sums GROUP BASE_SHA TREE COMMIT
   restore-go-mvs-grouped-sums GROUP BASE_SHA TREE COMMIT
+  restore-go-mvs-fanout-sums GROUP BASE_SHA TREE COMMIT
   restore-local BASE TREE COMMIT
   restore-nuget-cpm GROUP BASE_SHA TREE COMMIT
   restore-nuget-cpm-shared GROUP BASE_SHA TREE COMMIT

@@ -6,12 +6,12 @@ use super::{
 use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
 const BAD: &str = "invalid or unsupported Go multilevel MVS checksum transaction";
-struct Root {
-    direct: Project,
-    indirect: BTreeMap<String, String>,
+pub(super) struct Root {
+    pub(super) direct: Project,
+    pub(super) indirect: BTreeMap<String, String>,
 }
 impl Root {
-    fn parse(source: &str) -> Result<Self, &'static str> {
+    pub(super) fn parse(source: &str) -> Result<Self, &'static str> {
         let (prefix, tail) = source.rsplit_once("\nrequire (\n").ok_or(BAD)?;
         let direct = Project::parse(prefix)?;
         if direct.pins.len() < 2 {
@@ -45,7 +45,7 @@ impl Root {
         }
         Ok(root)
     }
-    fn render(&self) -> String {
+    pub(super) fn render(&self) -> String {
         let mut text = self.direct.render();
         text.push_str("\nrequire (\n");
         for (module, version) in &self.indirect {

@@ -950,10 +950,12 @@ fn run() -> Result<(), String> {
                     | "verify-go-mvs-sums"
                     | "verify-go-mvs-multilevel-sums"
                     | "verify-go-mvs-grouped-sums"
+                    | "verify-go-mvs-fanout-sums"
                     | "branch-go-leaf-sums"
                     | "branch-go-mvs-sums"
                     | "branch-go-mvs-multilevel-sums"
                     | "branch-go-mvs-grouped-sums"
+                    | "branch-go-mvs-fanout-sums"
                     | "verify-swift-lock"
                     | "branch-pnpm"
                     | "verify-workspace"
@@ -1108,6 +1110,9 @@ fn run() -> Result<(), String> {
             Some("verify-go-mvs-grouped-sums") => output(
                 &renovo::lockfile::go_sums::mvs::grouped::verify(&bytes, name, base)?,
             ),
+            Some("verify-go-mvs-fanout-sums") => output(
+                &renovo::lockfile::go_sums::mvs::fanout::verify(&bytes, name, base)?,
+            ),
             Some("branch-go-leaf-sums") => output(&renovo::lockfile::go_sums::leaf::branch(
                 &bytes, name, base,
             )?),
@@ -1119,6 +1124,9 @@ fn run() -> Result<(), String> {
             ),
             Some("branch-go-mvs-grouped-sums") => output(
                 &renovo::lockfile::go_sums::mvs::grouped::branch(&bytes, name, base)?,
+            ),
+            Some("branch-go-mvs-fanout-sums") => output(
+                &renovo::lockfile::go_sums::mvs::fanout::branch(&bytes, name, base)?,
             ),
             Some("verify-swift-lock") => {
                 output(&renovo::lockfile::swift::verify(&bytes, name, base)?)
@@ -1342,6 +1350,7 @@ fn run() -> Result<(), String> {
                 | "restore-go-mvs-sums"
                 | "restore-go-mvs-multilevel-sums"
                 | "restore-go-mvs-grouped-sums"
+                | "restore-go-mvs-fanout-sums"
                 | "stage-check-nuget-lock"
                 | "stage-check-nuget-graph"
                 | "stage-check-nuget-package-topology"
@@ -1351,6 +1360,7 @@ fn run() -> Result<(), String> {
                 | "stage-check-go-mvs-sums"
                 | "stage-check-go-mvs-multilevel-sums"
                 | "stage-check-go-mvs-grouped-sums"
+                | "stage-check-go-mvs-fanout-sums"
                 | "stage-check-pip-hashes"
                 | "restore-pip-hashes"
                 | "stage-check-pip-hash-set"
@@ -1522,6 +1532,9 @@ fn run() -> Result<(), String> {
             Some("restore-go-mvs-grouped-sums") => {
                 renovo::lockfile::go_sums::mvs::grouped::restore(&bytes, name, base, tree, commit)
             }
+            Some("restore-go-mvs-fanout-sums") => {
+                renovo::lockfile::go_sums::mvs::fanout::restore(&bytes, name, base, tree, commit)
+            }
             Some("stage-check-nuget-lock") => {
                 renovo::lockfile::nuget::stage_check(&bytes, name, base, tree, commit)
             }
@@ -1556,6 +1569,11 @@ fn run() -> Result<(), String> {
             }
             Some("stage-check-go-mvs-grouped-sums") => {
                 renovo::lockfile::go_sums::mvs::grouped::stage_check(
+                    &bytes, name, base, tree, commit,
+                )
+            }
+            Some("stage-check-go-mvs-fanout-sums") => {
+                renovo::lockfile::go_sums::mvs::fanout::stage_check(
                     &bytes, name, base, tree, commit,
                 )
             }

@@ -254,6 +254,37 @@ pub(super) fn check_mvs_grouped(
     Ok(())
 }
 
+pub(super) fn check_mvs_fanout(
+    base: &str,
+    proposal: &crate::lockfile::go_sums::mvs::fanout::Proposal,
+) -> Result<(), String> {
+    let originals = proposal.originals();
+    let changes = proposal.changes();
+    let directory = proposal.manifest().strip_suffix("go.mod").ok_or(BAD)?;
+    if originals.len() != 2
+        || changes.len() != 2
+        || proposal.lock() != format!("{directory}go.sum")
+        || [proposal.manifest(), proposal.lock()]
+            .into_iter()
+            .any(|path| !originals.contains_key(path) || !changes.contains_key(path))
+    {
+        return Err(BAD.into());
+    }
+    let paths = originals.keys().cloned().collect::<Vec<_>>();
+    let (observed, captured) = super::capture(&paths)?;
+    if observed != base || &captured != originals {
+        return Err("Go fanout MVS snapshot mismatch".into());
+    }
+    let mut roster = Roster::new();
+    super::check_tree(base, |path, _, mode| {
+        roster.admit(path, mode, originals, directory)
+    })?;
+    if roster.reviewed != originals.len() {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

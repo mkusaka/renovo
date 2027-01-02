@@ -35,3 +35,17 @@ new and repeat mod `19310586e45fee0d17c46d34a9983190da86eddcc244128b33dd937a6138
 sums `4bc5285ec294e3ed4b15358f6d8c7b59fde16b426aaee6cf0b2185373d79c90b`.
 All seven exact receipts independently checked. Native local artifact proposal,
 candidate lifecycle and separate candidate SDK replay remain unimplemented.
+
+Native source-only sealed `verify|branch|stage-check|restore-go-mvs-fanout-sums`
+mode implements the observed exact two direct owner/one selected/fanout shape:
+selected owner has two canonical exact stable module requirements, unselected
+direct owner shares exactly one leaf. Both leaf versions increase, both are
+terminal, exactly seven source and minimum tuples consumed, old eight/new
+fourteen digest rows verified and retained. Only the existing two-indirect
+canonical root grammar is internally shared (visibility only, old behavior
+unchanged); standalone descriptor grammar unchanged and new sorted two-row
+module metadata block recognized solely in fanout mode. Typed exact local pair
+branch, reviewed stage/recovery and unchanged generic guards. Independent
+actual candidate SDK freeze and SDK-free replay both Git formats, existing
+old modes and ordinary incomplete fixture controls. Tests/format/AST prepared,
+actual native and predecessor regressions pending allocated slot.
