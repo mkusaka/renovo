@@ -13,63 +13,11 @@ pub(super) fn recognizes(spec: &Spec) -> bool {
         && matches!(spec.match_strings.as_slice(), [expr] if expr == EXPRESSION)
 }
 
-// Mask comments and trailing commas with spaces. Never change byte offsets
-// or allocate a second document for ordinary JSON. Serde still validates
-// string escapes, object keys, numbers and every structural delimiter.
-fn mask(text: &str) -> Result<Cow<'_, str>, String> {
-    let bytes = text.as_bytes();
-    let mut out = Cow::Borrowed(bytes);
-    let mut comma = None;
-    let mut quoted = false;
-    let mut previous = None;
-    let mut i = 0;
-    while i < bytes.len() {
-        let ch = bytes[i];
-        if quoted {
-            match ch {
-                b'\\' => i += 1,
-                b'"' => quoted = false,
-                _ => {}
-            }
-        } else if ch == b'/' && matches!(bytes.get(i + 1), Some(b'/' | b'*')) {
-            let start = i;
-            i += 2;
-            if bytes[start + 1] == b'/' {
-                while i < bytes.len() && !matches!(bytes[i], b'\r' | b'\n') {
-                    i += 1;
-                }
-            } else {
-                let end = text[i..].find("*/").ok_or("unterminated JSON comment")?;
-                i += end + 2;
-            }
-            out.to_mut()[start..i].fill(b' ');
-            continue;
-        } else if !matches!(ch, b' ' | b'\t' | b'\r' | b'\n') {
-            if matches!(ch, b'}' | b']')
-                && let Some(pos) = comma
-            {
-                out.to_mut()[pos] = b' ';
-            }
-            comma =
-                (ch == b',' && !matches!(previous, None | Some(b'{' | b'[' | b','))).then_some(i);
-            previous = Some(ch);
-            quoted = ch == b'"';
-        }
-        i += 1;
-    }
-    match out {
-        Cow::Borrowed(_) => Ok(Cow::Borrowed(text)),
-        Cow::Owned(data) => String::from_utf8(data)
-            .map(Cow::Owned)
-            .map_err(|_| "invalid JSON text".into()),
-    }
-}
-
 pub(super) fn collect(file: &str, content: &str, hits: &mut Vec<Hit>) -> Result<(), String> {
     if content.len() > 1024 * 1024 {
         return Err("custom JSON exceeds limit".into());
     }
-    let doc = mask(content)?;
+    let doc = json::mask(content)?;
     let json::Node::Object(fields) = json::parse(&doc)? else {
         return Err("expected Biome configuration object".into());
     };

@@ -494,16 +494,28 @@ fn terminal_inequality_distinguishes_empty_strings_from_missing_fields() -> Resu
 
 #[test]
 fn terminal_index_source_cases_keep_exact_position_and_fresh_plan() -> Result<(), String> {
-    let fixture: serde_json::Value = serde_json::from_str(include_str!(
-        "../fixtures/custom-jsonata-index.reference.json"
-    ))
-    .map_err(|e| e.to_string())?;
+    fixed_projection_source_cases(
+        include_str!("../fixtures/custom-jsonata-index.reference.json"),
+        9,
+    )
+}
+
+#[test]
+fn jsonc_source_cases_keep_comments_and_exact_spans() -> Result<(), String> {
+    fixed_projection_source_cases(
+        include_str!("../fixtures/custom-jsonata-jsonc.reference.json"),
+        6,
+    )
+}
+
+fn fixed_projection_source_cases(raw: &str, count: usize) -> Result<(), String> {
+    let fixture: serde_json::Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let inputs = fixture["inputs"]
         .as_array()
         .ok_or("missing fixture inputs")?;
     let observations = fixture["source"]["rows"].as_array().ok_or("missing rows")?;
-    assert_eq!(inputs.len(), 9);
-    assert_eq!(observations.len(), 9);
+    assert_eq!(inputs.len(), count);
+    assert_eq!(observations.len(), count);
     for (input, observation) in inputs.iter().zip(observations) {
         assert_eq!(input["label"], observation["label"]);
         let cfg = json!({"customManagers":[input["manager"]],"enabledManagers":["custom.jsonata"]})

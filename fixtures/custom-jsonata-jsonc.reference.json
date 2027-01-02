@@ -1,0 +1,285 @@
+{
+  "actual_registry_verified": false,
+  "changed": 4,
+  "empty": 1,
+  "external_operations": 0,
+  "fixed_now": 1727740800,
+  "inputs": [
+    {
+      "category": "ordinary",
+      "content": "// keep 1.2.3\n{\"depName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.3\",}\n",
+      "current": "1.2.3",
+      "expected_after": "// keep 1.2.3\n{\"depName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.4\",}\n",
+      "file": "tools.jsonc",
+      "label": "line-comment-root",
+      "manager": {
+        "customType": "jsonata",
+        "fileFormat": "json",
+        "managerFilePatterns": [
+          "tools.jsonc"
+        ],
+        "matchStrings": [
+          "$"
+        ]
+      },
+      "package": "alpha",
+      "target": "1.2.4"
+    },
+    {
+      "category": "ordinary",
+      "content": "{\"note\":\"literal /* not comment */ 1.2.3\", /* keep é 1.2.3 */ \"tools\":[{\"packageName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.3\"},],}",
+      "current": "1.2.3",
+      "expected_after": "{\"note\":\"literal /* not comment */ 1.2.3\", /* keep é 1.2.3 */ \"tools\":[{\"packageName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.4\"},],}",
+      "file": "tools.jsonc",
+      "label": "block-comment-direct",
+      "manager": {
+        "customType": "jsonata",
+        "fileFormat": "json",
+        "managerFilePatterns": [
+          "tools.jsonc"
+        ],
+        "matchStrings": [
+          "tools"
+        ]
+      },
+      "package": "alpha",
+      "target": "1.2.4"
+    },
+    {
+      "category": "ordinary",
+      "content": "{\r\n  \"note\":\"1.2.3\",\r\n  \"tools\":{\"packages\":[{\"name\":\"widget\",\"pin\":{\"version\":\"1.2.3\",},},],}, // retain\r\n}\r\n",
+      "current": "1.2.3",
+      "expected_after": "{\r\n  \"note\":\"1.2.3\",\r\n  \"tools\":{\"packages\":[{\"name\":\"widget\",\"pin\":{\"version\":\"1.2.4\",},},],}, // retain\r\n}\r\n",
+      "file": "tools.jsonc",
+      "label": "projected-crlf",
+      "manager": {
+        "customType": "jsonata",
+        "fileFormat": "json",
+        "managerFilePatterns": [
+          "tools.jsonc"
+        ],
+        "matchStrings": [
+          "tools.packages.{\"depName\":name,\"currentValue\":pin.version,\"datasource\":\"npm\"}"
+        ]
+      },
+      "package": "widget",
+      "target": "1.2.4"
+    },
+    {
+      "category": "ordinary",
+      "content": "{\"tools\":[{\"depName\":\"other\",\"datasource\":\"npm\",\"currentValue\":\"2.3.4\"},/* separator */{\"depName\":\"beta\",\"datasource\":\"npm\",\"currentValue\":\"2.3.4\",},],}\n",
+      "current": "2.3.4",
+      "expected_after": "{\"tools\":[{\"depName\":\"other\",\"datasource\":\"npm\",\"currentValue\":\"2.3.4\"},/* separator */{\"depName\":\"beta\",\"datasource\":\"npm\",\"currentValue\":\"2.3.5\",},],}\n",
+      "file": "tools.jsonc",
+      "label": "indexed-terminal",
+      "manager": {
+        "customType": "jsonata",
+        "fileFormat": "json",
+        "managerFilePatterns": [
+          "tools.jsonc"
+        ],
+        "matchStrings": [
+          "$.tools[1]"
+        ]
+      },
+      "package": "beta",
+      "target": "2.3.5"
+    },
+    {
+      "category": "ordinary",
+      "content": "{\"tools\":{\"depName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.3\",}, // no change\n}",
+      "current": "1.2.3",
+      "expected_after": "{\"tools\":{\"depName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.3\",}, // no change\n}",
+      "file": "tools.jsonc",
+      "label": "head-unchanged",
+      "manager": {
+        "customType": "jsonata",
+        "fileFormat": "json",
+        "managerFilePatterns": [
+          "tools.jsonc"
+        ],
+        "matchStrings": [
+          "tools"
+        ]
+      },
+      "package": "alpha",
+      "target": "1.2.3"
+    },
+    {
+      "category": "empty",
+      "content": "{ /* absent */ \"note\":\"unrelated\",}",
+      "current": null,
+      "expected_after": "{ /* absent */ \"note\":\"unrelated\",}",
+      "file": "tools.jsonc",
+      "label": "missing-path",
+      "manager": {
+        "customType": "jsonata",
+        "fileFormat": "json",
+        "managerFilePatterns": [
+          "tools.jsonc"
+        ],
+        "matchStrings": [
+          "tools.pins"
+        ]
+      },
+      "package": null,
+      "target": null
+    }
+  ],
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "source": {
+    "callCount": 10,
+    "rows": [
+      {
+        "after": "// keep 1.2.3\n{\"depName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.4\",}\n",
+        "category": "ordinary",
+        "first": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "alpha",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "alpha",
+          "replaceString": null,
+          "updates": []
+        },
+        "label": "line-comment-root"
+      },
+      {
+        "after": "{\"note\":\"literal /* not comment */ 1.2.3\", /* keep é 1.2.3 */ \"tools\":[{\"packageName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.4\"},],}",
+        "category": "ordinary",
+        "first": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "alpha",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "alpha",
+          "replaceString": null,
+          "updates": []
+        },
+        "label": "block-comment-direct"
+      },
+      {
+        "after": "{\r\n  \"note\":\"1.2.3\",\r\n  \"tools\":{\"packages\":[{\"name\":\"widget\",\"pin\":{\"version\":\"1.2.4\",},},],}, // retain\r\n}\r\n",
+        "category": "ordinary",
+        "first": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "widget",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "1.2.4",
+              "version": "1.2.4"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "1.2.4",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.4",
+          "name": "widget",
+          "replaceString": null,
+          "updates": []
+        },
+        "label": "projected-crlf"
+      },
+      {
+        "after": "{\"tools\":[{\"depName\":\"other\",\"datasource\":\"npm\",\"currentValue\":\"2.3.4\"},/* separator */{\"depName\":\"beta\",\"datasource\":\"npm\",\"currentValue\":\"2.3.5\",},],}\n",
+        "category": "ordinary",
+        "first": {
+          "current": "2.3.4",
+          "datasource": "npm",
+          "lookupCurrent": "2.3.4",
+          "name": "beta",
+          "replaceString": null,
+          "updates": [
+            {
+              "kind": "patch",
+              "lockOnly": false,
+              "pending": false,
+              "value": "2.3.5",
+              "version": "2.3.5"
+            }
+          ]
+        },
+        "fresh": {
+          "current": "2.3.5",
+          "datasource": "npm",
+          "lookupCurrent": "2.3.5",
+          "name": "beta",
+          "replaceString": null,
+          "updates": []
+        },
+        "label": "indexed-terminal"
+      },
+      {
+        "after": "{\"tools\":{\"depName\":\"alpha\",\"datasource\":\"npm\",\"currentValue\":\"1.2.3\",}, // no change\n}",
+        "category": "ordinary",
+        "first": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "alpha",
+          "replaceString": null,
+          "updates": []
+        },
+        "fresh": {
+          "current": "1.2.3",
+          "datasource": "npm",
+          "lookupCurrent": "1.2.3",
+          "name": "alpha",
+          "replaceString": null,
+          "updates": []
+        },
+        "label": "head-unchanged"
+      },
+      {
+        "category": "empty",
+        "label": "missing-path",
+        "sourceExtraction": []
+      }
+    ]
+  },
+  "specs": {
+    "lib/modules/manager/custom/jsonata/index.spec.ts": "246d914cf7923e71e46b94361f4bbb2bc1f462a5d712f19c5d1774c53c1822a9",
+    "lib/util/common.spec.ts": "161551d5677408cf7ae7daec6f666db68d4b8b525d2b1201c117a1011dee7547",
+    "lib/util/common.ts": "ca807c7f511fe9c34d938010847a2e687e32a494a6a9e62781780c7dbaeac0a1",
+    "lib/workers/repository/update/branch/auto-replace.spec.ts": "5e9b4f720e380fd0cd20e47ab08a8d3adea5e834d1071156f2a8ab1ff9b0fa95"
+  },
+  "synthetic_releases": true
+}

@@ -65,6 +65,58 @@ impl<'de> Deserialize<'de> for Node<'de> {
     }
 }
 
+// Mask comments and trailing commas with spaces. Never change byte offsets
+// or allocate a second document for ordinary JSON. Serde still validates
+// string escapes, object keys, numbers and every structural delimiter.
+pub(super) fn mask(text: &str) -> Result<Cow<'_, str>, String> {
+    let bytes = text.as_bytes();
+    let mut out = Cow::Borrowed(bytes);
+    let mut comma = None;
+    let mut quoted = false;
+    let mut previous = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        if quoted {
+            match ch {
+                b'\\' => i += 1,
+                b'"' => quoted = false,
+                _ => {}
+            }
+        } else if ch == b'/' && matches!(bytes.get(i + 1), Some(b'/' | b'*')) {
+            let start = i;
+            i += 2;
+            if bytes[start + 1] == b'/' {
+                while i < bytes.len() && !matches!(bytes[i], b'\r' | b'\n') {
+                    i += 1;
+                }
+            } else {
+                let end = text[i..].find("*/").ok_or("unterminated JSON comment")?;
+                i += end + 2;
+            }
+            out.to_mut()[start..i].fill(b' ');
+            continue;
+        } else if !matches!(ch, b' ' | b'\t' | b'\r' | b'\n') {
+            if matches!(ch, b'}' | b']')
+                && let Some(pos) = comma
+            {
+                out.to_mut()[pos] = b' ';
+            }
+            comma =
+                (ch == b',' && !matches!(previous, None | Some(b'{' | b'[' | b','))).then_some(i);
+            previous = Some(ch);
+            quoted = ch == b'"';
+        }
+        i += 1;
+    }
+    match out {
+        Cow::Borrowed(_) => Ok(Cow::Borrowed(text)),
+        Cow::Owned(data) => String::from_utf8(data)
+            .map(Cow::Owned)
+            .map_err(|_| "invalid JSON text".into()),
+    }
+}
+
 pub(super) fn parse(content: &str) -> Result<Node<'_>, String> {
     if content.len() > 1024 * 1024 {
         return Err("custom JSON exceeds limit".into());
@@ -394,6 +446,7 @@ impl Projection {
     pub(super) fn collect(
         &self,
         root: &Node<'_>,
+        parsed: &str,
         content: &str,
         file: &str,
         hits: &mut Vec<Hit>,
@@ -420,9 +473,9 @@ impl Projection {
             if !matches!(row, Node::Object(_)) {
                 return Err("expected indexed JSON object".into());
             }
-            return self.visit(row, &[], content, file, hits);
+            return self.visit(row, &[], parsed, content, file, hits);
         }
-        self.visit(root, &self.selector.path.0, content, file, hits)
+        self.visit(root, &self.selector.path.0, parsed, content, file, hits)
     }
 
     // JSONata maps a path step over each input row in order. Keep the
@@ -431,6 +484,7 @@ impl Projection {
         &self,
         value: &Node<'_>,
         keys: &[String],
+        parsed: &str,
         content: &str,
         file: &str,
         hits: &mut Vec<Hit>,
@@ -446,7 +500,7 @@ impl Projection {
                     return Err("expected JSON path object".into());
                 };
                 if let Some(next) = fields.get(key) {
-                    self.visit(next, rest, content, file, hits)?;
+                    self.visit(next, rest, parsed, content, file, hits)?;
                 }
                 continue;
             }
@@ -458,15 +512,16 @@ impl Projection {
             let Some(Node::Text(Cow::Borrowed(version))) = self.current.get(row) else {
                 return Err("expected literal JSON version".into());
             };
-            // Borrowed JSON strings are subslices of content. Validate the
-            // offset and its bytes before retaining a range for publication.
+            // Borrowed JSON strings are subslices of parsed (possibly
+            // comment-masked) content. Validate both parsed and original bytes.
             let start = (version.as_ptr() as usize)
-                .checked_sub(content.as_ptr() as usize)
+                .checked_sub(parsed.as_ptr() as usize)
                 .ok_or("invalid JSON range")?;
             let end = start
                 .checked_add(version.len())
                 .ok_or("invalid JSON range")?;
-            if content.get(start..end) != Some(*version) {
+            if parsed.get(start..end) != Some(*version) || content.get(start..end) != Some(*version)
+            {
                 return Err("invalid JSON source span".into());
             }
             if hits.len() >= 4096 {

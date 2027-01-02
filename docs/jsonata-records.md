@@ -51,6 +51,11 @@ invalid values or overlapping matches. This includes extra instructions
 such as `registryUrl` and `versioning`. For differently shaped catalogs,
 use an [explicit projection](planner.md#structural-json-projections).
 
+Files ending in `.jsonc` can additionally include comments and trailing
+commas, while all keys and strings use ordinary JSON syntax. Other files
+continue to use strict JSON in the structural subset. No general JSON5
+parser or additional expression syntax is added.
+
 The existing 1 MiB document limit and 4,096-match limit apply. Edits use
 the original byte range of each version and re-extract the dependencies
 afterward. Matching version text elsewhere in the file stays unchanged.

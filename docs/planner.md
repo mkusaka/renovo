@@ -1743,7 +1743,10 @@ For this example, a release of `npm:widget` can change only the nested
   `depNameTemplate`, `packageNameTemplate` or `datasourceTemplate` values
   can provide omitted metadata. `currentValue` must reference an unescaped
   literal SemVer string. Projection keys require double quotes.
-- Inputs are strict JSON up to 1 MiB. Duplicate keys, ambiguous or overlapping
+- Inputs are strict JSON up to 1 MiB, or double-quoted JSONC with comments and
+  trailing commas in files ending explicitly in `.jsonc`. Comments, whitespace
+  and other literal values retain their exact bytes. No broader JSON5 syntax.
+  Duplicate keys, ambiguous or overlapping
   matches, missing required row fields and invalid version strings fail.
   Publication replaces only the validated version span, then checks that
   the new dependency is extracted exactly once. Regex and JSON managers

@@ -11,6 +11,7 @@ use regex::{Captures, Regex, RegexBuilder};
 use semver::Version;
 use serde::{Deserialize, Deserializer, de::Error};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     ops::Range,
 };
@@ -585,6 +586,20 @@ impl CustomManagers {
 
     fn hits(&self, file: &str, content: &str) -> Result<Vec<Hit>, String> {
         let mut hits = Vec::new();
+        // Generic JSONC projections share the same offset-preserving mask as
+        // the pinned Biome path. Do not inspect unrelated regex-only JSONC.
+        let parsed = if file.ends_with(".jsonc")
+            && self.0.iter().any(|manager| {
+                matches!(manager.matcher, Matcher::Projections(_))
+                    && manager.spec.manager_file_patterns.matches(file)
+            }) {
+            if content.len() > 1024 * 1024 {
+                return Err("custom JSON exceeds limit".into());
+            }
+            json::mask(content)?
+        } else {
+            Cow::Borrowed(content)
+        };
         let mut document = None;
         for Manager { spec, matcher } in &self.0 {
             if !spec.manager_file_patterns.matches(file) {
@@ -595,10 +610,10 @@ impl CustomManagers {
                 Matcher::Projections(projections) => {
                     let root = match &document {
                         Some(doc) => doc,
-                        None => document.insert(json::parse(content)?),
+                        None => document.insert(json::parse(&parsed)?),
                     };
                     for projection in projections {
-                        projection.collect(root, content, file, &mut hits)?;
+                        projection.collect(root, &parsed, content, file, &mut hits)?;
                     }
                 }
                 Matcher::Patterns(patterns)
