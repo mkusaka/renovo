@@ -1,0 +1,751 @@
+{
+  "artifact_download": false,
+  "cases": [
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "3.0.0",
+      "label": "current",
+      "manifest": "foobar:3.0.0\n",
+      "now": 1589416899
+    },
+    {
+      "config": {
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "latest",
+      "manifest": "foobar:1.0.0\n",
+      "now": 1589416899
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "2.0.0",
+      "label": "before",
+      "manifest": "foobar:2.0.0\n",
+      "now": 1589416899
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "2.0.0",
+      "label": "after",
+      "manifest": "foobar:2.0.0\n",
+      "now": 1589416901
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "minimumReleaseAgeBuffer": "0 seconds",
+        "separateMajorMinor": false
+      },
+      "current": "2.0.0",
+      "label": "zero",
+      "manifest": "foobar:2.0.0\n",
+      "now": 1589416899
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "1 day",
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "earlier",
+      "manifest": "foobar:1.0.0\n",
+      "now": 1589416899
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "133 days",
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "build-before",
+      "manifest": "foobar:1.0.0\n",
+      "now": 1589416199
+    },
+    {
+      "config": {
+        "minimumReleaseAge": "133 days",
+        "separateMajorMinor": false
+      },
+      "current": "1.0.0",
+      "label": "build-after",
+      "manifest": "foobar:1.0.0\n",
+      "now": 1589416201
+    }
+  ],
+  "core_filtering": false,
+  "file": "jenkins/plugins.txt",
+  "live_registry": false,
+  "lock_worker": false,
+  "node_sha256": "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+  "observed": {
+    "catalog": {
+      "releases": [
+        {
+          "downloadUrl": "https://download.example.com",
+          "releaseTimestamp": null,
+          "version": "1.0.0"
+        },
+        {
+          "downloadUrl": "https://download.example.com",
+          "releaseTimestamp": "2020-01-02T00:00:00.000Z",
+          "version": "2.0.0"
+        },
+        {
+          "constraints": {
+            "jenkins": [
+              ">=2.164.3"
+            ]
+          },
+          "downloadUrl": "https://download.example.com",
+          "releaseTimestamp": "2020-05-13T00:11:40.000Z",
+          "version": "3.0.0"
+        }
+      ],
+      "sourceUrl": "https://source-url.example.com"
+    },
+    "lookups": 16,
+    "requests": [
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json",
+      "https://updates.jenkins.io/current/update-center.actual.json",
+      "https://updates.jenkins.io/current/plugin-versions.json"
+    ],
+    "rows": [
+      {
+        "after": "foobar:3.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "3.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-05-13T00:11:40.000Z",
+          "currentValue": "3.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "maven"
+        },
+        "label": "current",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "3.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-05-13T00:11:40.000Z",
+          "currentValue": "3.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:3.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "1.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "latest",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "3.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-05-13T00:11:40.000Z",
+          "currentValue": "3.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 0,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": null,
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:2.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "2.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-02T00:00:00.000Z",
+          "currentValue": "2.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "before",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "2.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-02T00:00:00.000Z",
+          "currentValue": "2.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:3.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "2.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-02T00:00:00.000Z",
+          "currentValue": "2.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "after",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "3.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-05-13T00:11:40.000Z",
+          "currentValue": "3.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:3.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "2.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-02T00:00:00.000Z",
+          "currentValue": "2.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "zero",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "3.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-05-13T00:11:40.000Z",
+          "currentValue": "3.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 86400000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "0 seconds",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:2.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "1.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2020-01-02T00:00:00.000Z",
+              "value": "2.0.0",
+              "version": "2.0.0",
+              "waiting": [
+                "3.0.0"
+              ]
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "earlier",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "2.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-02T00:00:00.000Z",
+          "currentValue": "2.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 88200000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "1 day",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:1.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "1.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 11493000000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "133 days",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "build-before",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "1.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 11493000000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "133 days",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        }
+      },
+      {
+        "after": "foobar:2.0.0\n",
+        "first": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "1.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": null,
+          "currentValue": "1.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 11493000000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "133 days",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": false,
+              "published": "2020-01-02T00:00:00.000Z",
+              "value": "2.0.0",
+              "version": "2.0.0",
+              "waiting": [
+                "3.0.0"
+              ]
+            }
+          ],
+          "versioning": "maven"
+        },
+        "label": "build-after",
+        "replan": {
+          "configuredStrategy": "auto",
+          "core": null,
+          "current": "2.0.0",
+          "currentSatisfies": true,
+          "currentTimestamp": "2020-01-02T00:00:00.000Z",
+          "currentValue": "2.0.0",
+          "datasource": "jenkins-plugins",
+          "depName": "foobar",
+          "depType": null,
+          "effectiveAgeMs": 11493000000,
+          "effectiveStrategy": "replace",
+          "filter": "none",
+          "ignoreDeprecated": true,
+          "ignoreUnstable": true,
+          "manager": "jenkins",
+          "minimumReleaseAge": "133 days",
+          "minimumReleaseAgeBehaviour": "timestamp-required",
+          "minimumReleaseAgeBuffer": "30 minutes",
+          "packageFile": "jenkins/plugins.txt",
+          "packageName": "foobar",
+          "separateMajorMinor": false,
+          "updates": [
+            {
+              "digest": null,
+              "kind": "major",
+              "lockOnly": false,
+              "pending": true,
+              "published": "2020-05-13T00:11:40.000Z",
+              "value": "3.0.0",
+              "version": "3.0.0",
+              "waiting": []
+            }
+          ],
+          "versioning": "maven"
+        }
+      }
+    ]
+  },
+  "package_name": "foobar",
+  "project_code": false,
+  "registry": "https://updates.jenkins.io",
+  "responses": {
+    "https://updates.jenkins.io/current/plugin-versions.json": {
+      "plugins": {
+        "foobar": {
+          "1.0.0": {
+            "url": "https://download.example.com",
+            "version": "1.0.0"
+          },
+          "2.0.0": {
+            "buildDate": "Jan 02, 2020",
+            "url": "https://download.example.com",
+            "version": "2.0.0"
+          },
+          "3.0.0": {
+            "releaseTimestamp": "2020-05-13T00:11:40.00Z",
+            "requiredCore": "2.164.3",
+            "url": "https://download.example.com",
+            "version": "3.0.0"
+          }
+        }
+      }
+    },
+    "https://updates.jenkins.io/current/update-center.actual.json": {
+      "plugins": {
+        "foobar": {
+          "name": "foobar",
+          "scm": "https://source-url.example.com"
+        }
+      }
+    }
+  },
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "stage": false,
+  "synthetic_manifests": true,
+  "synthetic_upstream_example": true,
+  "tool_execution": false,
+  "upstream_spec_sha256": "20024e2a260210d24592901f1d1be2b742020ee2a3e8df8516d236c49d20468a"
+}
