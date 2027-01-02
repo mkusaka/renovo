@@ -17,6 +17,7 @@ pub mod maintenance_branch;
 pub mod metadata_stage;
 pub mod ordinary_source_branch;
 mod original_branch_presentation;
+mod original_combined_presentation;
 pub mod original_historical_range;
 pub(crate) mod original_internal_checks;
 mod original_mixed_app_node;

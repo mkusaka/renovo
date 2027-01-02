@@ -72,6 +72,8 @@ run combined-maintenance scripts/original_combined_maintenance_facts_oracle.py -
 run held-literal-source scripts/original_combined_held_literal_facts_oracle.py "${args[@]}" --source-output "$scratch/held-literal-combined.reference.json"
 cmp "$scratch/held-literal-combined.reference.json" "$fixtures/held-literal-combined.reference.json"
 run held-literal scripts/original_combined_held_literal_facts_oracle.py --reference-root "$reference" --source-reference "$fixtures/held-literal-combined.reference.json" --binary "$binary"
+run combined-branch-presentation-source scripts/original_combined_branch_presentation_oracle.py "${args[@]}" --verify "$fixtures/combined-branch-presentation.reference.json"
+run combined-branch-presentation scripts/original_combined_branch_presentation_native_oracle.py --reference-root "$reference" --binary "$binary"
 run github-release scripts/github_release_literal_native.py --binary "$binary" --legacy-binary "$previous"
 run node-literal-index scripts/node_literal_index_native.py --reference-root "$reference" --binary "$binary" --legacy-binary "$previous"
 run actions-runtime-source scripts/actions_runtime_pages_source.py --reference-root "$reference" --node "$node" --verify fixtures/actions-runtime-pages.reference.json

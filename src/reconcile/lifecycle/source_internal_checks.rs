@@ -32,6 +32,8 @@ pub(super) struct Observation {
     include_original_maintenance_facts: bool,
     #[serde(default)]
     include_original_held_literal_facts: bool,
+    #[serde(default)]
+    include_original_branch_presentation: bool,
 }
 
 impl Observation {
@@ -66,6 +68,7 @@ impl Observation {
                 remaining_ordinary: self.include_original_remaining_ordinary,
                 maintenance_facts: self.include_original_maintenance_facts,
                 held_literal_facts: self.include_original_held_literal_facts,
+                presentation: self.include_original_branch_presentation,
             },
         )
     }

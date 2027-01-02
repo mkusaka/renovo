@@ -25,6 +25,10 @@ impl Branch {
     pub(in crate::planner::operations::composite) fn source_pending(&self) -> bool {
         self.pending
     }
+
+    pub(in crate::planner::operations::composite) fn display_group_name(&self) -> Option<&str> {
+        self.group.as_deref()
+    }
 }
 
 #[derive(Debug, Serialize)]
