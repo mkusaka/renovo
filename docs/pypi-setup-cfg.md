@@ -7,7 +7,7 @@ the options install_requires block. Five single and five pair cases,
 (11 ordered literal edits) passed. No Python code, lock, installer,
 project execution, transport or worker ran. Source fixture SHA256
 0880fe1b4fa4488718a08d0334b705be5c236d8026669c07c6824ed7183fe7e4.
-Native reproduction remains pending.
+Native reproduction separately completed below.
 
 Fresh assembled native production tree
 181f1214d76f97eb7a07476696817cae629314931170e36aec1c05cadbb514b8
@@ -22,4 +22,4 @@ The independent ordinary native comparator passed 34 compact, 34 full,
 60 old labels and six inventory commands. Exact raw SHA 0198fae38b1d81f29b00fb8838ccd8e220f76f3d743395ad2c0845a5d57df598.
 Scope is a single root setup.cfg literal install_requires block, one
 or two exact direct pins, no other sections, lock, installation or runtime.
-The full assembled 161-stage ordinary replay is still executing.
+The full assembled 161-stage ordinary replay subsequently passed; see the progress checkpoint and raw evidence.

@@ -3976,3 +3976,51 @@ covers164 individually verified raw log members including the initial
 fixture-path test failure and corrected targeted30, actual release and all
 153 whole ordinary stages. This is integrated ordinary evidence,
 not final P0–P17 acceptance. No stopped investigation was retried.
+
+
+## 2027-01-02 four-lane ordinary checkpoint
+
+Remote main normal nonforced updates 18–23:
+`3efd2c74` PEP 723, `9b21c8cf` exact whole153 evidence,
+`6a32f78e` three-owner Go fanout, `2770cfb5` global.json SDK,
+`1f2b0cd3` combination regex, `ddee7728` setup.cfg. Each remote
+main comparison 0/0 at update. CI375 cancelled at an existing unchanged
+held step; 376/378/381/383/386 long queued when updated. These hosted
+checks are not reported passed. Existing exact changed-scope local
+verification independently passed; no new actual failure or omitted
+changed ordinary scope. No workflow, tool permission or acceptance
+threshold was changed.
+
+- E Go three-owner/three-terminal source actual 12→20 checksum rows,
+  10 exact receipts; 18+32 Rust tests, strict/debug, four actual/fixed
+  both object formats and 28 predecessor comparisons all PASS.
+- Perf .NET SDK fixed archived index and four channels: eight cases,
+  six edits, 16 mocked lookup, 80 in-memory reads, 19 SDK labels/11 stable;
+  32/32 ordinary, strict/debug, 22 native commands, 23 earlier label
+  and four inventory pairs, 46 neighboring Jenkins pairs PASS.
+- C combination regex bounded ordinary unique separate matches:
+  seven source cases, six ordinary actual, five edits and one explicitly
+  unimplemented last-wins ambiguity; 19/19 ordinary, strict/debug and
+  independent seven CLI cases PASS.
+- A root setup.cfg exact install_requires: ten source cases, fifteen
+  owners, 30 mocked lookups, eight changed files/11 ordered edits;
+  34 compact +34 full native, 60 legacy label and six inventory commands
+  PASS. No project code, SDK/install/restore, live registry or new
+  execution/authority claims for any slice.
+
+Exact assembled checkout `63ec00060809f0e5e814b1bc0c00698b35108df0f7028a80b37fd81553795770`,
+production tree `181f1214d76f97eb7a07476696817cae629314931170e36aec1c05cadbb514b8`.
+Fresh integrated 61 ordinary +18 Go MVS tests, fmt, strict all-target
+all-feature Clippy2m29, docs, capability check and release9m38 PASS.
+The initial invalid capability checker option is retained; corrected
+existing no-argument command passed, no production/expectation change.
+Release binary SHA c0b98e8bc86c74f138bf9c35877060f65e7c4fea65b693efe75ee6df217a6aa9,
+gzip SHA17e2df3a57530256be670d0f88c2d52447bc4bc2095aa2537a823a81e0e54ee4,
+restoration cmp exact. Complete **161/161** terminal fixed ordinary
+comparison stages passed on that assembled release; previous and new
+binary digests unchanged. [Evidence archive](ordinary-reference-evidence/next-63ec0006-full-ordinary-logs.tar.gz)
+120829 bytes SHA d34dbafac8540109d55621fa5780278c6468767ac5695f4cca7aea71660471bc,
+[manifest](ordinary-reference-evidence/next-63ec0006-full-ordinary-logs.json)
+183 raw members each independently byte-rechecked. Seven final conditions
+remain incomplete; see [checkpoint](final-seven-conditions.md). No stopped
+investigation was restarted.
