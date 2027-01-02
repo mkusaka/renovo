@@ -338,6 +338,9 @@ pub struct Summary {
     pub(crate) source_held_literal_facts: Option<HeldLiteralSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_presentation: Option<super::original_combined_presentation::Summary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_pr_pure_sections:
+        Option<super::original_combined_presentation::pure_sections::Summary>,
     pub(crate) unrepresented_source_branches: Vec<Unrepresented>,
     pub(crate) unrepresented_pending_branches: Vec<String>,
     pub(crate) actual_registry_verified: bool,
@@ -452,6 +455,7 @@ impl Reviewed {
                 source_maintenance: None,
                 source_held_literal_facts: None,
                 source_presentation: None,
+                source_pr_pure_sections: None,
                 unrepresented_source_branches: vec![],
                 unrepresented_pending_branches: vec![],
                 actual_registry_verified: false,
@@ -543,6 +547,7 @@ pub(crate) struct Extensions {
     pub(crate) maintenance_facts: bool,
     pub(crate) held_literal_facts: bool,
     pub(crate) presentation: bool,
+    pub(crate) pure_pr_sections: bool,
 }
 
 fn maintenance_summary(
@@ -1107,6 +1112,11 @@ fn check(
     let source_presentation = extensions.presentation.then(|| {
         super::original_combined_presentation::summarize(&report, |name| groups.contains_key(name))
     });
+    let source_pr_pure_sections = extensions.pure_pr_sections.then(|| {
+        super::original_combined_presentation::pure_sections::summarize(&report, |name| {
+            groups.contains_key(name)
+        })
+    });
     Ok(Reviewed {
         summary: Summary {
             status: "reviewed_finite_ordinary",
@@ -1166,6 +1176,7 @@ fn check(
             source_maintenance,
             source_held_literal_facts,
             source_presentation,
+            source_pr_pure_sections,
             unrepresented_source_branches: scenario
                 .unrepresented
                 .iter()

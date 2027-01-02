@@ -4736,3 +4736,147 @@ fn frozen_original_combined_ordinary_branch_presentation() {
     }
     assert_eq!(totals, (69, 155, 10, 13));
 }
+
+#[test]
+fn frozen_original_combined_ordinary_pr_pure_sections() {
+    use renovo::reconcile::lifecycle;
+    let raw = include_str!("support/original_combined_pr_pure_sections_cases.json");
+    assert_eq!(
+        sha(raw.as_bytes()),
+        "d21cc867a3374f987e25eb1becd2ad94abb0ea2c83d163a4e3d8f2cab7e857df"
+    );
+    let source: Value = serde_json::from_str(raw).unwrap();
+    assert_eq!(
+        source["source_sha256"],
+        "c9cae58b255cb57350e839221098f3e911cba1604f41cb881f09dfa25f9b042e"
+    );
+    let app = app_internal_table();
+    let cases: Value = serde_json::from_str(include_str!(
+        "support/original_combined_ordinary_cases.json"
+    ))
+    .unwrap();
+    let mut totals = (0, 0, 0, 0);
+    for c in array(&cases) {
+        let project = text(&c["project"]);
+        let scope = array(&app["scopes"])
+            .iter()
+            .find(|s| s["project"] == project)
+            .unwrap();
+        let point = array(&scope["scenarios"])
+            .iter()
+            .find(|p| p["scenario"] == c["scenario"])
+            .unwrap();
+        let expected = array(&source["scopes"])
+            .iter()
+            .find(|s| s["project"] == project && s["scenario"] == c["scenario"])
+            .unwrap();
+        let groups: Vec<_> = array(&c["roster"])
+            .iter()
+            .map(|r| r["group"].clone())
+            .collect();
+        let mut req = app_internal_snapshot(project, scope, point, &groups, json!([]));
+        req.as_object_mut().unwrap().remove("pr_creation_order");
+        for flag in [
+            "include_original_singleton_nodenv",
+            "include_original_pure_actions",
+            "include_original_mixed_pin",
+            "include_original_package_manager",
+            "include_original_regex_ordinary",
+            "include_original_mixed_app_node",
+            "include_original_remaining_ordinary",
+            "include_original_maintenance_facts",
+            "include_original_held_literal_facts",
+            "include_original_branch_presentation",
+        ] {
+            req["source_internal_checks"][flag] = json!(true);
+        }
+        let before =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        req["source_internal_checks"]["include_original_pr_pure_sections"] = json!(true);
+        let mut got =
+            serde_json::to_value(lifecycle::evaluate(&serde_json::to_vec(&req).unwrap()).unwrap())
+                .unwrap();
+        let view = got["source_internal_checks_summary"]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_pr_pure_sections")
+            .unwrap();
+        assert_eq!(got, before);
+        assert_eq!(
+            got["source_internal_checks_summary"]["unrepresented_source_branches"],
+            c["unsupported"]
+        );
+        assert_eq!(view["status"], "reviewed_ordinary_source_pure_sections");
+        assert_eq!(
+            view["source_observation_sha256"],
+            expected["observation_sha256"]
+        );
+        assert_eq!(view["ordinary_sections"], groups.len());
+        assert_eq!(view["pure_sections_only"], true);
+        for k in [
+            "full_static_body_checked",
+            "warning_logic_called",
+            "dynamic_enrichment_checked",
+            "full_pr_body_checked",
+            "remote_stage",
+            "executable",
+        ] {
+            assert_eq!(view[k], false);
+        }
+        let candidate = serde_json::to_value(
+            complete_tree_candidate::inspect(
+                serde_json::from_value(req["source_internal_checks"]["candidate_request"].clone())
+                    .unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let rows = array(&view["rows"]);
+        assert_eq!(rows.len(), array(&expected["rows"]).len());
+        assert_eq!(rows.len(), array(&candidate["branches"]).len());
+        for ((row, source_row), branch) in rows
+            .iter()
+            .zip(array(&expected["rows"]))
+            .zip(array(&candidate["branches"]))
+        {
+            assert_eq!(row["source_branch"], source_row["source_branch"]);
+            assert_eq!(row["source_branch"], branch["name"]);
+            assert_eq!(row["member_count"], source_row["member_count"]);
+            let count = usize::try_from(row["member_count"].as_u64().unwrap()).unwrap();
+            if source_row["ordinary_group_represented"] == true {
+                assert_eq!(row["status"], "observed_pure_sections_only");
+                let mut observation = row["observation"].clone();
+                let ordinals = observation
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("occurrence_ordinals")
+                    .unwrap();
+                let want: Vec<_> = array(&branch["member_indices"])
+                    .iter()
+                    .map(|i| {
+                        candidate["flattened"][i.as_u64().unwrap() as usize]["occurrence_ordinal"]
+                            .clone()
+                    })
+                    .collect();
+                assert_eq!(array(&ordinals).len(), count);
+                assert_eq!(ordinals, Value::Array(want));
+                assert_eq!(
+                    hash(&observation),
+                    text(&source_row["observation_sha256"]),
+                    "{project} {} {}",
+                    c["scenario"],
+                    row["source_branch"]
+                );
+                totals.0 += 1;
+                totals.1 += count;
+            } else {
+                assert_eq!(row["status"], "held_unrepresented_source_pure_sections");
+                assert!(row.get("observation").is_none());
+                totals.2 += 1;
+                totals.3 += count;
+            }
+        }
+    }
+    assert_eq!(totals, (69, 155, 10, 13));
+}

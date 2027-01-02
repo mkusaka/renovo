@@ -217,6 +217,34 @@ if(input.catalogCases){
      ...flags(b), members:b.upgrades.map(u=>({identity:update(u),...flags(u)})),
     }));
    }
+   if(input.collectPureSections){
+    // Independent pure source sections only. Do not call getPrBody,
+    // warnings, changelogs, enrichment, platform or artifact workers.
+    const {getPrConfigDescription}=await import('./lib/workers/repository/update/pr/body/config-description.ts');
+    const {getPrNotes,getPrExtraNotes}=await import('./lib/workers/repository/update/pr/body/notes.ts');
+    const {getControls}=await import('./lib/workers/repository/update/pr/body/controls.ts');
+    const {getPrFooter}=await import('./lib/workers/repository/update/pr/body/footer.ts');
+    const defaults=getConfig();
+    report.source_pure_sections=planned.branches.map(b=>{
+     const identity={source_branch:b.branchName,base_branch:b.baseBranch,pr_title:b.prTitle,
+       member_count:b.upgrades.length,members:b.upgrades.map(update)};
+     if(!b.prBodyTemplate||b.prBodyTemplate!==defaults.prBodyTemplate||b.prHeader||
+        b.prFooter!==defaults.prFooter||b.warnings?.length||b.hasReleaseNotes||
+        b.upgrades.some(u=>u.hasReleaseNotes||u.changelogContent!=null||u.logJSON!=null))
+      return {...identity,status:'held_outside_fixed_pure_section_profile'};
+     // packageFiles remains attached, but no section here reads its warning
+     // or release metadata. The full-body guard stays separately held.
+     return {...identity,status:'observed_pure_sections_only',settings:{
+       update_type:b.updateType,is_pin:b.isPin??false,automerge:b.automerge,
+       automerged_previously:b.automergedPreviously??false,timezone:b.timezone??null,
+       schedule:b.schedule??null,automerge_schedule:b.automergeSchedule??null,
+       rebase_when:b.rebaseWhen??null,stop_updating:b.stopUpdating??false,
+       recreate_closed:b.recreateClosed,has_git_ref:b.upgrades.some(u=>!!u.gitRef),
+       members_with_notes:b.upgrades.filter(u=>!!u.prBodyNotes?.length).length,
+      },sections:{configuration:getPrConfigDescription(b),notes:getPrNotes(b),
+       extra_notes:getPrExtraNotes(b),controls:getControls(),footer:getPrFooter(b)}};
+    });
+   }
    if((input.collectPresentation && scenario.name==='common_currents') || input.collectPresentationAll){
     // Materialize linked upgrade metadata through the unmodified source.
     // Disable only final body assembly; no platform adapter is needed.
@@ -421,7 +449,7 @@ def critical_source_boundaries(project,result):
             require(any(m['datasource']=='docker' for m in members))
         require(any(x['datasource']=='docker' and x['type']=='pinDigest' for x in current['flattened']))
 
-def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False,collect_manual_labels=False,collect_branch_limits=False,collect_presentation_all=False):
+def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_digest=None,*,collect_presentation=False,collect_history=False,collect_static_body=False,collect_priority=False,collect_history_all=False,collect_manual_labels=False,collect_branch_limits=False,collect_presentation_all=False,collect_pure_sections=False):
     if collect_priority:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_history_all:require(prior is not None and not collect_artifacts and checkout_v1_digest is None)
     if collect_manual_labels:require(collect_history_all)
@@ -431,6 +459,9 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
     if collect_presentation or collect_presentation_all:
         require(prior is not None and checkout_v1_digest is None and not collect_artifacts)
     if collect_presentation_all:require(not collect_static_body and not collect_history)
+    if collect_pure_sections:
+        require(prior is not None and checkout_v1_digest is None and not collect_artifacts)
+        require(not collect_presentation and not collect_presentation_all and not collect_static_body)
     if checkout_v1_digest is not None:
         require(prior is not None and len(checkout_v1_digest)==40 and all(c in "0123456789abcdef" for c in checkout_v1_digest))
     if collect_artifacts:require(prior is not None)
@@ -446,6 +477,7 @@ def capture(root,tree,public,prior=None,collect_artifacts=False,checkout_v1_dige
             if collect_artifacts:inp['collectArtifacts']=True
             if collect_presentation:inp['collectPresentation']=True
             if collect_presentation_all:inp['collectPresentationAll']=True
+            if collect_pure_sections:inp['collectPureSections']=True
             if collect_history:inp['collectHistory']=True
             if collect_static_body:inp['collectStaticBody']=True
             if collect_priority:inp['collectPriority']=True

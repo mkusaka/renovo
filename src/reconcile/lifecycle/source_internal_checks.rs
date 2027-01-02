@@ -34,6 +34,8 @@ pub(super) struct Observation {
     include_original_held_literal_facts: bool,
     #[serde(default)]
     include_original_branch_presentation: bool,
+    #[serde(default)]
+    include_original_pr_pure_sections: bool,
 }
 
 impl Observation {
@@ -69,6 +71,7 @@ impl Observation {
                 maintenance_facts: self.include_original_maintenance_facts,
                 held_literal_facts: self.include_original_held_literal_facts,
                 presentation: self.include_original_branch_presentation,
+                pure_pr_sections: self.include_original_pr_pure_sections,
             },
         )
     }

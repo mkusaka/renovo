@@ -11,6 +11,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+pub(super) mod pure_sections;
+
 const DEFAULT: &[&str] = &["Package", "Type", "Update", "Change", "Pending"];
 const CONFIDENCE: &[&str] = &["Package", "Change", "Age", "Confidence"];
 

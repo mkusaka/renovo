@@ -1,0 +1,522 @@
+{
+  "schema": 1,
+  "scopes": [
+    {
+      "observation_sha256": "71c6f99d3c88c2db396b699d5e61077c9348e6493d92c626cefcf43a26de4031",
+      "project": "eslint-plugin-with-tsc-error",
+      "rows": [
+        {
+          "member_count": 10,
+          "observation_sha256": "127ebeea8d5ff779efa2b7a791f25fb723c9ba94fd574fd0b08d554d79386100",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "5751425cf67acb36e147db0dc19d32b01956783b1c106b482c464d82374eb7ca",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/definitelytyped"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/lock-file-maintenance"
+        }
+      ],
+      "scenario": "common_currents"
+    },
+    {
+      "observation_sha256": "3e0d8700f3bc744a8191c753be9aab1cb8a4b7fdffaa5c97817a605a9c3c725e",
+      "project": "eslint-plugin-with-tsc-error",
+      "rows": [
+        {
+          "member_count": 1,
+          "observation_sha256": "fbaf12c6a71c713bf7545d618142b1ad5941e479d6cb059a38050061beaa8763",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/actions-checkout-2.x"
+        },
+        {
+          "member_count": 10,
+          "observation_sha256": "6d865cb3276445d26d85c2c9d81ca4c108ea58f66813ae89421be17cce6a75b5",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "member_count": 5,
+          "observation_sha256": "f2c2156ec5cdafe2e804bcb5ce23e349ed5a0ae75bca4e817ca0a9165bf9fddb",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/all-minor-patch"
+        },
+        {
+          "member_count": 3,
+          "observation_sha256": "f0f93896bbb9b47dbc810fbca08677888db3c49ca6045acd0fd3cac610d5a60d",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-typescript-eslint-monorepo"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "bbb5ce8d45f42ef5532e3e2aeaba09d01aaa264f6934e340d96b73ba9ed46300",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/compare-versions-4.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "8d0d299e93f72f3f6a64ce7ae05c495ae2aeb7eedab24bdfddc761e6780bbcbc",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/tslib-3.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "5751425cf67acb36e147db0dc19d32b01956783b1c106b482c464d82374eb7ca",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/definitelytyped"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "17f1e70109ad79ff8e1f32ab0ef79bfc8cd69281a795e75704a31efea5f4e02a",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-definitelytyped"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "d34f3af7b697ec379c7768303e814be831335b22a5e8262f460c778b037f4242",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-eslint-monorepo"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "7ebfc3524592156944c5120f9e1850b0d3a223f0169173b2e624dc5e3e6729e4",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/eslint-config-prettier-9.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "18dce177d33034d3512e49ab73143084d731b3f1540209e4867aa3a64760ebb9",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/eslint-plugin-prettier-4.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "f1cdbc680240de9aadc6aa576d19daac7fc8549a3ebc010b792feaed2739dc17",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/husky-7.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "0fea238488d6119c3c4c208c9b9ccd1023bf88c0b8c1ab014b5344eca8c344f9",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/lint-staged-12.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "6c14a4d64e59cd15122d799c94432d44474b40d9a5a5f609b6036f48b1a4183d",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/prettier-3.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "33eb273c1d24aef1ea99b3d05a8126f1d19dc7b6b08fecb75d50d23f929c7e05",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/typescript-5.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/lock-file-maintenance"
+        }
+      ],
+      "scenario": "all_ready"
+    },
+    {
+      "observation_sha256": "7728ca2da0adaa7b28763dfdca507fc3ab33af68c6ff7f2d99cb5978b146a899",
+      "project": "eslint-plugin-with-tsc-error",
+      "rows": [
+        {
+          "member_count": 1,
+          "observation_sha256": "06646973d54c9245c25dfae974876aa04dcdbebe5f5103ca274ad53ae2f82c05",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/actions-checkout-2.x"
+        },
+        {
+          "member_count": 10,
+          "observation_sha256": "d2207d82a0465760c3496916e1b423b06ceb923ca6f882d4efe498a5caadcc04",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "member_count": 3,
+          "observation_sha256": "ff7556c3d60c96c62ad7f7cdfd1547cd22e1ca57c52307366893286f4c63c1fd",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/all-minor-patch"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "a247746b46cd5cd1da90bf8495c3fd968127fa37294df5b949efd677c54edfe2",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-typescript-eslint-monorepo"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "bbb5ce8d45f42ef5532e3e2aeaba09d01aaa264f6934e340d96b73ba9ed46300",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/compare-versions-4.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "1a0cbd7ac827bfe021be3f3e1e15582fb25d0a7a2eb179bf74b9c1eab5ac72a2",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/tslib-3.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "5751425cf67acb36e147db0dc19d32b01956783b1c106b482c464d82374eb7ca",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/definitelytyped"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "bde11e28d5a4afa8a205e3001ea93c00b7715883e95e3d379ac06a3e09a66026",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-definitelytyped"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "d34f3af7b697ec379c7768303e814be831335b22a5e8262f460c778b037f4242",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-eslint-monorepo"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "dadd6f81e8ae32e4625fd19633d6bbaa254f03a376c23b5191ab38185c7a6231",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/eslint-config-prettier-9.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "18dce177d33034d3512e49ab73143084d731b3f1540209e4867aa3a64760ebb9",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/eslint-plugin-prettier-4.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "39774bc1104aad3ccd80b3e4108514731995bb1a0c180effd621a239b93ab9b3",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/husky-7.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "0fea238488d6119c3c4c208c9b9ccd1023bf88c0b8c1ab014b5344eca8c344f9",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/lint-staged-12.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "7c4d475a480e893be747d1affc6fd9dbbb19cf02ef87208ca3ce2277a9eaebb6",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/prettier-3.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "33eb273c1d24aef1ea99b3d05a8126f1d19dc7b6b08fecb75d50d23f929c7e05",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/typescript-5.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/lock-file-maintenance"
+        }
+      ],
+      "scenario": "mixed_age"
+    },
+    {
+      "observation_sha256": "6c7da4290a7d33b6ad0e0af0ebbdfd2ba26f6f03bbf7183734f748641b7b0b3c",
+      "project": "pi-speed-mode",
+      "rows": [
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/github-actions-non-major-updates"
+        },
+        {
+          "member_count": 3,
+          "observation_sha256": "abe18c09c896bffc69e03fb6582b8ee5db44dea2c47b8043006106b50c40f5a1",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/lock-file-maintenance"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/jdx-jactionlint-replacement"
+        }
+      ],
+      "scenario": "common_currents"
+    },
+    {
+      "observation_sha256": "749ae66ef45aa2037d36292d110aa0ed0e5eaf1915f457a7d7b294747234d0c2",
+      "project": "pi-speed-mode",
+      "rows": [
+        {
+          "member_count": 12,
+          "observation_sha256": "3f71ba7a1b8b27b4fdea22335501e17924f1ccb71f2538f08777a1a9495362e0",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/github-actions-non-major-updates"
+        },
+        {
+          "member_count": 6,
+          "observation_sha256": "9a2dabbf5650420f5aa6fee0c891b12f2887eec134dedc80a5ebad50b704b7b7",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/actions-checkout-8.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "6c4f89c84be2956877b561eef061c4aae7f9b3822e2ee5afdd9f843fce8b8e5a",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pnpm-action-setup-7.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "2a33e366ee8066573f440451e8484480f960db1299d98fd13d7d4c0272bc2180",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/actions-setup-node-8.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "0875603ab1ffeb99331d1a065de68448616c40f2040f7bee4f47e6e4e7053ddf",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/zizmorcore-zizmor-action-1.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "7042c98675ee364e591c7fb6edbee17c46e2f425e13bd583444078626393d611",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "02461d46ac26a8289b5816afd6c82ec72e5c8ca29ce69ac0ee9b150188aa61de",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/node-24.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "924435391f3aa8eafc1eb66e2628898944f12b0d8afcbcfd17055c23cfe2e303",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/node-26.x"
+        },
+        {
+          "member_count": 3,
+          "observation_sha256": "abe18c09c896bffc69e03fb6582b8ee5db44dea2c47b8043006106b50c40f5a1",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "member_count": 5,
+          "observation_sha256": "31539d01902334a7759aeb3c34672d497819605af69900e1bb967255a6c7c0ef",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/npm-non-major-development-dependencies"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "a1b178c010ccfd4dca41213c59fca7e3342a9d6f0f2c9070d3634539ea258dd6",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/earendil-works-pi-coding-agent-2.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "fa65067b3a409cfa2a4bad0779d4e25433a1400655cd0a55191124c73c472729",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/oxfmt-1.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "64e482f7b2c006c32a29effa2c0bddeb3153ee286289202ea8e4ac6ff2e843d3",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-oxlint-monorepo"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "b919dcd6f300b770af4d9e845499e2d8803b3c0d362ac889d576c7e175ca8e50",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/typescript-8.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "b3fbb174cb82b3e87272e45b50d9e499e3513497376850a239909ce06003f97f",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pnpm-12.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "0cd5d90e1f2ea2385adb53b1f4812a3ad615201404d4dffa9ea4c275215f41a1",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pnpm-13.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/lock-file-maintenance"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "29fa88a034d030f90b9f4edc6cadaec553b98d140074d567b7411c358399899f",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/workflow-tool-versions"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "f6af7be7364e94e9ca940275b6c951c08c89dad608b3741e086fbac18a6d1437",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/jdx-jactionlint-3.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/jdx-jactionlint-replacement"
+        }
+      ],
+      "scenario": "all_ready"
+    },
+    {
+      "observation_sha256": "0d4d4f343656c1272d43b0f12c03995a4e8a46971dce9a01a10608cf39449e8f",
+      "project": "pi-speed-mode",
+      "rows": [
+        {
+          "member_count": 10,
+          "observation_sha256": "1cb568de9e4324c2669dbd2f15463537d8aa43dfa0bcfaa8115da97c095cdda2",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/github-actions-non-major-updates"
+        },
+        {
+          "member_count": 6,
+          "observation_sha256": "2984ac2a420c7ed78193cdd40f2a5bc5108e7dd6c9edb45f356363492b31bb54",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/actions-checkout-8.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "da30bfc72ae97bc9454a357ce8d1c5bc4caa02694c5625d960b4b08067f0ac26",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pnpm-action-setup-7.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": "141b518b5174242d22078a28b85eae783cde275c8e1f30a836d32bc3e31082d0",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/actions-setup-node-8.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "564fe90b3003685e7eae7f8a34cca975fe3f4f4e5d96e1258e2db17d337c1ca3",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/zizmorcore-zizmor-action-1.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "a0e3010e5a3d7fc62c94694835b473f5539f4f8dedd43781fbb8d13fec10cc3f",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/ghcr.io-zizmorcore-zizmor-2.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "02461d46ac26a8289b5816afd6c82ec72e5c8ca29ce69ac0ee9b150188aa61de",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/node-24.x"
+        },
+        {
+          "member_count": 3,
+          "observation_sha256": "abe18c09c896bffc69e03fb6582b8ee5db44dea2c47b8043006106b50c40f5a1",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pin-dependencies"
+        },
+        {
+          "member_count": 4,
+          "observation_sha256": "7a17d7778b7ea874c96d36ae5a81c246b7a4a864dfcd023f91d1e52c6a1e54ea",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/npm-non-major-development-dependencies"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "130ebb86c137930f378fe221b43d747c2c0778a38edb85de2835bdbf28d85923",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/earendil-works-pi-coding-agent-2.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "0d94cff049f0ea8d7e51373c89cbc51d2fd76a18fa03c3873fd87f4d282cca71",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/oxfmt-1.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "64e482f7b2c006c32a29effa2c0bddeb3153ee286289202ea8e4ac6ff2e843d3",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/major-oxlint-monorepo"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "762ec1371450e48a0fb18421a9f3f0c9817b199a5b17c88637437d4ac781a317",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/typescript-8.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "e4b0944b6c8cf32b69cf12d779aceda5761271e9f1ca092926ec109475646fd8",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/node-26.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "42105b1a65bab049ed99b17a9c61a4898904e302cf69f2bc0418b36f336acecf",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pnpm-12.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "0cd5d90e1f2ea2385adb53b1f4812a3ad615201404d4dffa9ea4c275215f41a1",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/pnpm-13.x"
+        },
+        {
+          "member_count": 2,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/lock-file-maintenance"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "29fa88a034d030f90b9f4edc6cadaec553b98d140074d567b7411c358399899f",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/workflow-tool-versions"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": "fb2aaccb4e9496006aacc2c994354ffd9e3fe2df43a7fd5a178554c151b8de4d",
+          "ordinary_group_represented": true,
+          "source_branch": "renovate/jdx-jactionlint-3.x"
+        },
+        {
+          "member_count": 1,
+          "observation_sha256": null,
+          "ordinary_group_represented": false,
+          "source_branch": "renovate/jdx-jactionlint-replacement"
+        }
+      ],
+      "scenario": "mixed_age"
+    }
+  ],
+  "source_sha256": "c9cae58b255cb57350e839221098f3e911cba1604f41cb881f09dfa25f9b042e"
+}
